@@ -226,7 +226,7 @@ def _run_payload(monkeypatch, capsys, command, teams=None, **fields):
         monkeypatch.delenv("CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS", raising=False)
     else:
         monkeypatch.setenv("CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS", teams)
-    payload = {"tool_input": {"command": command}, **fields}
+    payload = {"tool_name": "Bash", "tool_input": {"command": command}, **fields}
     monkeypatch.setattr("sys.stdin", io.StringIO(_json.dumps(payload)))
     code = mod.main()
     capsys.readouterr()
@@ -266,9 +266,9 @@ def test_agent_teams_keep_the_block(monkeypatch, capsys, teams, code):
 @pytest.mark.parametrize(
     "command",
     [
-        "cd ../other && git reset --hard",
-        "cd ../other && git.exe clean -fd",
-        "cd ../other && /usr/bin/git checkout -- .",
+        "cd other && git reset --hard",
+        "cd other && git.exe clean -fd",
+        "cd other && /usr/bin/git checkout -- .",
         "cd build && rm -rf link/",
         "cd build; Remove-Item -Recurse -Force link",
         "cd build; ri -r -fo link",
@@ -286,6 +286,64 @@ def test_a_subagent_cd_ahead_of_git_or_a_delete_is_still_blocked(monkeypatch, ca
 )
 def test_a_word_that_only_contains_git_or_rm_does_not_keep_the_block(monkeypatch, capsys, command):
     assert _run_payload(monkeypatch, capsys, command, agent_id="a1") == 0
+
+
+# requirement: guard-hooks / A cd inside a shell command is blocked
+@pytest.mark.parametrize(
+    "command",
+    [
+        "cd ../other-repo && cp a b",
+        "cd .. && echo x > sibling/f",
+        "cd /abs && mkdir y",
+        "cd C:/other && mkdir y",
+        "cd C:\\other && mkdir y",
+        "cd ~ && mkdir y",
+        "cd ~/x && mkdir y",
+        "cd $HOME && mkdir y",
+        'cd "$d" && mkdir y',
+        'cd "../x" && mkdir y',
+        "cd '/abs' && mkdir y",
+        "cd - && mkdir y",
+        "cd -P sub && mkdir y",
+        "cd -- .. && mkdir y",
+        "cd && mkdir y",
+        "cd sub; cd; mkdir y",
+        "cd sub/../.. && mkdir y",
+        "cd sub/'..'/.. && mkdir y",
+        "cd .\\./x && mkdir y",
+        "cd \\\n.. && mkdir y",
+        "cd .? && mkdir y",
+        "cd sub && cd .. && mkdir y",  # one bad target is enough
+        "cd sub && (cd /abs && mkdir y)",
+    ],
+)
+def test_a_subagent_cd_that_may_leave_the_directory_is_blocked(monkeypatch, capsys, command):
+    """The write guard resolves targets from the call's directory, not from where the `cd` goes."""
+    assert _run_payload(monkeypatch, capsys, command, agent_id="a1") == 2
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "cd sub",
+        "cd ./sub/deeper; ls",
+        "cd sub/ && ls",
+        'cd "my dir" && ls',
+        "cd 'sub' || exit 1",
+        "cd sub>/dev/null && ls",
+        "cd sub 2>/dev/null; ls",
+        "cd sub\nls",
+        "cd a && cd b && ls",
+        "cd ..cache && ls",  # a name that starts with dots is not the parent
+    ],
+)
+def test_a_subagent_cd_into_a_directory_below_is_allowed(monkeypatch, capsys, command):
+    assert _run_payload(monkeypatch, capsys, command, agent_id="a1") == 0
+
+
+@pytest.mark.parametrize("tool_name", ["PowerShell", "bash", "", None])
+def test_only_a_bash_call_gets_the_stand_down(monkeypatch, capsys, tool_name):
+    assert _run_payload(monkeypatch, capsys, "cd sub && ls", agent_id="a1", tool_name=tool_name) == 2
 
 
 def test_redefining_cd_is_blocked_in_a_subagent_too(monkeypatch, capsys):

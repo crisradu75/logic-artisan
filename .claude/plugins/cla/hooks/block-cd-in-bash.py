@@ -34,11 +34,16 @@ the same way. That is deliberately NOT covered here — this hook owns `cd`, and
 general "no shadowing any guarded command" check belongs in the dispatcher if the
 evasion ever recurs against another guard. One real offense, one narrow fix.
 
-IN A SUBAGENT the directive rule stands down. Claude Code puts `agent_id` in the
-hook input only for a call made inside a subagent (or an in-process teammate),
-and a subagent's `cd` does not carry over to its next call, so there is nothing
-to protect. It still applies:
+IN A SUBAGENT the directive rule stands down for a Bash `cd` into a directory
+below the current one. Claude Code puts `agent_id` in the hook input only for a
+call made inside a subagent (or an in-process teammate), and a subagent's `cd`
+does not carry over to its next call. It still applies:
   - when `agent_id` is missing, empty or not a string;
+  - when the tool is not Bash: the target check below reads Bash syntax only;
+  - when any `cd` target is not a plain relative path without `..` (absolute, a
+    drive letter, `~`, `$`, `-`, or no target): `guard-bash-text.py` resolves
+    write targets from the call's directory, so after `cd ../other-repo` a
+    `cp a b` would write outside the checkout without asking;
   - when agent teams are enabled (`CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS`): a
     teammate carries `agent_id` too, and its docs do not say its `cd` resets;
   - when the same command runs `git` or a delete: the destructive-git and
@@ -190,14 +195,41 @@ _READS_CALL_DIRECTORY = re.compile(
 )
 
 
+# Every `cd` word, quoted or not, and the one form of it a subagent may run: a single
+# plain or simply-quoted target, then the end of that command.
+_CD_ANYWHERE = re.compile(r"(?<![\w.-])cd(?![\w.-])")
+_PLAIN_CD = re.compile(
+    r"cd[ \t]+(?:(?P<quote>['\"])(?P<quoted>[\w./ +@-]+)(?P=quote)|(?P<bare>[\w./+@-]+))"
+    r"(?=[ \t]*(?:$|[;&|)}\r\n]|\d*>))"
+)
+
+
+def _stays_below_cwd(command: str) -> bool:
+    """Whether every `cd` in `command` names a relative directory with no `..` part.
+
+    A whitelist: anything else (`/x`, `C:/x`, `~`, `$d`, `-`, no target, an escape,
+    a glob) does not match `_PLAIN_CD` or fails the test below.
+    """
+    for word in _CD_ANYWHERE.finditer(command):
+        plain = _PLAIN_CD.match(command, word.start())
+        if not plain:
+            return False
+        target = plain.group("quoted") or plain.group("bare")
+        if target.startswith(("/", "-")) or ".." in target.split("/"):
+            return False
+    return True
+
+
 def subagent_may_cd(payload: dict, command: str) -> bool:
     """Whether the directive rule stands down for this call (see the module docstring)."""
+    if payload.get("tool_name") != "Bash":
+        return False
     agent_id = payload.get("agent_id")
     if not isinstance(agent_id, str) or not agent_id.strip():
         return False
     if os.environ.get(_AGENT_TEAMS_ENV, "").strip().lower() not in ("", "0", "false"):
         return False
-    return not _READS_CALL_DIRECTORY.search(command)
+    return _stays_below_cwd(command) and not _READS_CALL_DIRECTORY.search(command)
 
 
 def main() -> int:

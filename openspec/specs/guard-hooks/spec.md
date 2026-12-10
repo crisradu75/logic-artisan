@@ -34,7 +34,7 @@ The guard hooks SHALL block, with the reason, a recursive force delete whose tar
 
 ### Requirement: A cd inside a shell command is blocked
 
-The guard hooks SHALL block, with the reason, a `cd` inside a shell command, except in a Claude Code subagent, whose `cd` does not carry over to its next command. A subagent's `cd` stays blocked in a command that also runs git or a delete, and while agent teams are enabled.
+The guard hooks SHALL block, with the reason, a `cd` inside a shell command, except in a Claude Code subagent's Bash command whose every `cd` goes into a relative directory with no `..` part; that `cd` does not carry over to the subagent's next command. A subagent's `cd` stays blocked in a command that also runs git or a delete, and while agent teams are enabled.
 
 #### Scenario: A command that changes directory
 
@@ -48,7 +48,17 @@ The guard hooks SHALL block, with the reason, a `cd` inside a shell command, exc
 
 #### Scenario: A subagent changes directory ahead of git or a delete
 
-- **WHEN** a subagent runs `cd ../other && git reset --hard`
+- **WHEN** a subagent runs `cd other && git reset --hard`
+- **THEN** the command is blocked
+
+#### Scenario: A subagent leaves the directory
+
+- **WHEN** a subagent runs `cd .. && echo x > sibling/f`
+- **THEN** the command is blocked
+
+#### Scenario: A subagent changes directory in PowerShell
+
+- **WHEN** a subagent runs `cd sub` through PowerShell
 - **THEN** the command is blocked
 
 ### Requirement: A command too large to scan asks first
