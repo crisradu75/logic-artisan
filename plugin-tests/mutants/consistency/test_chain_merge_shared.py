@@ -232,8 +232,8 @@ MUTANTS = [
     (
         "the guide's batch section names a stacked policy again",
         GUIDE,
-        "**The one place CLA merges.**",
-        "**The one place CLA merges (or stacks, under the stacked policy).**",
+        "**Where CLA merges.**",
+        "**Where CLA merges (or stacks, under the stacked policy).**",
         TARGETS,
     ),
     (

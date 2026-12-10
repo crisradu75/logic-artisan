@@ -63,10 +63,11 @@ where it is specified.
 idea ─► feedback / shape-decision ─┬─► lite-pr ─────────────────────────────► PR   small change
                                    └─► multi-spec ─► review-change ─► spec-to-pr ─► PR   big change
         batches: multi-lite (small) · multi-pr (big changes)
+        a whole plan, unattended to the end: autopilot
         after a session: codify-learnings · periodically: spec-to-pr-retro
 ```
 
-In short: `multi-spec` writes specs for several changes, `review-change` checks one before it is built, `multi-lite` and `multi-pr` run batches, `codify-learnings` turns a session's failures into fixes.
+In short: `multi-spec` writes specs for several changes, `review-change` checks one before it is built, `multi-lite` and `multi-pr` run batches, `autopilot` takes a whole plan to merged, `codify-learnings` turns a session's failures into fixes.
 
 Every skill runs as `/cla:<name>`. The [developer guide](DEVELOPER-GUIDE.md) walks them one
 step at a time; its [cheat sheet](DEVELOPER-GUIDE.md#cheat-sheet-i-want-to--which-skill) maps
@@ -74,7 +75,7 @@ step at a time; its [cheat sheet](DEVELOPER-GUIDE.md#cheat-sheet-i-want-to--whic
 
 ## Engineering highlights
 
-**19 skills · 18 guard hooks · 6,000 tests · 75 mutation batches (tests that check the tests) · 25 live OpenSpec specs ·
+**20 skills · 18 guard hooks · 6,000 tests · 75 mutation batches (tests that check the tests) · 25 live OpenSpec specs ·
 stdlib-only shipped Python**
 
 Each decision below rests on a measurement, a recorded incident or an owner decision. Most are told

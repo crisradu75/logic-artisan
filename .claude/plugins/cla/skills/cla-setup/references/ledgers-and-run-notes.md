@@ -21,8 +21,8 @@ done
 
 ### 7. Ignore the chains' run notes — `.gitignore`
 
-`/cla:multi-lite` and `/cla:multi-pr` keep their run notes as local working state that nothing
-commits, and refuse to start while git would see them. This adds the ignore line unless a
+`/cla:multi-lite`, `/cla:multi-pr` and `/cla:autopilot` keep their run notes as local working
+state that nothing commits, and refuse to start while git would see them. This adds the ignore line unless a
 `.gitignore` in the repo already ignores the notes (any equivalent pattern, CRLF or trailing spaces
 included), creating the file if needed. Only a `.gitignore` counts: this machine's global excludes
 and the clone's `.git/info/exclude` hide the notes here but not in any other clone.

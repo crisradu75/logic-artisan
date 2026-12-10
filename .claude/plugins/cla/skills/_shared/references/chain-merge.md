@@ -1,14 +1,15 @@
 # chain-merge — how a chain merges a pull request
 
-`/cla:multi-lite` and `/cla:multi-pr` merge pull requests during an unattended run. This file
-holds the steps they share: the bootstrap before the chain starts, what the autonomy override may
+`/cla:multi-lite`, `/cla:multi-pr` and `/cla:autopilot` merge pull requests during an unattended
+run. This file holds the steps they share: the bootstrap before the chain starts, what the autonomy override may
 not do to merging, recording the head, the pre-merge checks, the merge command, confirming the
 merge, a host that refuses it, and a fix needed after a merge.
 
 **What a skill does when a check fails stays in the skill.** Here a failed check gives a
 **reason**, written beside the item's status in the run notes. `multi-lite` then leaves the PR open
 or quarantines; `multi-pr` leaves an independent open and halts the chain when a later change needs
-this one merged.
+this one merged; `autopilot` spends its fix rounds, then leaves the PR open and skips what depends
+on it.
 
 Names used below:
 
@@ -124,6 +125,10 @@ takes minutes and remote checks are usually still running right after a push. So
 out `DIRTY` at step 5 has run the gate once already, and runs it again on the resolved tree; that
 costs less than reading a merge state before the remote checks have settled. A skill may run checks
 of its own before these.
+
+**One exception, for `/cla:autopilot` only:** it replaces step 3 with "The test gate before a merge"
+in its own `SKILL.md`, which runs targeted tests for a change outside the protected areas. Its other
+steps are these. `multi-lite` and `multi-pr` run step 3 as written.
 
 1. **The PR is this chain's and open on the recorded head, and so is the checkout.** Run
    `python3 "${CLAUDE_PLUGIN_ROOT}/skills/_shared/scripts/chain_check.py" before-merge --notes <run notes> --id <id> --base <base-branch>`. Exit 0 →

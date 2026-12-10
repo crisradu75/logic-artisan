@@ -80,6 +80,7 @@ Each shipped skill and the specs that cover it.
 | Skill | Specs |
 |---|---|
 | `/cla:annotate` | [annotate](specs/annotate/spec.md) |
+| `/cla:autopilot` | none |
 | `/cla:checkpoint` | [session-records](specs/session-records/spec.md) |
 | `/cla:cla-setup` | [cla-setup](specs/cla-setup/spec.md), [repo-context](specs/repo-context/spec.md), [spec-map](specs/spec-map/spec.md) |
 | `/cla:codify-learnings` | [session-learnings](specs/session-learnings/spec.md), [instruction-files](specs/instruction-files/spec.md), [run-ledgers](specs/run-ledgers/spec.md) |

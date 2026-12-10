@@ -43,8 +43,8 @@ full list of subcommands the CLI actually ships.
   never baked into the synced core (see *Architecture*).
 - **Isn't:** product/app code, a CI system, or a deploy tool. The single-change ship skills
   (`lite-pr`, `spec-to-pr`) stop at an **opened PR**; the `multi-*` chainers may merge a dependency
-  PR to unblock its dependents during an unattended run — but nothing here deploys, and no PR is
-  merged without you having chosen to run a chainer.
+  PR to unblock its dependents during an unattended run, and `autopilot` merges every PR that passes
+  — but nothing here deploys, and no PR is merged without you having chosen to run one of them.
 - **Isn't:** a store of project facts. Those live in `cla.io/project-facts.md`, in the repo rather
   than the plugin, so no install touches them.
 
@@ -70,6 +70,7 @@ and invoked bare as `/release`.
 | | `spec-to-pr` | you or Claude | Drive one OpenSpec change end-to-end to an opened, archived PR with review fixes applied |
 | | `multi-lite` | **you only** | Chain several `lite-pr` runs extracted from one decisions doc, dependency-first |
 | | `multi-pr` | **you only** | Chain several OpenSpec changes → PRs, merging each before its dependents |
+| | `autopilot` | **you only** | Take a whole scope to done: ask up front, route each item to `spec-to-pr`, `lite-pr` or a direct edit, merge every PR that passes, report what is left |
 | **4. Review & assure** | `project-review` | you or Claude | CTO-level review of the whole repo: vision, structure, requirements, architecture, validation |
 | | `annotate` | you or Claude | Render a doc as a page, open it chrome-less, and collect the user's own comments against selected passages — read back and worked through here |
 | | (agents) | n/a — dispatched | `doc-sweeper` + `fact-gatherer` do the mechanical grep/verify legwork the ship + review skills delegate to. The PR reviewers (`code-reviewer`, `silent-failure-hunter`, `comment-analyzer`) are `pr-review-toolkit` agents, which read the change from a diff file |
@@ -81,8 +82,8 @@ and invoked bare as `/release`.
 | | `diagnose` | you or Claude | Find a failure's cause instead of guessing: deterministic loop, ranked falsifiable hypotheses, regression test before the fix. Escalated from either Test phase on one cause: after two rounds in spec-to-pr, after one fix and one retry in lite-pr |
 
 **"Invoked by" comes from each skill's frontmatter.** A skill reads **you only** exactly when its
-`SKILL.md` sets `disable-model-invocation: true`, for one of two reasons. `multi-lite` and
-`multi-pr` open and merge pull requests unattended, so a description match must never start one.
+`SKILL.md` sets `disable-model-invocation: true`, for one of two reasons. `autopilot`, `multi-lite`
+and `multi-pr` open and merge pull requests unattended, so a description match must never start one.
 The rest are run deliberately (onboarding, retros, settings), and the flag keeps their descriptions
 out of the skill listing every session loads. Everything else starts either when you invoke it or
 when Claude recognises the task. The two `n/a` rows are not CLA skills: `opsx:explore` is
@@ -98,6 +99,7 @@ per item. Reading another skill's reference file is not calling it: `spec-to-pr`
 - **Default change:** `shape-decision` → `lite-pr` (or straight to `lite-pr`).
 - **Change touching a protected area or behaviour shipped to other repos:** `shape-decision` → `multi-spec` → `review-change` → `spec-to-pr`.
 - **A batch off one decisions doc:** `multi-lite` (lite by default) or `multi-pr` (changes that touch a protected area or shipped behaviour).
+- **A whole plan, mixed stakes, unattended to the end:** `autopilot`.
 - **After a session:** `codify-learnings`; periodically `spec-to-pr-retro` to tune the orchestrator.
 
 ## Always-on guardrails (hooks)
@@ -398,7 +400,8 @@ fail-open, so it is not a guaranteed block. Direct pushes to `main` remain prote
 separately installed Git `pre-push` hook. The hook wiring first ships in
 `cla--v2.3.0`; the smoke test above predates it. Skills that require Claude-only agent delegation,
 skill chaining, model routing, or permission settings are marked unsupported in their `SKILL.md`
-files. Other skill text may still name `AskUserQuestion` or `${CLAUDE_PLUGIN_ROOT}`; Copilot CLI does
+files. `autopilot` is marked degraded instead: it follows the ship skills' instructions inline, one
+item at a time, reviews its own diff, and has not been run under Copilot CLI. Other skill text may still name `AskUserQuestion` or `${CLAUDE_PLUGIN_ROOT}`; Copilot CLI does
 not provide those Claude-specific interfaces or expand that placeholder for the plugin. Copilot app
 and cloud agent support are out of scope.
 

@@ -20,7 +20,7 @@ One skill's own procedure stays in that skill's `references/`, however long it i
 | File | Read by |
 |---|---|
 | `model-routing.md` | the single routing table — which model each dispatched agent runs at — and the one review-sizing table (reviewers by risk) |
-| `orchestration-economy.md` | the cost rules the chain skills (`multi-lite`, `multi-pr`, `multi-spec`) follow when they dispatch agents and run tests |
+| `orchestration-economy.md` | the cost rules the chain skills (`multi-lite`, `multi-pr`, `multi-spec`, `autopilot`) follow when they dispatch agents and run tests |
 | `economy-rules-file.md` | the text `cla-setup` writes to a repo's `.claude/rules/cla-economy.md`: model by task and the quality floor, with the cost rules and the review-sizing section inlined from their sources |
 | `runtime-rules.md` | the thin-orchestrator disciplines (delegation, I/O hygiene, batching) |
 | `bash-discipline.md` | hard rules for emitted bash shape |
@@ -33,13 +33,13 @@ One skill's own procedure stays in that skill's `references/`, however long it i
 | `test-quality-gates.md` | the rest of that doctrine, for a gate: floors, alarm volume, planting; read only when authoring or proving a gate |
 | `plugin-root.md` | the full rule for resolving `${CLAUDE_PLUGIN_ROOT}` in a `references/` file; six skills carry the short form |
 | `skill-authoring.md` | plugin-wide doctrine for writing a skill: progressive disclosure + completion criteria |
-| `chain-merge.md` | the bootstrap and merge procedure `multi-lite` and `multi-pr` share: record the head, pre-merge checks, merge with `--match-head-commit` |
+| `chain-merge.md` | the bootstrap and merge procedure `multi-lite`, `multi-pr` and `autopilot` share: record the head, pre-merge checks, merge with `--match-head-commit` |
 | `instruction-files.md` | which instruction files a repo has (`CLAUDE.md`, `AGENTS.md`), the rule to read all of them, and which one a new rule is written to |
 | `ship.md` | the Ship procedure (branch preflight, hygiene scans, `Measured-by:` trailers, staging, PR); `spec-to-pr` runs it and `diagnose` cites its §2a |
 | `subagent-brief.md` | the five-slot brief every dispatched agent gets; `spec-to-pr`, `lite-pr` and `model-routing.md` all point at it |
-| `precheck.md` | the working-tree precheck (in-progress git op, then classify every dirty path); `spec-to-pr` runs it at start and `chain-merge.md` sends `multi-lite` and `multi-pr` to its Step 2 |
+| `precheck.md` | the working-tree precheck (in-progress git op, then classify every dirty path); `spec-to-pr` runs it at start and `chain-merge.md` sends the three merging skills to its Step 2 |
 | `review-sweeps.md` | the doc-staleness sweeps and "Applying a round's fixes" (the rejected-alternatives check); `spec-to-pr` reads it in Review and `multi-spec`'s `review-gate.md` points at its fix-round rule |
-| `blocking-findings.md` | the one stakes filter (what blocks a merge, what goes to TODO.md) and what a protected-area fix buys (round 2, the by-hand mutation check); `spec-to-pr`, `lite-pr`, `review-change`, `multi-lite` and `multi-spec` point at it |
+| `blocking-findings.md` | the one stakes filter (what blocks a merge, what goes to TODO.md) and what a protected-area fix buys (round 2, the by-hand mutation check); `spec-to-pr`, `lite-pr`, `review-change`, `multi-lite`, `multi-spec` and `autopilot` point at it |
 | `retiring-specs.md` | how to retire internal specs by folding their outcomes into product specs; `multi-spec` (authoring brief), `review-change` (checklist) and `spec-to-pr` (archive) all point at it |
 | `terminology-format.md` | the entry format for `cla.io/terminology.md`: `shape-decision` writes entries, `cla-setup` reconciles them |
 

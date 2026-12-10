@@ -1,7 +1,7 @@
 # turn-liveness — how a turn of an unattended chain ends
 
-Read by the chain orchestrators (`multi-pr`, `multi-lite`, `multi-spec`; `spec-to-pr` states the same
-rule for its phases). Each keeps a one-sentence rule in its `SKILL.md` and restates it at the seam
+Read by the chain orchestrators (`multi-pr`, `multi-lite`, `multi-spec`, `autopilot`; `spec-to-pr`
+states the same rule for its phases). Each keeps a one-sentence rule in its `SKILL.md` and restates it at the seam
 between two units, where its reference file has been closed.
 
 ## The failure
