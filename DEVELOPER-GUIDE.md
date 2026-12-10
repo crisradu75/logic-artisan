@@ -62,8 +62,8 @@ CLA is a *process* layer, not product code. It has three kinds of pieces:
 
 - **Skills** (`/cla:<name>`) are the workflows. Each carries a change through a phase of its life:
   capture → decide → specify → build → review → learn. You run one by slash command, and
-  all but `multi-lite`, `multi-pr`, `cla-setup`, `save-permissions`, `codify-learnings`,
-  `spec-to-pr-retro` and `right-model` — which set `disable-model-invocation: true` (the first two
+  all but `autopilot`, `multi-lite`, `multi-pr`, `cla-setup`, `save-permissions`, `codify-learnings`,
+  `spec-to-pr-retro` and `right-model` — which set `disable-model-invocation: true` (the first three
   open and merge PRs unattended; the rest are run deliberately and kept out of the always-loaded
   listing) — can also start when you describe the task in plain words.
 - **Guard hooks** are always-on guardrails, wired when the plugin loads. They block, ask about or
@@ -262,9 +262,9 @@ dependency-first, unattended:
 /cla:multi-pr change-a change-b        # or no args = auto-discover every open change
 ```
 
-**The one place CLA merges.** The single-change skills stop at an opened PR. A chainer must land a
-dependency before the changes that build on it. Both chainers merge the same way, from one shared
-reference (`skills/_shared/references/chain-merge.md`), through the `ask-destructive-git` guard:
+**Where CLA merges.** The single-change skills stop at an opened PR. A chainer must land a
+dependency before the changes that build on it. Both chainers, and `autopilot` below, merge the
+same way, from one shared reference (`skills/_shared/references/chain-merge.md`), through the `ask-destructive-git` guard:
 
 ```
 ALLOW_PR_MERGE=1 gh pr merge <#> --squash --delete-branch --match-head-commit <head>
@@ -274,7 +274,7 @@ The prefix drops *only* the PR-merge confirmation, for that one command; a force
 `reset --hard` still prompts. Before each merge the chainer checks the PR again: the full test gate
 is green on the exact head being merged, the head has not moved since review, and GitHub reports no
 conflicts or failing checks. A re-run after an interruption never merges commits pushed after
-review; those PRs stay open for you. Nothing merges unless you chose to run a chainer.
+review; those PRs stay open for you. Nothing merges unless you chose to run a chainer or `autopilot`.
 
 `multi-lite` asks for its merge policy at the plan gate:
 
@@ -290,6 +290,18 @@ review; those PRs stay open for you. Nothing merges unless you chose to run a ch
 environment state. Every other PR stays open for you. Some host runtimes refuse `gh pr merge`
 whatever the allowlist says. Either chainer then stops merging for the rest of the run, and
 `multi-pr` halts before the change that needed the merge.
+
+### A whole scope: `autopilot`
+
+`/cla:autopilot <plan-or-description>` takes a whole scope to done (with no argument, the scope
+comes from the conversation). It reads all of it, asks every question up front, then sends each item
+down the path its stakes call for: `spec-to-pr`, `lite-pr`, or a direct edit for a typo or a doc
+line. It merges **every** PR that passes, protected areas included, through the same pre-merge checks
+as the chainers; a PR with a blocking finding it could not fix in two rounds stays open, and what
+depends on it is skipped. It finishes with one full test run, a cleanup of its own branches and a
+report of what it decided on its own and what it left for you. It never releases or deploys. Run it
+again after an interruption and it resumes from its run notes. On GitHub Copilot it works in a
+degraded, untested form: one item at a time, no independent reviewers.
 
 ## 7. Parallel and safe: worktrees
 
@@ -824,6 +836,7 @@ the protected area each guards and its origin; a test keeps that list complete.
 | Drive one protected or shipped-behaviour change to a PR | `spec-to-pr` |
 | Run a batch of lite changes unattended | `multi-lite` |
 | Run a batch of spec'd changes unattended | `multi-pr` |
+| Have a whole plan finished and merged without supervision | `autopilot` |
 | Work in parallel without collisions | `/cla:new-worktree`, at any point in a session |
 | Pick the cheapest adequate model for a task | `right-model` |
 | Stop guessing at a stubborn failure | `diagnose` |

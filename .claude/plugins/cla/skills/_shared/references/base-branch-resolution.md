@@ -7,5 +7,5 @@ Resolve it once, at the start of the run, with `git symbolic-ref --quiet refs/re
 actually exists. Never hardcode `master`: in a `main`-default repo a `master..HEAD` range fails
 with `unknown revision`, and `git checkout master` cannot succeed.
 
-Shared by `multi-lite`, `multi-pr`, and `multi-spec`, which all chain per-change work against
-`<base-branch>` in the primary clone. Edit this file once; it is the single source of truth.
+Shared by `multi-lite`, `multi-pr`, `multi-spec` and `autopilot`, which all chain per-change work
+against `<base-branch>` in the primary clone. Edit this file once; it is the single source of truth.

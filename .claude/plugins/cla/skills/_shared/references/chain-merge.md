@@ -1,14 +1,15 @@
 # chain-merge — how a chain merges a pull request
 
-`/cla:multi-lite` and `/cla:multi-pr` merge pull requests during an unattended run. This file
-holds the steps they share: the bootstrap before the chain starts, what the autonomy override may
+`/cla:multi-lite`, `/cla:multi-pr` and `/cla:autopilot` merge pull requests during an unattended
+run. This file holds the steps they share: the bootstrap before the chain starts, what the autonomy override may
 not do to merging, recording the head, the pre-merge checks, the merge command, confirming the
 merge, a host that refuses it, and a fix needed after a merge.
 
 **What a skill does when a check fails stays in the skill.** Here a failed check gives a
 **reason**, written beside the item's status in the run notes. `multi-lite` then leaves the PR open
 or quarantines; `multi-pr` leaves an independent open and halts the chain when a later change needs
-this one merged.
+this one merged; `autopilot` spends its fix rounds, then leaves the PR open and skips what depends
+on it.
 
 Names used below:
 

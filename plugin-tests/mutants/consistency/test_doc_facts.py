@@ -165,8 +165,8 @@ MUTANTS = [
         # this one has to fail on the prose alone.
         "CLAUDE.md names the wrong skill as user-invoked only",
         REPO / "CLAUDE.md",
-        "all but `cla-setup`, `codify-learnings`,",
-        "all but `checkpoint`, `codify-learnings`,",
+        "all but `autopilot`, `cla-setup`,",
+        "all but `autopilot`, `checkpoint`,",
         TARGETS,
     ),
     (
@@ -177,8 +177,8 @@ MUTANTS = [
         # a wrong-name mutant cannot reach.
         "DEVELOPER-GUIDE.md loses the qualification entirely",
         REPO / "DEVELOPER-GUIDE.md",
-        "`disable-model-invocation: true` (the first two",
-        "`no-auto-invoke: true` (the first two",
+        "`disable-model-invocation: true` (the first three",
+        "`no-auto-invoke: true` (the first three",
         TARGETS,
     ),
 ]

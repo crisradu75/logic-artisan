@@ -27,9 +27,10 @@ which never ships.
 
 - Use `/cla:new-worktree` whenever work needs its own copy of the repo, before starting or partway
   through.
-- Every shipped skill is invocable as `/cla:<name>`, and all but `cla-setup`, `codify-learnings`,
-  `multi-lite`, `multi-pr`, `right-model`, `save-permissions` and `spec-to-pr-retro` — which set
-  `disable-model-invocation: true` — can also be triggered by natural language.
+- Every shipped skill is invocable as `/cla:<name>`, and all but `autopilot`, `cla-setup`,
+  `codify-learnings`, `multi-lite`, `multi-pr`, `right-model`, `save-permissions` and
+  `spec-to-pr-retro` — which set `disable-model-invocation: true` — can also be triggered by natural
+  language.
 
 ## Releasing
 

@@ -692,6 +692,13 @@ benchmark run: step 6 of `plugin-tests/benchmarks/mnemo/README.md` gives the com
 - not-a-rule | - | - | Every other reason is something the user must act on before the PR can merge.
 - not-a-rule | - | - | a re-run never merges commits it did not test and review
 
+## skills/autopilot/SKILL.md
+- keep | shipped to other repos | the autopilot skill; same turn-liveness rule as the chains (#130) | **Never end a turn with nothing in flight.**
+- keep | user's files | the autopilot skill, owner decision: no release or deploy in an unattended run | This run never publishes a release
+- keep | user's files | the autopilot skill, owner decision: no release or deploy in an unattended run | and never deploys; either one is listed for the user.
+- keep | user's files | the autopilot skill, owner decision: direct edits go through a PR | A trivial edit never goes straight to `<base-branch>`.
+- keep | user's files | the autopilot skill, owner decision: the run merges unattended | **A PR with an unfixed blocking finding is never merged:**
+
 ## skills/multi-spec/SKILL.md
 - keep | shipped to other repos | a5d451d6 2026-08-10, stop assuming the plugin lives in the repo it runs in | means THIS repo's default branch, resolved — never assumed
 - keep | user's files | ee4034ad 2026-07-23 (extraction); the skill's anti-data-loss mechanism (line text) | never batch commits to the end.**
