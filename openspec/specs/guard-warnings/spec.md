@@ -187,3 +187,8 @@ A guard's block, ask or warning SHALL be the same whether or not the firing log 
 
 - **WHEN** something else sits where the log belongs and a guard asks
 - **THEN** the user is asked exactly as they would have been
+
+#### Scenario: The log stalls
+
+- **WHEN** writing the log does not return
+- **THEN** the guard gives up on the write and its answer still reaches the user

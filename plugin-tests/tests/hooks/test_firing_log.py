@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import importlib.util
 import json
 import os
 import re
 import shutil
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -162,3 +164,81 @@ def test_a_block_stays_a_block_when_the_log_cannot_be_written(tmp_path: Path) ->
     code, _ = _run("dispatch-bash-pretooluse.py",
                    _bash('git commit -m "x\n\nMeasured-by: none"'), project)
     assert code == 2
+
+
+# Makes the log's `makedirs` hang, as a stalled network drive would.
+_STALL = """\
+import os, time
+_real = os.makedirs
+def _slow(path, *args, **kwargs):
+    if str(path).endswith("guard-log"):
+        time.sleep(60)
+    return _real(path, *args, **kwargs)
+os.makedirs = _slow
+"""
+
+
+# requirement: guard-warnings / A logging failure changes no decision
+@pytest.mark.parametrize("case", sorted(_CASES))
+def test_a_write_that_stalls_is_given_up_on(case, tmp_path: Path, monkeypatch) -> None:
+    script, payload, _ = _CASES[case]
+    project = _project(tmp_path / "p")
+    healthy = _run(script, payload, project)
+    shutil.rmtree(project / "cla.io" / "guard-log")
+    (tmp_path / "stall").mkdir()
+    (tmp_path / "stall" / "sitecustomize.py").write_text(_STALL, encoding="utf-8")
+    monkeypatch.setenv("PYTHONPATH", str(tmp_path / "stall"))
+    started = time.monotonic()
+    assert _run(script, payload, project) == healthy
+    assert time.monotonic() - started < 30, "the hook waited for the stalled write"
+    assert not _logged(project), "the write did not stall, so this tests nothing"
+
+
+def _logger():
+    spec = importlib.util.spec_from_file_location("_firing_log_under_test", _HOOKS / "_firing_log.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+# requirement: guard-warnings / A logging failure changes no decision
+def test_the_answer_is_flushed_before_the_write_starts(monkeypatch) -> None:
+    logger = _logger()
+    order: list[str] = []
+
+    class Stream:
+        def flush(self) -> None:
+            order.append("flush")
+
+    monkeypatch.setattr(sys, "stdout", Stream())
+    monkeypatch.setattr(sys, "stderr", Stream())
+    monkeypatch.setattr(logger, "_append", lambda hook_file: order.append("write"))
+    logger.log_firing("some-hook.py")
+    assert order == ["flush", "flush", "write"]
+
+
+# requirement: guard-warnings / A logging failure changes no decision
+@pytest.mark.parametrize("name", [".gitignore", "firings.log"])
+def test_a_link_at_either_file_is_not_written_through(name, tmp_path: Path, monkeypatch) -> None:
+    """`islink` is faked so this runs where creating a real link needs privileges."""
+    logger = _logger()
+    folder = _project(tmp_path) / "cla.io" / "guard-log"
+    folder.mkdir()
+    (folder / name).write_bytes(b"")
+    monkeypatch.setenv("CLAUDE_PROJECT_DIR", str(tmp_path))
+    monkeypatch.setattr(logger.os.path, "islink", lambda path: os.path.basename(path) == name)
+    logger.log_firing("some-hook.py")
+    assert [(p.name, p.read_bytes()) for p in folder.iterdir()] == [(name, b"")]
+
+
+# requirement: guard-warnings / A logging failure changes no decision
+@pytest.mark.skipif(not hasattr(os, "mkfifo"), reason="no named pipes on this platform")
+@pytest.mark.parametrize("name", [".gitignore", "firings.log"])
+def test_a_pipe_at_either_file_does_not_hold_the_hook(name, tmp_path: Path) -> None:
+    script, payload, _ = _CASES["a bash ask"]
+    project = _project(tmp_path / "p")
+    healthy = _run(script, payload, project)
+    shutil.rmtree(project / "cla.io" / "guard-log")
+    (project / "cla.io" / "guard-log").mkdir()
+    os.mkfifo(project / "cla.io" / "guard-log" / name)
+    assert _run(script, payload, project) == healthy
