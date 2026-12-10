@@ -81,7 +81,7 @@ What `/cla:cla-setup` creates, proposes and asks when it sets a repo up.
 
 ### Requirement: Setting up a repo's cla.io tree and economy rules file
 
-`/cla:cla-setup` SHALL create whatever is missing of a repo's `cla.io/` tree and the `.gitignore` line that keeps chain run notes untracked, SHALL write `.claude/rules/cla-economy.md` whole on every run and report `created`, `replaced` (existing content differed) or `unchanged`, SHALL create no overlay, and SHALL change no other existing file except to append that line when no `.gitignore` in the repo ignores the notes.
+`/cla:cla-setup` SHALL create whatever is missing of a repo's `cla.io/` tree and the `.gitignore` line that keeps chain run notes untracked, SHALL write `.claude/rules/cla-economy.md` whole on every run and report `created`, `replaced` (existing content differed) or `unchanged`, SHALL create no overlay, and SHALL change no other existing file without the user's yes except to append that line when no `.gitignore` in the repo ignores the notes.
 
 #### Scenario: A fresh repo
 
@@ -97,6 +97,25 @@ What `/cla:cla-setup` creates, proposes and asks when it sets a repo up.
 
 - **WHEN** the user's global git excludes or the clone's own exclude file ignores the run notes but no `.gitignore` in the repo does
 - **THEN** `/cla:cla-setup` appends the line to `.gitignore` and leaves every other line as it was
+
+### Requirement: Setup offers to refresh a stale push guard
+
+`/cla:cla-setup` SHALL compare an existing `pre-push` hook with the one the plugin ships, SHALL offer to replace one that is an older or edited copy of the plugin's guard and replace it only on the user's yes, and SHALL leave any other hook, a symlinked one included, as it found it.
+
+#### Scenario: The shipped guard is already installed
+
+- **WHEN** the repo's `pre-push` hook matches the shipped one
+- **THEN** setup reports it current and asks nothing
+
+#### Scenario: A stale copy of the guard
+
+- **WHEN** the repo's `pre-push` hook is an older copy of the plugin's guard
+- **THEN** setup shows the difference and replaces the hook only after the user's yes
+
+#### Scenario: A hook of the repo's own
+
+- **WHEN** the repo's `pre-push` hook is not the plugin's guard
+- **THEN** setup leaves it unchanged and tells the user to merge the guard in by hand
 
 ### Requirement: Setup asks the test-proof question once
 

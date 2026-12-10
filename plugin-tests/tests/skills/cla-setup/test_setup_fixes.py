@@ -217,24 +217,86 @@ def test_the_report_never_lists_both_tasks_rules_as_missing(tmp_path: Path, gran
     assert len(adds) == 1
 
 
-# requirement: cla-setup / Setting up a repo's cla.io tree and economy rules file
-@_needs_bash
-def test_the_pre_push_copy_skips_an_existing_hook_and_copies_a_missing_one(tmp_path: Path):
-    block = re.findall(r"```bash\n(.*?)```", _section("**The `pre-push` hook is a step", "The plugin itself"), re.DOTALL)
-    assert len(block) == 1
-    script = block[0].replace("${CLAUDE_PLUGIN_ROOT}", _PLUGIN.as_posix())
+_SHIPPED_HOOK = _PLUGIN / "hooks" / "git" / "pre-push"
+# The first lines of the guard as it first shipped, which older installs still hold.
+_STALE_HOOK = b"#!/bin/sh\n# CLA guard: refuse a push that targets the default branch directly.\nexit 0\n"
+
+
+def _pre_push_repo(tmp_path: Path):
+    """A fresh repo, its hook path, and a runner for the skill's compare and replace blocks."""
+    blocks = re.findall(r"```bash\n(.*?)```", _section("**The `pre-push` hook is a step", "The plugin itself"), re.DOTALL)
+    assert len(blocks) == 2
     repo = tmp_path / "repo"
     repo.mkdir()
     subprocess.run(["git", "init", "-q", str(repo)], check=True, timeout=60)
     hook = repo / ".git" / "hooks" / "pre-push"
     hook.parent.mkdir(exist_ok=True)
 
-    def run() -> str:
+    def run(which: str = "compare") -> str:
+        script = blocks[0 if which == "compare" else 1].replace("${CLAUDE_PLUGIN_ROOT}", _PLUGIN.as_posix())
         out = subprocess.run([_bash, "-c", script], cwd=repo, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60)
         assert out.returncode == 0, out.stderr
         return out.stdout
 
-    hook.write_text("#!/bin/sh\nmine\n", encoding="utf-8")
-    assert "exists (skipped)" in run() and hook.read_text(encoding="utf-8") == "#!/bin/sh\nmine\n"
-    hook.unlink()
-    assert "created:" in run() and hook.read_bytes() == (_PLUGIN / "hooks" / "git" / "pre-push").read_bytes()
+    return hook, run
+
+
+# requirement: cla-setup / Setting up a repo's cla.io tree and economy rules file
+@_needs_bash
+def test_a_missing_pre_push_hook_is_copied(tmp_path: Path):
+    hook, run = _pre_push_repo(tmp_path)
+    assert run().startswith("created:")
+    assert hook.read_bytes() == _SHIPPED_HOOK.read_bytes()
+
+
+# requirement: cla-setup / Setup offers to refresh a stale push guard
+@_needs_bash
+def test_the_shipped_hook_is_reported_current(tmp_path: Path):
+    hook, run = _pre_push_repo(tmp_path)
+    hook.write_bytes(_SHIPPED_HOOK.read_bytes())
+    assert run().startswith("current:")
+    assert hook.read_bytes() == _SHIPPED_HOOK.read_bytes()
+
+
+@_needs_bash
+def test_a_stale_cla_hook_is_shown_and_replaced_only_by_the_second_block(tmp_path: Path):
+    hook, run = _pre_push_repo(tmp_path)
+    hook.write_bytes(_STALE_HOOK)
+    out = run()
+    assert out.startswith("stale CLA copy:") and "exit 0" in out
+    assert hook.read_bytes() == _STALE_HOOK, "comparing must not write"
+    assert run("replace").startswith("replaced:")
+    assert hook.read_bytes() == _SHIPPED_HOOK.read_bytes()
+
+
+@_needs_bash
+def test_a_diff_that_cannot_run_fails_the_compare_block(tmp_path: Path):
+    """`diff` exits 1 for "they differ" and 2 for "I could not compare"; only 1 is expected."""
+    hook, _ = _pre_push_repo(tmp_path)
+    hook.write_bytes(_STALE_HOOK)
+    block = re.findall(r"```bash\n(.*?)```", _section("**The `pre-push` hook is a step", "The plugin itself"), re.DOTALL)[0]
+    script = "diff() { return 2; }\n" + block.replace("${CLAUDE_PLUGIN_ROOT}", _PLUGIN.as_posix())
+    out = subprocess.run([_bash, "-c", script], cwd=tmp_path / "repo", capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60)
+    assert out.returncode != 0
+
+
+@_needs_bash
+@pytest.mark.parametrize(
+    "content",
+    [
+        b"#!/bin/sh\nmine\n",
+        # Names the guard, but is the repo's own hook: the marker counts on line 2 only.
+        b"#!/bin/sh\nmine\n# CLA guard: refuse a push that targets the default branch directly.\n",
+    ],
+)
+def test_a_foreign_pre_push_hook_is_left_alone_by_both_blocks(tmp_path: Path, content: bytes):
+    hook, run = _pre_push_repo(tmp_path)
+    hook.write_bytes(content)
+    assert run().startswith("exists (skipped):")
+    assert run("replace").startswith("not replaced")
+    assert hook.read_bytes() == content
+
+
+def test_the_shipped_hook_carries_the_marker_setup_looks_for():
+    """A reworded header would make every later install read as a foreign hook."""
+    assert _SHIPPED_HOOK.read_text(encoding="utf-8").splitlines()[1].startswith("# CLA guard: refuse a push")

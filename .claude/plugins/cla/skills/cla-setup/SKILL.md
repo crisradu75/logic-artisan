@@ -25,15 +25,28 @@ again whenever a skill reports missing or stale facts. A re-run on a set-up repo
 without a yes, bar the two unasked writes the contract below names.
 
 **The `pre-push` hook is a step you do by hand.** A plugin cannot install a git hook. Copy the
-plugin's `hooks/git/pre-push` to the repo's hooks folder and make it executable, skipping the copy
-when a hook is already there (the folder may be a tracked one such as `.husky`):
+plugin's `hooks/git/pre-push` to the repo's hooks folder and make it executable when no hook is
+there yet (the folder may be a tracked one such as `.husky`), and compare one that is:
 
 ```bash
 hooks="$(git rev-parse --git-path hooks)"
-if [ -e "$hooks/pre-push" ]; then echo "exists (skipped): $hooks/pre-push"; else cp "${CLAUDE_PLUGIN_ROOT}/hooks/git/pre-push" "$hooks/pre-push" && chmod +x "$hooks/pre-push" && echo "created: $hooks/pre-push"; fi
+src="${CLAUDE_PLUGIN_ROOT}/hooks/git/pre-push"
+dst="$hooks/pre-push"
+if [ ! -e "$dst" ]; then cp "$src" "$dst" && chmod +x "$dst" && echo "created: $dst"
+elif cmp -s "$src" "$dst"; then echo "current: $dst"
+elif [ ! -L "$dst" ] && sed -n 2p "$dst" | grep -q '^# CLA guard: refuse a push'; then echo "stale CLA copy: $dst"; diff "$dst" "$src" || [ $? -eq 1 ]
+else echo "exists (skipped): $dst"; fi
 ```
 
-When one exists, tell the user to merge the plugin's guard into it by hand.
+- `exists (skipped)`: the hook is not CLA's, or is a symlink. Leave it, and tell the user to merge
+  the plugin's guard into it by hand.
+- `stale CLA copy`: show the diff and ask whether to replace the hook, saying that any lines the
+  repo added to it would be lost. On a yes, and only then, run:
+
+```bash
+dst="$(git rev-parse --git-path hooks)/pre-push"
+if [ ! -L "$dst" ] && sed -n 2p "$dst" | grep -q '^# CLA guard: refuse a push'; then cp "${CLAUDE_PLUGIN_ROOT}/hooks/git/pre-push" "$dst" && chmod +x "$dst" && echo "replaced: $dst"; else echo "not replaced (not a CLA copy): $dst"; fi
+```
 
 The plugin itself (`SKILL.md` bodies, agents, hooks) arrives with the install and is never touched
 here: it is a read-only cache.
