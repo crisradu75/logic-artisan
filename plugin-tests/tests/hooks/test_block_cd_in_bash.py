@@ -233,7 +233,7 @@ def _run_payload(monkeypatch, capsys, command, teams=None, **fields):
     return code
 
 
-# requirement: guard-hooks / A cd inside a shell command is blocked
+# requirement: guard-hooks / A subagent may cd into a subdirectory
 def test_a_cd_is_blocked_in_the_main_session_and_allowed_in_a_subagent(monkeypatch, capsys):
     assert _run_payload(monkeypatch, capsys, "cd sub && pytest") == 2
     assert _run_payload(monkeypatch, capsys, "cd sub && pytest", agent_id="af137411c37b9a1eb") == 0
@@ -288,7 +288,7 @@ def test_a_word_that_only_contains_git_or_rm_does_not_keep_the_block(monkeypatch
     assert _run_payload(monkeypatch, capsys, command, agent_id="a1") == 0
 
 
-# requirement: guard-hooks / A cd inside a shell command is blocked
+# requirement: guard-hooks / A subagent may cd into a subdirectory
 @pytest.mark.parametrize(
     "command",
     [
@@ -315,6 +315,8 @@ def test_a_word_that_only_contains_git_or_rm_does_not_keep_the_block(monkeypatch
         "cd .? && mkdir y",
         "cd sub && cd .. && mkdir y",  # one bad target is enough
         "cd sub && (cd /abs && mkdir y)",
+        "CDPATH=..; cd other-repo && cp a b",  # the plain target resolves in the parent
+        "export CDPATH=/abs && cd other-repo && cp a b",
     ],
 )
 def test_a_subagent_cd_that_may_leave_the_directory_is_blocked(monkeypatch, capsys, command):

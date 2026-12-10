@@ -44,6 +44,8 @@ does not carry over to its next call. It still applies:
     drive letter, `~`, `$`, `-`, or no target): `guard-bash-text.py` resolves
     write targets from the call's directory, so after `cd ../other-repo` a
     `cp a b` would write outside the checkout without asking;
+  - when the command names `CDPATH`, which can send a plain relative target
+    elsewhere;
   - when agent teams are enabled (`CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS`): a
     teammate carries `agent_id` too, and its docs do not say its `cd` resets;
   - when the same command runs `git` or a delete: the destructive-git and
@@ -208,8 +210,11 @@ def _stays_below_cwd(command: str) -> bool:
     """Whether every `cd` in `command` names a relative directory with no `..` part.
 
     A whitelist: anything else (`/x`, `C:/x`, `~`, `$d`, `-`, no target, an escape,
-    a glob) does not match `_PLAIN_CD` or fails the test below.
+    a glob) does not match `_PLAIN_CD` or fails the test below. A command naming
+    `CDPATH` fails too: it makes `cd other-repo` search other directories.
     """
+    if "CDPATH" in command:
+        return False
     for word in _CD_ANYWHERE.finditer(command):
         plain = _PLAIN_CD.match(command, word.start())
         if not plain:
