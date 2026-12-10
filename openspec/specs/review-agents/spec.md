@@ -24,7 +24,7 @@ A skill that dispatches a pull-request reviewer SHALL save the change to a diff 
 
 ### Requirement: A reviewer can only read and search
 
-The plugin SHALL ship its own agent for each reviewer role it dispatches by name, able to read and search files and nothing else.
+The plugin SHALL ship its own agent for each reviewer role it dispatches under its own name, able to read and search files and nothing else.
 
 #### Scenario: A reviewer tries to change the tree
 
@@ -35,6 +35,20 @@ The plugin SHALL ship its own agent for each reviewer role it dispatches by name
 
 - **WHEN** a skill names a plugin reviewer to dispatch
 - **THEN** the plugin ships an agent of that name
+
+### Requirement: A protected change gets reviewers that can run commands
+
+A skill that dispatches pull-request reviewers SHALL use the plugin's read-only reviewers only for a change that touches no protected area, and the `pr-review-toolkit` reviewers, which hold a shell, for one that does or may.
+
+#### Scenario: A change to a guard hook
+
+- **WHEN** a pull request changes a guard hook
+- **THEN** its reviewers are the `pr-review-toolkit` ones
+
+#### Scenario: Not clear whether anything protected is touched
+
+- **WHEN** the dispatching skill cannot tell whether the change touches a protected area
+- **THEN** it dispatches the `pr-review-toolkit` reviewers
 
 ### Requirement: A review with no diff is not a clean review
 

@@ -29,15 +29,29 @@ Every agent we own is read-only (`Read`/`Grep`/`Glob` only) and pins a model in 
 The two haiku helpers are caller-scoped: they never guess a documentation surface or a symbol to
 check; the dispatching phase always supplies the exact list.
 
-**The reviewers are the plugin's own agents.** Dispatch `cla:code-reviewer`,
-`cla:silent-failure-hunter` and `cla:comment-analyzer`, passing `model:`
-on EVERY dispatch: the tier follows the diff's risk, which an agent file cannot know. The tier is the
-one "Review sizing by risk" below gives: `code-reviewer` `sonnet` at low risk and `opus` at high,
-`silent-failure-hunter` `opus`, `comment-analyzer` `sonnet`. A per-call `model` overrides the agent
-file's. A reviewer has no shell, so it cannot run git: the dispatching phase writes the change to a
-diff file outside the working tree and names its absolute path in the prompt, beside the diff-review
-rule (`_shared/references/subagent-brief.md` slot 3). A prompt with no diff file gives the reviewer
-nothing to review.
+## Which reviewers: read-only or full-tool
+
+Each PR reviewer role exists twice. Which one to dispatch depends on whether the change touches a
+protected area: what "What is protected" in `blocking-findings.md` names, or a guard hook.
+
+| The diff | Dispatch | Its tools |
+|---|---|---|
+| touches no protected area | `cla:code-reviewer`, `cla:silent-failure-hunter`, `cla:comment-analyzer`, `cla:pr-test-analyzer`, `cla:type-design-analyzer` | read and search only; cheaper |
+| touches a protected area | `pr-review-toolkit:code-reviewer`, `pr-review-toolkit:silent-failure-hunter`, `pr-review-toolkit:comment-analyzer`, `pr-review-toolkit:pr-test-analyzer`, `pr-review-toolkit:type-design-analyzer` | Bash and Edit too, so it can run a command to check a finding |
+
+**Unsure means protected.** Judge it from the diff before the first dispatch. A later pass is judged
+on the diff it reviews, and moves to the full-tool set when that diff touches a protected area; it
+does not move back. This chooses the agent only: "Review sizing by risk" below still chooses the
+roles and models. It covers pull-request reviews; `project-review` reviews no change and uses
+`cla:repo-reviewer`.
+
+Pass `model:` on EVERY dispatch: the tier follows the diff's risk, which an agent file cannot know.
+`code-reviewer` runs on `sonnet` at low risk and `opus` at high, `silent-failure-hunter` on `opus`,
+`comment-analyzer` on `sonnet`. A per-call `model` overrides the agent file's. Either set gets the
+change the same way: the dispatching phase writes it to a diff file outside the working tree and
+names its absolute path in the prompt, beside the diff-review rule
+(`_shared/references/subagent-brief.md` slot 3). For a full-tool reviewer that rule is the only
+thing that stops a git command or an edit.
 
 ## Routing table
 
@@ -46,9 +60,9 @@ nothing to review.
 | Propose authoring, Review verdict, Revise triage | inline (session) | session | main loop — escalate-up (Propose authoring + verdict seconding of RETHINK or Critical-bearing FIX FIRST ONLY; triage stays at session model) when session < Opus |
 | Review Step-2 fact-gathering offload (large changes) | haiku | inherited | `${CLAUDE_PLUGIN_ROOT}/agents/fact-gatherer.md` |
 | Cross-PR / `.claude/`-meta doc-staleness sweep | haiku | inherited | `${CLAUDE_PLUGIN_ROOT}/agents/doc-sweeper.md` |
-| Revise R1 — `code-reviewer`, `silent-failure-hunter` | per "Review sizing by risk" below (opus on a high-risk diff; `model:` is passed on every dispatch) | inherited (medium only on the opted-in `Workflow` path) | `Agent`; `cla:code-reviewer`, `cla:silent-failure-hunter` (`Workflow` `agent()` only if opted in) |
+| Revise R1 — `code-reviewer`, `silent-failure-hunter` | per "Review sizing by risk" below (opus on a high-risk diff; `model:` is passed on every dispatch) | inherited (medium only on the opted-in `Workflow` path) | `Agent`; the set "Which reviewers" above gives (`Workflow` `agent()` only if opted in) |
 | Revise R1 — `pr-test-analyzer`, `type-design-analyzer`, `plugin-dev:skill-reviewer` | sonnet; `plugin-dev:skill-reviewer` on a prose-dominant diff per "Review sizing by risk" below | inherited (medium only on the opted-in `Workflow` path) | `Agent` (`Workflow` `agent()` only if opted in) |
-| Revise R1 — `comment-analyzer` | sonnet | inherited (medium only on the opted-in `Workflow` path) | `Agent`; `cla:comment-analyzer` (`Workflow` `agent()` only if opted in) |
+| Revise R1 — `comment-analyzer` | sonnet | inherited (medium only on the opted-in `Workflow` path) | `Agent`; the set "Which reviewers" above gives (`Workflow` `agent()` only if opted in) |
 | Implement big-mechanical delegate (sized trigger — see SKILL.md Implement), the Revise fix-delegate, and any other agent that implements | per "The implementer's model" in "Review sizing by risk" below, by the work's risk | inherited | `Agent(model:)` |
 | `multi-spec` Phase 3 per-change proposal authoring | opus: authoring sets the premise every later phase builds on, the same tier as Propose authoring's escalate-up | inherited | `Agent(subagent_type: "claude", model:)`, one call per change |
 | Revise round ≥2 (scoped fix-diff) | round 1's reviewers and tiers, at its final level and never lower; see "Review sizing by risk" below | inherited | `Agent(model:)` |
@@ -128,10 +142,9 @@ the files that steer an agent against everything else. The definition (files tha
 wherever they live) is the one in "Review sizing by risk" above. Keep this recipe in step with the
 prose-dominant row of `spec-to-pr` Revise.
 
-All six Revise agents are dispatched by their full registered `subagent_type`:
-`cla:code-reviewer`, `cla:silent-failure-hunter`,
-`cla:comment-analyzer`, `cla:pr-test-analyzer`,
-`cla:type-design-analyzer` and `plugin-dev:skill-reviewer`; the run-log ledger key stays the **bare** name for the first five (see
+All six Revise agents are dispatched by their full registered `subagent_type`: the five reviewer
+roles with the prefix "Which reviewers" above gives, and `plugin-dev:skill-reviewer`. The run-log
+ledger key stays the **bare** name for the first five (see
 `${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/run-log-schema.md`) since `plugin-dev:skill-reviewer` has no bare form.
 
 ## Review-agent dispatch (shared: spec-to-pr Review + review-change + project-review)

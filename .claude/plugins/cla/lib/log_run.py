@@ -126,8 +126,8 @@ FLAG = _leaf(lambda v: isinstance(v, str) and len(v) > 2 and v.startswith("--")
 SPEC_TO_PR_PHASES = ("Precheck", "Propose", "Review", "Implement", "Test", "Ship",
                      "Revise", "Archive", "Handoff")
 STATUSES = ("ok", "warn", "skip", "fail")
-# The keys of `revise_findings_by_tier`: the bare id for the five plugin reviewers
-# — not the `cla:` form passed to `Agent` — and the prefixed one
+# The keys of `revise_findings_by_tier`: the bare id for the five reviewer roles
+# — not the prefixed form passed to `Agent` — and the prefixed one
 # for the skill reviewer, which has no bare form. One spelling per agent, so the
 # retro's per-agent yield never splits one agent across two keys.
 REVISE_AGENTS = ("code-reviewer", "silent-failure-hunter", "pr-test-analyzer",

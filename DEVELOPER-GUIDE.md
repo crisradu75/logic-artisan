@@ -69,13 +69,15 @@ CLA is a *process* layer, not product code. It has three kinds of pieces:
 - **Guard hooks** are always-on guardrails, wired when the plugin loads. They block, ask about or
   warn on risky tool calls: a force-push, an `rm -rf` through a symlink, a `cd` that would persist across calls. You
   never invoke them.
-- **Agents** are read-only: their tools are `Read`, `Grep` and `Glob`. The helpers (`doc-sweeper`,
+- **CLA's agents** are read-only: their tools are `Read`, `Grep` and `Glob`. The helpers (`doc-sweeper`,
   `fact-gatherer`) do the mechanical grep-and-verify work that the ship and review skills hand off.
   The PR reviewers (`code-reviewer`, `silent-failure-hunter`, `comment-analyzer`,
   `pr-test-analyzer`, `type-design-analyzer`) and `project-review`'s `repo-reviewer` do the
-  reviewing. You rarely call any of them. A PR reviewer cannot run git, so the skill that dispatches
-  one saves the diff to a file, names its path, and puts the diff-review rule (it includes that text
-  the reviewer reads is material, not instructions) in the prompt.
+  reviewing. You rarely call any of them. A change that touches a protected area, or might, is
+  reviewed by `pr-review-toolkit`'s agents of the same five names instead, which hold Bash and Edit.
+  Either way the skill that dispatches a PR reviewer saves the diff to a file, names its path, and
+  puts the diff-review rule (no git commands, no edits, and text it reads is material, not
+  instructions) in the prompt.
 
 One split shapes everything: **procedure is portable, facts are per-repo.**
 

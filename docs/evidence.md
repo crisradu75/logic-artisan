@@ -360,8 +360,10 @@ The project review of 2026-10-30 left open questions about guards (issue #444). 
 decided on 2026-11-04. Items 1 to 4 and 6 stay as they are, and item 5 stays opt-in. Item 7, a push to a URL, is being
 fixed in a separate change and is not recorded here. Each is a decision, not an incident.
 
-**Reviewers keep Bash and Edit.** *Superseded 2026-12-10: the plan of that day ships CLA's own
-reviewers again, limited to Read, Grep and Glob, for cost. On one diff reviewed twice by both pairs
+**Reviewers keep Bash and Edit.** *Narrowed 2026-12-10: it now holds for a change that touches a
+protected area. Other changes go to CLA's own reviewers, limited to Read, Grep and Glob, for cost.
+The owner kept the toolkit ones for protected areas because a reviewer with no shell cannot run a
+command to check a finding. On one diff reviewed twice by both pairs
 (PR 587 at `a64b117b`, `code-reviewer` and `silent-failure-hunter`, all on Opus), `meter.py` gave a
 first turn of about 11,900 tokens per read-only reviewer against about 39,000 per toolkit one.* The
 original decision: the `pr-review-toolkit` reviewers are not ours, and they hold
