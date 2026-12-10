@@ -617,7 +617,9 @@ The published plugin; everything here ships to an installing repo:
 .claude/plugins/cla/
   .claude-plugin/plugin.json   manifest
   plugin.json                  GitHub Copilot CLI (Agent Plugins 1.0) manifest, smoke-tested with CLI 1.0.105
-  agents/                      doc-sweeper, fact-gatherer (mechanical helpers other skills delegate to)
+  agents/                      doc-sweeper, fact-gatherer (mechanical helpers other skills delegate to);
+                               the read-only reviewers code-reviewer, silent-failure-hunter,
+                               comment-analyzer, pr-test-analyzer, type-design-analyzer, repo-reviewer
   com.github.copilot/agents/   the same agents for GitHub Copilot CLI, generated from agents/
   com.github.copilot/hooks/    the Copilot CLI wiring for the guard hooks (hooks.json)
   com.github.copilot/COPILOT.md  the Copilot writing-style text a repo copies into its own instructions

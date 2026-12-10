@@ -36,6 +36,15 @@ The plugin SHALL ship its own agent for each reviewer role it dispatches by name
 - **WHEN** a skill names a plugin reviewer to dispatch
 - **THEN** the plugin ships an agent of that name
 
+### Requirement: A review with no diff is not a clean review
+
+A reviewer whose diff file is missing, unreadable, empty or holds no hunk SHALL reply that no diff was reviewed, and the skill that dispatched it SHALL treat that reply as a failed dispatch instead of a review with no findings.
+
+#### Scenario: The diff file is empty
+
+- **WHEN** a reviewer is given a diff file with nothing in it
+- **THEN** it replies that no diff was reviewed, and the run does not count the pull request as reviewed clean
+
 ### Requirement: A reviewer makes no git or file changes
 
 A skill that dispatches a pull-request reviewer SHALL tell the reviewer in its brief to run no git command and edit no file.

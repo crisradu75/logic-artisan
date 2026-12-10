@@ -58,6 +58,27 @@ def site_problems(name: str, text: str, *, dispatches: bool) -> list[str]:
     return found
 
 
+# requirement: review-agents / A review with no diff is not a clean review
+@pytest.mark.parametrize("name", _REVIEWERS + _NARROW)
+@pytest.mark.parametrize("folder, suffix", [("agents", ".md"), ("com.github.copilot/agents", ".agent.md")])
+def test_a_reviewer_with_no_readable_diff_says_so(name: str, folder: str, suffix: str) -> None:
+    text = _flat((_PLUGIN / folder / (name + suffix)).read_text(encoding="utf-8"))
+    assert "the file is missing, unreadable or empty, or holds no hunk" in text
+    assert "reply `no diff reviewed: <reason>` and stop" in text
+    assert "Do not return an empty findings list in its place" in text
+
+
+# requirement: review-agents / A review with no diff is not a clean review
+@pytest.mark.parametrize("path, phrase", [
+    ("spec-to-pr/references/revise.md", "is a failed dispatch, not `found: 0`"),
+    ("spec-to-pr/references/revise.md", "results.filter(r => r && !r.no_diff)"),
+    ("lite-pr/SKILL.md", "A reply of `no diff reviewed` is a failed dispatch, not a clean review."),
+    ("autopilot/SKILL.md", "the PR was not reviewed, so write `review: unresolved`"),
+])
+def test_every_dispatcher_treats_no_diff_as_a_failed_dispatch(path: str, phrase: str) -> None:
+    assert phrase in _flat((_SKILLS / path).read_text(encoding="utf-8"))
+
+
 # requirement: review-agents / A reviewer makes no git or file changes
 @pytest.mark.parametrize("name", sorted(_SITES))
 def test_each_dispatch_site_carries_the_rule_names_the_plugin_agents_and_passes_a_model(name: str) -> None:

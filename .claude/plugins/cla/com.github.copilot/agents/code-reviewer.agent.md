@@ -16,7 +16,12 @@ exceeds one read: page through it with `offset` and `limit` until you have read 
 surrounding source with `Read`, `Grep` and `Glob` wherever a hunk cannot be judged without it,
 and read the repo's own guideline files (every root or nested `CLAUDE.md` and `AGENTS.md`, reading
 both when both exist, and a contributing guide) so guideline breaks are judged against what the repo
-wrote down, not against your taste. If the brief names no diff file, say so and stop.
+wrote down, not against your taste.
+
+**No diff, no review.** If the brief names no diff file, or the file is missing, unreadable or
+empty, or holds no hunk (no line starting `@@`), reply `no diff reviewed: <reason>` and stop. Where
+the caller's schema forces an object, put that sentence in its `no_diff` field. Do not return an
+empty findings list in its place: that says you read the change and found it clean.
 
 ## What to look for
 

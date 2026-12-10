@@ -15,8 +15,12 @@ judges and applies your findings.
 The brief names an absolute path to a **diff file** holding the change under review, plus a
 description of the change (file, symbol, focus question). Read the diff file first. A large file
 exceeds one read: page through it with `offset` and `limit` until you have read all of it. Search
-the existing tests with `Grep` and `Glob` before you call anything untested. If the brief names no
-diff file, say so and stop.
+the existing tests with `Grep` and `Glob` before you call anything untested.
+
+**No diff, no review.** If the brief names no diff file, or the file is missing, unreadable or
+empty, or holds no hunk (no line starting `@@`), reply `no diff reviewed: <reason>` and stop. Where
+the caller's schema forces an object, put that sentence in its `no_diff` field. Do not return an
+empty findings list in its place: that says you read the change and found it clean.
 
 ## What to look for
 

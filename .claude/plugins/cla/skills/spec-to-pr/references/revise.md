@@ -60,12 +60,12 @@ On a diff the caller judges to touch a protected area, each prompt also asks for
 //   "plugin-dev:skill-reviewer". `model` is set on every entry.
 //   Each prompt names its diff file's absolute path (never the diff text) and carries the
 //   diff-review rule above.
-// FINDINGS_SCHEMA: object {findings: [{severity:"Critical"|"Important"|"Suggestion", file, line, summary}], hunks?: [{path, line, verdict}]}
+// FINDINGS_SCHEMA: object {findings: [{severity:"Critical"|"Important"|"Suggestion", file, line, summary}], no_diff?: string, hunks?: [{path, line, verdict}]}
 //   — an OBJECT wrapping the array, so each result exposes r.findings below.
 const results = await parallel(DISPATCHES.map(d => () =>
   agent(d.prompt, {agentType: d.agent, model: d.model, effort: d.effort, schema: FINDINGS_SCHEMA})
 ));
-const reported = results.filter(Boolean);
+const reported = results.filter(r => r && !r.no_diff);  // a reviewer that read no diff did not report
 // dedupe: group by (file, line); keep the HIGHEST-severity entry per group and append any
 // distinct summaries from dropped entries — a Critical is never displaced by a lower-severity
 // duplicate, and no distinct issue text is lost.
@@ -75,7 +75,8 @@ return {findings, hunks: reported.flatMap(r => r.hunks ?? []), launched: DISPATC
 
 - **Completeness (mandatory).** On the `Agent` path, count the returns against the dispatches. On the `Workflow` path, if `reported < launched`, a reviewer dropped out. Read `<transcriptDir>/journal.jsonl` — the `transcriptDir` the `Workflow` result reports — which records each agent's actual return; the top-level summary alone is not trustworthy (it has reported a retried agent as failed). Re-dispatch ONLY the agents the journal confirms never returned, individually via `Agent`, before triage. One that still does not return → Revise **`warn`**, reason `"revise fan-out shortfall: {reported} of {launched} reviewers reported"`, captured for Handoff. A crashed reviewer never vanishes silently.
 - **Round 1 always happens.** Direct `Agent` dispatch is the default path and needs no note. If an opted-in `Workflow` call **fails** (errors, is killed, malformed script), dispatch the same table via direct `Agent` calls (explicit `model:`) → **`warn`**, reason `"workflow fan-out failed — fell back to Agent dispatches"`. A reviewer `Agent` call that returns nothing is re-dispatched once, then recorded as above; a re-dispatch after an empty return is a fresh one (`${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/subagent-brief.md`, "Correcting a reply").
-- An **empty `findings` array** from any agent is accepted at face value (`found: 0` for that agent); do not re-dispatch to fish for findings.
+- **`no diff reviewed`** (the reply, or `no_diff` set) is a failed dispatch, not `found: 0`. Check that the diff file exists and holds the change, save it again if not, and re-dispatch that agent once. One that says it again counts as not returned: the shortfall **`warn`** above, and the PR was not reviewed by it.
+- An **empty `findings` array** from an agent that read its diff is accepted at face value (`found: 0` for that agent); do not re-dispatch to fish for findings.
 - Triage, verification, fixes and commits stay in the main loop below; the fan-out (`Agent` or `Workflow`) only produces the findings list.
 
 ## Docs currency (round 1, beside the reviewers)
@@ -107,7 +108,7 @@ On a resume, if you cannot tell whether the previous round's fixes touched a pro
 - **You name the resource**, concretely: "every call site of `<function>`", "every branch of `<function>` that returns the args tuple", "every place `<key>` is read from config". You hold the finding and the remedy; an agent holds a diff.
 - **You grant repo search.** A sibling instance is outside the diff file, so for this question alone the prompt says: read and grep the repository freely (with `Read`, `Grep` and `Glob`, still no git command) to answer this question, under the read-only discipline in `${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/subagent-brief.md` slot 3.
 - **The enumeration is the deliverable:** every other instance, and per instance whether the defect is present there. An empty enumeration is a stated result — "no other instance exists" — never a skipped step.
-- **The return cites its search:** the command or paths scanned, then the list, then a verdict per instance. Nothing found returns `enumerated: no other instance of <the named resource>; searched: <the command>`. **An enumeration with no search behind it is not an empty result — it is a missing one.**
+- **The return cites its search:** the `Grep` pattern and paths searched, then the list, then a verdict per instance. Nothing found returns `enumerated: no other instance of <the named resource>; searched: <the Grep pattern and path>`. **An enumeration with no search behind it is not an empty result — it is a missing one.**
 
 Skip the question on the two rounds it does not fit: a round entered on an empty `PREV_FIX_SHA` or diff (the full-PR fallback), and a rejection-only re-entry dispatched against open findings. It raises no cap.
 
