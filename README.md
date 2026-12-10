@@ -136,6 +136,9 @@ numbers move as the code does; re-run the commands rather than quoting them.
    `pr-review-toolkit` and `commit-commands` install with CLA. The list, with which skill needs
    which, is in
    [the plugin README](.claude/plugins/cla/README.md#install-these-first--cla-calls-out-to-them-and-cannot-substitute-for-them).
+   Updating from 2.6.0 or earlier needs Claude Code 2.1.319 or later; on an older one, if CLA
+   stops loading, re-run `claude plugin install cla@cris-logic-artisan` with your original
+   `--scope`, or install both plugins yourself.
 2. **Install CLA into the repo:**
 
    ```bash

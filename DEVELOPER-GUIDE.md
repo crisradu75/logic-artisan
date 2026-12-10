@@ -434,6 +434,11 @@ CLA installs *into* a repo, scoped to that project, not globally. In the repo th
    On a machine that has never run an interactive Claude Code session, add Anthropic's marketplace
    first: `claude plugin marketplace add anthropics/claude-plugins-official`.
 
+   Updating from 2.6.0 or earlier, `claude plugin update` installs those two only on Claude Code
+   2.1.319 or later. On an older version without them, CLA does not load after the update: re-run
+   `claude plugin install cla@cris-logic-artisan` with the `--scope` you installed it with, or
+   install both plugins yourself at that scope.
+
 2. **Install CLA from the marketplace.** You get a snapshot pinned to an exact release tag:
 
    ```bash
