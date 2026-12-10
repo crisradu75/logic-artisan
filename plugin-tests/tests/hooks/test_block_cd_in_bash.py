@@ -215,6 +215,143 @@ def test_malformed_payload_does_not_block(monkeypatch, capsys):
     assert mod.main() == 0
 
 
+# ---------------------------------------------------------------- subagents
+
+
+def _run_payload(monkeypatch, capsys, command, teams=None, **fields):
+    import io
+    import json as _json
+
+    if teams is None:
+        monkeypatch.delenv("CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS", raising=False)
+    else:
+        monkeypatch.setenv("CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS", teams)
+    payload = {"tool_name": "Bash", "tool_input": {"command": command}, **fields}
+    monkeypatch.setattr("sys.stdin", io.StringIO(_json.dumps(payload)))
+    code = mod.main()
+    capsys.readouterr()
+    return code
+
+
+# requirement: guard-hooks / A subagent may cd into a subdirectory
+def test_a_cd_is_blocked_in_the_main_session_and_allowed_in_a_subagent(monkeypatch, capsys):
+    assert _run_payload(monkeypatch, capsys, "cd sub && pytest") == 2
+    assert _run_payload(monkeypatch, capsys, "cd sub && pytest", agent_id="af137411c37b9a1eb") == 0
+
+
+@pytest.mark.parametrize(
+    "fields",
+    [
+        {"agent_id": None},
+        {"agent_id": ""},
+        {"agent_id": "  "},
+        {"agent_id": 7},
+        {"agent_id": True},
+        {"agent_id": ["a1"]},
+        {"agent_id": {"id": "a1"}},
+        {"agent_type": "reviewer"},  # a `claude --agent` main session has this alone
+        {"agentId": "a1"},
+    ],
+)
+def test_a_missing_or_malformed_agent_id_keeps_the_block(monkeypatch, capsys, fields):
+    assert _run_payload(monkeypatch, capsys, "cd sub && pytest", **fields) == 2
+
+
+@pytest.mark.parametrize("teams, code", [("1", 2), ("true", 2), ("0", 0), ("false", 0), ("", 0)])
+def test_agent_teams_keep_the_block(monkeypatch, capsys, teams, code):
+    """A teammate carries `agent_id` too, and nothing says its `cd` resets."""
+    assert _run_payload(monkeypatch, capsys, "cd sub && pytest", teams=teams, agent_id="a1") == code
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "cd other && git reset --hard",
+        "cd other && git.exe clean -fd",
+        "cd other && /usr/bin/git checkout -- .",
+        "cd build && rm -rf link/",
+        "cd build; Remove-Item -Recurse -Force link",
+        "cd build; ri -r -fo link",
+        'cd build && bash -c "rm -rf link/"',
+    ],
+)
+def test_a_subagent_cd_ahead_of_git_or_a_delete_is_still_blocked(monkeypatch, capsys, command):
+    """Those guards resolve paths from the call's directory, not from where the `cd` goes."""
+    assert _run_payload(monkeypatch, capsys, command, agent_id="a1") == 2
+
+
+@pytest.mark.parametrize(
+    "command",
+    ["cd digits && ls", "cd .github && cat x", "cd alarm && npm run format", "cd x && python delta.py"],
+)
+def test_a_word_that_only_contains_git_or_rm_does_not_keep_the_block(monkeypatch, capsys, command):
+    assert _run_payload(monkeypatch, capsys, command, agent_id="a1") == 0
+
+
+# requirement: guard-hooks / A subagent may cd into a subdirectory
+@pytest.mark.parametrize(
+    "command",
+    [
+        "cd ../other-repo && cp a b",
+        "cd .. && echo x > sibling/f",
+        "cd /abs && mkdir y",
+        "cd C:/other && mkdir y",
+        "cd C:\\other && mkdir y",
+        "cd ~ && mkdir y",
+        "cd ~/x && mkdir y",
+        "cd $HOME && mkdir y",
+        'cd "$d" && mkdir y',
+        'cd "../x" && mkdir y',
+        "cd '/abs' && mkdir y",
+        "cd - && mkdir y",
+        "cd -P sub && mkdir y",
+        "cd -- .. && mkdir y",
+        "cd && mkdir y",
+        "cd sub; cd; mkdir y",
+        "cd sub/../.. && mkdir y",
+        "cd sub/'..'/.. && mkdir y",
+        "cd .\\./x && mkdir y",
+        "cd \\\n.. && mkdir y",
+        "cd .? && mkdir y",
+        "cd sub && cd .. && mkdir y",  # one bad target is enough
+        "cd sub && (cd /abs && mkdir y)",
+        "CDPATH=..; cd other-repo && cp a b",  # the plain target resolves in the parent
+        "export CDPATH=/abs && cd other-repo && cp a b",
+    ],
+)
+def test_a_subagent_cd_that_may_leave_the_directory_is_blocked(monkeypatch, capsys, command):
+    """The write guard resolves targets from the call's directory, not from where the `cd` goes."""
+    assert _run_payload(monkeypatch, capsys, command, agent_id="a1") == 2
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "cd sub",
+        "cd ./sub/deeper; ls",
+        "cd sub/ && ls",
+        'cd "my dir" && ls',
+        "cd 'sub' || exit 1",
+        "cd sub>/dev/null && ls",
+        "cd sub 2>/dev/null; ls",
+        "cd sub\nls",
+        "cd a && cd b && ls",
+        "cd ..cache && ls",  # a name that starts with dots is not the parent
+    ],
+)
+def test_a_subagent_cd_into_a_directory_below_is_allowed(monkeypatch, capsys, command):
+    assert _run_payload(monkeypatch, capsys, command, agent_id="a1") == 0
+
+
+@pytest.mark.parametrize("tool_name", ["PowerShell", "bash", "", None])
+def test_only_a_bash_call_gets_the_stand_down(monkeypatch, capsys, tool_name):
+    assert _run_payload(monkeypatch, capsys, "cd sub && ls", agent_id="a1", tool_name=tool_name) == 2
+
+
+def test_redefining_cd_is_blocked_in_a_subagent_too(monkeypatch, capsys):
+    assert _run_payload(monkeypatch, capsys, "cd() { :; }", agent_id="a1") == 2
+
+
 # ---------------------------------------------------------------- linear time
 
 

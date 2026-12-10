@@ -34,8 +34,27 @@ the same way. That is deliberately NOT covered here — this hook owns `cd`, and
 general "no shadowing any guarded command" check belongs in the dispatcher if the
 evasion ever recurs against another guard. One real offense, one narrow fix.
 
+IN A SUBAGENT the directive rule stands down for a Bash `cd` into a directory
+below the current one. Claude Code puts `agent_id` in the hook input only for a
+call made inside a subagent (or an in-process teammate), and a subagent's `cd`
+does not carry over to its next call. It still applies:
+  - when `agent_id` is missing, empty or not a string;
+  - when the tool is not Bash: the target check below reads Bash syntax only;
+  - when any `cd` target is not a plain relative path without `..` (absolute, a
+    drive letter, `~`, `$`, `-`, or no target): `guard-bash-text.py` resolves
+    write targets from the call's directory, so after `cd ../other-repo` a
+    `cp a b` would write outside the checkout without asking;
+  - when the command names `CDPATH`, which can send a plain relative target
+    elsewhere;
+  - when agent teams are enabled (`CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS`): a
+    teammate carries `agent_id` too, and its docs do not say its `cd` resets;
+  - when the same command runs `git` or a delete: the destructive-git and
+    recursive-delete guards read paths from the call's directory, so a `cd` ahead
+    of them would have them check the wrong place.
+The shadowing rule applies everywhere.
+
 Exit codes:
-  0 — allow (no cd detected, or cd only inside quoted text)
+  0 — allow (no cd detected, cd only inside quoted text, or a subagent's cd)
   2 — block with stderr explaining the rule
 
 This hook is best-effort: a sufficiently adversarial heredoc or process
@@ -46,6 +65,7 @@ substitution can still slip a cd past it, but the common offenses
 from __future__ import annotations
 
 import json
+import os
 import re
 import sys
 
@@ -169,6 +189,54 @@ def cd_outside_quotes(cmd: str) -> bool:
     )
 
 
+_AGENT_TEAMS_ENV = "CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS"
+# `git`, or a delete command by any name `block-unsafe-recursive-delete.py` knows, as a
+# word anywhere in the command, quoted or not: a false match only keeps the block.
+_READS_CALL_DIRECTORY = re.compile(
+    r"(?<![\w.])(?:git|rm|rmdir|rd|del|erase|ri|remove-item)(?![\w-])", re.IGNORECASE
+)
+
+
+# Every `cd` word, quoted or not, and the one form of it a subagent may run: a single
+# plain or simply-quoted target, then the end of that command.
+_CD_ANYWHERE = re.compile(r"(?<![\w.-])cd(?![\w.-])")
+_PLAIN_CD = re.compile(
+    r"cd[ \t]+(?:(?P<quote>['\"])(?P<quoted>[\w./ +@-]+)(?P=quote)|(?P<bare>[\w./+@-]+))"
+    r"(?=[ \t]*(?:$|[;&|)}\r\n]|\d*>))"
+)
+
+
+def _stays_below_cwd(command: str) -> bool:
+    """Whether every `cd` in `command` names a relative directory with no `..` part.
+
+    A whitelist: anything else (`/x`, `C:/x`, `~`, `$d`, `-`, no target, an escape,
+    a glob) does not match `_PLAIN_CD` or fails the test below. A command naming
+    `CDPATH` fails too: it makes `cd other-repo` search other directories.
+    """
+    if "CDPATH" in command:
+        return False
+    for word in _CD_ANYWHERE.finditer(command):
+        plain = _PLAIN_CD.match(command, word.start())
+        if not plain:
+            return False
+        target = plain.group("quoted") or plain.group("bare")
+        if target.startswith(("/", "-")) or ".." in target.split("/"):
+            return False
+    return True
+
+
+def subagent_may_cd(payload: dict, command: str) -> bool:
+    """Whether the directive rule stands down for this call (see the module docstring)."""
+    if payload.get("tool_name") != "Bash":
+        return False
+    agent_id = payload.get("agent_id")
+    if not isinstance(agent_id, str) or not agent_id.strip():
+        return False
+    if os.environ.get(_AGENT_TEAMS_ENV, "").strip().lower() not in ("", "0", "false"):
+        return False
+    return _stays_below_cwd(command) and not _READS_CALL_DIRECTORY.search(command)
+
+
 def main() -> int:
     try:
         payload = json.load(sys.stdin)
@@ -189,13 +257,14 @@ def main() -> int:
             file=sys.stderr,
         )
         return 2
-    if not cd_outside_quotes(command):
+    # `command` came out of `payload`, so it is a dict here.
+    if not cd_outside_quotes(command) or subagent_may_cd(payload, command):
         return 0
     print(
         "blocked: shell command contains `cd`; the working dir is already the "
         "project root and `cd` persists across calls, breaking subsequent commands. "
-        "Use absolute paths or pass the working dir to the inner tool instead. "
-        "(hook: block-cd-in-bash.py)",
+        "Use absolute paths or pass the working dir to the inner tool instead "
+        "(`git -C <dir>` for git). (hook: block-cd-in-bash.py)",
         file=sys.stderr,
     )
     return 2

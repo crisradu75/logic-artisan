@@ -163,6 +163,15 @@ def test_copilot_pretooluse_denies_a_blocked_call_with_a_reason(tmp_path):
     assert "block-cd-in-bash.py" in decision["permissionDecisionReason"]
 
 
+def test_copilot_pretooluse_blocks_a_cd_even_with_an_agent_id(tmp_path):
+    """The Claude Code subagent stand-down does not reach Copilot."""
+    adapter = _PLUGIN / "hooks" / "copilot-pretooluse.py"
+    event = {**_pre_event("Bash", {"command": "cd sub && ls"}, tmp_path), "agent_id": "a1"}
+    result = _run_hook(adapter, event, tmp_path, extra_env={"CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS": ""})
+    assert result.returncode == 0, result.stderr
+    assert json.loads(result.stdout)["permissionDecision"] == "deny"
+
+
 def test_copilot_pretooluse_preserves_a_destructive_git_confirmation(tmp_path):
     adapter = _PLUGIN / "hooks" / "copilot-pretooluse.py"
     result = _run_hook(

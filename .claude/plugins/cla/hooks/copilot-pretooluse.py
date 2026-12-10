@@ -192,6 +192,10 @@ def main() -> int:
     if not isinstance(event.get("cwd"), str) or not event["cwd"]:
         return _deny("CLA guard received no working directory; refusing the call.")
 
+    # `agent_id` lets the cd guard stand down because a Claude Code subagent's
+    # `cd` does not carry over. Nothing says that of Copilot, so it is dropped.
+    event.pop("agent_id", None)
+
     try:
         root = _plugin_root()
         code, stdout_text, stderr_text, not_run = _dispatch(

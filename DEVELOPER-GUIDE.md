@@ -330,7 +330,7 @@ and `warn-agent-dispatch` and `warn-agent-reply-format` on their own before and 
 
 | Severity | Hook | Fires on |
 |---|---|---|
-| **Block**: the call does not run | `block-cd-in-bash` | a `cd`, which persists across calls (the working directory is already the repo root; use absolute paths) |
+| **Block**: the call does not run | `block-cd-in-bash` | a `cd`, which persists across calls (the working directory is already the repo root; use absolute paths). A subagent's (the hook input has `agent_id`) Bash `cd` into a directory below (relative, no `..`) is allowed, since it does not persist, unless the same command runs git or a delete, or agent teams are enabled |
 | | `block-unsafe-recursive-delete` | a recursive, forced delete (`rm -rf`, `Remove-Item -Recurse -Force`) whose target is itself a symlink or junction, which would delete the real files behind it |
 | | `block-worktree-path-escape` | a Write or Edit outside the current worktree (section 7) |
 | | `block-dishonest-commit` | a `git commit` whose message ends in a `Measured-by: none` trailer (it certifies a check nobody ran), or an `--allow-empty` commit with a `fix: review round N` subject; any other `--allow-empty` only warns. Silent for a mention in the body and for a commit inside another command's heredoc |
