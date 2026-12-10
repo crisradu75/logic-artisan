@@ -23,7 +23,8 @@ and the warning reaches Claude as `additionalContext` beside it.
 Bad input is silent: input that is not JSON, not an object, not an Agent call,
 or with no usable `tool_input` exits 0 with no output. It does not reach a
 `Workflow` script's `agent()` calls, which are not Agent tool calls. The hook runs no subprocess and reads no
-file, and every pattern is linear in the prompt's length.
+file, and every pattern is linear in the prompt's length. A warning is counted in the guard firing
+log (`_firing_log.py`).
 """
 
 from __future__ import annotations
@@ -42,6 +43,13 @@ _DIFF_HEADER = re.compile(r"^[ \t]*diff --git \S", re.MULTILINE)
 _NONE_RECORDED_SLOT = re.compile(r"protected areas? \(\s*`?\(none recorded\)`?\s*\)")
 
 _TAG = "[warn-agent-dispatch]"
+
+# Guarded: the firing log only counts, so a log that cannot load changes no decision.
+try:
+    from _firing_log import log_firing
+except Exception:  # noqa: BLE001 -- see above
+    def log_firing(hook_file: str) -> None:
+        return None
 
 
 def _missing_model(tool_input: dict) -> bool:
@@ -102,6 +110,7 @@ def main() -> int:
                 "additionalContext": "\n\n".join(found),
             }
         }))
+        log_firing(__file__)
     return 0
 
 

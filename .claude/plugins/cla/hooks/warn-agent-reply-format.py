@@ -37,7 +37,7 @@ there reaches the subagent; that is why this hook reads the Agent result first.
 Bad input is silent: input that is not JSON, not an object, not an Agent call,
 or with no usable `tool_input` or `tool_response` exits 0 with no output. The
 hook runs no subprocess and reads no file, and each check is linear in the
-reply's length.
+reply's length. A warning is counted in the guard firing log (`_firing_log.py`).
 """
 
 from __future__ import annotations
@@ -65,6 +65,13 @@ _FACT_FIELD = re.compile(
 _FACT_FIELD_IN_PROMPT = "Fact corrections:"
 
 _TAG = "[warn-agent-reply-format]"
+
+# Guarded: the firing log only counts, so a log that cannot load changes no decision.
+try:
+    from _firing_log import log_firing
+except Exception:  # noqa: BLE001 -- see above
+    def log_firing(hook_file: str) -> None:
+        return None
 
 _HANDBACK_NOTE = (
     " If this agent handed its report back through SubagentHandback, this result holds "
@@ -140,6 +147,7 @@ def main() -> int:
                 "additionalContext": "\n\n".join(found),
             }
         }))
+        log_firing(__file__)
     return 0
 
 

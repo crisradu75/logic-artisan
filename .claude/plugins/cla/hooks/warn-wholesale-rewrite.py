@@ -47,6 +47,13 @@ import subprocess
 import sys
 from pathlib import Path
 
+# Guarded: the firing log only counts, so a log that cannot load changes no decision.
+try:
+    from _firing_log import log_firing
+except Exception:  # noqa: BLE001 -- see above
+    def log_firing(hook_file: str) -> None:
+        return None
+
 # Below this the file is too small for a "shrink" to mean anything -- trimming a
 # stub, tightening a short list. In words, so it tracks content and not wrapping.
 MIN_BASELINE_WORDS = 150
@@ -264,6 +271,7 @@ def main() -> int:
             "additionalContext": msg,
         }
     }))
+    log_firing(__file__)
     return 0
 
 

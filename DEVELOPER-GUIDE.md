@@ -354,6 +354,12 @@ characters as Python decodes them from stdin, which on Windows can exceed the te
 count (`MAX_SCANNED_COMMAND_CHARS`): guard cost grows with size, and a hook killed at the 15 s
 timeout lets the call through.
 
+**How often a guard asks or warns is in a local log.** The transcript records a block but not an
+ask or a warning, so each of those appends the time and the hook's name, nothing else, to
+`cla.io/guard-log/firings.log` under `CLAUDE_PROJECT_DIR` (`hooks/_firing_log.py`). The folder
+carries its own `.gitignore`, a repo with no `cla.io/` gets no log, and a failure to write it
+changes no decision. Count a rule's firings with `grep -c ' ask-destructive-git$' cla.io/guard-log/firings.log`.
+
 `ask-destructive-git` matters more than it looks. The launcher runs `--permission-mode auto`, which
 turns off the usual confirmations, so this hook is what brings one back. Section 6 covers its
 `ALLOW_PR_MERGE` hatch.

@@ -116,6 +116,13 @@ try:
 except Exception:  # noqa: BLE001 -- see above
     _guard_parts = None
 
+# Guarded: the firing log only counts, so a log that cannot load changes no decision.
+try:
+    from _firing_log import log_firing
+except Exception:  # noqa: BLE001 -- see above
+    def log_firing(hook_file: str) -> None:
+        return None
+
 # True after `main()` or `_fail_closed` asked because a guard could NOT run on
 # this call (an enforcing hook that failed to load or crashed, or the library
 # itself), as opposed to a guard that ran and asked. Claude Code reads only the
@@ -293,6 +300,7 @@ def main() -> int:
             "permissionDecision": "ask",
             "permissionDecisionReason": oversize,
         }}))
+        log_firing(__file__)
         return 0
     deadline = Deadline()
     part_inputs, unread_parts = _part_inputs(stdin_text)
@@ -301,6 +309,8 @@ def main() -> int:
     skipped: list[str] = []
     errored = False
     errored_enforcing: list[str] = []
+    # The hooks that asked or warned, logged after this call's answer is written.
+    fired: list[str] = []
 
     for filename in _HOOK_FILES:
         cost = HOOK_WORST_CASE_SECONDS.get(filename, 0.0)
@@ -331,6 +341,8 @@ def main() -> int:
                     sys.stderr.write(compose_output(warnings, must_keep=result.stderr))
                 except Exception:  # noqa: BLE001
                     sys.stderr.write(result.stderr)
+                for name in fired:
+                    log_firing(name)
                 return 2
 
             warning = result.stderr.rstrip("\n")
@@ -341,6 +353,9 @@ def main() -> int:
             if ask and ask not in said:
                 said.add(ask)
                 asks.append(ask)
+            # A crashed hook's traceback is not a firing.
+            if not result.errored and (warning.strip() or ask) and filename not in fired:
+                fired.append(filename)
             # The next run is on a part: a skippable hook needs room for it too.
             if (
                 filename in _SKIPPABLE_HOOKS
@@ -417,6 +432,10 @@ def main() -> int:
     # almost never the useful one. Exiting 1 to "report" a failed hook would
     # therefore cost more information than it conveys; the failure is reported
     # as context instead, where it arrives whole.
+    # An ask of the dispatcher's own is a firing too.
+    if unread_parts or errored_enforcing:
+        fired.append(__file__)
+
     reason = compose_output(asks) if asks else ""
     context = compose_output(warnings) if warnings else ""
     if not reason and not context:
@@ -436,6 +455,8 @@ def main() -> int:
     # expanded it, which sends the whole thing to a file instead. The advisory
     # context is the part that shrinks; the ask reason is held whole.
     print(fit_json_payload(_payload, context))
+    for name in fired:
+        log_firing(name)
     return 0
 
 

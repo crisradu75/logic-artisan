@@ -4,7 +4,7 @@
 
 **Serves:** maintainers whose agents run commands and writes in a repo that installs the plugin.
 
-The risky actions the plugin warns about without blocking them.
+The risky actions the plugin warns about without blocking them, and the local count of how often a guard asks or warns.
 
 ## Requirements
 
@@ -160,3 +160,30 @@ The guard hooks SHALL warn, without blocking, when a commit that concludes a mer
 
 - **WHEN** the resolution replaces a line the other side added with a different one
 - **THEN** the commit goes ahead with a warning naming that line and asking for a deliberate drop to be stated in the commit message
+
+### Requirement: An ask or a warning is counted locally
+
+When a guard asks or warns and the repo the session started in has a `cla.io/` folder, the guard hooks SHALL add one line to a local log there holding the time and the guard's name, and no command text.
+
+#### Scenario: A guard asks
+
+- **WHEN** an agent runs a command a guard asks about
+- **THEN** the log gains a line with the time and that guard's name, and nothing of the command
+
+### Requirement: The firing log stays out of git
+
+The guard hooks SHALL keep the firing log where git ignores it without the repo changing its own ignore rules, and SHALL create nothing in a repo that has no `cla.io/` folder.
+
+#### Scenario: Status after a warning
+
+- **WHEN** a guard has warned in a repo that has a `cla.io/` folder
+- **THEN** git status shows no new file
+
+### Requirement: A logging failure changes no decision
+
+A guard's block, ask or warning SHALL be the same whether or not the firing log can be written.
+
+#### Scenario: The log cannot be written
+
+- **WHEN** something else sits where the log belongs and a guard asks
+- **THEN** the user is asked exactly as they would have been
