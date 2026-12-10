@@ -18,6 +18,23 @@ the pull request that made them. Releases before 2.0.0 are in the git tags;
   CLI it is degraded and untested.
   ([#586](https://github.com/crisradu75/logic-artisan/pull/586))
 
+### Changed
+
+- **Installing CLA now installs `pr-review-toolkit` and `commit-commands`.** `plugin.json` declares
+  them as dependencies, and CLA does not load, guard hooks included, while either is missing or
+  disabled. Updating from 2.6.0 needs Claude Code 2.1.319 or later; on an older version, if CLA stops
+  loading, re-run `claude plugin install cla@cris-logic-artisan` with your original `--scope`, or
+  install both plugins yourself.
+  ([#589](https://github.com/crisradu75/logic-artisan/pull/589))
+
+### Fixed
+
+- **The `cd` guard lets a subagent `cd` into a subdirectory in Bash**, where it does not persist,
+  unless the same command runs git or a delete, or agent teams are enabled.
+  ([#587](https://github.com/crisradu75/logic-artisan/pull/587))
+- **`cla-setup` offers to replace a stale push guard.** Re-run it in each repo after updating.
+  ([#588](https://github.com/crisradu75/logic-artisan/pull/588))
+
 ## [2.6.0] — 2026-11-21
 
 ### Added

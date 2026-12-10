@@ -328,6 +328,12 @@ Bash/PowerShell matcher, 4 on Edit/Write); `warn-wholesale-rewrite` runs on its 
 and `warn-agent-dispatch` and `warn-agent-reply-format` on their own before and after an Agent call:
 **18 leaf hooks**, in three severities.
 
+**The guards catch mistakes; they are not the security boundary.** They read the text of a tool
+call, so a determined or confused command can get past them. The boundary is the git `pre-push`
+hook and GitHub rulesets (both below). `pre-push` covers pushes from a clone that has it installed,
+and its own override flags skip it. A ruleset is enforced by GitHub, whatever the machine pushing
+has installed, and the repo owner has to set it: the plugin does not.
+
 | Severity | Hook | Fires on |
 |---|---|---|
 | **Block**: the call does not run | `block-cd-in-bash` | a `cd`, which persists across calls (the working directory is already the repo root; use absolute paths). A subagent's (the hook input has `agent_id`) Bash `cd` into a directory below (relative, no `..`) is allowed, since it does not persist, unless the same command runs git or a delete, or agent teams are enabled |

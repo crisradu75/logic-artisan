@@ -51,7 +51,8 @@ where it is specified.
   declares.
 - **Guardrails always on.** Seventeen hooks block, ask about or warn on risky tool calls: a
   force-push or a rebase of pushed commits, an `rm -rf` through a symlink, a broad `git add`, a
-  secret in a checkpoint, a commit that claims a check nobody ran, a file rewritten shorter.
+  secret in a checkpoint, a commit that claims a check nobody ran, a file rewritten shorter. They
+  catch mistakes; the security boundary is the git `pre-push` hook and GitHub rulesets.
 - **Portable procedure, local facts.** The plugin carries only steps that work in any repo. Each
   repo's commands, paths and ports live in its own `cla.io/project-facts.md`.
 - **It learns.** `codify-learnings` turns a session's failures into fixes, and `spec-to-pr-retro`
