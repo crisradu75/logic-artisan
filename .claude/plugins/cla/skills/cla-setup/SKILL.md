@@ -34,7 +34,7 @@ src="${CLAUDE_PLUGIN_ROOT}/hooks/git/pre-push"
 dst="$hooks/pre-push"
 if [ ! -e "$dst" ]; then cp "$src" "$dst" && chmod +x "$dst" && echo "created: $dst"
 elif cmp -s "$src" "$dst"; then echo "current: $dst"
-elif [ ! -L "$dst" ] && sed -n 2p "$dst" | grep -q '^# CLA guard: refuse a push'; then echo "stale CLA copy: $dst"; diff "$dst" "$src" || true
+elif [ ! -L "$dst" ] && sed -n 2p "$dst" | grep -q '^# CLA guard: refuse a push'; then echo "stale CLA copy: $dst"; diff "$dst" "$src" || [ $? -eq 1 ]
 else echo "exists (skipped): $dst"; fi
 ```
 

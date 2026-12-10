@@ -270,6 +270,17 @@ def test_a_stale_cla_hook_is_shown_and_replaced_only_by_the_second_block(tmp_pat
 
 
 @_needs_bash
+def test_a_diff_that_cannot_run_fails_the_compare_block(tmp_path: Path):
+    """`diff` exits 1 for "they differ" and 2 for "I could not compare"; only 1 is expected."""
+    hook, _ = _pre_push_repo(tmp_path)
+    hook.write_bytes(_STALE_HOOK)
+    block = re.findall(r"```bash\n(.*?)```", _section("**The `pre-push` hook is a step", "The plugin itself"), re.DOTALL)[0]
+    script = "diff() { return 2; }\n" + block.replace("${CLAUDE_PLUGIN_ROOT}", _PLUGIN.as_posix())
+    out = subprocess.run([_bash, "-c", script], cwd=tmp_path / "repo", capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60)
+    assert out.returncode != 0
+
+
+@_needs_bash
 @pytest.mark.parametrize(
     "content",
     [
