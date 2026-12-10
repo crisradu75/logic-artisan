@@ -34,12 +34,22 @@ The guard hooks SHALL block, with the reason, a recursive force delete whose tar
 
 ### Requirement: A cd inside a shell command is blocked
 
-The guard hooks SHALL block, with the reason, a `cd` inside a shell command.
+The guard hooks SHALL block, with the reason, a `cd` inside a shell command, except in a Claude Code subagent, whose `cd` does not carry over to its next command. A subagent's `cd` stays blocked in a command that also runs git or a delete, and while agent teams are enabled.
 
 #### Scenario: A command that changes directory
 
-- **WHEN** an agent runs a shell command that holds `cd`
+- **WHEN** the main session runs a shell command that holds `cd`
 - **THEN** the command is blocked and the agent is told to use absolute paths
+
+#### Scenario: A subagent changes directory
+
+- **WHEN** a subagent runs `cd sub && pytest`
+- **THEN** the command runs
+
+#### Scenario: A subagent changes directory ahead of git or a delete
+
+- **WHEN** a subagent runs `cd ../other && git reset --hard`
+- **THEN** the command is blocked
 
 ### Requirement: A command too large to scan asks first
 
