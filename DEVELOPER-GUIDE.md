@@ -329,10 +329,12 @@ and `warn-agent-dispatch` and `warn-agent-reply-format` on their own before and 
 **18 leaf hooks**, in three severities.
 
 **The guards catch mistakes; they are not the security boundary.** They read the text of a tool
-call, so a determined or confused command can get past them. The boundary is the git `pre-push`
-hook and GitHub rulesets (both below). `pre-push` covers pushes from a clone that has it installed,
-and its own override flags skip it. A ruleset is enforced by GitHub, whatever the machine pushing
-has installed, and the repo owner has to set it: the plugin does not.
+call, so a determined or confused command can get past them. For pushes to the default branch and
+release tags, the server-side boundary is a GitHub ruleset: GitHub enforces it whatever the pushing
+machine has installed, and the repo owner has to set it, because the plugin does not. The git
+`pre-push` hook (below) is a local backstop you install in each clone; git's `--no-verify` skips it,
+and the `ALLOW_PUSH_TO_MAIN=1` and `ALLOW_TAG_REWRITE=1` environment variables each lift one of its
+refusals. Nothing here sandboxes any other command.
 
 | Severity | Hook | Fires on |
 |---|---|---|

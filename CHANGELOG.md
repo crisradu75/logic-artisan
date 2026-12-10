@@ -32,7 +32,7 @@ the pull request that made them. Releases before 2.0.0 are in the git tags;
 - **The `cd` guard lets a subagent `cd` into a subdirectory in Bash**, where it does not persist,
   unless the same command runs git or a delete, or agent teams are enabled.
   ([#587](https://github.com/crisradu75/logic-artisan/pull/587))
-- **`cla-setup` offers to replace a stale push guard.** Re-run it in each repo after updating.
+- **`cla-setup` offers to replace a stale push guard.** Re-run it in each clone after updating.
   ([#588](https://github.com/crisradu75/logic-artisan/pull/588))
 
 ## [2.6.0] — 2026-11-21

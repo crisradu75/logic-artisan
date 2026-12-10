@@ -49,10 +49,12 @@ where it is specified.
   OpenSpec proposal (a written spec of the change), a pre-build review and `spec-to-pr`. Batches of either run unattended.
 - **Review built in.** Every PR gets an automated review pass, sized by the risk the change
   declares.
-- **Guardrails always on.** Seventeen hooks block, ask about or warn on risky tool calls: a
+- **Guardrails always on.** Eighteen hooks block, ask about or warn on risky tool calls: a
   force-push or a rebase of pushed commits, an `rm -rf` through a symlink, a broad `git add`, a
   secret in a checkpoint, a commit that claims a check nobody ran, a file rewritten shorter. They
-  catch mistakes; the security boundary is the git `pre-push` hook and GitHub rulesets.
+  catch mistakes and sandbox nothing. For pushes to the default branch and release tags, the
+  server-side boundary is a GitHub ruleset the repo owner has to set; the git `pre-push` hook is a
+  local backstop you install.
 - **Portable procedure, local facts.** The plugin carries only steps that work in any repo. Each
   repo's commands, paths and ports live in its own `cla.io/project-facts.md`.
 - **It learns.** `codify-learnings` turns a session's failures into fixes, and `spec-to-pr-retro`
