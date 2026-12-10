@@ -15,6 +15,7 @@ the pull request that made them. Releases before 2.0.0 are in the git tags;
   the shared pre-merge checks, spends at most two fix rounds on a blocking finding, and resumes from
   its run notes. Only a typed command starts it, and it never releases or deploys. On GitHub Copilot
   CLI it is degraded and untested.
+  ([#586](https://github.com/crisradu75/logic-artisan/pull/586))
 
 ## [2.6.0] — 2026-11-21
 
