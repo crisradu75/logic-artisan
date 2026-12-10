@@ -21,9 +21,13 @@ has the rest.
 
 ## Install these first — CLA calls out to them and cannot substitute for them
 
-`plugin.json` has no field for declaring a dependency, so **nothing installs these for you and
-nothing warns when one is missing.** A phase that needs an absent plugin simply cannot run, which
-reads as CLA being broken.
+**`pr-review-toolkit` and `commit-commands` install with CLA**: `plugin.json` declares them as
+dependencies from `claude-plugins-official`, and CLA does not load, guard hooks included, while
+either is missing or disabled. On a machine that has not yet run an interactive Claude Code
+session, add that marketplace first: `claude plugin marketplace add anthropics/claude-plugins-official`.
+
+**OpenSpec and `plugin-dev` you install yourself.** Nothing warns when one is missing, and a phase
+that needs it cannot run, which reads as CLA being broken.
 
 | Dependency | Reached by | How hard |
 |---|---|---|

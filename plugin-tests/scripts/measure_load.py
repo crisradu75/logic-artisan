@@ -10,11 +10,10 @@ Three numbers, each with a fixed rule so a before/after compares like with like:
   output style with `force-for-plugin` true, plus the `description:` of every
   skill the model can invoke on its own (skills with `disable-model-invocation`
   true are not listed) and every agent.
-- **Per skill** — `SKILL.md` (loaded whole on invocation) and its *reachable* set:
-  every `references/*.md` the skill names, followed transitively. Reachable is an
-  upper bound — a reference read only on a rare branch still counts — so moving
-  text from SKILL.md into a reference lowers the first number and leaves the
-  second unchanged, which is the evidence that nothing was dropped.
+- **Per skill** — `SKILL.md` (loaded whole on invocation). `--skill` also lists
+  every `references/*.md` it names, followed transitively. No total is given:
+  most references reach most others, so it came out near the whole plugin for
+  nearly every skill.
 - **Profiles** — the files a typical run actually reads, curated in `PROFILES`
   because "read on every run" is a judgement about prose no regex can make. Each
   entry names the file whose text forces the read, and `check_profiles` fails
@@ -194,10 +193,8 @@ def skill_load(root: Path) -> dict[str, dict]:
     result = {}
     for skill_md in sorted(root.glob("skills/*/SKILL.md")):
         refs = reachable(skill_md, root)
-        body = count_words(skill_md)
         result[skill_md.parent.name] = {
-            "skill_md": body,
-            "reachable": body + sum(count_words(p) for p in refs),
+            "skill_md": count_words(skill_md),
             "references": {
                 p.relative_to(root).as_posix(): count_words(p) for p in sorted(refs)
             },
@@ -251,9 +248,9 @@ def _print_summary(data: dict) -> None:
     print(f"  descriptions ({len(session['descriptions'])} listed): "
           f"{sum(session['descriptions'].values())}")
     print()
-    print(f"{'skill':<20} {'SKILL.md':>9} {'reachable':>10}")
+    print(f"{'skill':<20} {'SKILL.md':>9}")
     for name, row in data["skills"].items():
-        print(f"{name:<20} {row['skill_md']:>9} {row['reachable']:>10}")
+        print(f"{name:<20} {row['skill_md']:>9}")
     print()
     print("Profiles (typical run):")
     for name, row in data["profiles"].items():
@@ -262,7 +259,7 @@ def _print_summary(data: dict) -> None:
 
 def _print_skill(data: dict, name: str) -> None:
     row = data["skills"][name]
-    print(f"{name}: SKILL.md {row['skill_md']}, reachable {row['reachable']}")
+    print(f"{name}: SKILL.md {row['skill_md']}")
     for rel, words in sorted(row["references"].items(), key=lambda kv: -kv[1]):
         print(f"  {words:>6}  {rel}")
     if name in data["profiles"]:

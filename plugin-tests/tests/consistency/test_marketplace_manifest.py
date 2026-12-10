@@ -124,6 +124,27 @@ def test_the_plugin_manifest_is_loadable_and_versioned():
     assert version and version[0].isdigit(), f"unusable version {version!r}"
 
 
+def test_every_dependency_is_one_the_catalog_allows():
+    """A cross-marketplace dependency missing from the catalog's allowlist still installs the
+    plugin, which then fails to load, guard hooks and all."""
+    dependencies = json.loads(_PLUGIN_JSON.read_text(encoding="utf-8"))["dependencies"]
+    allowed = _manifest().get("allowCrossMarketplaceDependenciesOn", [])
+    for dependency in dependencies:
+        assert dependency["marketplace"] in allowed, (
+            f"{dependency['name']} comes from {dependency['marketplace']!r}, which "
+            "marketplace.json does not list in allowCrossMarketplaceDependenciesOn"
+        )
+
+
+# requirement: plugin-distribution / Required plugins install with it
+def test_the_plugin_declares_the_plugins_its_skills_cannot_run_without():
+    dependencies = json.loads(_PLUGIN_JSON.read_text(encoding="utf-8"))["dependencies"]
+    assert {(d["name"], d["marketplace"]) for d in dependencies} == {
+        ("pr-review-toolkit", "claude-plugins-official"),
+        ("commit-commands", "claude-plugins-official"),
+    }
+
+
 def test_the_plugin_declares_its_own_repository():
     """`/cla:report-upstream` reads this to know where to file an issue, and
     refuses to guess a slug when it is absent — portable core must not name a

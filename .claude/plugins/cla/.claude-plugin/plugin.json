@@ -6,5 +6,9 @@
   "author": {
     "name": "Cris Radu"
   },
-  "repository": "https://github.com/crisradu75/logic-artisan"
+  "repository": "https://github.com/crisradu75/logic-artisan",
+  "dependencies": [
+    { "name": "pr-review-toolkit", "marketplace": "claude-plugins-official" },
+    { "name": "commit-commands", "marketplace": "claude-plugins-official" }
+  ]
 }

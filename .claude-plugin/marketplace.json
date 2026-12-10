@@ -6,6 +6,7 @@
     "name": "Cris Radu",
     "url": "https://github.com/crisradu75"
   },
+  "allowCrossMarketplaceDependenciesOn": ["claude-plugins-official"],
   "plugins": [
     {
       "name": "cla",
