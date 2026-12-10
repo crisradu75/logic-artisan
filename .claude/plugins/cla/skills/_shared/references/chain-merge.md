@@ -126,6 +126,10 @@ out `DIRTY` at step 5 has run the gate once already, and runs it again on the re
 costs less than reading a merge state before the remote checks have settled. A skill may run checks
 of its own before these.
 
+**One exception, for `/cla:autopilot` only:** it replaces step 3 with "The test gate before a merge"
+in its own `SKILL.md`, which runs targeted tests for a change outside the protected areas. Its other
+steps are these. `multi-lite` and `multi-pr` run step 3 as written.
+
 1. **The PR is this chain's and open on the recorded head, and so is the checkout.** Run
    `python3 "${CLAUDE_PLUGIN_ROOT}/skills/_shared/scripts/chain_check.py" before-merge --notes <run notes> --id <id> --base <base-branch>`. Exit 0 →
    continue. Exit 1 → do not merge; the reason is the one its first line prints. Exit 2 → do not

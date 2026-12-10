@@ -12,8 +12,9 @@ the pull request that made them. Releases before 2.0.0 are in the git tags;
 
 - **`/cla:autopilot` takes a whole scope to done without supervision.** It asks every question up
   front, routes each item to `spec-to-pr`, `lite-pr` or a direct edit, merges every PR that passes
-  the shared pre-merge checks, spends at most two fix rounds on a blocking finding, and resumes from
-  its run notes. Only a typed command starts it, and it never releases or deploys. On GitHub Copilot
+  the shared pre-merge checks (with targeted tests instead of the full gate, except for a protected
+  area or a change no targeted test covers, plus one full run at the end), spends at most two fix
+  rounds on a blocking finding, and resumes from its run notes. Only a typed command starts it, and it never releases or deploys. On GitHub Copilot
   CLI it is degraded and untested.
   ([#586](https://github.com/crisradu75/logic-artisan/pull/586))
 

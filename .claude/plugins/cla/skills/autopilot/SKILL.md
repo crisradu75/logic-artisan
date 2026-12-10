@@ -85,7 +85,8 @@ what they mean in `${CLAUDE_PLUGIN_ROOT}/skills/multi-lite/references/bootstrap-
 Update the file as each thing happens, not at the end. It is local, ignored working state.
 
 **Resume.** Before the opening gate, look for an unfinished notes file for this scope and reuse it. A new
-session shows its recorded answers and asks once to confirm them, then picks up at the first
+session shows its recorded answers and asks once to confirm them, drops any `merging stopped`
+header line (a host's refusal belongs to the session that met it), then picks up at the first
 unfinished item. An item with a `pr_number` is checked with `chain_check.py resume` before anything
 else touches it, per "Record the head" in `chain-merge.md`; the outcomes are those of step 2 of
 `${CLAUDE_PLUGIN_ROOT}/skills/multi-lite/references/candidate-loop.md`. A lost notes file means PRs
@@ -93,30 +94,59 @@ found on GitHub have no recorded head, so they are left open.
 
 ## 4. Each item, one at a time, in dependency order
 
-1. Skip it if anything it depends on did not merge. An unmerged change that moves shared
-   environment state skips every later item.
+1. Skip it if anything it depends on did not merge, or if an unmerged change moves shared
+   environment state (from the plan, or from the PR's own files, below).
 2. Update `<base-branch>` as step 3 of `candidate-loop.md` does, including its dependency check.
 3. Run it:
    - `spec-to-pr` → `Skill(cla:spec-to-pr, args="<change name or description>")`
    - `lite-pr` → `Skill(cla:lite-pr, args="<one concrete line>")`
-   - `direct` → bundle trivial edits into one small branch and PR, or add one to a related item's
-     branch before that PR merges (then run `chain_check.py fix-pushed`). Make the edit, run the
+   - `direct` → bundle trivial edits into one small branch and PR. Make the edit, run the
      quickest test that reads the file, run `git_state.py`, commit the named paths, push, open the
-     PR. A trivial edit never goes straight to `<base-branch>`.
+     PR. A trivial edit never goes straight to `<base-branch>`. One may instead ride with a related
+     item that has not run yet, named in the description its skill gets, so that item's review
+     covers it. Once a branch has been reviewed, nothing unrelated is added to it.
 4. Record `branch`, `pr_number` and `head_sha` ("Record the head").
-5. Settle the review. Count the blocking findings still open from the reviewers' own reports, as
-   step 6 of `candidate-loop.md` does; for `spec-to-pr`, its open and rejected-remedy findings
-   count too. Fix blocking findings only, each shown to work as step 7 there describes, then run
-   `chain_check.py fix-pushed`. Minor findings go to `TODO.md`.
-6. Merge it through "Pre-merge checks" to "If `gh pr merge` exits non-zero" in `chain-merge.md`.
-   Those checks include the full test gate (the one `lite-pr`'s Test phase defines) on the exact
-   head, which is also a protected change's own full run. While iterating on a fix, run only the
-   targeted tests.
+5. Settle the review. A PR no sub-skill reviewed (`direct`, or one this skill opened itself) first
+   gets one review pass, sized by "Review sizing by risk" in
+   `${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/model-routing.md`:
+   `pr-review-toolkit:comment-analyzer` for a docs-only diff, `pr-review-toolkit:code-reviewer`
+   otherwise, dispatched as `lite-pr`'s Review phase says. Then count the blocking findings still
+   open from the reviewers' own reports, as step 6 of `candidate-loop.md` does; for `spec-to-pr`,
+   its open and rejected-remedy findings count too. Record them in `deferred` and under
+   `## Deferred findings`. Fix blocking findings only, each shown to work as step 7 there
+   describes, then run `chain_check.py fix-pushed`. Minor findings go to `TODO.md`. Write
+   `review: clean` when no blocking finding is left open, else `review: unresolved` with the
+   reason; a resume depends on it.
+6. Merge it through "Pre-merge checks" to "If `gh pr merge` exits non-zero" in `chain-merge.md`,
+   with one exception: the test gate below replaces its step 3. Every other check there applies as
+   written.
+
+### The test gate before a merge
+
+Run it on exactly `head_sha`, with the tree clean, using the commands `lite-pr`'s Test phase reads.
+Take the first line that matches the PR's whole diff:
+
+| The PR | Run |
+|---|---|
+| Changes no source-affecting path (as that Test phase defines it) | nothing; record `gate skipped: no source-affecting paths` |
+| Changes source, and the repo names no test commands | nothing, and do not merge: `full gate unavailable` |
+| Touches a protected area | its own full run (smoke, then full) |
+| Has targeted tests: the test files it added or edited, plus those that import or read a path it changed | smoke, then those tests |
+| Anything else: no targeted test exists, or you cannot tell which tests cover it | the full run |
+
+A gate with nothing to run is not a pass, and when in doubt run the full suite. Red → do not merge.
+A `direct` PR takes the same table. Write what ran beside the row's status. While iterating on a
+fix, run only the targeted tests.
 
 **Two fix rounds per item, at most**, counting review findings and a red gate together. Stop after
 the first if the same failure comes back. **A PR with an unfixed blocking finding is never merged:**
 it stays open, with the reason in its row, and its dependents are skipped. A conflicting PR is left
 open too, not rebased.
+
+**Before marking any PR not merged**, whatever the reason, check what it really changes, as step 8a
+of `candidate-loop.md` does (`gh pr diff <pr> --name-only`), and record what the answer rests on. A
+migration, shared seed data or a provisioning script, or a failed command, means it moves shared
+environment state whatever the plan said: every later item is skipped.
 
 ### What the sub-skills would ask
 
@@ -132,6 +162,9 @@ Nobody is there to answer, so:
   `git_state.py` exit is one of the stops above.
 
 ## 5. Finish
+
+A follow-up PR opened here gets a row, a review and a merge the same way as an item: steps 4 to 6
+of section 4.
 
 1. Run the full test gate once on the updated `<base-branch>`. Red → a follow-up fix PR ("A fix
    needed after a merge" in `chain-merge.md`), with the same two-round limit. Still red → the run

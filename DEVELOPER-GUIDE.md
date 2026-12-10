@@ -263,8 +263,8 @@ dependency-first, unattended:
 ```
 
 **Where CLA merges.** The single-change skills stop at an opened PR. A chainer must land a
-dependency before the changes that build on it. Both chainers, and `autopilot` below, merge the
-same way, from one shared reference (`skills/_shared/references/chain-merge.md`), through the `ask-destructive-git` guard:
+dependency before the changes that build on it. Both chainers, and `autopilot` below (which tests
+less before a merge), merge from one shared reference (`skills/_shared/references/chain-merge.md`), through the `ask-destructive-git` guard:
 
 ```
 ALLOW_PR_MERGE=1 gh pr merge <#> --squash --delete-branch --match-head-commit <head>
@@ -296,11 +296,14 @@ whatever the allowlist says. Either chainer then stops merging for the rest of t
 `/cla:autopilot <plan-or-description>` takes a whole scope to done (with no argument, the scope
 comes from the conversation). It reads all of it, asks every question up front, then sends each item
 down the path its stakes call for: `spec-to-pr`, `lite-pr`, or a direct edit for a typo or a doc
-line. It merges **every** PR that passes, protected areas included, through the same pre-merge checks
-as the chainers; a PR with a blocking finding it could not fix in two rounds stays open, and what
-depends on it is skipped. It finishes with one full test run, a cleanup of its own branches and a
-report of what it decided on its own and what it left for you. It never releases or deploys. Run it
-again after an interruption and it resumes from its run notes. On GitHub Copilot it works in a
+line. It merges **every** PR that passes, protected areas included, through the chainers' pre-merge
+checks with one difference: before a merge it runs only the tests that cover the changed files. A
+change to a protected area gets its own full run, and so does one with no such tests; one more full
+run closes the whole scope, and a failure there gets a fix PR. A PR with a blocking finding it
+could not fix in two rounds stays open, and what depends on it is skipped. It finishes with a
+cleanup of its own branches and a report of what it decided on its own and what it left for you. It
+never releases or deploys. Run it again after an interruption and it resumes from its run notes. On
+GitHub Copilot it works in a
 degraded, untested form: one item at a time, no independent reviewers.
 
 ## 7. Parallel and safe: worktrees
