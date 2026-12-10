@@ -118,7 +118,8 @@ found on GitHub have no recorded head, so they are left open.
    describes, then run `chain_check.py fix-pushed`. Minor findings go to `TODO.md`. Write
    `review: clean` when no blocking finding is left open, else `review: unresolved` with the
    reason; a resume depends on it. A reviewer's `no diff reviewed` is a failed dispatch, not a
-   review with no findings: where one still stands after the retry, here or in a sub-skill's report,
+   review with no findings. Where one still stands after the retry, or a dispatched reviewer did not
+   return at all (a reviewer shortfall), here or in a sub-skill's report,
    the PR was not reviewed, so write `review: unresolved`.
 6. Merge it through "Pre-merge checks" to "If `gh pr merge` exits non-zero" in `chain-merge.md`,
    with one exception: the test gate below replaces its step 3. Every other check there applies as

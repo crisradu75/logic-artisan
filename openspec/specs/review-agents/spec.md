@@ -59,6 +59,15 @@ A reviewer whose diff file is missing, unreadable, empty or holds no hunk SHALL 
 - **WHEN** a reviewer is given a diff file with nothing in it
 - **THEN** it replies that no diff was reviewed, and the run does not count the pull request as reviewed clean
 
+### Requirement: A pull request a reviewer did not read is not merged unattended
+
+A skill that merges pull requests unattended SHALL leave a pull request unmerged when a reviewer dispatched for it replied that no diff was reviewed, or did not return, however few findings the other reviewers reported.
+
+#### Scenario: One reviewer of two read nothing
+
+- **WHEN** one reviewer reports no blocking finding and the other twice replies that no diff was reviewed
+- **THEN** the run does not merge the pull request and reports it as not reviewed
+
 ### Requirement: A reviewer makes no git or file changes
 
 A skill that dispatches a pull-request reviewer SHALL tell the reviewer in its brief to run no git command and edit no file.

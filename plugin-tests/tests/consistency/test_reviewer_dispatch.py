@@ -81,6 +81,27 @@ def test_every_dispatcher_treats_no_diff_as_a_failed_dispatch(path: str, phrase:
     assert phrase in _flat((_SKILLS / path).read_text(encoding="utf-8"))
 
 
+# requirement: review-agents / A pull request a reviewer did not read is not merged unattended
+@pytest.mark.parametrize("path, phrases", [
+    ("multi-lite/references/candidate-loop.md", (
+        "still replied `no diff reviewed` after its re-dispatch, or did not return at all (a reviewer shortfall)",
+        "leave `deferred` empty whatever the other reviewers found, so step 7 writes `review: unresolved`",
+    )),
+    ("multi-pr/references/change-loop.md", (
+        "**A review that did not happen blocks the merge under EVERY policy too.**",
+        "still replied `no diff reviewed` after its re-dispatch, or did not return at all",
+        "**do not run step 5's merge for this change**",
+    )),
+    ("autopilot/SKILL.md", (
+        "or a dispatched reviewer did not return at all (a reviewer shortfall)",
+        "the PR was not reviewed, so write `review: unresolved`",
+    )),
+])
+def test_every_unattended_merge_stops_on_a_reviewer_that_did_not_report(path: str, phrases: tuple) -> None:
+    text = _flat((_SKILLS / path).read_text(encoding="utf-8"))
+    assert [p for p in phrases if p not in text] == []
+
+
 # requirement: review-agents / A reviewer makes no git or file changes
 @pytest.mark.parametrize("name", sorted(_SITES))
 def test_each_dispatch_site_carries_the_rule_names_the_plugin_agents_and_passes_a_model(name: str) -> None:
