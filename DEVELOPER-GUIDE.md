@@ -437,14 +437,22 @@ Utilities for any phase:
 
 CLA installs *into* a repo, scoped to that project, not globally. In the repo that will use it:
 
-1. **Install the plugins CLA depends on.** CLA orchestrates other plugins, and `plugin.json` has no
-   way to declare a dependency, so nothing installs them and nothing warns when one is missing. A
-   phase that needs an absent plugin cannot run, which looks like CLA being broken. OpenSpec and
-   `pr-review-toolkit` are required, `commit-commands` on the light path, `plugin-dev` in some
-   cases. **Which skill needs which, and how hard:**
+1. **Check what CLA depends on.** CLA orchestrates other plugins. Installing CLA also installs
+   `pr-review-toolkit` and `commit-commands`, which `plugin.json` declares as dependencies; CLA does
+   not load while either is missing or disabled. OpenSpec and, in some cases, `plugin-dev` you
+   install yourself, and nothing warns when one is missing. **Which skill needs which, and how
+   hard:**
    [the plugin's own README](.claude/plugins/cla/README.md#install-these-first--cla-calls-out-to-them-and-cannot-substitute-for-them).
    The list lives only there, because that file is the one an installing repo receives, and copies
    of it drifted before.
+
+   On a machine that has never run an interactive Claude Code session, add Anthropic's marketplace
+   first: `claude plugin marketplace add anthropics/claude-plugins-official`.
+
+   Updating from 2.6.0 or earlier, `claude plugin update` installs those two only on Claude Code
+   2.1.319 or later. On an older version without them, CLA does not load after the update: re-run
+   `claude plugin install cla@cris-logic-artisan` with the `--scope` you installed it with, or
+   install both plugins yourself at that scope.
 
 2. **Install CLA from the marketplace.** You get a snapshot pinned to an exact release tag:
 
@@ -702,7 +710,7 @@ command imports (`spec_proof_*.py`, `render_doc_*.py`, `render_change_*.py`,
 |---|---|
 | `plugin-tests/mutate.py` *(dev tree)* | Breaks a fix, confirms a test fails, restores byte-exactly — a judgement no reading of the test can substitute for. Opt-in: run only when the owner asks or a guard hook is rewritten ([evidence: "Mutation testing is opt-in"](docs/evidence.md#mutation-testing-is-opt-in-the-pr-behind-the-rule)). |
 | `lib/log_run.py` | The one ledger writer: validates the record against its shape, enforces the 4 KiB atomic-append ceiling, refuses every ledger name but `spec-to-pr-runs.jsonl`. |
-| `plugin-tests/scripts/measure_load.py` *(dev tree)* | Counts the words each skill puts in front of the model (session listing, `SKILL.md`, reachable references, curated per-run profiles) so a token-cutting change quotes a measured before/after; fails when a profile entry is no longer named directly by the file it says forces the read. |
+| `plugin-tests/scripts/measure_load.py` *(dev tree)* | Counts the words each skill puts in front of the model (session listing, `SKILL.md`, curated per-run profiles) so a token-cutting change quotes a measured before/after; fails when a profile entry is no longer named directly by the file it says forces the read. |
 | `plugin-tests/scripts/meter.py` *(dev tree)* | Totals the tokens a session transcript's `usage` fields record, split by model and counting main chat and subagents together, so a token-diet change quotes measured spend instead of word counts; one API message appears once per content block in a transcript, and a plain sum counts it several times. |
 | `plugin-tests/scripts/migrate_run_records.py` *(dev tree)* | One-off rewrite of old-shape `spec-to-pr-runs.jsonl` records into the shape `log_run.py` enforces: every mapping comes from a shape found in a real ledger, a valid record is left untouched, and one that still fails is reported and left exactly as it was. |
 | `plugin-tests/scripts/sync_copilot_agents.py` *(dev tree)* | Writes the Copilot CLI copy of each helper agent from its Claude Code agent: the body is copied unchanged and `tools` and `model` are mapped by documented tables and `color` is dropped, which is a rewrite of frontmatter that a sentence of prose would get wrong. The tests import it and fail when a committed copy differs. |

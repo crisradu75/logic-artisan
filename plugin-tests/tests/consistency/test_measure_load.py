@@ -94,19 +94,17 @@ def test_session_counts_listed_descriptions_and_forced_styles_only(tmp_path):
     assert session["total"] == 9
 
 
-def test_skill_load_reports_body_and_reachable_totals(tmp_path):
+def test_skill_load_reports_the_body_and_each_reference(tmp_path):
     root = _tree(tmp_path)
     row = ml.skill_load(root)["a"]
-    body = ml.count_words(root / "skills" / "a" / "SKILL.md")
-    assert row["skill_md"] == body
-    # x.md 4 words, y.md 1, w.md 2, s.md 2, t.md 3.
-    assert row["reachable"] == body + 12
-    assert set(row["references"]) == {
-        "skills/a/references/x.md",
-        "skills/a/references/y.md",
-        "skills/a/references/w.md",
-        "skills/_shared/references/s.md",
-        "skills/_shared/references/t.md",
+    assert set(row) == {"skill_md", "references"}
+    assert row["skill_md"] == ml.count_words(root / "skills" / "a" / "SKILL.md")
+    assert row["references"] == {
+        "skills/a/references/x.md": 4,
+        "skills/a/references/y.md": 1,
+        "skills/a/references/w.md": 2,
+        "skills/_shared/references/s.md": 2,
+        "skills/_shared/references/t.md": 3,
     }
 
 

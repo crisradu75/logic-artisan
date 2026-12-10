@@ -133,11 +133,13 @@ numbers move as the code does; re-run the commands rather than quoting them.
 0. **Prerequisites:** Claude Code, `git`, Python 3.8 or later on `PATH`, and the GitHub CLI
    `gh`, signed in (`gh auth status`). On Windows, Git Bash. Every guard hook runs on that
    Python: without it each hook prints "guard hooks are NOT running" and lets the call through.
-1. **Install CLA's dependencies.** CLA calls on other plugins and cannot declare them, so
-   nothing installs them and nothing warns when one is missing. OpenSpec and `pr-review-toolkit`
-   are required; `commit-commands` and `plugin-dev` are needed by some paths. The list, with which
-   skill needs which, is in
+1. **Install OpenSpec.** The spec path needs it, and `plugin-dev` is needed in some cases.
+   `pr-review-toolkit` and `commit-commands` install with CLA. The list, with which skill needs
+   which, is in
    [the plugin README](.claude/plugins/cla/README.md#install-these-first--cla-calls-out-to-them-and-cannot-substitute-for-them).
+   Updating from 2.6.0 or earlier needs Claude Code 2.1.319 or later; on an older one, if CLA
+   stops loading, re-run `claude plugin install cla@cris-logic-artisan` with your original
+   `--scope`, or install both plugins yourself.
 2. **Install CLA into the repo:**
 
    ```bash

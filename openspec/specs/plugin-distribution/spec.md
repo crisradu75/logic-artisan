@@ -18,6 +18,15 @@ The plugin SHALL install into a repo with `claude plugin marketplace add crisrad
 - **THEN** the plugin's skills, agents and guard hooks are available in that repo's sessions
 - **AND** the installed version is the one the pinned tag names
 
+### Requirement: Required plugins install with it
+
+Installing the plugin SHALL also install the plugins it cannot run its review and ship steps without, `pr-review-toolkit` and `commit-commands` from `claude-plugins-official`, in a Claude Code that has that marketplace added.
+
+#### Scenario: A repo with neither plugin
+
+- **WHEN** a repo without them installs the plugin
+- **THEN** both are installed and enabled with it
+
 ### Requirement: Skills are invoked under the cla namespace
 
 Every skill the plugin ships SHALL be invocable as `/cla:<skill>`, and the skills that open or merge pull requests unattended, or that are meant to be run deliberately, SHALL start only when invoked by name.
