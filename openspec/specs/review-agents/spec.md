@@ -2,9 +2,9 @@
 
 ## Purpose
 
-**Serves:** maintainers whose pull requests are reviewed by agents that can edit their working tree.
+**Serves:** maintainers whose pull requests are reviewed by agents working in their checkout.
 
-Defines how the plugin dispatches pull-request reviewers: the diff file they read, what their brief forbids, and the model each dispatch names.
+Defines the plugin's pull-request reviewers and how they are dispatched: what they are able to do, the diff file they read, what their brief forbids, and the model each dispatch names.
 
 ## Requirements
 
@@ -21,6 +21,20 @@ A skill that dispatches a pull-request reviewer SHALL save the change to a diff 
 
 - **WHEN** a review round ends
 - **THEN** no diff file is left in the working tree and none is committed
+
+### Requirement: A reviewer can only read and search
+
+The plugin SHALL ship its own agent for each reviewer role it dispatches by name, able to read and search files and nothing else.
+
+#### Scenario: A reviewer tries to change the tree
+
+- **WHEN** a plugin reviewer is dispatched
+- **THEN** it has no way to run a command or to edit, write or delete a file
+
+#### Scenario: A reviewer role the skills name
+
+- **WHEN** a skill names a plugin reviewer to dispatch
+- **THEN** the plugin ships an agent of that name
 
 ### Requirement: A reviewer makes no git or file changes
 

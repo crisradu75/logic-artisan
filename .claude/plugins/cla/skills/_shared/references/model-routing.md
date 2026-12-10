@@ -23,21 +23,21 @@ creative-writing-shaped work, so there's no fit for it here.)
 |---|---|---|---|
 | `Agent(subagent_type, model:)` | yes (per call) | optional `effort:` per call; the tool says to set it only when the user or a skill explicitly asks, so this plugin leaves it inherited, except `/cla:right-model`, which passes the effort it recommends | Implement delegate, Revise round 1 (default) and round ≥2, escalate-up dispatches, `fact-gatherer`/`doc-sweeper` dispatches |
 | `Workflow` `agent(prompt, {model, effort, agentType, schema})` | yes | **yes** (per call) | Revise round 1 fan-out ONLY, and only when the user has opted into workflows |
-| `${CLAUDE_PLUGIN_ROOT}/agents/*.md` frontmatter | yes (`model:`) | yes (`effort:`); unused by our two agents | our own agents: `fact-gatherer`, `doc-sweeper` |
+| `${CLAUDE_PLUGIN_ROOT}/agents/*.md` frontmatter | yes (`model:`) | yes (`effort:`); unused by our agents | our own agents: the helpers `fact-gatherer` and `doc-sweeper`, and the reviewers |
 
-The agents we own get model-only pinning via frontmatter plus an output instruction in their body.
-Both are read-only (`Read`/`Grep`/`Glob` only) haiku helpers and caller-scoped: they never guess a
-documentation surface or a symbol to check; the dispatching phase always supplies the exact list.
+Every agent we own is read-only (`Read`/`Grep`/`Glob` only) and pins a model in its frontmatter.
+The two haiku helpers are caller-scoped: they never guess a documentation surface or a symbol to
+check; the dispatching phase always supplies the exact list.
 
-**The three PR reviewers are `pr-review-toolkit` agents, not ours.** Dispatch `pr-review-toolkit:code-reviewer`,
-`pr-review-toolkit:silent-failure-hunter` and `pr-review-toolkit:comment-analyzer`, passing `model:`
-on EVERY dispatch: the toolkit files name `opus` for `code-reviewer` and `inherit` for the other two,
-so a dispatch with no `model:` runs on an unplanned tier. The tier is the one "Review sizing by risk"
-below gives: `code-reviewer` `sonnet` at low risk and `opus` at high, `silent-failure-hunter` `opus`,
-`comment-analyzer` `sonnet`. A per-call `model` overrides the agent file's (verified live in both the `Workflow` `agent()` path and the `Agent` tool, on this plugin's former reviewer agents, and not re-run on the toolkit ones). These agents hold Bash and Edit, so the
-dispatching phase writes the change to a diff file outside the working tree and each prompt carries
-the diff-review rule (`_shared/references/subagent-brief.md` slot 3), which forbids git commands
-and file edits. That rule is the only safeguard, an accepted risk.
+**The reviewers are the plugin's own agents.** Dispatch `cla:code-reviewer`,
+`cla:silent-failure-hunter` and `cla:comment-analyzer`, passing `model:`
+on EVERY dispatch: the tier follows the diff's risk, which an agent file cannot know. The tier is the
+one "Review sizing by risk" below gives: `code-reviewer` `sonnet` at low risk and `opus` at high,
+`silent-failure-hunter` `opus`, `comment-analyzer` `sonnet`. A per-call `model` overrides the agent
+file's. A reviewer has no shell, so it cannot run git: the dispatching phase writes the change to a
+diff file outside the working tree and names its absolute path in the prompt, beside the diff-review
+rule (`_shared/references/subagent-brief.md` slot 3). A prompt with no diff file gives the reviewer
+nothing to review.
 
 ## Routing table
 
@@ -46,9 +46,9 @@ and file edits. That rule is the only safeguard, an accepted risk.
 | Propose authoring, Review verdict, Revise triage | inline (session) | session | main loop — escalate-up (Propose authoring + verdict seconding of RETHINK or Critical-bearing FIX FIRST ONLY; triage stays at session model) when session < Opus |
 | Review Step-2 fact-gathering offload (large changes) | haiku | inherited | `${CLAUDE_PLUGIN_ROOT}/agents/fact-gatherer.md` |
 | Cross-PR / `.claude/`-meta doc-staleness sweep | haiku | inherited | `${CLAUDE_PLUGIN_ROOT}/agents/doc-sweeper.md` |
-| Revise R1 — `code-reviewer`, `silent-failure-hunter` | per "Review sizing by risk" below (opus on a high-risk diff; `model:` is passed on every dispatch) | inherited (medium only on the opted-in `Workflow` path) | `Agent`; `pr-review-toolkit:code-reviewer`, `pr-review-toolkit:silent-failure-hunter` (`Workflow` `agent()` only if opted in) |
+| Revise R1 — `code-reviewer`, `silent-failure-hunter` | per "Review sizing by risk" below (opus on a high-risk diff; `model:` is passed on every dispatch) | inherited (medium only on the opted-in `Workflow` path) | `Agent`; `cla:code-reviewer`, `cla:silent-failure-hunter` (`Workflow` `agent()` only if opted in) |
 | Revise R1 — `pr-test-analyzer`, `type-design-analyzer`, `plugin-dev:skill-reviewer` | sonnet; `plugin-dev:skill-reviewer` on a prose-dominant diff per "Review sizing by risk" below | inherited (medium only on the opted-in `Workflow` path) | `Agent` (`Workflow` `agent()` only if opted in) |
-| Revise R1 — `comment-analyzer` | sonnet | inherited (medium only on the opted-in `Workflow` path) | `Agent`; `pr-review-toolkit:comment-analyzer` (`Workflow` `agent()` only if opted in) |
+| Revise R1 — `comment-analyzer` | sonnet | inherited (medium only on the opted-in `Workflow` path) | `Agent`; `cla:comment-analyzer` (`Workflow` `agent()` only if opted in) |
 | Implement big-mechanical delegate (sized trigger — see SKILL.md Implement), the Revise fix-delegate, and any other agent that implements | per "The implementer's model" in "Review sizing by risk" below, by the work's risk | inherited | `Agent(model:)` |
 | `multi-spec` Phase 3 per-change proposal authoring | opus: authoring sets the premise every later phase builds on, the same tier as Propose authoring's escalate-up | inherited | `Agent(subagent_type: "claude", model:)`, one call per change |
 | Revise round ≥2 (scoped fix-diff) | round 1's reviewers and tiers, at its final level and never lower; see "Review sizing by risk" below | inherited | `Agent(model:)` |
@@ -129,9 +129,9 @@ wherever they live) is the one in "Review sizing by risk" above. Keep this recip
 prose-dominant row of `spec-to-pr` Revise.
 
 All six Revise agents are dispatched by their full registered `subagent_type`:
-`pr-review-toolkit:code-reviewer`, `pr-review-toolkit:silent-failure-hunter`,
-`pr-review-toolkit:comment-analyzer`, `pr-review-toolkit:pr-test-analyzer`,
-`pr-review-toolkit:type-design-analyzer` and `plugin-dev:skill-reviewer`; the run-log ledger key stays the **bare** name for the first five (see
+`cla:code-reviewer`, `cla:silent-failure-hunter`,
+`cla:comment-analyzer`, `cla:pr-test-analyzer`,
+`cla:type-design-analyzer` and `plugin-dev:skill-reviewer`; the run-log ledger key stays the **bare** name for the first five (see
 `${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/run-log-schema.md`) since `plugin-dev:skill-reviewer` has no bare form.
 
 ## Review-agent dispatch (shared: spec-to-pr Review + review-change + project-review)
@@ -145,8 +145,8 @@ application" principle:
 |---|---|---|---|
 | `review-change` Agent 1 — **Design Reviewer** (feasibility, premise, core-calculation integrity, "the whole approach is wrong" class) | opus | inherited | `Agent(model:)` |
 | `review-change` Agents 2 & 3 — **Task Reviewer**, **Spec & Codebase Reviewer** (structured rubric application over tasks/specs) | sonnet | inherited | `Agent(model:)` |
-| `project-review` Agent 1 (**Vision & Clarity**) + Agent 4 (**Architecture & Design**) — the two premise/judgment-heavy dimensions | opus | inherited | `Agent(model:)` |
-| `project-review` Agents 2, 3, 5 (**Structure**, **Requirements & Specs**, **Validation & QA**) — rubric-application over structure/specs/tests | sonnet | inherited | `Agent(model:)` |
+| `project-review` Agent 1 (**Vision & Clarity**) + Agent 4 (**Architecture & Design**) — the two premise/judgment-heavy dimensions | opus | inherited | `Agent(subagent_type: "cla:repo-reviewer", model:)` |
+| `project-review` Agents 2, 3, 5 (**Structure**, **Requirements & Specs**, **Validation & QA**) — rubric-application over structure/specs/tests | sonnet | inherited | `Agent(subagent_type: "cla:repo-reviewer", model:)` |
 
 Rationale mirrors the high-risk bug-hunter economics (see "Why high-risk diffs keep the bug-hunters on Opus"): the design/architecture/vision reviewers
 catch the expensive "the premise itself is wrong" class, where a cheaper model's miss ships a bad

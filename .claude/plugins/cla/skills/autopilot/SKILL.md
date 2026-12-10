@@ -109,7 +109,7 @@ found on GitHub have no recorded head, so they are left open.
 5. Settle the review. A PR no sub-skill reviewed (`direct`, or one this skill opened itself) first
    gets one review pass, sized by "Review sizing by risk" in
    `${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/model-routing.md`:
-   `pr-review-toolkit:comment-analyzer` for a docs-only diff, `pr-review-toolkit:code-reviewer`
+   `cla:comment-analyzer` for a docs-only diff, `cla:code-reviewer`
    otherwise, dispatched as `lite-pr`'s Review phase says. Then count the blocking findings still
    open from the reviewers' own reports, as step 6 of `candidate-loop.md` does; for `spec-to-pr`,
    its open and rejected-remedy findings count too. Record them in `deferred` and under

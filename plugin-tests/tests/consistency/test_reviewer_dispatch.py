@@ -1,11 +1,10 @@
-"""How the PR reviewers are dispatched: the one safeguard the plugin has for them.
+"""How the PR reviewers are shipped and dispatched.
 
-CLA dispatches the `pr-review-toolkit` reviewers (`code-reviewer`, `silent-failure-hunter`,
-`comment-analyzer`). Those agents hold Bash and Edit, and the toolkit's `code-reviewer` defaults to
-reviewing `git diff` itself, so the prompt a dispatch site sends is all that stands between a
-reviewer and `git checkout` in the owner's tree. Peer repos lost uncommitted work that way. The
-rule is prose, so these tests read the prose: each dispatch site must carry the diff-review rule
-verbatim (the forbidden verbs included), name the toolkit agents, and pass `model:` every time.
+CLA dispatches its own reviewer agents, which hold `Read`, `Grep` and `Glob` only, so a reviewer
+cannot run git or edit the owner's tree. Peer repos lost uncommitted work to a reviewer that could.
+A reviewer with no shell also cannot fetch the change itself: each dispatch site must save a diff
+file, name it, carry the diff-review rule verbatim and pass `model:` every time. That part is prose,
+so these tests read the prose.
 """
 
 from __future__ import annotations
@@ -25,6 +24,8 @@ _SITES = {
 }
 _ROUTING = _SKILLS / "_shared" / "references" / "model-routing.md"
 _REVIEWERS = ("code-reviewer", "silent-failure-hunter", "comment-analyzer")
+_NARROW = ("pr-test-analyzer", "type-design-analyzer")
+_READ_ONLY = 'tools: ["Read", "Grep", "Glob"]'
 _VERBS = ("checkout", "switch", "stash", "reset", "clean", "commit", "branch")
 _MODEL_PHRASE = "`model:` on EVERY dispatch"
 
@@ -50,8 +51,8 @@ def site_problems(name: str, text: str, *, dispatches: bool) -> list[str]:
     if _RULE not in flat:
         found.append(f"{name} does not carry the diff-review rule verbatim")
     if dispatches:
-        found += [f"{name} does not name `pr-review-toolkit:{r}`" for r in _REVIEWERS
-                  if f"`pr-review-toolkit:{r}`" not in flat]
+        found += [f"{name} does not name `cla:{r}`" for r in _REVIEWERS
+                  if f"`cla:{r}`" not in flat]
         if _MODEL_PHRASE not in flat:
             found.append(f"{name} does not say to pass {_MODEL_PHRASE}")
     return found
@@ -59,7 +60,7 @@ def site_problems(name: str, text: str, *, dispatches: bool) -> list[str]:
 
 # requirement: review-agents / A reviewer makes no git or file changes
 @pytest.mark.parametrize("name", sorted(_SITES))
-def test_each_dispatch_site_carries_the_rule_names_the_toolkit_agents_and_passes_a_model(name: str) -> None:
+def test_each_dispatch_site_carries_the_rule_names_the_plugin_agents_and_passes_a_model(name: str) -> None:
     text = _SITES[name].read_text(encoding="utf-8")
     assert site_problems(name, text, dispatches=name != "the shared brief") == []
 
@@ -71,13 +72,13 @@ def test_the_rule_names_every_verb_the_spec_forbids_and_forbids_edits() -> None:
         assert f"`git {verb}`" in _RULE, f"the rule does not name git {verb}"
         assert verb in spec, f"the review-agents spec does not name {verb}"
     assert "edit, write or delete no file" in _RULE
-    assert "not `git diff`" in _RULE, "the toolkit code-reviewer defaults to `git diff`; the rule must stop that"
+    assert "not `git diff`" in _RULE
 
 
 # requirement: review-agents / A reviewer gets a diff file named in its brief
 def test_the_second_pass_dispatches_also_carry_the_model_the_diff_file_and_the_rule() -> None:
     """Round 1 is not the only dispatch: Revise round N and lite-pr's second pass re-dispatch the
-    reviewers, and a re-dispatch with no rule is a reviewer with Bash and Edit and no brief."""
+    reviewers, and a re-dispatch with no diff file hands a reviewer nothing it can read."""
     revise = _flat(_SITES["Revise"].read_text(encoding="utf-8"))
     round_n = revise.split("## Round N (N ≥ 2)", 1)[1]
     assert "`model:` passed on every dispatch" in round_n and "diff-review rule verbatim" in round_n
@@ -91,7 +92,7 @@ def test_the_second_pass_dispatches_also_carry_the_model_the_diff_file_and_the_r
 # requirement: review-agents / A reviewer runs on a named model
 @pytest.mark.parametrize("name", ["Revise", "lite-pr Review"])
 def test_each_site_gives_the_model_of_each_reviewer(name: str) -> None:
-    """The toolkit files name opus and inherit, so the site must say which model each reviewer gets."""
+    """An agent file cannot know the diff's risk, so the site must say which model each reviewer gets."""
     flat = _flat(_SITES[name].read_text(encoding="utf-8"))
     assert "`silent-failure-hunter` `opus`" in flat
     assert "`comment-analyzer` `sonnet`" in flat
@@ -103,19 +104,33 @@ def test_the_routing_guidance_says_to_pass_the_model_on_every_reviewer_dispatch(
     flat = _flat(_ROUTING.read_text(encoding="utf-8"))
     assert _MODEL_PHRASE in flat
     for reviewer in _REVIEWERS:
-        assert f"`pr-review-toolkit:{reviewer}`" in flat, f"model-routing.md does not name {reviewer}"
+        assert f"`cla:{reviewer}`" in flat, f"model-routing.md does not name {reviewer}"
 
 
-def test_no_shipped_file_dispatches_or_ships_a_cla_reviewer() -> None:
-    """A `cla:` reviewer name would dispatch to nothing; the removed agents must not return unnoticed."""
-    stale = re.compile(r"cla:(?:%s)\b|agents/(?:%s)\b" % ("|".join(_REVIEWERS), "|".join(_REVIEWERS)))
-    hits = [str(p.relative_to(_PLUGIN)) for p in sorted(_PLUGIN.rglob("*"))
-            if p.is_file() and p.suffix in {".md", ".py", ".json", ".sh", ".mjs", ".yaml", ".yml"}
-            and stale.search(p.read_text(encoding="utf-8", errors="replace"))]
-    assert hits == [], f"shipped files still name a CLA reviewer agent: {hits}"
-    for reviewer in _REVIEWERS:
-        assert not (_PLUGIN / "agents" / f"{reviewer}.md").exists()
-        assert not (_PLUGIN / "com.github.copilot" / "agents" / f"{reviewer}.agent.md").exists()
+# requirement: review-agents / A reviewer can only read and search
+@pytest.mark.parametrize("name", _REVIEWERS + _NARROW + ("repo-reviewer",))
+def test_each_reviewer_ships_with_read_and_search_tools_only(name: str) -> None:
+    front = (_PLUGIN / "agents" / f"{name}.md").read_text(encoding="utf-8").split("---")[1]
+    assert f"name: {name}" in front.splitlines()
+    assert _READ_ONLY in front.splitlines()
+
+
+def _shipped_text() -> dict[str, str]:
+    return {str(p.relative_to(_PLUGIN)): p.read_text(encoding="utf-8", errors="replace")
+            for p in sorted(_PLUGIN.rglob("*"))
+            if p.is_file() and p.suffix in {".md", ".py", ".json", ".sh", ".mjs", ".yaml", ".yml"}}
+
+
+# requirement: review-agents / A reviewer can only read and search
+def test_every_cla_reviewer_a_shipped_file_names_is_shipped_and_no_toolkit_agent_is_dispatched() -> None:
+    texts = _shipped_text()
+    named = set()
+    for text in texts.values():
+        named.update(re.findall(r"\bcla:([a-z-]+-(?:reviewer|hunter|analyzer))\b", text))
+    assert named >= set(_REVIEWERS + _NARROW), "the dispatch sites name too few reviewers to check"
+    assert [n for n in sorted(named) if not (_PLUGIN / "agents" / f"{n}.md").is_file()] == []
+    stale = re.compile(r"pr-review-toolkit:(?:%s)\b" % "|".join(_REVIEWERS + _NARROW))
+    assert [f for f, text in texts.items() if stale.search(text)] == []
 
 
 def test_every_agent_file_the_routing_guidance_names_exists() -> None:
@@ -125,8 +140,8 @@ def test_every_agent_file_the_routing_guidance_names_exists() -> None:
     assert [f for f in sorted(named) if not (_PLUGIN / "agents" / f).is_file()] == []
 
 
-_GOOD = "x `pr-review-toolkit:code-reviewer` `pr-review-toolkit:silent-failure-hunter` " \
-        "`pr-review-toolkit:comment-analyzer` pass `model:` on EVERY dispatch. " + _RULE
+_GOOD = "x `cla:code-reviewer` `cla:silent-failure-hunter` " \
+        "`cla:comment-analyzer` pass `model:` on EVERY dispatch. " + _RULE
 
 
 def test_the_baseline_fixture_is_clean() -> None:
@@ -137,8 +152,8 @@ def test_the_baseline_fixture_is_clean() -> None:
     ("a verb dropped", _GOOD.replace(", `git stash`", ""), "diff-review rule"),
     ("edits no longer forbidden", _GOOD.replace("edit, write or delete no file", "edit carefully"), "diff-review rule"),
     ("git diff allowed again", _GOOD.replace("(not `git diff`, and never", "(never"), "diff-review rule"),
-    ("a cla: name returns", _GOOD.replace("`pr-review-toolkit:code-reviewer`", "`cla:code-reviewer`"),
-     "pr-review-toolkit:code-reviewer"),
+    ("a toolkit name returns", _GOOD.replace("`cla:code-reviewer`", "`pr-review-toolkit:code-reviewer`"),
+     "cla:code-reviewer"),
     ("the model phrase is gone", _GOOD.replace(_MODEL_PHRASE, "a model when needed"), "model:"),
 ])
 def test_a_broken_site_is_reported(label: str, text: str, expect: str) -> None:

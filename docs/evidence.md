@@ -360,7 +360,11 @@ The project review of 2026-10-30 left open questions about guards (issue #444). 
 decided on 2026-11-04. Items 1 to 4 and 6 stay as they are, and item 5 stays opt-in. Item 7, a push to a URL, is being
 fixed in a separate change and is not recorded here. Each is a decision, not an incident.
 
-**Reviewers keep Bash and Edit.** The `pr-review-toolkit` reviewers are not ours, and they hold
+**Reviewers keep Bash and Edit.** *Superseded 2026-12-10: the plan of that day ships CLA's own
+reviewers again, limited to Read, Grep and Glob, for cost. On one diff reviewed twice by both pairs
+(PR 587 at `a64b117b`, `code-reviewer` and `silent-failure-hunter`, all on Opus), `meter.py` gave a
+first turn of about 11,900 tokens per read-only reviewer against about 39,000 per toolkit one.* The
+original decision: the `pr-review-toolkit` reviewers are not ours, and they hold
 Bash and Edit. The diff-review rule in each prompt forbids git commands and file edits, and
 `model-routing.md:39-42` calls that rule "the only safeguard, an accepted risk".
 `_shared/references/subagent-brief.md:362-364` says a worker briefed a third time should move
