@@ -42,6 +42,8 @@ For each candidate in the confirmed order:
 
    Every other blocking finding counts as deferred: one the report says was deferred, one with no matching change, and one with a surviving mutant.
 
+   **A review that did not happen has no count.** If a dispatched reviewer still replied `no diff reviewed` after its re-dispatch, or did not return at all (a reviewer shortfall), in either review pass, leave `deferred` empty whatever the other reviewers found, so step 7 writes `review: unresolved` and the PR is not merged.
+
    Set `deferred` to that count (`0` when there are none). Copy each one verbatim — severity, file:line, the finding, and why it counts as deferred — under the ledger's `## Deferred findings` section, headed by this candidate's id. If the agents' reports are not in context (the context was compacted, or this is a resume), do not guess a count from the summary. Leave `deferred` empty, which step 7 treats as unresolved.
 
    Every later step that needs to act on this PR (step 8's merge, a resume in step 2) keys off these recorded values.

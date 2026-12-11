@@ -2,9 +2,9 @@
 
 ## Purpose
 
-**Serves:** maintainers whose pull requests are reviewed by agents that can edit their working tree.
+**Serves:** maintainers whose pull requests are reviewed by agents working in their checkout.
 
-Defines how the plugin dispatches pull-request reviewers: the diff file they read, what their brief forbids, and the model each dispatch names.
+Defines the plugin's pull-request reviewers and how they are dispatched: what they are able to do, the diff file they read, what their brief forbids, and the model each dispatch names.
 
 ## Requirements
 
@@ -21,6 +21,52 @@ A skill that dispatches a pull-request reviewer SHALL save the change to a diff 
 
 - **WHEN** a review round ends
 - **THEN** no diff file is left in the working tree and none is committed
+
+### Requirement: A reviewer can only read and search
+
+The plugin SHALL ship its own agent for each reviewer role it dispatches under its own name, able to read and search files and nothing else.
+
+#### Scenario: A reviewer tries to change the tree
+
+- **WHEN** a plugin reviewer is dispatched
+- **THEN** it has no way to run a command or to edit, write or delete a file
+
+#### Scenario: A reviewer role the skills name
+
+- **WHEN** a skill names a plugin reviewer to dispatch
+- **THEN** the plugin ships an agent of that name
+
+### Requirement: A protected change gets reviewers that can run commands
+
+A skill that dispatches pull-request reviewers SHALL use the plugin's read-only reviewers only for a change that touches no protected area, and the `pr-review-toolkit` reviewers, which hold a shell, for one that does or may.
+
+#### Scenario: A change to a guard hook
+
+- **WHEN** a pull request changes a guard hook
+- **THEN** its reviewers are the `pr-review-toolkit` ones
+
+#### Scenario: Not clear whether anything protected is touched
+
+- **WHEN** the dispatching skill cannot tell whether the change touches a protected area
+- **THEN** it dispatches the `pr-review-toolkit` reviewers
+
+### Requirement: A review with no diff is not a clean review
+
+A reviewer whose diff file is missing, unreadable, empty or holds no hunk SHALL reply that no diff was reviewed, and the skill that dispatched it SHALL treat that reply as a failed dispatch instead of a review with no findings.
+
+#### Scenario: The diff file is empty
+
+- **WHEN** a reviewer is given a diff file with nothing in it
+- **THEN** it replies that no diff was reviewed, and the run does not count the pull request as reviewed clean
+
+### Requirement: A pull request a reviewer did not read is not merged unattended
+
+A skill that merges pull requests unattended SHALL leave a pull request unmerged when a reviewer dispatched for it replied that no diff was reviewed, or did not return, however few findings the other reviewers reported.
+
+#### Scenario: One reviewer of two read nothing
+
+- **WHEN** one reviewer reports no blocking finding and the other twice replies that no diff was reviewed
+- **THEN** the run does not merge the pull request and reports it as not reviewed
 
 ### Requirement: A reviewer makes no git or file changes
 

@@ -39,7 +39,7 @@ that needs it cannot run, which reads as CLA being broken.
 | Dependency | Reached by | How hard |
 |---|---|---|
 | **OpenSpec** — the `opsx:*` / `openspec-*` skills **and** the `openspec` CLI | `spec-to-pr`, `multi-spec`, `multi-pr`, `review-change` | **Required** for the spec path (protected or shipped-behaviour changes). The CLI is called directly — `validate`, `archive`, `status`. (`lite-pr` calls `openspec validate` once and documents skipping it in a repo not using OpenSpec, so it degrades rather than failing.) |
-| **`pr-review-toolkit`** — `code-reviewer`, `silent-failure-hunter`, `comment-analyzer`, `pr-test-analyzer`, `type-design-analyzer` | every PR-review pass: `spec-to-pr`, `lite-pr` (and `multi-pr`/`multi-lite`, which chain them) | **Required.** The Revise phase names these agents directly and defines no fallback for their absence. CLA ships no reviewer of its own. The toolkit reviewers hold Bash and Edit, so each dispatch passes `model:` and a prompt that forbids git commands and file edits; that prompt is the only safeguard. |
+| **`pr-review-toolkit`** — `code-reviewer`, `silent-failure-hunter`, `comment-analyzer`, `pr-test-analyzer`, `type-design-analyzer` | every review of a change that touches a protected area, or that might: `spec-to-pr`, `lite-pr` (and `multi-pr`/`multi-lite`/`autopilot`, which chain them) | **Required.** These reviewers hold Bash and Edit, so each dispatch passes `model:` and a prompt that forbids git commands and file edits; that prompt is the only safeguard. |
 | **`commit-commands`** | `lite-pr`'s commit/push/PR step, and `multi-lite`, which chains it | **Required for the lightweight path.** The spec path commits directly and does not need it. |
 | **`plugin-dev`** — `skill-reviewer` | two rows of the Revise agent-selection table, plus `lite-pr`'s own agent picking | **Conditional.** Fires on a changed `SKILL.md` **frontmatter**, a new skill, a new command under `.claude/commands/`, or a prose-dominant diff — not on a body-only prose edit that is not prose-dominant. On a prose-dominant diff its model follows "Review sizing by risk" in `model-routing.md`; the frontmatter and new-skill cases are not in that table, so they run on Sonnet as `lite-pr`'s Review and `spec-to-pr/references/revise.md` say. |
 
@@ -84,7 +84,7 @@ and invoked bare as `/release`.
 | | `autopilot` | **you only** | Take a whole scope to done: ask up front, route each item to `spec-to-pr`, `lite-pr` or a direct edit, merge every PR that passes, report what is left |
 | **4. Review & assure** | `project-review` | you or Claude | CTO-level review of the whole repo: vision, structure, requirements, architecture, validation |
 | | `annotate` | you or Claude | Render a doc as a page, open it chrome-less, and collect the user's own comments against selected passages — read back and worked through here |
-| | (agents) | n/a — dispatched | `doc-sweeper` + `fact-gatherer` do the mechanical grep/verify legwork the ship + review skills delegate to. The PR reviewers (`code-reviewer`, `silent-failure-hunter`, `comment-analyzer`) are `pr-review-toolkit` agents, which read the change from a diff file |
+| | (agents) | n/a — dispatched | `doc-sweeper` + `fact-gatherer` do the mechanical grep/verify legwork the ship + review skills delegate to. The PR reviewers (`code-reviewer`, `silent-failure-hunter`, `comment-analyzer`, `pr-test-analyzer`, `type-design-analyzer`) read the change from a diff file and review changes that touch no protected area (the others go to `pr-review-toolkit`); `repo-reviewer` runs `project-review`'s five dimensions. CLA's agents can only read and search |
 | **5. Learn & improve** | `codify-learnings` | **you only** | Turn the current session's failures into up to three fixes — tools and hooks before docs — escalating any rule that failed again; log them `[loop]` |
 | | `spec-to-pr-retro` | **you only** | Meta-review recent `spec-to-pr` runs and improve the orchestrator `[loop]` |
 | | `report-upstream` | you or Claude | File a defect in CLA's own portable core as an issue against the canonical source, after you approve the exact draft |
@@ -378,8 +378,8 @@ to install.
 .claude/plugins/cla/
   .claude-plugin/plugin.json   manifest
   plugin.json                  GitHub Copilot CLI (Agent Plugins 1.0) manifest, smoke-tested with CLI 1.0.105
-  agents/                      doc-sweeper, fact-gatherer (mechanical helpers)
-  com.github.copilot/agents/   the same two agents for GitHub Copilot CLI, generated from agents/
+  agents/                      read-only helpers (doc-sweeper, fact-gatherer) and reviewers
+  com.github.copilot/agents/   the same agents for GitHub Copilot CLI, generated from agents/
   com.github.copilot/          Copilot CLI: hooks/hooks.json wiring, agents/, and COPILOT.md (copied to repository instructions)
   hooks/                       guard hooks + hooks.json wiring; copilot-pretooluse.py and
                                copilot-posttooluse.py (Copilot CLI adapters over the same dispatchers);

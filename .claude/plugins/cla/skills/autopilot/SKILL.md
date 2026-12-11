@@ -109,14 +109,18 @@ found on GitHub have no recorded head, so they are left open.
 5. Settle the review. A PR no sub-skill reviewed (`direct`, or one this skill opened itself) first
    gets one review pass, sized by "Review sizing by risk" in
    `${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/model-routing.md`:
-   `pr-review-toolkit:comment-analyzer` for a docs-only diff, `pr-review-toolkit:code-reviewer`
-   otherwise, dispatched as `lite-pr`'s Review phase says. Then count the blocking findings still
+   `comment-analyzer` for a docs-only diff, `code-reviewer` otherwise, dispatched as `lite-pr`'s
+   Review phase says: `cla:` when the diff touches no protected area, `pr-review-toolkit:` when it
+   does or you are unsure. Then count the blocking findings still
    open from the reviewers' own reports, as step 6 of `candidate-loop.md` does; for `spec-to-pr`,
    its open and rejected-remedy findings count too. Record them in `deferred` and under
    `## Deferred findings`. Fix blocking findings only, each shown to work as step 7 there
    describes, then run `chain_check.py fix-pushed`. Minor findings go to `TODO.md`. Write
    `review: clean` when no blocking finding is left open, else `review: unresolved` with the
-   reason; a resume depends on it.
+   reason; a resume depends on it. A reviewer's `no diff reviewed` is a failed dispatch, not a
+   review with no findings. Where one still stands after the retry, or a dispatched reviewer did not
+   return at all (a reviewer shortfall), here or in a sub-skill's report,
+   the PR was not reviewed, so write `review: unresolved`.
 6. Merge it through "Pre-merge checks" to "If `gh pr merge` exits non-zero" in `chain-merge.md`,
    with one exception: the test gate below replaces its step 3. Every other check there applies as
    written.
