@@ -26,7 +26,7 @@ the pull request that made them. Releases before 2.0.0 are in the git tags;
 - **The CLA output style is opt-in.** It no longer applies by itself when the plugin is enabled. To
   keep it, run `/output-style cla:CLA` in a repo, or set `"outputStyle": "cla:CLA"` in
   `~/.claude/settings.json` for all of them.
-  ([#PRNUM](https://github.com/crisradu75/logic-artisan/pull/PRNUM))
+  ([#593](https://github.com/crisradu75/logic-artisan/pull/593))
 - **Reviews of changes that touch no protected area run on CLA's own read-only reviewers**, whose
   first turn is about 12,000 tokens against about 39,000 for the `pr-review-toolkit` ones (measured
   on one diff). Protected changes are reviewed as before.
