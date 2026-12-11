@@ -78,7 +78,7 @@ step at a time; its [cheat sheet](DEVELOPER-GUIDE.md#cheat-sheet-i-want-to--whic
 
 ## Engineering highlights
 
-**20 skills · 18 guard hooks · 6,000 tests · 75 mutation batches (tests that check the tests) · 25 live OpenSpec specs ·
+**20 skills · 18 guard hooks · 6,200 tests · 75 mutation batches (tests that check the tests) · 25 live OpenSpec specs ·
 stdlib-only shipped Python**
 
 Each decision below rests on a measurement, a recorded incident or an owner decision. Most are told
@@ -96,7 +96,7 @@ in full in [docs/evidence.md](docs/evidence.md) and [docs/history.md](docs/histo
   and deletions of `cla--v*`; setting it is the owner's call
   ([DEVELOPER-GUIDE §8](DEVELOPER-GUIDE.md#8-the-guardrails-youll-meet) gives the settings).
 - **An allowlist decides what ships.** The obvious denylist was measured to miss 7 of 72 dev-only
-  files, including the release skill itself. An 18-pattern allowlist is checked before every tag
+  files, including the release skill itself. A 19-pattern allowlist is checked before every tag
   ([the script](.claude/skills/release/scripts/check_shipped_tree.py) records the measurement).
 - **A flaky parallel run was investigated, not retried.** Plain `pytest -n auto` failed 3 tests
   once and passed on the next run. The suspect shared state, a cache the tests wrote in the
@@ -305,8 +305,7 @@ plugin-tests/                  the plugin's tests — one pytest scope, NOT publ
 
 **Facts stay out of the plugin.** This repo's own `cla.io/` is its own, like any installing repo's,
 and never ships. `plugin-tests/scripts/check_no_project_tokens.py` fails if a project-specific
-word or a developer's absolute path leaks into the plugin. It is a program, not a test, so an
-installing repo can run it too.
+word or a developer's absolute path leaks into the plugin. The gate runs it; it does not ship.
 
 The full contributor reference (layout, every script and why it exists, adding a skill) is
 [DEVELOPER-GUIDE §11](DEVELOPER-GUIDE.md#11-working-on-cla-itself-this-repo).

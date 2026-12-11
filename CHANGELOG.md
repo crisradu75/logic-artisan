@@ -8,6 +8,13 @@ the pull request that made them. Releases before 2.0.0 are in the git tags;
 
 ## [Unreleased]
 
+### Breaking
+
+- **BREAKING:** **`check_no_project_tokens.py` no longer ships.** It checks the plugin's own text,
+  not your repo, and now runs only in this repo's tests. If your gate calls it, remove that call.
+  `cla-setup` no longer proposes `project-tokens.local.md` entries outside the plugin's source repo.
+  ([#594](https://github.com/crisradu75/logic-artisan/pull/594))
+
 ### Added
 
 - **`/cla:autopilot` takes a whole scope to done without supervision.** It asks every question up
@@ -37,6 +44,10 @@ the pull request that made them. Releases before 2.0.0 are in the git tags;
   loading, re-run `claude plugin install cla@cris-logic-artisan` with your original `--scope`, or
   install both plugins yourself.
   ([#589](https://github.com/crisradu75/logic-artisan/pull/589))
+- **`codify-learnings` has a growth budget.** It prefers deleting or merging a rule to adding one; a
+  new guard needs a firing count, else it becomes a doc fix. Docs now say guards are not a security
+  boundary.
+  ([#591](https://github.com/crisradu75/logic-artisan/pull/591))
 
 ### Fixed
 
@@ -45,13 +56,6 @@ the pull request that made them. Releases before 2.0.0 are in the git tags;
   ([#587](https://github.com/crisradu75/logic-artisan/pull/587))
 - **`cla-setup` offers to replace a stale push guard.** Re-run it in each clone after updating.
   ([#588](https://github.com/crisradu75/logic-artisan/pull/588))
-
-### Removed
-
-- **`check_no_project_tokens.py` no longer ships.** It checks the plugin's own text, not your repo,
-  and now runs only in this repo's tests. If your gate calls it, remove that call. `cla-setup` no
-  longer proposes `project-tokens.local.md` entries outside the plugin's source repo.
-  ([#594](https://github.com/crisradu75/logic-artisan/pull/594))
 
 ## [2.6.0] — 2026-11-21
 
