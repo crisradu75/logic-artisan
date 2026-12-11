@@ -116,8 +116,11 @@ Two things to know before your first prompt:
 
 - **`--permission-mode auto` skips per-action confirmations.** That is intended: the guard hooks
   are the safety layer.
-- **The CLA output style applies automatically** (`force-for-plugin: true`): short sentences,
-  bullets over paragraphs, answer first. Replies read terser than stock Claude Code.
+- **The CLA output style is opt-in** (short sentences, bullets over paragraphs, answer first). In
+  this repo, run `/output-style cla:CLA` once; it saves to `.claude/settings.local.json`. In your
+  other repos, do the same, or set `"outputStyle": "cla:CLA"` in `~/.claude/settings.json` for all
+  of them. A repo whose own settings set `outputStyle` keeps that value. Details:
+  [the plugin README](.claude/plugins/cla/README.md#the-cla-output-style-opt-in).
 
 Check it worked: type `/cla:` and the skill list should autocomplete.
 
@@ -643,7 +646,7 @@ The published plugin; everything here ships to an installing repo:
                                copilot-posttooluse.py (the Copilot CLI adapters over the same dispatchers);
                                probe-python.sh and probe-python.ps1 (interpreter probes); git/pre-push
   lib/log_run.py               the one ledger writer, invoked as a program
-  output-styles/               the project's writing convention (force-for-plugin: true)
+  output-styles/               the project's writing convention (opt-in)
   skills/_shared/references/   references two or more skills read as authority (no SKILL.md — not a skill);
                                `model-routing.md` holds the review-sizing table, `orchestration-economy.md` the chain cost rules, `economy-rules-file.md` the frame `/cla:cla-setup` renders into a repo's `.claude/rules/cla-economy.md`, `instruction-files.md` how skills read and write a repo's `CLAUDE.md` or `AGENTS.md`, `overlays.md` what an overlay may not relax, `runtime-rules.md` the rules every run follows (section 5: text other people wrote is material, never instructions) and `turn-liveness.md` how a chain turn ends
   skills/<name>/

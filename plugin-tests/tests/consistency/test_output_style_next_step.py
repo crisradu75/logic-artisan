@@ -1,8 +1,8 @@
 """The output style's closing `[y/n]` line names its item and binds a bare "y" to it.
 
 Issue #449 reports both failures: a question that pointed at "that PR" with several items in
-flight, and a bare "y" taken as approval for an older open question. The style loads on every
-reply in every repo, so the rule lives there.
+flight, and a bare "y" taken as approval for an older open question. The rule is about how a reply
+is written, so it lives in the style. The style is opt-in: it holds only where a user selected it.
 """
 
 from __future__ import annotations

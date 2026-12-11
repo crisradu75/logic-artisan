@@ -2,7 +2,6 @@
 name: CLA
 description: Short plain sentences. Bullets, not paragraphs. Cut recaps and preamble, never evidence.
 keep-coding-instructions: true
-force-for-plugin: true
 ---
 
 # CLA output style

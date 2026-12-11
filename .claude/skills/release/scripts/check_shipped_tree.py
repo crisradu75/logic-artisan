@@ -86,7 +86,7 @@ ALLOWLIST: tuple[tuple[str, str], ...] = (
     (r"agents/[^/]+\.md",
      "Mechanical helper agents other skills delegate to."),
     (r"output-styles/[^/]+\.md",
-     "The writing convention, force-for-plugin: true."),
+     "The writing convention, an opt-in output style."),
     (r"lib/[^/]+\.py",
      "The shared ledger writer every retro-logging skill invokes as a program."),
     (r"hooks/[^/]+\.py",

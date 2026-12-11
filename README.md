@@ -300,7 +300,7 @@ plugin-tests/                  the plugin's tests — one pytest scope, NOT publ
   agents/                      read-only helpers and reviewers
   hooks/                       always-on guard hooks (blocks, asks, warns) + dispatchers
   lib/log_run.py               writes the one run ledger (spec-to-pr-runs.jsonl), invoked as a program
-  output-styles/               the project's writing convention (force-for-plugin: true)
+  output-styles/               the project's writing convention (opt-in)
 ```
 
 **Facts stay out of the plugin.** This repo's own `cla.io/` is its own, like any installing repo's,
