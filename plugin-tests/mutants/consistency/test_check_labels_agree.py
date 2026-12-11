@@ -56,7 +56,7 @@ from pathlib import Path
 DEV = Path(__file__).resolve().parents[2]
 PLUGIN = DEV.parent / ".claude" / "plugins" / "cla"
 
-GUARD = DEV / "tests" / "consistency" / "test_check_labels_agree.py"
+GUARD = DEV / "sweep" / "docs" / "test_check_labels_agree.py"
 CHECKLIST = PLUGIN / "skills" / "review-change" / "references" / "checklist.md"
 REVIEW_GATE = PLUGIN / "skills" / "multi-spec" / "references" / "review-gate.md"
 RC_SKILL = PLUGIN / "skills" / "review-change" / "SKILL.md"

@@ -53,8 +53,12 @@ pytest plugin-tests -q -n 4 --dist loadfile   # the gate
 pytest plugin-tests                              # serial
 pytest plugin-tests/tests/<area> -n 4 --dist loadfile    # one area while iterating
 openspec validate --specs --strict
+pytest plugin-tests/sweep                        # the docs sweep: occasional, not the gate
 ```
 
+- **The docs sweep is not part of the gate** (owner decision 2026-12-10). It holds the tests that
+  only check the docs agree with each other, and the rule-ledger check. Run it before a release or
+  after a large docs change; a failure there blocks no PR.
 - **`check_spec_proof.py` checks the specs of the current directory, not of its own tree.** Run a
   worktree's copy with that worktree as cwd (PowerShell `Push-Location`); `block-cd-in-bash`
   blocks `cd` in Bash. Or pass `--root <worktree>`, which checks that worktree from any cwd.
@@ -84,6 +88,9 @@ openspec validate --specs --strict
   live in `plugin-tests/`. A skill's tests go in `plugin-tests/tests/skills/<name>/`. A guard's
   mutation batch (its list of planted bugs) is named after the guard and lives under
   `plugin-tests/mutants/<area>/`, outside `tests/` so pytest never runs it as a test.
+- **A test that only checks the docs agree with each other goes in `plugin-tests/sweep/docs/`.** A
+  test of what a consuming repo receives (paths resolve, manifests, hook wiring, shipped scripts, a
+  rule that stops an unsafe action) goes in `tests/`. When unsure, `tests/`.
 - **Shipped scripts are stdlib-only Python.** A shipped import outside the standard library is a
   defect: a repo installs the plugin, not a requirements file. pytest, pytest-xdist and the opt-in
   Playwright suite stay in `plugin-tests/`, which does not ship.
@@ -106,9 +113,9 @@ openspec validate --specs --strict
 - **Quote a token cost from `plugin-tests/scripts/meter.py`, never from a word count.**
   `plugin-tests/scripts/measure_load.py` counts words; `meter.py` totals the billed tokens a
   transcript records, by model.
-- **A shipped line with `never`, `always` or `must` gets a line in `docs/rule-ledger.md`** in the
-  same change: its verdict, the protected area it guards and where it came from.
-  `test_rule_ledger.py` fails without it. A rule that guards no protected area is written as
+- **A shipped line with `never`, `always` or `must` gets a line in `docs/rule-ledger.md`**: its
+  verdict, the protected area it guards and where it came from. The gate does not check this;
+  `test_rule_ledger.py` in the docs sweep does. A rule that guards no protected area is written as
   guidance, not as an absolute.
 - **Do not copy the checkers' lists of file types into any doc.** Read them in the code. A new kind
   of shipped file stays unchecked until someone adds it to a checker.

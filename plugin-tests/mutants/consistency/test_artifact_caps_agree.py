@@ -11,7 +11,7 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[3]
 DEV = Path(__file__).resolve().parents[2]
 CONFIG = REPO / "openspec" / "config.yaml"
-GUARD = DEV / "tests" / "consistency" / "test_artifact_caps_agree.py"
+GUARD = DEV / "sweep" / "docs" / "test_artifact_caps_agree.py"
 
 TARGETS = [GUARD]
 

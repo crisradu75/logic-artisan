@@ -3,12 +3,13 @@
 One line for every absolute rule (a line with `never`, `always` or `must`) in the shipped plugin's
 text: what it protects and where it came from. This is principle 6 of
 `cla.io/decisions/cla-foundation-2026-11-17.md`. The lines live here, not in the shipped files, so the
-text that loads in every session does not grow. `plugin-tests/tests/consistency/test_rule_ledger.py`
-fails when a line of shipped prose (its docstring says which files count, and why code is left out)
+text that loads in every session does not grow. `plugin-tests/sweep/docs/test_rule_ledger.py`
+(in the occasional docs sweep, `pytest plugin-tests/sweep`, not in the gate) fails when a line of shipped prose (its docstring says which files count, and why code is left out)
 with one of those words, or `mustn't`, has no entry, or when an entry's fragment no longer occurs
 exactly once in its file.
 
-**Adding or rewording a rule:** add or update its line under the file's heading in the same change.
+**Adding or rewording a rule:** add or update its line under the file's heading, in the same change
+or when the sweep next runs.
 
 Each entry: `- <verdict> | <area> | <origin> | <fragment>`.
 

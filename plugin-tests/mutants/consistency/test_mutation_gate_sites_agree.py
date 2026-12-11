@@ -47,7 +47,7 @@ from pathlib import Path
 DEV = Path(__file__).resolve().parents[2]
 PLUGIN = DEV.parent / ".claude" / "plugins" / "cla"
 
-GUARD = DEV / "tests" / "consistency" / "test_mutation_gate_sites_agree.py"
+GUARD = DEV / "sweep" / "docs" / "test_mutation_gate_sites_agree.py"
 LITE_PR = PLUGIN / "skills" / "lite-pr" / "references" / "mutation-gate.md"
 REVISE = PLUGIN / "skills" / "spec-to-pr" / "references" / "revise.md"
 MULTI_LITE_LOOP = PLUGIN / "skills" / "multi-lite" / "references" / "candidate-loop.md"
