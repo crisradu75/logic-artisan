@@ -576,7 +576,9 @@ script exists.
   openspec validate --specs --strict                # the live specs
   ```
 
-  Both green is the only gate before a PR. Watch the skip count: a skipped guard has not run (one
+  Both green is the only gate before a PR. A third command, `pytest plugin-tests/sweep`, is not part
+  of it: it holds the tests that only check the docs agree with each other, plus the rule ledger.
+  Run it before a release or after a large docs change. Watch the skip count: a skipped guard has not run (one
   pre-push permission-bit test always skips on Windows), and the skip count is how you check a
   parallel run against a serial one. `-n 4 --dist loadfile` needs `pytest-xdist`; without it,
   drop both flags. Use `-n 4`, never `-n auto`, always with `--dist loadfile`, and when a mutation batch is run,
@@ -679,7 +681,7 @@ shipped and only their tests moved. A guard's batch is found by name: `mutants/h
 batches from being collected as tests. A batch is optional. A skill gets a
 `tests/skills/<name>/` folder when it has scripts or spec requirements of its own to prove; a
 prose-only skill with neither has no folder, and its text is checked by the `conformance` and
-`consistency` areas (skill lint, rule ledger, doc facts). `plugin-tests/tests/launcher/` tests
+`consistency` areas (skill lint, doc facts). `plugin-tests/tests/launcher/` tests
 the repo-root `cla`/`cla.cmd` launchers, which live outside the plugin tree.
 
 ### The guards that police the fact/procedure split
@@ -842,7 +844,8 @@ behind each rule is kept in full, under a heading naming the rule, in
 is in **[docs/history.md](docs/history.md)**. Neither is needed to use CLA; read them before you
 question or change a rule. The absolute rules in the shipped plugin's own text (each `never`,
 `always` and `must`) are listed one per line in **[docs/rule-ledger.md](docs/rule-ledger.md)**, with
-the protected area each guards and its origin; a test keeps that list complete.
+the protected area each guards and its origin; a test in the docs sweep (`pytest plugin-tests/sweep`,
+not part of the gate) reports what the list lacks.
 
 ## Cheat sheet: "I want to…" → which skill
 
