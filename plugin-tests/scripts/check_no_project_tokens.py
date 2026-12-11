@@ -1,27 +1,19 @@
 #!/usr/bin/env python3
-"""Conformance guard: no project-specific tokens in synced core.
+"""Conformance guard: no project-specific tokens in the shipped plugin.
 
-A generic, repo-agnostic checker enforcing the cla plugin's fact/procedure
-separation (``cla-overlay-convention`` + ``cla-skill-context-extraction``): a
-project-specific token must live in the repo's own facts (``cla.io/project-facts.md``)
-or a ``*.local.md`` overlay, never baked into a synced-core ``SKILL.md`` or
-``references/**/*.md``, or the marketplace install would carry it verbatim into
-every destination repo. The token list itself is a per-repo overlay
-(``project-tokens.local.md``) read as data — the checker hard-codes no token.
+A dev tool of this repo; it does not ship. It enforces the cla plugin's
+fact/procedure separation (``cla-overlay-convention`` +
+``cla-skill-context-extraction``): a project-specific token must live in a
+repo's own facts (``cla.io/project-facts.md``) or a ``*.local.md`` overlay,
+never baked into the plugin, or the marketplace install would carry it verbatim
+into every destination repo. The token list is read as data from
+``cla.io/project-tokens.local.md``; the checker hard-codes no token.
 
-The checker obeys the same split it enforces: generic *procedure* (this file,
-distributed to every repo) + a repo-specific *fact* (the token list, which lives
-in the repo's own ``cla.io/`` tree and is never distributed).
+RUN IT AS A PROGRAM, from the repo root::
 
-It lives in ``skills/_shared/`` — the shared area that belongs to no single
-skill — because it enforces a rule about the WHOLE plugin. It reads the
-CONSUMING repo's data, which is why it is a skill helper rather than a test: a
-consuming repo has no test gate over the plugin cache, so a checker filed as a
-pytest module is unreachable there in practice.
+    python3 plugin-tests/scripts/check_no_project_tokens.py
 
-RUN IT AS A PROGRAM, from anywhere inside the repo it should check::
-
-    python3 ${CLAUDE_PLUGIN_ROOT}/skills/_shared/scripts/check_no_project_tokens.py
+The gate runs it too, in ``plugin-tests/tests/conformance/test_no_project_tokens.py``.
 
 FIVE CHECKS, ALL IN ONE RUN. A single invocation performs every check this guard
 is responsible for and never stops at the first that fails — surfacing one
@@ -82,18 +74,11 @@ broken by a later formatting change is a defect, not a fresh repo, and silently
 skipping it would disable the safety check with no signal. Deleting the file is
 the way to intentionally disable it.
 
-``--repo-root <path>`` overrides the default self-resolution of the repo whose
-token list is read (git, then a non-global ``.claude`` walk; exits 2 if neither
-resolves — never a silent ``cwd`` fallback, which used to report a wrong root
-as clean). When the plugin is vendored inside that repo, the tree scanned is
-that repo's copy; otherwise the checker scans its own plugin root, as it does
-under a marketplace install. The flag exists so the CLI layer is testable
-against a temporary tree; the skills invoke the bare form.
-
-The unit tests of every function below live in the canonical source repo's own
-development tree, at ``plugin-tests/tests/conformance/test_no_project_tokens.py``,
-which loads this file by path. They are not shipped: the plugin carries only
-assets a consuming repo can use.
+``--repo-root <path>`` overrides the default resolution (git, from the process's
+cwd; exits 2 if that fails, never a silent ``cwd`` fallback, which used to report
+a wrong root as clean) of the repo whose token list is read. When that repo holds
+a plugin tree at ``.claude/plugins/cla``, that tree is scanned; otherwise this
+repo's own. The flag exists so the CLI layer is testable against a temporary tree.
 """
 
 from __future__ import annotations
@@ -115,35 +100,16 @@ MAX_EXCERPT = 120
 
 
 def _plugin_root() -> Path:
-    """Resolve the plugin's own root directory from this file's own location — a
-    fixed internal layout identical in every repo, with no repo-specific absolute
-    path or repository name baked in."""
-    for parent in Path(__file__).resolve().parents:
-        if parent.name == "cla" and parent.parent.name == "plugins":
-            return parent
-    # Fallback for an unexpected layout: scripts/ -> _shared/ -> skills/ -> cla/
-    # The depth and this comment are one fact written twice; the comment is what
-    # makes the depth checkable. It was `parents[2]` while this checker lived
-    # among the plugin's own guard tests, two levels below the plugin root. From
-    # here that lands on `skills/`, not the plugin root. The primary
-    # walk above still succeeds in every normal layout, so the wrong depth would
-    # have failed silently and ONLY in the unexpected-layout case this fallback
-    # exists to cover.
-    return Path(__file__).resolve().parents[3]
+    """This repo's plugin tree, found from this file's own location
+    (``plugin-tests/scripts/`` sits two levels below the repo root)."""
+    return Path(__file__).resolve().parents[2] / ".claude" / "plugins" / "cla"
 
 
 def _repo_root() -> Path | None:
-    """The repo being checked — asked of git, from the PROCESS's cwd. Returns
-    ``None`` when resolution genuinely fails (no git, no non-global ``.claude``
-    ancestor) — the caller must treat that as ``EXIT_CANNOT_RUN``, never fall
-    back to a silent ``Path.cwd()`` that reports a wrong root as clean.
-
-    The token list is per-repo data in `cla.io/`, so the anchor must be the
-    consuming repo. This used to walk to the first `.claude` ancestor of
-    `__file__`, which under a marketplace install is the user's GLOBAL
-    `~/.claude` — so it returned the home directory, found no token list, and
-    the guard skipped green in every consuming repo.
-    """
+    """The repo whose token list is read, asked of git from the PROCESS's cwd.
+    Returns ``None`` when git cannot say; the caller must treat that as
+    ``EXIT_CANNOT_RUN``, never fall back to a silent ``Path.cwd()`` that reports
+    a wrong root as clean."""
     import subprocess
 
     try:
@@ -156,13 +122,6 @@ def _repo_root() -> Path | None:
             return Path(out.stdout.strip())
     except (OSError, subprocess.SubprocessError):
         pass
-    home_claude = (Path.home() / ".claude").resolve()
-    for parent in Path(__file__).resolve().parents:
-        if parent.name == ".claude" and parent.resolve() != home_claude:
-            return parent.parent
-    # Nothing resolved. Previously fell back to `Path.cwd()`, which reported an
-    # unresolved root as a trivial CLEAN pass over whatever directory happened
-    # to be current.
     return None
 
 
@@ -765,8 +724,7 @@ def _build_parser() -> argparse.ArgumentParser:
         default=None,
         help=(
             "The repo whose token-list overlay is read. Defaults to the "
-            "process's own repo (git, then a non-global `.claude` walk; exits 2 "
-            "if neither resolves)."
+            "process's own repo, as git reports it; exits 2 if git cannot."
         ),
     )
     return parser
@@ -819,8 +777,8 @@ def main(argv: list[str] | None = None) -> int:
 
     tokens: list[str] = []
     if token_path is None:
-        # `_repo_root()` could not resolve anything at all (no git, no non-global
-        # `.claude` ancestor). It used to fall back to `Path.cwd()`, which
+        # `_repo_root()` could not resolve anything at all (no git, or not in a
+        # working tree). It used to fall back to `Path.cwd()`, which
         # reported a WRONG root as a trivial clean pass; never let an unresolved
         # root produce a clean verdict — so this is a BLOCKER.
         #
@@ -830,8 +788,8 @@ def main(argv: list[str] | None = None) -> int:
         # same blocker-outranks-violations inversion the precedence rule below
         # exists to prevent, reached one step earlier.
         blockers.append(
-            "could not resolve the repo root — not inside a git working tree, "
-            "and no non-global .claude ancestor found; the two token scans "
+            "could not resolve the repo root — not inside a git working tree; "
+            "the two token scans "
             "could not run (pass --repo-root explicitly). Checks (c) and (d) "
             "still ran against the plugin tree."
         )

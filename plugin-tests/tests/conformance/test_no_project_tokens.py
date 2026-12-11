@@ -1,18 +1,13 @@
-"""Unit tests for the promoted project-token / developer-path checker.
+"""Unit tests for the project-token / developer-path checker.
 
-The checker itself is no longer here. It is a program at
-``skills/_shared/scripts/check_no_project_tokens.py`` — a consuming repo has no
-pytest gate over the plugin cache, so a guard filed as a test module is
-unreachable there in practice, while ``python3 <script>`` is not. What stays in
-this file is the evidence that the checker works: the unit tests of both
-scanners, the non-vacuity tests, and the CLI-layer tests of the exit-code
-contract.
+The checker is a program at ``plugin-tests/scripts/check_no_project_tokens.py``.
+This file holds the evidence that it works (the unit tests of the scanners, the
+non-vacuity tests, the CLI-layer tests of the exit-code contract) and the one
+test that runs it against this repo's real plugin tree.
 
-The module is loaded **by file path** via ``importlib.util.spec_from_file_location``
-rather than by adding a ``pythonpath`` entry to this scope's ``pyproject.toml``.
-This scope deliberately has no ``pythonpath`` (its tests import nothing), and a
-path-based load survives a later relocation of the checker with a one-line edit
-instead of a scope-config change.
+The module is loaded **by file path** via ``importlib.util.spec_from_file_location``,
+so the tests point at that one file rather than at whatever module of the name
+happens to be on ``sys.path``.
 
 The FOUR repo-level assertions that used to live here —
 ``test_no_project_tokens_in_synced_core``,
@@ -34,36 +29,10 @@ from pathlib import Path
 
 import pytest
 
-_PLUGIN_ROOT = Path(__file__).resolve().parents[3] / ".claude" / "plugins" / "cla"
-CHECKER = _PLUGIN_ROOT / "skills" / "_shared" / "scripts" / "check_no_project_tokens.py"
-
-
-def _vendored_repo_root():
-    """The repo root ONLY when this plugin is vendored at `<root>/.claude/plugins/cla`.
-
-    `_PLUGIN_ROOT.parents[2]` assumes that layout. A marketplace install does NOT
-    have it — the plugin sits in a version-keyed cache under the user's global
-    `~/.claude`, where `parents[2]` is a cache directory. Running the real-repo
-    gate from there is the exact defect this file's own checker was fixed for
-    (upstream issue #52, recorded in `check_no_project_tokens.py`'s `_repo_root`):
-    a wrong root either fails a consuming repo for something it did not do, or —
-    if the cache happens to sit under some git repo — resolves THAT repo, finds
-    no token list, prints the trivial-pass note and exits 0. A green gate that
-    never looked at the repo it claims to check.
-
-    Same layout rule the deleted `run_tests.py` used. Returns None when it
-    does not hold, and the gate below skips rather than asserting against a root
-    it cannot trust.
-    """
-    if _PLUGIN_ROOT.name != "cla" or _PLUGIN_ROOT.parent.name != "plugins":
-        return None
-    if _PLUGIN_ROOT.parents[1].name != ".claude":
-        return None
-    root = _PLUGIN_ROOT.parents[2]
-    return root if (root / ".git").exists() else None
-
-
-REPO_ROOT = _vendored_repo_root()
+_REPO = Path(__file__).resolve().parents[3]
+_PLUGIN_ROOT = _REPO / ".claude" / "plugins" / "cla"
+CHECKER = _REPO / "plugin-tests" / "scripts" / "check_no_project_tokens.py"
+REPO_ROOT = _REPO if (_REPO / ".git").exists() else None
 
 
 def _load_checker():
@@ -116,18 +85,11 @@ def test_the_promoted_module_still_exposes_the_symbols_its_consumers_read():
         )
 
 
-def test_the_positional_fallback_resolves_to_the_plugin_root_from_here():
-    """The `parents[N]` fallback in `_plugin_root` is silent when wrong: the
-    primary walk succeeds in every normal layout, so a stale depth surfaces only
-    in the unexpected-layout case the fallback exists for. Checked by counting
-    from the checker's ACTUAL location rather than by reading the literal."""
-    depth = len(CHECKER.resolve().relative_to(_PLUGIN_ROOT).parts) - 1
-    assert CHECKER.resolve().parents[depth] == _PLUGIN_ROOT
-    source = CHECKER.read_text(encoding="utf-8")
-    assert f"parents[{depth}]" in source, (
-        f"the fallback depth should be parents[{depth}] from "
-        f"{CHECKER.relative_to(_PLUGIN_ROOT).as_posix()}"
-    )
+def test_the_checker_finds_this_repos_plugin_tree_from_its_own_location():
+    """The `parents[N]` depth in `_plugin_root` would be silent when wrong for
+    every test that passes `--repo-root`."""
+    assert _plugin_root() == _PLUGIN_ROOT
+    assert (_plugin_root() / ".claude-plugin" / "plugin.json").is_file()
 
 
 def test_the_readability_check_can_actually_fail(tmp_path):
@@ -257,7 +219,6 @@ def test_absent_or_empty_token_list_yields_no_tokens(tmp_path):
     assert load_tokens(empty) == []
 
 
-# requirement: repo-context / Checking the plugin text for repo names
 def test_body_token_is_flagged_with_accurate_line(tmp_path):
     skills = tmp_path / "skills"
     (skills / "demo").mkdir(parents=True)
@@ -869,7 +830,7 @@ def test_main_exits_two_when_the_repo_root_cannot_be_resolved(monkeypatch, capsy
 
 @pytest.mark.skipif(
     REPO_ROOT is None,
-    reason="plugin is not vendored at <root>/.claude/plugins/cla — see _vendored_repo_root",
+    reason="not a git checkout, so the checker cannot resolve the repo root",
 )
 def test_the_real_repo_is_clean_when_invoked_as_a_subprocess():
     result = subprocess.run(

@@ -3,7 +3,7 @@
 Run: python3 plugin-tests/mutate.py plugin-tests/mutants/conformance/test_no_project_tokens.py
 
 The guard was promoted out of this scope into a program at
-`skills/_shared/scripts/check_no_project_tokens.py`; the tests for it stayed
+`plugin-tests/scripts/check_no_project_tokens.py`; the tests for it stayed
 here. So the mutants break the PROGRAM and the tests in this scope are the
 target.
 
@@ -34,7 +34,7 @@ from pathlib import Path
 
 PLUGIN = Path(__file__).resolve().parents[3] / ".claude" / "plugins" / "cla"
 DEV = Path(__file__).resolve().parents[2]
-CHECKER = PLUGIN / "skills" / "_shared" / "scripts" / "check_no_project_tokens.py"
+CHECKER = DEV / "scripts" / "check_no_project_tokens.py"
 TARGETS = [DEV / "tests" / "conformance"]
 
 MUTANTS = [

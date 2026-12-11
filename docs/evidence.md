@@ -417,7 +417,7 @@ are each told in [the release and distribution history](history.md).
 
 `check_no_project_tokens.py` check (e) fails a shipped file that cites this repo's issue or PR
 number: the number opens nothing in the repo that installs the plugin. Measured with that check's
-pattern over the tree before the rewrite (`python3 .claude/plugins/cla/skills/_shared/scripts/check_no_project_tokens.py`,
+pattern over the tree before the rewrite (`check_no_project_tokens.py`, then shipped under `skills/_shared/scripts/`,
 2026-11-19): 33 citing lines in 16 files, 20 of them outside the guard hooks. The sentences now state
 the lesson; the numbers they carried, for anyone who needs the tracker entry:
 

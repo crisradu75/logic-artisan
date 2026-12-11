@@ -96,7 +96,7 @@ openspec validate --specs --strict
   never runs the plugin's tests.
 - **Keep facts out of the shipped plugin.** `skills/`, `agents/`, `hooks/`, `output-styles/` and
   `lib/` hold only steps that work in any repo. No project-specific word and no absolute path from
-  a developer's machine: `skills/_shared/scripts/check_no_project_tokens.py` fails on either. A
+  a developer's machine: `plugin-tests/scripts/check_no_project_tokens.py` fails on either. A
   repo's own facts go in its own `cla.io/project-facts.md`; a rule for one skill in that repo goes
   in an optional `cla.io/overlays/<skill>.md`. A skill reads an overlay only if it is present, and
   nothing ships or seeds one.
