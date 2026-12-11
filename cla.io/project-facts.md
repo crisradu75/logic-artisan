@@ -16,6 +16,7 @@ repo: it has no product code.
 - `.claude/plugins/cla/` — the shipped plugin: skills, agents, hooks, output styles, `lib/`, and `com.github.copilot/agents/` (Copilot copies of the agents).
 - `.claude-plugin/marketplace.json` — the Claude Code catalog; `.github/plugin/marketplace.json` — the Copilot CLI catalog.
 - `plugin-tests/` — every test, mutation batch, `mutate.py` and the pytest config; never ships.
+- `docs/` — evidence, history and the rule ledger.
 - `.claude/skills/release/` — the repo-local `/release` skill; never ships.
 - `.claude/skills/openspec-*/` — OpenSpec's generated skills; never ship.
 - `openspec/` — live specs and active changes; `cla.io/` — this repo's facts, decisions, retros and overlays.
@@ -29,6 +30,7 @@ repo: it has no product code.
 - Serial fallback: `pytest plugin-tests`; trust a parallel run only when its pass and skip counts match a serial run of the same tree.
 - One area while iterating: `pytest plugin-tests/tests/<area> -n 4 --dist loadfile`.
 - Live specs: `openspec validate --specs --strict`.
+- Docs sweep (not part of the gate; before a release or a large docs change): `pytest plugin-tests/sweep`.
 - Mutation batch (opt-in: only when the owner asks or a guard hook is rewritten; serial only): `python3 plugin-tests/mutate.py <batch.py>`.
 
 ## Test proof
@@ -43,12 +45,14 @@ repo: it has no product code.
 
 - `plugin-tests/tests/<area>/` — areas `conformance`, `consistency`, `launcher`, `hooks`, `lib`, and `skills/<name>`.
 - `plugin-tests/mutants/<area>/` — mutation batches, never collected; a skill's batches sit at `mutants/<skill>/`, with no `skills/` level.
+- `plugin-tests/sweep/docs/` — docs-agreement tests and the rule-ledger check.
 
 ## Doc-sweep paths
 
 - Root `CLAUDE.md`, `README.md` and `DEVELOPER-GUIDE.md`.
 - `.claude/plugins/cla/README.md` — the plugin's own readme and phase table.
 - `openspec/spec-map.md` — the spec map (capabilities, workflows, the specs each step links).
+- `CHANGELOG.md` and `docs/rule-ledger.md`.
 
 ## Cross-file lockstep doc sets
 
@@ -56,4 +60,4 @@ repo: it has no product code.
 - A release — both plugin manifests' `version`, both catalogs' `ref`, and the CLAUDE.md release line (`test_marketplace_manifest.py`, `test_doc_facts.py`).
 - `DEVELOPER-GUIDE.md` §11 — the script table.
 - `.claude/plugins/cla/README.md` — the phase table.
-- `.claude/plugins/cla/hooks/_dispatch_lib.py` — `HOOK_WORST_CASE_SECONDS` must match each hook's real (call sites × timeout); `plugin-tests/tests/hooks/test_hooks_wiring.py` checks every entry exists; only `ask-destructive-git.py`'s value is tested.
+- `.claude/plugins/cla/hooks/_dispatch_lib.py` — `HOOK_WORST_CASE_SECONDS` must match each hook's real (call sites × timeout); `plugin-tests/tests/hooks/test_hooks_wiring.py` checks every entry exists; only some of the values are tested.

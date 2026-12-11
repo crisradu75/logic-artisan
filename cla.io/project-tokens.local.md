@@ -1,6 +1,6 @@
 # project tokens — this repo's own vocabulary, never to appear in synced core
 
-Read as data by `.claude/plugins/cla/skills/_shared/scripts/check_no_project_tokens.py` (its unit and
+Read as data by `plugin-tests/scripts/check_no_project_tokens.py` (its unit and
 CLI tests live at `plugin-tests/tests/conformance/test_no_project_tokens.py`, in this repo's own dev
 tree — `extract-dev-tree-from-plugin` moved the tests out of the published plugin). One
 token per `- ` bullet; an inline
