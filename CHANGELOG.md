@@ -40,7 +40,7 @@ the pull request that made them. Releases before 2.0.0 are in the git tags;
 - **`check_no_project_tokens.py` no longer ships.** It checks the plugin's own text, not your repo,
   and now runs only in this repo's tests. If your gate calls it, remove that call. `cla-setup` no
   longer proposes `project-tokens.local.md` entries outside the plugin's source repo.
-  ([#PRNUM](https://github.com/crisradu75/logic-artisan/pull/PRNUM))
+  ([#594](https://github.com/crisradu75/logic-artisan/pull/594))
 
 ## [2.6.0] — 2026-11-21
 
