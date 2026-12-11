@@ -8,6 +8,8 @@ the pull request that made them. Releases before 2.0.0 are in the git tags;
 
 ## [Unreleased]
 
+## [2.7.0] — 2026-12-11
+
 ### Breaking
 
 - **BREAKING:** **`check_no_project_tokens.py` no longer ships.** It checks the plugin's own text,
