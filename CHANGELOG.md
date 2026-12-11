@@ -17,9 +17,20 @@ the pull request that made them. Releases before 2.0.0 are in the git tags;
   rounds on a blocking finding, and resumes from its run notes. Only a typed command starts it, and it never releases or deploys. On GitHub Copilot
   CLI it is degraded and untested.
   ([#586](https://github.com/crisradu75/logic-artisan/pull/586))
+- **Guard asks and warnings are counted.** Each adds the time and the hook's name to
+  `cla.io/guard-log/firings.log`, which git ignores; no command text is written.
+  ([#592](https://github.com/crisradu75/logic-artisan/pull/592))
 
 ### Changed
 
+- **The CLA output style is opt-in.** It no longer applies by itself when the plugin is enabled. To
+  keep it, run `/output-style cla:CLA` in a repo, or set `"outputStyle": "cla:CLA"` in
+  `~/.claude/settings.json` for all of them.
+  ([#593](https://github.com/crisradu75/logic-artisan/pull/593))
+- **Reviews of changes that touch no protected area run on CLA's own read-only reviewers**, whose
+  first turn is about 12,000 tokens against about 39,000 for the `pr-review-toolkit` ones (measured
+  on one diff). Protected changes are reviewed as before.
+  ([#590](https://github.com/crisradu75/logic-artisan/pull/590))
 - **Installing CLA now installs `pr-review-toolkit` and `commit-commands`.** `plugin.json` declares
   them as dependencies, and CLA does not load, guard hooks included, while either is missing or
   disabled. Updating from 2.6.0 needs Claude Code 2.1.319 or later; on an older version, if CLA stops

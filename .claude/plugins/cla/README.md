@@ -246,6 +246,21 @@ belongs to your repo goes in `cla.io/`.
 **Onboarding a fresh repo:** install (above) → `/cla:cla-setup` (scaffold `cla.io/`, write the economy rules file
 `.claude/rules/cla-economy.md` and populate the facts) → install the `pre-push` hook (see *Guardrails*).
 
+### The CLA output style (opt-in)
+
+The plugin ships an output style, `cla:CLA`: short plain sentences, bullets over paragraphs, answer
+first, a three-line recap when work finishes, and a `[y/n]` that names its item. Installing or
+enabling the plugin does not turn it on. Skills run the same without it.
+
+- **In one repo, for you:** run `/output-style cla:CLA`. It saves the choice to that repo's
+  `.claude/settings.local.json`.
+- **In one repo, for everyone:** add `"outputStyle": "cla:CLA"` to its committed
+  `.claude/settings.json`.
+- **In all your repos:** add `"outputStyle": "cla:CLA"` to `~/.claude/settings.json`. A repo whose
+  own settings files set `outputStyle` keeps that value, so remove it there or change it.
+
+Up to release 2.6.0 the style was applied automatically. To keep it, use one of the settings above.
+
 ### GitHub Copilot CLI
 
 Scope is Copilot CLI only; the Copilot app and cloud agent are not supported. Commands and file
@@ -284,7 +299,7 @@ copilot plugin list
   `.github/instructions/**/*.instructions.md` and any directory in `COPILOT_CUSTOM_INSTRUCTIONS_DIRS`,
   so check those do not conflict with it. After updating the plugin, refresh any copied CLA guidance
   from the updated `com.github.copilot/COPILOT.md`, preserving other repository-specific instructions.
-  Claude Code keeps the output style unchanged.
+  This changes nothing about the Claude Code output style.
 
 ```markdown
 # Writing style
@@ -393,7 +408,7 @@ to install.
                                copilot-posttooluse.py (Copilot CLI adapters over the same dispatchers);
                                probe-python.sh and probe-python.ps1 (interpreter probes); git/pre-push
   lib/                         log_run.py — writes the one run ledger, spec-to-pr-runs.jsonl
-  output-styles/               CLA.md, the Claude Code output style
+  output-styles/               CLA.md, the Claude Code output style (opt-in)
   skills/<name>/               (references/ scripts/ present as each skill needs)
     SKILL.md                   the skill (portable procedure)
     references/                supporting refs (portable — overlays live in your cla.io/)
