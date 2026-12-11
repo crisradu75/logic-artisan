@@ -40,6 +40,24 @@ What the codify-learnings skill proposes from a session's failures, when it writ
 - **WHEN** the session lost turns diagnosing by hand what a script could check
 - **THEN** the first fix proposed is that script, not a note
 
+### Requirement: Removing a rule comes before adding one
+
+`/cla:codify-learnings` SHALL, for a new lesson, prefer deleting an existing rule, or merging the lesson into one, over adding a rule, and SHALL say for a fix that only adds a rule why no existing rule could carry it.
+
+#### Scenario: A lesson an existing rule nearly covers
+
+- **WHEN** a new lesson fits inside a rule the repo already has
+- **THEN** the proposed fix edits that rule instead of adding one
+
+### Requirement: A new guard states its firing count
+
+`/cla:codify-learnings` SHALL state, with each new guard it proposes, how many times the failure the guard would catch has happened and where that was counted, and SHALL propose a doc fix instead when it has no count.
+
+#### Scenario: A guard nobody has counted
+
+- **WHEN** a guard would catch a failure that no session, log or transcript search has counted
+- **THEN** the proposed fix is a doc change, not a guard
+
 ### Requirement: A rule that failed again is escalated
 
 `/cla:codify-learnings` SHALL treat a failure that an existing instruction, hook or logged lesson should have prevented as a re-offense of that artifact, and SHALL propose its fix one rung above that artifact, or move it to a home of better reach when nothing mechanical can enforce it, never restating it on the same artifact.

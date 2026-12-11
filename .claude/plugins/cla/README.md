@@ -167,7 +167,10 @@ so a new release can still push its tag). A branch ruleset on the default branch
 counterpart for direct pushes.
 
 **What the guards are, and what they are not.** They catch an agent's mistakes; they are not a
-sandbox, and a determined or confused command can get past them:
+sandbox or a security boundary, and a determined or confused command can get past them. For pushes
+to the default branch and release tags, the server-side boundary is a GitHub ruleset the repo's
+owner has to set, and the `pre-push` hook is a local backstop you install (both above). Nothing
+here sandboxes any other command:
 
 - **They read command text.** Every Bash guard but `block-cd-in-bash` also checks the body of a
   shell wrapper (`bash -c` or `eval`, and their sh, zsh, PowerShell and cmd forms) as if it were

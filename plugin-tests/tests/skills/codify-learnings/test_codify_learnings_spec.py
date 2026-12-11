@@ -48,6 +48,23 @@ def test_a_tool_or_hook_fix_comes_before_a_doc_note():
     assert "| `script` | a script, or build/lint/test config | every run; the failure becomes impossible |" in ladder
 
 
+# requirement: session-learnings / Removing a rule comes before adding one
+def test_a_new_lesson_removes_or_merges_before_it_adds():
+    text = _flat()
+    assert "**Growth budget: remove before you add.**" in text
+    assert "first look for a rule to delete, or one to merge the lesson into" in text
+    assert "A fix that only adds says why no existing rule could carry it." in text
+
+
+# requirement: session-learnings / A new guard states its firing count
+def test_a_new_guard_states_a_firing_count_or_becomes_a_doc_fix():
+    text = _flat()
+    assert "**A new guard needs a firing count**" in text
+    assert "With no count, propose a `doc` fix instead." in text
+    assert "A new guard's line ends with its firing count" in text
+    assert "becomes a hook, with its firing count stated" in _flat(_ROUTING)
+
+
 # requirement: session-learnings / A rule that failed again is escalated
 def test_a_re_offense_climbs_above_the_artifact_that_failed():
     text, ladder = _flat(), _flat(_ROUTING)

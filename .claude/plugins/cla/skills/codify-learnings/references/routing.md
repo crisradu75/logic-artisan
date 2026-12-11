@@ -18,8 +18,10 @@ the plugin can be edited here, and the prompts that catch failures a skim would 
 - **A re-offense** climbs one rung above the artifact that failed. Restating it louder on the same
   rung is the failure this ladder exists to stop.
 - **A re-offending rule a hook can detect** — a command shape, a path pattern, a branch name —
-  becomes a hook. Make it block (`exit 2`) when a violation is always wrong; make it warn
-  (`exit 0` and a message) when it has legitimate exceptions the hook cannot tell apart.
+  becomes a hook, with its firing count stated (the first failure and each repeat count). Make it
+  block (`exit 2`) when a violation is always wrong; make it warn (`exit 0` and a message) when it
+  has legitimate exceptions the hook cannot tell apart. Widening an existing hook comes before
+  writing a new one.
 - **A `doc` rule that re-offends with nothing mechanical to enforce:** narrow the trigger (a
   sharper sibling failure earns its own rule), or graduate its one mechanical sub-case to a hook,
   or move it to a home with better reach (memory ↔ an instruction file). Log a move as a lateral, not a

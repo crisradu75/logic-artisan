@@ -63,6 +63,13 @@ live.
 - **Prefer fixes over diagnostics.** When the failure was "I had to diagnose X by hand", the first
   fix makes the tool handle X — a script, a config, a hook, a smoke test — and a doc or memory note
   is at most a second aid. Ask: could a config or script change have prevented the detour?
+- **Growth budget: remove before you add.** Every rule and guard is read or run by every later
+  session. For a new lesson, first look for a rule to delete, or one to merge the lesson into or
+  sharpen so it would have caught this failure. A fix that only adds says why no existing rule
+  could carry it.
+- **A new guard needs a firing count**: how many times the failure it would catch has happened, and
+  where you counted (this session, the lessons log, a transcript search). With no count, propose a
+  `doc` fix instead.
 - **Route by writability** (reference, "Is the plugin writable here?"). Read-only: a fix to a
   plugin file goes to `/cla:report-upstream`, and its line says so.
 - **Pick the home** (reference, "Which home"): repo lessons go to the repo's instruction file (which of `CLAUDE.md`
@@ -83,7 +90,8 @@ Show only the numbered list, most valuable first:
 ```
 
 Drop the re-offense clause for a new lesson. A fix going upstream names `/cla:report-upstream` as
-its target.
+its target. A new guard's line ends with its firing count, and a fix that only adds a rule with why
+no existing one could carry it.
 
 ## Step 4 — One prompt, then apply
 
