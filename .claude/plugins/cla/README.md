@@ -142,6 +142,11 @@ them in one Python process each; `warn-wholesale-rewrite` runs on its own after 
 | | `warn-agent-dispatch` | an Agent call that passes no `model` (it runs on an unplanned model), a prompt with a line starting `diff --git ` (pass the diff file's path instead), or a review brief whose protected-areas slot reads `(none recorded)`. A `Workflow` script's `agent()` calls are not Agent calls and are not checked |
 | | `warn-agent-reply-format` | a completed `doc-sweeper` reply with no `Scanned:` footer line, or a reply with no `Fact corrections:` field when the brief asked for one. Presence only: a wrong count or a wrong `(none)` passes. A report handed back through `SubagentHandback` is checked only when the result carries it |
 
+**Asks and warnings are counted.** The transcript records a block but not these, so each one adds a
+line, the time and the hook's name, to `cla.io/guard-log/firings.log` in the repo the session
+started in. No command text is written, the folder ignores itself in git, and a repo with no
+`cla.io/` gets nothing. A log that cannot be written changes no guard's answer.
+
 **Direct pushes to `main` are NOT guarded by any of these.** That protection is a git `pre-push`
 hook at `hooks/git/pre-push`, which sees the refspec git already resolved, so no way of naming the
 target branch evades it. It refuses the remote's own default branch as well as `main` and

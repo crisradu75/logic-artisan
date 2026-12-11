@@ -66,6 +66,13 @@ except Exception as _exc:  # noqa: BLE001 -- any load failure must fail closed
 else:
     _LIB_ERROR = None
 
+# Guarded: the firing log only counts, so a log that cannot load changes no decision.
+try:
+    from _firing_log import log_firing
+except Exception:  # noqa: BLE001 -- see above
+    def log_firing(hook_file: str) -> None:
+        return None
+
 # True after `main()` or `_fail_closed` asked because a guard could NOT run on
 # this call (an enforcing hook that failed to load or crashed, or the library
 # itself), as opposed to a guard that ran and asked. Claude Code reads only the
@@ -176,6 +183,8 @@ def main() -> int:
     skipped: list[str] = []
     errored = False
     errored_enforcing: list[str] = []
+    # The hooks that asked or warned, logged after this call's answer is written.
+    fired: list[str] = []
 
     for filename in _HOOK_FILES:
         cost = HOOK_WORST_CASE_SECONDS.get(filename, 0.0)
@@ -208,6 +217,8 @@ def main() -> int:
                 sys.stderr.write(compose_output(preamble, must_keep=result.stderr))
             except Exception:  # noqa: BLE001
                 sys.stderr.write(result.stderr)
+            for name in fired:
+                log_firing(name)
             return 2
 
         if result.stderr.strip():
@@ -218,6 +229,9 @@ def main() -> int:
         ask = _extract_ask(result.stdout)
         if ask:
             asks.append(ask)
+        # A crashed hook's traceback is not a firing.
+        if not result.errored and (result.stderr.strip() or context or ask):
+            fired.append(filename)
 
     # Debug log only, not context — see the Bash dispatcher for the reasoning:
     # an advisory hook stepping aside under load is designed degradation, and
@@ -270,6 +284,11 @@ def main() -> int:
         print(_ask_json(compose_output(asks), merged))
     elif merged:
         print(_context_json(merged))
+    # An ask of the dispatcher's own is a firing too.
+    if errored_enforcing:
+        fired.append(__file__)
+    for name in fired:
+        log_firing(name)
     return 0
 
 

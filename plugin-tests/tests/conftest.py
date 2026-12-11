@@ -105,6 +105,18 @@ def run_temp_dir(tmp_path_factory):
 
 
 
+# ----------------------------------------------------------- the project dir
+#
+# A guard that asks or warns appends to `<CLAUDE_PROJECT_DIR>/cla.io/guard-log/`.
+# With the variable inherited from the shell, a test run would write into the
+# real checkout. A test that wants it sets it to its own tmp dir.
+
+
+@pytest.fixture(autouse=True)
+def _no_inherited_project_dir(monkeypatch):
+    monkeypatch.delenv("CLAUDE_PROJECT_DIR", raising=False)
+
+
 # ------------------------------------------------------------ cached git repos
 #
 # A fixture that runs `git init`, a few `git config` calls and a first commit
