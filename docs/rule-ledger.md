@@ -48,7 +48,7 @@ benchmark run: step 6 of `plugin-tests/benchmarks/mnemo/README.md` gives the com
 - keep | honesty | #489 2026-11-11, Copilot stand-in for output-styles/CLA.md | error text are quoted exactly, never shortened.
 - not-a-rule | - | - | so a test filed here could never run in your repo.
 - keep | honesty | #264 2026-09-18 | could-not-run, which is never a pass.
-- not-a-rule | - | - | must still resolve on disk. This is
+- not-a-rule | - | - | must still resolve on disk. `/cla:cla-setup` runs it
 - not-a-rule | - | - | never checked, so write example paths with one
 
 ## output-styles/CLA.md

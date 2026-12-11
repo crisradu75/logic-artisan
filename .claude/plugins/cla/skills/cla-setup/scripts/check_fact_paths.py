@@ -2,10 +2,8 @@
 """Staleness guard: every repo-relative path named in the consolidated project-facts
 file or a per-skill overlay must still resolve on disk.
 
-A portable, generic checker that pairs with the sibling conformance guard
-(``${CLAUDE_PLUGIN_ROOT}/skills/_shared/scripts/check_no_project_tokens.py``) —
-same "generic checker + per-repo data" shape, but this one lints PATHS rather
-than project-token leakage. It scans ``cla.io/project-facts.md`` (the repo-level,
+A portable, generic checker of the "generic checker + per-repo data" shape:
+it lints the PATHS a repo records. It scans ``cla.io/project-facts.md`` (the repo-level,
 never-synced consolidated fact file — see the ``cla-context-refresh`` change) and
 every ``cla.io/overlays/*.md`` overlay present (globbed generically — NOT a
 hardcoded skill list, so it also lints any new skill's overlay), extracts every token that looks like a repo-relative path, and
@@ -828,7 +826,7 @@ def main(argv: list[str] | None = None) -> int:
     # caller hunting a staleness that does not exist. So it is always NAMED —
     # but it does not outrank confirmed stale paths, which are real findings the
     # caller can act on now. Precedence, in order: stale paths (1) > unreadable
-    # input (2) > clean (0). Matches `check_no_project_tokens.py`, where real
+    # input (2) > clean (0). As in any checker here, real
     # violations likewise win over a coexisting blocker.
     for rel, why in unreadable:
         print(

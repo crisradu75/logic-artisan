@@ -53,6 +53,8 @@ for each. Absent file or no issues: skip silently.
 
 ### 12. Propose new `project-tokens.local.md` entries
 
+Only in the plugin's source repo (it holds `plugin-tests/scripts/check_no_project_tokens.py`).
+
 If item 8 surfaced a new, distinctive app/package/service name (or other compound repo-specific
 token) not yet in `cla.io/project-tokens.local.md`, draft the addition — distinctive compound tokens
 only, never generic words that legitimately appear in portable prose; grep the plugin tree for each

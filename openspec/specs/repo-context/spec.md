@@ -36,20 +36,6 @@ The plugin SHALL ship a checker a consuming repo runs as `python3 <path>` that n
 - **WHEN** the facts file names a machine-local file such as a local settings file that git does not track and that is absent from this clone
 - **THEN** the checker does not report it
 
-### Requirement: Checking the plugin text for repo names
-
-The plugin SHALL ship a checker a consuming repo runs as `python3 <path>` that reports, with path, token, line and excerpt, every place the installed plugin's text holds a token from `cla.io/project-tokens.local.md` or a developer's absolute path, exiting 0 when clean, 1 on a match, and 2 when it cannot run.
-
-#### Scenario: A repo name in a skill
-
-- **WHEN** a skill's body names a token from the repo's token list
-- **THEN** the checker reports the path, token, line and excerpt and exits 1
-
-#### Scenario: No token list
-
-- **WHEN** the repo has no `cla.io/project-tokens.local.md`
-- **THEN** the token check passes and says why
-
 ### Requirement: Optional per-skill overlays
 
 A skill SHALL read the repo's commands, paths, ports, install steps and env files from `cla.io/project-facts.md`, except a path or command only one of its overlay's rules uses, SHALL treat its overlay `cla.io/overlays/<skill>.md` and any `*.local.md` file it reads as optional repo-specific settings, and SHALL run to completion on its generic procedure when they are absent.

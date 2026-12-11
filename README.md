@@ -304,7 +304,7 @@ plugin-tests/                  the plugin's tests — one pytest scope, NOT publ
 ```
 
 **Facts stay out of the plugin.** This repo's own `cla.io/` is its own, like any installing repo's,
-and never ships. `skills/_shared/scripts/check_no_project_tokens.py` fails if a project-specific
+and never ships. `plugin-tests/scripts/check_no_project_tokens.py` fails if a project-specific
 word or a developer's absolute path leaks into the plugin. It is a program, not a test, so an
 installing repo can run it too.
 

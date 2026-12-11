@@ -538,33 +538,24 @@ linked from issue #302.
 
 ### Going further
 
-**The checkers you can wire into your own gate.** The plugin ships no tests: the installed tree is
-a read-only cache with no pytest gate over it. Its checks ship as stdlib-Python programs instead,
-each taking an optional `--repo-root` and exiting `0` clean, `1` with the violations named, or `2`
-when it could not run.
+**The checker you can wire into your own gate.** The plugin ships no tests: the installed tree is
+a read-only cache with no pytest gate over it. Its repo check ships as a stdlib-Python program
+instead, taking an optional `--repo-root` and exiting `0` clean, `1` with the violations named, or
+`2` when it could not run.
 
 ```bash
 python3 <plugin>/skills/cla-setup/scripts/check_fact_paths.py
 ```
 
-That one checks *your* repo: every repo-relative path named in `cla.io/project-facts.md` or an
+It checks *your* repo: every repo-relative path named in `cla.io/project-facts.md` or an
 overlay must still exist. `/cla:cla-setup` runs it once after it writes, and nothing else schedules
 it, so **your repo owns when it runs.**
-
-Its sibling, `<plugin>/skills/_shared/scripts/check_no_project_tokens.py`, scans a *plugin* tree
-for leaked project words and developer paths, using your `cla.io/project-tokens.local.md` as the
-word list. Which tree it scans decides whether it belongs in your gate. `--repo-root` locates the
-word list; if that repo carries its own copy of the plugin at `.claude/plugins/cla/`, the scan
-targets that copy (`_vendored_plugin_root`), and otherwise the tree the script itself lives in.
-Against an ordinary **marketplace install** it scans the read-only cache, which is clean by
-construction, so wiring it into your gate checks nothing about your repo. Against a **vendored
-copy** it checks files your repo owns, and is worth running for the same reason the authoring
-checklist runs it.
 
 **Coming from a `0.x` release?** A gate that still wires the plugin's `conformance-checks/tests`
 directory should drop that wiring: the directory has not shipped since `1.0.0`, so the gate either
 fails on a missing path or passes while checking nothing. `check_fact_paths.py` replaces the half
-of it that was about your repo.
+of it that was about your repo. A gate that calls `check_no_project_tokens.py` should drop that
+too: it no longer ships.
 
 **Fixes flow one way.** A skill improved while working in your repo goes back with
 `/cla:report-upstream`, which shows you the exact issue or comment text and files it against this
@@ -600,9 +591,8 @@ script exists.
 
 - **Keep facts out of the plugin.** A conformance guard fails if a project-specific word or a
   developer's absolute path leaks into `skills/`, `agents/`, `hooks/`, `output-styles/` or `lib/`.
-  It is a program (`skills/_shared/scripts/check_no_project_tokens.py`), not a test, so an
-  installing repo can run it too. This repo's own `cla.io/` is its own, like any installing repo's,
-  and never ships.
+  It is `plugin-tests/scripts/check_no_project_tokens.py`, which the gate runs; it does not ship.
+  This repo's own `cla.io/` is its own, like any installing repo's, and never ships.
 
 - **Shipped scripts are stdlib-only Python.** The spec-to-pr retro aggregator carries a copy of
   `lib/log_run.py`'s ledger-directory resolver, kept in step by hand;
@@ -694,17 +684,15 @@ the repo-root `cla`/`cla.cmd` launchers, which live outside the plugin tree.
 
 ### The guards that police the fact/procedure split
 
-Of the four portable guards, **two reach installing repos and two do not, and where they live is
-the difference.** No project word in the plugin
-(`skills/_shared/scripts/check_no_project_tokens.py`) and no dead path in
-`cla.io/project-facts.md` or an overlay (`skills/cla-setup/scripts/check_fact_paths.py`) are skill
-scripts inside the shipped tree, so an installing repo gets them and can run them as programs. No
-hardcoded plugin path and no SKILL.md with broken frontmatter or a dead reference are pytest guards
-in `plugin-tests/`. They police the plugin's own source and never reach an installing repo, on
-purpose: that repo has no pytest gate over its plugin cache, so a guard filed as a test could not
-run there.
+Of the four portable guards, **one reaches installing repos and three do not, and where they live
+is the difference.** No dead path in `cla.io/project-facts.md` or an overlay
+(`skills/cla-setup/scripts/check_fact_paths.py`) is a skill script inside the shipped tree, so an
+installing repo gets it and can run it as a program. No project word in the plugin
+(`plugin-tests/scripts/check_no_project_tokens.py`), no hardcoded plugin path and no SKILL.md with
+broken frontmatter or a dead reference are guards in `plugin-tests/`. They police the plugin's own
+source and never reach an installing repo.
 
-`check_no_project_tokens.py` runs as a program and, in this repo, also as a subprocess of a
+`check_no_project_tokens.py` runs as a program and in the gate, as a subprocess of a
 `plugin-tests/tests/conformance/` test. One scanner covers `SKILL.md`/`references/*.md` prose under
 `skills/`; a second covers source files under **five** roots (`skills/`, `agents/`, `hooks/`,
 `output-styles/` and `lib/`), because the marketplace ships the whole directory (`.md` there is
@@ -741,7 +729,7 @@ command imports (`spec_proof_*.py`, `render_doc_*.py`, `render_change_*.py`,
 | `cla-setup/scripts/render_economy_rules.py` | Renders `.claude/rules/cla-economy.md` from the three `_shared/references` sources, byte-identical to the bash block it replaced; checks the markers before writing, refuses a symlink or a folder at the rules path, and replaces through a unique temp file. The marker checks and the CRLF-proof byte comparison are what prose gets wrong. |
 | `cla-setup/scripts/setup_guard.py` | Checks the promises `cla-setup` makes about a repo's own files, which were prose only: `snapshot` at the start of a run hashes the instruction files (any letter case at the root and in `.claude/`), `.claude/settings.json` and `.claude-plugin/plugin.json` (not `settings.local.json`, which Claude Code writes on a "don't ask again"), the repo's own `.claude/rules/*.md`, an existing feedback `notes.md`, the `*.local.md` files under `cla.io/`, the terminology file and the overlays, and records the time and `HEAD`; `verify` at the end reports each one changed, created or deleted without an `--approved` yes, and any overlay or terminology file created, which no yes covers. A snapshot and not `git diff`, because git compares with the last commit: it cannot tell a file the owner had already edited from one the run edited, sees nothing in a gitignored `*.local.md`, and shows a pre-existing untracked overlay as `??` either way. `snapshot` replaces nothing but an earlier snapshot (an empty file and a symlink at `--out` are refused), so the skill's clean-up never deletes a user's file. Exit 2 on a missing, corrupt, foreign or stale snapshot (over 24 h old, or `HEAD` moved off its line), never a pass. |
 | `save-permissions/scripts/merge_permissions.py` | Merges new entries into `.claude/settings.local.json`'s allowlist; exit 1 leaves the file byte-identical on non-UTF-8 or invalid JSON, a non-object top level or `permissions`, a non-list `allow`, a non-string entry or a symlink; writes through a unique temp file and `os.replace`. Replaced two parallel inline snippets (Python and PowerShell) an agent had to copy exactly. |
-| `_shared/scripts/check_no_project_tokens.py` | Four scans in one run over the consuming repo's install (prose tokens, source tokens, absolute developer paths, readability); the readability check is what stops the other three passing vacuously. A bullet opening with bold in the token overlay is prose, not a token, so the overlay's own explanation bullets are not counted as tokens. |
+| `plugin-tests/scripts/check_no_project_tokens.py` *(dev tree)* | Five scans in one run over the plugin tree (prose tokens, source tokens, absolute developer paths, readability, this repo's issue and PR numbers); the readability check is what stops the others passing vacuously. A bullet opening with bold in the token overlay is prose, not a token, so the overlay's own explanation bullets are not counted as tokens. |
 | `_shared/scripts/check_spec_proof.py` | Ties each requirement a branch adds or changes (or each scenario, when `cla.io/project-facts.md` opts in) to a test marker or `manual: <spec> / <heading>: <reason>` line, and flags markers naming nothing (a scenario marker is `scenario: <spec> / <scenario>`, or `scenario: <spec> / <requirement> / <scenario>`, which must also name the requirement the scenario sits under, and one that two readings both prove is reported as ambiguous and proves neither: `resolve_scenario_marker`), repeated headings (in scenario mode also a scenario heading under two requirements of one spec: `_shared_scenarios`), an empty corpus, specs over the 500-character and 3-scenario limits it reads from `rules.specs` (a per-spec requirement cap is read only while a config still states one), active changes over the whole-change budget it reads from `rules:` (the words in every `.md` file of the change and its `### Requirement:` headings, as `wc -w` and `grep` count them: `read_change_budget`, `check_change_budget`; a `Budget: protected` line in a change's `proposal.md` selects the second, protected sentence: `change_budget_for`), and notes (never fails on) a live spec whose Purpose is not a `**Serves:**` line plus one sentence. Once `cla.io/project-facts.md` declares a `## Spec map`, it also fails on a spec (live, or added by a change in progress, and not removed whole by one) no map file links and on a map link to a missing spec; with no declaration it prints nothing about a map. It needs the merge-base diff and a scan of every test file, which prose cannot do reliably and which a consuming repo (no pytest gate over the plugin) must run itself. |
 | `spec-to-pr-retro/scripts/spec_to_pr_aggregate.py` | Deterministic counting over every repo's spec-to-pr ledger listed in `cla.io/fleet.local.md` (falling back to this repo's, and saying so), because any one repo's sample is thin enough to mislead; reports how often Revise's round 2 (which runs only after round 1 applied a protected-area fix) still finds something, the evidence its default rests on; `--nudge` is the one line Handoff prints when recent runs keep exhausting a cap (Revise: with findings left open) or repeating a warn reason. |
 | `new-worktree/scripts/manual_worktree.py` | Routes around the Windows path-casing refusal, and refuses to remove a worktree holding uncommitted work — where a model slip destroys work. |
@@ -843,7 +831,7 @@ what enforces it; read that code rather than a copy of it here.
    that share a test file share a batch, as `test_commit_honesty_guards.py` does).
 7. **Document it.** Add a row to the guard table in section 8 and to the one in the plugin README
    (`.claude/plugins/cla/README.md`), and update the leaf-hook counts in the sentence above the table. Shipped guard files stay free of project tokens
-   (`skills/_shared/scripts/check_no_project_tokens.py`) and import only the standard library.
+   (`plugin-tests/scripts/check_no_project_tokens.py`) and import only the standard library.
 
 ## 12. Evidence behind CLAUDE.md's rules
 

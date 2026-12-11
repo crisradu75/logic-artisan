@@ -250,6 +250,9 @@ skip silently. Detail in `references/overlay-reconcile.md`.
 
 ### 12. Propose new `project-tokens.local.md` entries
 
+Only in the plugin's source repo, which holds `plugin-tests/scripts/check_no_project_tokens.py`;
+nothing reads the list anywhere else, so skip silently there.
+
 Draft additions for new distinctive compound repo-specific tokens only, never generic words; grep the
 plugin tree for each candidate first. Detail in
 `references/overlay-reconcile.md`.
