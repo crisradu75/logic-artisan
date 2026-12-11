@@ -8,3 +8,5 @@ Leftover review suggestions. The inbox is emptied by regular sweep PRs.
 - `test_lite_pr_triggers_name_their_references.py` lists only some of lite-pr's references; consider a glob over `references/` instead of a hand list.
 - Make the shared "before the move" wording plain in all skills and its test (`test_overlays_are_reachable.py`); consider moving new-worktree's resolver block if `test_skill_lint.py` is relaxed.
 - `save-permissions` step 5 verification is optional and cannot catch an accepted-but-dead entry.
+- `_shared/references/orchestration-economy.md` says to use `gh pr checks` for green; it does not cover a repo with no CI, where there are no checks to read.
+- `test_the_stamp_reaches_the_dispatcher_deadline` (`test_hooks_wiring.py`) failed once in a full `-n 4` run (8.5s left, needs more than 10) and passed alone; it may be sensitive to machine load.
