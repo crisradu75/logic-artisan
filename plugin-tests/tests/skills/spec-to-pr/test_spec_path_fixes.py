@@ -25,6 +25,19 @@ def _section(text: str, heading: str) -> str:
     return match.group(1)
 
 
+# requirement: change-workflow / A change becomes a risk-reviewed pull request
+def test_round_n_reruns_each_cited_search_instead_of_trusting_the_agent() -> None:
+    """A round-2 agent can cite a search and still leave hits out of its list. The orchestrator
+    re-runs the cited command, so the agent's word is not the evidence."""
+    revise = _flat(_SKILLS / "spec-to-pr" / "references" / "revise.md")
+    step_1 = revise.split("## For each round", 1)[1].split("1b. **Filter", 1)[0]
+    for wanted in ("because the agent's word is not the evidence",
+                   "re-run the `searched:` command it cites and compare the hits with its list",
+                   "check each omitted hit yourself before triaging",
+                   "uncited again → Handoff Issue `round N enumeration uncited`"):
+        assert wanted in step_1, f"Round N's enumeration check lost {wanted!r}"
+
+
 # requirement: change-workflow / A protected change records its rejected alternatives
 def test_propose_asks_a_protected_change_to_list_its_rejected_alternatives() -> None:
     propose = " ".join(_section(_SKILL.read_text(encoding="utf-8"), "Propose").split())

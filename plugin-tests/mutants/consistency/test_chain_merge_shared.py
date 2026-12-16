@@ -113,8 +113,8 @@ MUTANTS = [
     (
         "a multi-pr resume merges a head with no enforced marker",
         PR_LOOP,
-        "Step 5 with the recorded `head_sha`, **but only when its row's `status` is `enforced`** (written once step 4b passes):",
-        "Step 5 with the recorded `head_sha`:",
+        "step 5 with the recorded `head_sha`, **but only when its row's `status` is `enforced`** (written once step 4b passes):",
+        "step 5 with the recorded `head_sha`:",
         TARGETS,
     ),
     (

@@ -614,14 +614,12 @@ multi-pr's merge rule, resume rules and `-D` rule. What left the shipped text, a
 - **Revise's `Workflow` script.** The opted-in fan-out keeps a three-line script (dispatch, drop
   `no_diff`, merge) plus a prose description of the schema and the deduplication; the longer worked
   script repeated what the description says.
-- **Round N's re-run of each enumeration's `searched:` command** was dropped: it repeated the
-  agent's own search. An uncited enumeration is still corrected and recorded as a Handoff Issue
-  (`round N enumeration uncited`).
 - **spec-to-pr's openspec CLI subcommand list** was cut to the one fact a run needs (there is no
   `openspec apply` subcommand; apply is a skill), since the full list goes stale with each CLI
   release.
-- **archive.md's "No re-review" section** was deleted: the Handoff commit after it is the run's last
-  and says so itself.
+- **archive.md's "No re-review" section** became one closing sentence of §3 (the archive commit is
+  not re-reviewed: Revise's cap is spent, and the archive is mechanical), since no other file states
+  it for the archive commit; `handoff.md` §6 states the same only for the run-log commit.
 
 ### The turn-liveness rule is written once
 

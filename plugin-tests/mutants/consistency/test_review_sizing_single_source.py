@@ -202,8 +202,8 @@ MUTANTS = [
     (
         "Handoff's body-file form drops the Risk clause",
         HANDOFF,
-        "the original one-liner, keeping its `Risk:` clause, plus",
-        "the original one-liner plus",
+        "the one-liner as refreshed above, keeping its refreshed `Risk:` and `Checks:` clauses, plus",
+        "the one-liner as refreshed above, plus",
         TARGETS,
     ),
     (

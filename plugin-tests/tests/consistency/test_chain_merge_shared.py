@@ -127,6 +127,35 @@ def test_a_multi_pr_resume_merges_only_an_enforced_change() -> None:
     assert "`enforced` (step 4b passed)" in _read(_PR / "SKILL.md")
 
 
+# requirement: change-chains / Running a batch of OpenSpec changes in dependency order
+def test_a_multi_pr_resume_counts_done_only_a_merged_or_enforced_archived_change() -> None:
+    """Done needs the change archived and its PR merged, or open, enforced and needed by nothing
+    later. A PR closed unmerged and a not-yet-archived change are never Done."""
+    loop = _read(_PR_LOOP)
+    step_1 = _between(loop, "1. **Resume check.**", "2. **Capture a real start timestamp**")
+    rows = [line for line in step_1.splitlines() if line.strip().startswith("| ")]
+    done = [r for r in rows if "→ Done" in r or "| Done:" in r]
+    assert len(done) == 2, done
+    assert "its PR for `<branch>` is MERGED" in done[0] and "Archived" in done[0]
+    assert "Archived, PR open, and its row's `status` is `enforced`" in done[1]
+    assert "No later change needs it merged → Done" in done[1]
+    closed = next(r for r in rows if "PR closed without merging" in r)
+    assert "Tier A halt" in closed and "Done" not in closed
+    assert "A change not yet archived is never Done, whatever its PR state" in step_1
+    skill = _between(_read(_PR / "SKILL.md"), "## Resume behavior", "## What this skill")
+    assert "A fresh session always re-asks the Phase 1 gate, because the merge authorization" in skill
+
+
+# requirement: change-chains / Running a batch of OpenSpec changes in dependency order
+def test_multi_pr_gives_the_hooks_reason_for_never_setting_allow_destructive_git() -> None:
+    """The override is read from the environment only (ask-destructive-git.py), so it holds for
+    the session and disarms every destructive-git check, not one command's."""
+    flat = " ".join(_read(_PR / "SKILL.md").split())
+    assert ("Never set `ALLOW_DESTRUCTIVE_GIT=1` to get past it either, because it works only from the "
+            "environment, so it holds for the whole session, and it disarms every destructive-git check") in flat
+    assert "for the whole command" not in flat
+
+
 # requirement: change-chains / An OpenSpec change chain merges only a later change's prerequisite, on the head it checked
 def test_multi_pr_halts_when_a_needed_merge_fails() -> None:
     step_5 = _between(_read(_PR_LOOP), "5. **Merge", "6. **Capture a real end timestamp**")

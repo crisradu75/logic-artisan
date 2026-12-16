@@ -151,8 +151,8 @@ def test_a_handoff_body_edit_keeps_the_risk_clause() -> None:
     lines = _read(_HANDOFF).splitlines()
     one_line = next(line for line in lines if "gh pr edit <#> --body " in line)
     assert _RISK_LINE in one_line, "Handoff's one-line body template drops the Risk clause"
-    file_form = next(line for line in lines if "--body-file" in line and "original one-liner" in line)
-    assert "keeping its `Risk:` clause" in file_form
+    file_form = next(line for line in lines if "--body-file" in line and "the one-liner as refreshed above" in line)
+    assert "keeping its refreshed `Risk:` and `Checks:` clauses" in file_form
     row = next(line for line in _read(_S2P).splitlines() if line.startswith("| PR body update (Handoff"))
     assert "`Risk:` clause kept" in row and "keeps it" in row
 

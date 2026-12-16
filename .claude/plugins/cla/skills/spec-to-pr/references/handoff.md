@@ -32,7 +32,7 @@ From your working memory of each phase, as rendered Markdown in the assistant tu
 
 With issues or rejected remedies, mirror them, "Rejected remedies, still open" first (one line per finding with the delegate's reason, the most severe thing the body carries):
 - **Few short issues:** `gh pr edit <#> --body "[Stacked on #<parent>. ]Closes openspec/changes/<name>/. Checks: <the checks that ran>. Risk: <level> — <reason>; reviewers: <list>. Known issues: <comma-separated brief list>."`.
-- **Long or multi-line:** write `temp/spec-to-pr-issues-<change-name>.md` (one fixed file, overwritten on re-run): the original one-liner, keeping its `Risk:` clause, plus a `## Known issues` section, one bullet per issue, then `gh pr edit <#> --body-file temp/spec-to-pr-issues-<change-name>.md`.
+- **Long or multi-line:** write `temp/spec-to-pr-issues-<change-name>.md` (one fixed file, overwritten on re-run): the one-liner as refreshed above, keeping its refreshed `Risk:` and `Checks:` clauses, plus a `## Known issues` section, one bullet per issue, then `gh pr edit <#> --body-file temp/spec-to-pr-issues-<change-name>.md`.
 
 ## 3. Persist to TODO.md
 
@@ -86,3 +86,4 @@ The append leaves `cla.io/retro/spec-to-pr-runs.jsonl` modified. Commit it onto 
   git push
   ```
 - It is the LAST commit of the run, after the archive and optional `docs: TODO.md` commits, and is not re-reviewed.
+- **If step 5 or 6 was skipped, or its commit or push failed, say so in the report,** because a run-log line missing or left uncommitted is a loose end the user should see now.

@@ -92,7 +92,7 @@ On a resume, if you cannot tell whether the previous round's fixes touched a pro
 
 - **You name the resource** concretely ("every call site of `<function>`", "every place `<key>` is read from config"): you hold the finding and the remedy, an agent holds a diff.
 - **You grant repo search** for this question alone: read and grep the repository with `Read`, `Grep` and `Glob`, still no git command (`${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/subagent-brief.md` slot 3), since a sibling instance is outside the diff file.
-- **The return cites its search, then enumerates:** the `Grep` pattern and paths, then every other instance with a verdict each. Nothing found returns `enumerated: no other instance of <the named resource>; searched: <the Grep pattern and path>`: an empty enumeration is a stated result, never a skipped step. **An enumeration with no search behind it is missing, not empty:** correct that agent as "Correcting a reply" in `subagent-brief.md` says, naming the resource; uncited again → Handoff Issue `round N enumeration uncited`. Each confirmed sibling instance is a finding, triaged like any other.
+- **The return cites its search, then enumerates:** the `Grep` pattern and paths, then every other instance with a verdict each. Nothing found returns `enumerated: no other instance of <the named resource>; searched: <the Grep pattern and path>`: an empty enumeration is a stated result, never a skipped step. **An enumeration with no search behind it is missing, not empty.** Step 1 below checks each return.
 
 Skip the question on a round entered on an empty `PREV_FIX_SHA` or diff (the full-PR fallback) and on a rejection-only re-entry dispatched against open findings. It raises no cap.
 
@@ -100,7 +100,14 @@ Skip the question on a round entered on an empty `PREV_FIX_SHA` or diff (the ful
 
 ## For each round
 
-1. **Aggregate** Critical / Important / Suggestion counts (round 1: the merged list; round ≥2: across the `Agent` returns, including any re-dispatch for an uncited enumeration).
+1. **Aggregate** Critical / Important / Suggestion counts (round 1: the merged list; round ≥2: across the `Agent` returns).
+
+   **On a round ≥2, check each return's enumeration first,** because the agent's word is not the evidence: re-run the `searched:` command it cites and compare the hits with its list.
+   - **Cited and consistent** → take it; each confirmed sibling instance is a finding, triaged like any other.
+   - **Cited but inconsistent** (the search finds hits the list left out) → check each omitted hit yourself before triaging.
+   - **No citation** → correct that agent as "Correcting a reply" in `subagent-brief.md` says, naming the resource; uncited again → Handoff Issue `round N enumeration uncited`.
+
+   The comparison changes no counts. A re-dispatch it triggers is an ordinary dispatch: its findings enter this round's counts and triage.
 
    **SEV-MAX:** the same underlying finding rated differently by two agents is triaged at the **higher** severity, always. A `Workflow` merge does this when both key it to the same `(file, line)`; apply it by hand when they describe one issue at different lines or with none.
 
@@ -113,7 +120,7 @@ Skip the question on a round entered on an empty `PREV_FIX_SHA` or diff (the ful
 
    **Route a rejection by what it cites:**
    - **The remedy** (the defect stands, the proposed fix is wrong) → **re-decide the remedy**; the finding stays **open** and is re-attempted.
-   - **A disproved defect** (a fact row the defect rested on was wrong, and the defect does not survive its correction) → **close** it as *closed-by-disproof*, with the corrected row as evidence, never as Applied.
+   - **A disproved defect** (a fact row the defect rested on was wrong, and the defect does not survive its correction) → **close** it as *closed-by-disproof*, with the corrected row as evidence, never as Applied, because nothing was fixed and Applied claims a fix.
    - **Neither** (the reason resolves against none of the brief's own defect or fact rows) → not a rejection; it counts as **untriaged** in the exit gate.
 
    **Check a disproof yourself; the delegate's word is not the evidence.** The tree is unchanged, so re-running the defect check only reproduces its baseline. Instead **re-resolve the corrected fact row against its named source**, then re-read the defect check's output against it. Close only if the row really is wrong as briefed and, corrected, the output no longer shows the defect. The row stands → an ordinary rejection, re-decide it. The row is wrong but a real defect remains → correct the row and keep going.
