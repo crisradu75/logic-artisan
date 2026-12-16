@@ -518,19 +518,23 @@ with a rule for when they collide.
 `economy-and-output-style`). The audit read Anthropic's prompting guidance for its newest models:
 rigid style rules make prose choppy, and absolute rules should carry their scope and reason. The
 owner decided: plain-prose guidance replaces the sentence rules; the closing recap is a default; a
-`[y/n]` appears only when a decision is actually pending, never at the end of an autonomous run,
-where a question waits on a reader who is not there. The `[y/n]`-naming and bare-"y" rules came
+`[y/n]` appears only when a decision is actually pending. At the end of an autonomous run the
+reflexive next-step question is dropped, because it waits on a reader who is not there; a pending
+decision or an irreversible action awaiting the owner is still asked (review of PR #602). The `[y/n]`-naming and bare-"y" rules came
 from issues #448 and #449 (PR #450) and stay, now with their reasons in the sentence. "Never skip a
-verification step" became "report what was verified", in `CLA.md` and `COPILOT.md` alike: the old
-wording read as an instruction to run more checks, which the newest models already over-do.
+verification step" became "report each verification step you ran and name any required check you
+did not run, with why", in `CLA.md` and `COPILOT.md` alike: the old wording read as an instruction to
+run more checks, which the newest models already over-do, and the second half keeps a skipped check
+from going unmentioned.
 `COPILOT.md` now asks questions in plain text, with the options, their effects and a recommended
 pick, as every skill will.
 
-### Economy rules 7 and 12: one debris snapshot, no `gh pr checks`
+### Economy rules 7 and 12: the debris snapshot and `gh pr checks` in a repo with no CI
 
 Rule 12 told an orchestrator to run `gh pr checks` to learn whether a PR is green. In a repo with
 no CI there are no checks, so the command reports nothing (this repo's `TODO.md` recorded the gap).
-A chain's merge step reads checks itself (`chain-merge.md`), so the rule now keeps only `gh pr view`
-for open or merged. Rule 7's debris snapshot said "when you run the tests", which read as every run;
-it runs once, around the final test run, which is the run whose leftovers matter. Owner decision
-2026-12-16, same decisions file.
+The rule now scopes it: `gh pr checks` where the repo runs CI, and "no checks reported" means it
+runs none; `gh pr view` still answers open or merged. Rule 7's debris snapshot said "when you run
+the tests", which read as every run; it now runs around the last test run before the PR, and a
+re-run after a fix takes its own snapshot. Owner decision 2026-12-16, same decisions file, narrowed
+in the review of PR #602.

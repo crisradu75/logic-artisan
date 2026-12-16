@@ -216,7 +216,7 @@ def test_the_written_file_holds_both_sources_and_no_plugin_only_name(tmp_path: P
         assert row in text, f"the sizing table row {row!r} is missing"
     assert "Unsure means high" in text and "never lower" in text
     assert "Other prose is low risk" in text
-    assert "spec-to-pr Revise's prose-dominant row" not in " ".join(text.split()), "text after the end marker leaked"
+    assert "`spec-to-pr` Revise's prose-dominant row" not in " ".join(text.split()), "text after the end marker leaked"
     assert "<!--" not in text, "an include or extraction marker leaked into the written file"
     assert "${CLAUDE_PLUGIN_ROOT}" not in text
     # The one plugin name allowed: the file says which command rewrites it.

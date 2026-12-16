@@ -10,6 +10,7 @@ from __future__ import annotations
 from pathlib import Path
 
 _STYLE = Path(__file__).resolve().parents[3] / ".claude" / "plugins" / "cla" / "output-styles" / "CLA.md"
+_COPILOT = _STYLE.parents[1] / "com.github.copilot" / "COPILOT.md"
 
 
 def _section() -> str:
@@ -37,8 +38,26 @@ def test_a_bare_y_answers_only_the_last_question() -> None:
 
 
 def test_a_y_n_appears_only_for_a_pending_decision() -> None:
-    """The recap is a default, and an autonomous run never ends on a question nobody needs to answer."""
+    """The recap is a default. An autonomous run drops only the reflexive next-step question; a
+    pending decision or an irreversible action awaiting the owner is still asked."""
     section = _section()
     assert "By default, finishing a piece of work" in section
-    assert "A `[y/n]` appears only when a decision is actually pending, and never at the end of an autonomous run" in section
+    assert "A `[y/n]` appears only when a decision is actually pending." in section
+    assert "(one the user started with no stops planned, such as a chain skill or after \"don't ask\")" in section
+    assert "drop the reflexive next-step question" in section
+    assert ("A decision actually pending, or an irreversible action awaiting the owner, is still asked "
+            "as a `[y/n]` even then.") in section
     assert "offered as a `[y/n]`" not in section
+    assert "never at the end of an autonomous run" not in section
+    copilot = " ".join(_COPILOT.read_text(encoding="utf-8").split())
+    assert "a pending decision or an irreversible action awaiting the owner is still asked" in copilot
+
+
+def test_the_styles_name_a_required_check_that_was_not_run() -> None:
+    """Reporting only the checks that ran would let a skipped required check pass unmentioned."""
+    style = " ".join(_STYLE.read_text(encoding="utf-8").split())
+    assert "each verification step you ran and its result, and any required check you did not run, with why" in style
+    assert "When cutting and keeping pull apart, keep wins" in style
+    assert "Do not shorten a code comment you write to save words" in style
+    copilot = " ".join(_COPILOT.read_text(encoding="utf-8").split())
+    assert "Report each verification step you ran and its result, and name any required check you did not run, with why." in copilot

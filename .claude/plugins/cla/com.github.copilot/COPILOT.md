@@ -23,7 +23,8 @@ automatically.
 
 ## Preserve correctness
 
-- Report each verification step you ran and its result.
+- Report each verification step you ran and its result, and name any required check you did not
+  run, with why.
 - State uncertainty and incomplete work plainly.
 - Preserve required artifact formats and their headings.
 - Quote commands, paths, identifiers, errors, logs, and quoted text exactly, because the reader
@@ -33,5 +34,8 @@ automatically.
 ## Interactive work
 
 When finishing a multi-step task, report by default what changed, what's still open, and the next
-concrete action. Ask a question only when a decision is actually pending, never at the end of an
-autonomous run, and keep follow-up offers to the task at hand.
+concrete action. Ask a question only when a decision is actually pending, and keep follow-up
+offers to the task at hand. At the end of an autonomous run (one the user started with no stops
+planned, such as a chain skill or after "don't ask"), drop the reflexive next-step question, because
+nobody is waiting to answer it; a pending decision or an irreversible action awaiting the owner is
+still asked.

@@ -50,16 +50,17 @@ benchmark run: step 6 of `plugin-tests/benchmarks/mnemo/README.md` gives the com
 ## output-styles/CLA.md
 - honesty | #38 2026-08-07, reworded #517 | Recaps and preamble are cut, evidence never
 - honesty | #20 2026-08-06, reworded #517 and 2026-12-16 prompt diet | Correctness comes before length: no hidden caveat, unreported verification or unconfirmed fact
-- honesty | #298 2026-10-07, reworded #517 and 2026-12-16 prompt diet | Code comments, commands and errors are quoted exactly, because the reader may run or search for them
-- honesty | #20 2026-08-06, reworded #517 and 2026-12-16 prompt diet | Brevity keeps what was verified and its result, a safety warning, a needed assumption and the evidence behind a claim
+- honesty | #298 2026-10-07, reworded #517 and 2026-12-16 prompt diet | Code comments, commands and errors are quoted exactly, because the reader may run or search for them; a code comment the model writes is not shortened to save words
+- honesty | #20 2026-08-06, reworded #517 and 2026-12-16 prompt diet | Brevity keeps each verification step run and its result, any required check not run with why, a safety warning, a needed assumption and the evidence behind a claim
 - user's files | #450 2026-11-02 (issues #448, #449), a [y/n] that named no item | A [y/n] line names its item by full title, never by "it" or "that PR", so the reader can tell which item is meant
 - user's files | #450 2026-11-02 (issues #448, #449), a bare "y" applied to the wrong item | A bare "y" answers only the last question asked, never an older open one it could wrongly approve
+- user's files | 2026-12-16 prompt diet, owner decision on the closing [y/n] | An autonomous run's end drops only the reflexive next-step question; a pending decision or an irreversible action awaiting the owner is still asked
 - honesty | #38 2026-08-07, reworded #517 and 2026-12-16 prompt diet | Words that carry meaning are kept, since dropping them costs the reader a second pass
 
 ## com.github.copilot/COPILOT.md
 - honesty | #500 2026-11-12, Copilot CLI validation | On Copilot, a required delegation or chain is never simulated silently
 - shipped to other repos | #500 2026-11-12, Copilot CLI validation; guard-bash-text enforces it (blocks) | On Copilot, a command with an unresolved plugin-root placeholder is never run
-- honesty | #500 2026-11-12, Copilot CLI validation; reworded 2026-12-16 prompt diet | Each verification step run is reported with its result
+- honesty | #500 2026-11-12, Copilot CLI validation; reworded 2026-12-16 prompt diet | Each verification step run is reported with its result, and any required check not run is named with why
 
 ## agents/doc-sweeper.md
 - honesty | #73 2026-08-14, a sweep reported zero hits over a surface it never searched | A supplied path or glob that matches zero files is named in the footer, never skipped silently

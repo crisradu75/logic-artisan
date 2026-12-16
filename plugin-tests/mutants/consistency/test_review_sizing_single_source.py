@@ -216,8 +216,22 @@ MUTANTS = [
     (
         "the sizing section stops sending other prose to the low-risk row",
         ROUTING,
-        "guard hook, checker or agent definition takes the low-risk docs row.",
-        "guard hook, checker or agent definition is high risk.",
+        "low-risk docs row.",
+        "high-risk reviewers.",
+        TARGETS,
+    ),
+    (
+        "the sizing section drops the agent-definitions signal",
+        ROUTING,
+        "- agent definitions\n",
+        "",
+        TARGETS,
+    ),
+    (
+        "the skill reviewer joins every prose-dominant diff, not only a high-risk one",
+        ROUTING,
+        "On a high-risk diff that is **prose-dominant**",
+        "On a diff that is **prose-dominant**",
         TARGETS,
     ),
     (

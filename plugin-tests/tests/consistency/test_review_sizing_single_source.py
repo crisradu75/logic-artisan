@@ -179,18 +179,26 @@ def test_model_routing_holds_the_one_sizing_table() -> None:
     ) in " ".join(section.split())
 
 def test_prose_is_high_risk_only_when_it_touches_a_protected_rule() -> None:
-    """Owner decision 2026-12-16: a prose diff is high risk only when it touches a protected-area
-    rule, a guard hook, a checker or an agent definition. Other skill prose takes the low-risk docs
-    row, and the old "prose-dominant means high" rule is gone."""
+    """Owner decision 2026-12-16: a prose diff is high risk only when it adds, removes, weakens or
+    rewords a rule guarding a protected area, or changes a guard hook, a checker or an agent
+    definition. Other skill prose takes the low-risk docs row, and the old "prose-dominant means
+    high" rule is gone from the table and from the two skills that restated it."""
     section = _read(_ROUTING).split(f"## {_SECTION}", 1)[1].split("\n## ", 1)[0]
     flat = " ".join(section.split())
     assert "- agent definitions" in section
-    assert "prose (a skill, prompt or instruction file) that states a protected-area rule" in flat
+    assert "prose (a skill, prompt or instruction file) that adds, removes, weakens or rewords a rule guarding a protected area" in flat
+    assert "only when breaking it makes the plugin misbehave in a repo it was not written in, not merely because it ships" in flat
     assert "- guard hooks and checkers" in section
-    assert "touches no protected-area rule, guard hook, checker or agent definition takes the low-risk docs row" in flat
-    assert "A prose-dominant diff is high risk" not in flat
+    assert ("adds, removes, weakens or rewords no rule guarding a protected area, and changes no guard hook, "
+            "checker or agent definition, takes the low-risk docs row") in flat
     assert "changes to agent instructions" not in flat
     assert "On a high-risk diff that is **prose-dominant**" in flat
+    # The definition keeps its two clarifiers, so a README diff never counts as prose-dominant.
+    assert "counted by changed lines per file" in flat
+    assert "a README or docs-tree diff outside `skills/` is not prose-dominant" in flat
+    for name, path in {"model-routing.md": _ROUTING, "revise.md": _REVISE, "lite-pr/SKILL.md": _LITE_PR}.items():
+        assert "prose-dominant diff is high risk" not in " ".join(_read(path).split()), (
+            f"{name} still makes every prose-dominant diff high risk")
 
 
 def test_other_skills_cite_the_table_and_carry_no_row() -> None:
@@ -239,10 +247,13 @@ def test_the_orchestration_rules_live_once_and_all_three_chains_cite_them() -> N
     economy = _read(_ECONOMY)
     assert "git status --porcelain --ignored --untracked-files=all" in economy
     assert "explicit `model:`" in economy
-    # One debris snapshot around the final run; PR state from `gh pr view` only, since a repo
-    # with no CI has no checks to read (chain merges read checks themselves).
-    assert "**Check for debris once, around the final test run.**" in economy
-    assert "gh pr view" in economy and "gh pr checks" not in economy
+    # One debris snapshot around the last run before the PR; `gh pr checks` only where the repo
+    # runs CI, since a repo with no CI has no checks to read.
+    assert "**Check for debris around the last test run before the PR.**" in economy
+    rule_12 = economy[economy.index("12. **Check GitHub for PR state.**"):economy.index("13. **Plan for an agent")]
+    assert "`gh pr view`" in rule_12
+    assert "`gh pr checks` for green where the repo runs CI" in " ".join(rule_12.split())
+    assert '"no checks reported" means it runs none' in " ".join(rule_12.split())
     for name, path in _CHAINS.items():
         text = _read(path)
         assert _ECONOMY_POINTER in text, f"{name}/SKILL.md does not cite {_ECONOMY_POINTER}"

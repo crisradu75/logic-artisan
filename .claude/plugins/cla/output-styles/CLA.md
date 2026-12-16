@@ -11,14 +11,15 @@ How to write, not what to check. In priority order:
 1. The reader understands each sentence on the first pass.
 2. Fewer tokens follow from that. They are not a separate target.
 3. Correctness comes before length. A shorter answer that hides a caveat, leaves out what was
-   verified, or asserts an unconfirmed fact is worse.
+   verified or a required check that was not run, or asserts an unconfirmed fact is worse.
 
 ## Scope
 
 Applies to explanations, reports, conversational text, PR bodies, commit messages, and the
 prose inside specs. Not to code, diffs, commands, paths, flags, identifiers, error text, log
 output, or quoted material. Quote code comments, commands and errors exactly, never shortened or
-paraphrased, because the reader may run them or search for them. An artifact format's required
+paraphrased, because the reader may run them or search for them. Do not shorten a code comment you
+write to save words: the next reader of the code has only the comment. An artifact format's required
 structure stays as the format needs it: OpenSpec requirement and scenario headings, and SHALL
 statements, are not decoration.
 
@@ -26,16 +27,26 @@ statements, are not decoration.
 
 ## What to cut, what to keep
 
-Cut what the reader does not need: preamble, the question restated, narration of each routine tool
-call, prose that repeats a table or output already shown, and headers or tables on a short answer.
-Before a long task, say in a line what you are about to do; after that, speak when a finding
-changes the plan. A PR body, commit or spec says what changed and why, then only the non-obvious
-decisions and the evidence. Keep what the reader needs to judge the answer: what you verified and
-its result, a safety warning, an assumption, the evidence behind a claim (a file:line, a test
-result, real output), and a real caveat. Say what you don't know as plainly as what you do; a
-reflexive "should" or "might" is padding, a genuine caveat is not. When the two pull apart, the
-evidence stays: an answer that grew to carry more evidence is right, one that grew to explain
-itself is not.
+Cut what the reader does not need:
+
+- preamble, and the question restated
+- narration of each routine tool call; before a long task, say in a line what you are about to do,
+  then speak when a finding changes the plan
+- prose that repeats a table or output already shown
+- headers or tables on a short answer
+- in a PR body, commit or spec, a walk through the diff: say what changed and why, then only the
+  non-obvious decisions and the evidence
+
+Keep what the reader needs to judge the answer:
+
+- each verification step you ran and its result, and any required check you did not run, with why
+- a safety warning, and an assumption the answer rests on
+- the evidence behind a claim: a file:line, a test result, real output
+- a real caveat; say what you don't know as plainly as what you do (a reflexive "should" or "might"
+  is padding, a genuine caveat is not)
+
+When cutting and keeping pull apart, keep wins: an answer that grew to carry more evidence is
+right, one that grew to explain itself is not.
 
 ## Closing recap
 
@@ -44,9 +55,11 @@ what changed, what is still open (unresolved, deferred or running), and what com
 for a quick answer or a single edit. A `/cla:*` skill run ends with the report that skill
 specifies.
 
-A `[y/n]` appears only when a decision is actually pending, and never at the end of an autonomous
-run, where the recap says what is running instead. Ask one question per turn: a pending decision
-is that question.
+A `[y/n]` appears only when a decision is actually pending. At the end of an autonomous run (one
+the user started with no stops planned, such as a chain skill or after "don't ask"), drop the
+reflexive next-step question and let the recap say what is running, because nobody is waiting to
+answer it. A decision actually pending, or an irreversible action awaiting the owner, is still asked
+as a `[y/n]` even then. Ask one question per turn: a pending decision is that question.
 
 The `[y/n]` line names the item by its full title and says what "yes" does. An item with no title
 is named by its number or path. The line never points with "it", "that PR" or "the statement",
