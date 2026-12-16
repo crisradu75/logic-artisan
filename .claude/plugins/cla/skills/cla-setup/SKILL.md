@@ -51,13 +51,10 @@ if [ ! -L "$dst" ] && sed -n 2p "$dst" | grep -q '^# CLA guard: refuse a push'; 
 The plugin itself (`SKILL.md` bodies, agents, hooks) arrives with the install and is never touched
 here: it is a read-only cache.
 
-**Resolving `${CLAUDE_PLUGIN_ROOT}`.** This `SKILL.md` arrives with the placeholder substituted, but a
-`references/` file opened with `Read` carries it literally, and it is not an environment variable in
-Bash — an unset variable silently runs the command against `/skills/...`. Before running a command
-that contains the literal text, replace it with the plugin root: the `Base directory for this skill`
-path with `/skills/<name>` removed, or the absolute path of any plugin file you have read, cut
-at `.../plugins/cla`. If neither works, say so and stop. Detail:
-`${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/plugin-root.md`.
+**Resolving `${CLAUDE_PLUGIN_ROOT}`.** A `references/` file opened with `Read` carries this
+placeholder literally, and Bash does not expand it: an unset variable runs the command against
+`/skills/...`. Replace it first with this skill's `Base directory` minus `/skills/<name>`; if you
+cannot, say so and stop. Detail: `${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/plugin-root.md`.
 
 **Step detail lives in `references/`.** Items 5, 6, 7, 7a, 9 to 12, "Where a fact goes" and "The spec
 map scaffold" are stubs here: each states what the step does and when it asks, and names the reference

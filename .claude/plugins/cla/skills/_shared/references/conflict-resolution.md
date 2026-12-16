@@ -86,7 +86,7 @@ out: the alternative is discovering it three commits later with the fix buried.
 ## 5. Continue, and re-check
 
 ```
-git add -- <the specific resolved paths>          # never `git add -A`
+git add -- <the specific resolved paths>          # named paths, per bash-discipline.md
 git rebase --continue                             # or: git cherry-pick --continue / git merge --continue
 python3 ${CLAUDE_PLUGIN_ROOT}/skills/_shared/scripts/git_state.py
 ```

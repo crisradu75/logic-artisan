@@ -7,13 +7,10 @@ description: "Start an isolated git worktree for this repo with dependencies ins
 
 A bare `EnterWorktree` leaves the new worktree without a working dev setup — no installed dependencies, no env-derived secrets, so a dependent process silently degrades. This skill does the full setup in two tool round-trips total. This repo's install command, workspace shape and gitignored env file(s) come from `cla.io/project-facts.md` ("Dev / build / test commands", "Workspace shape", "Env files"; run `/cla:cla-setup` when it is missing or stale). `cla.io/overlays/new-worktree.md`, if present, adds rules specific to this skill in this repo (what an overlay may change: `${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/overlays.md`).
 
-**Resolving `${CLAUDE_PLUGIN_ROOT}`.** This `SKILL.md` arrives with the placeholder substituted, but a
-`references/` file opened with `Read` carries it literally, and it is not an environment variable in
-Bash — an unset variable silently runs the command against `/skills/...`. Before running a command
-that contains the literal text, replace it with the plugin root: the `Base directory for this skill`
-path with `/skills/<name>` removed, or the absolute path of any plugin file you have read, cut
-at `.../plugins/cla`. If neither works, say so and stop. Detail:
-`${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/plugin-root.md`.
+**Resolving `${CLAUDE_PLUGIN_ROOT}`.** A `references/` file opened with `Read` carries this
+placeholder literally, and Bash does not expand it: an unset variable runs the command against
+`/skills/...`. Replace it first with this skill's `Base directory` minus `/skills/<name>`; if you
+cannot, say so and stop. Detail: `${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/plugin-root.md`.
 
 **The dominant cost here is round-trips, not the install's own execution time.** What actually makes a rerun feel slower is extra tool calls layered on top (a separate `git worktree list` lookup, ad hoc verification checks, status checks) — each one is a full model round-trip regardless of how fast the command inside it runs. So run the steps below as written, and add a check only when a command's own output or exit code looks wrong; those already confirm each step.
 

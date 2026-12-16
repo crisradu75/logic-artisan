@@ -4,21 +4,19 @@ The Ship phase's procedure. **Run inline**: stage, commit, push and open the PR 
 
 ## 1. Branch preflight
 
-**With `--pr-base <branch>` passed** (a stacked chain), add `--pr-base <pr-base>` to the call below and keep `--base <base-branch>` as the repo's default branch: the script needs both, and passing `<pr-base>` as `--base` would let it approve renaming the default branch. Everywhere else in this preflight, read `<base-branch>` as `<pr-base>`. The parent must exist on the remote: a child branched off an unpushed parent opens a PR whose base does not resolve. Step 4 then passes `--base <pr-base>`.
-
-One call checks the branch before it is made:
+Run the check, then act on its exit code and first line (it names the mode: `on-branch`, `create` or `rename`):
 ```
 python3 "${CLAUDE_PLUGIN_ROOT}/skills/_shared/scripts/ship_check.py" preflight --branch <branch> --base <base-branch>
 ```
-It reads the current branch and names the mode on its first line. `create` (on the branch the change is cut from: `<pr-base>` when stacked, else `<base-branch>`) and `rename` (any other branch) require `<branch>` to be absent locally, as a remote-tracking ref, and on the remote by exact name. `rename` also fetches the cut-from branch: `origin/<base-branch>..HEAD` must hold 0 commits — no commits to lose — and it refuses to rename the repo's default branch or `<pr-base>` themselves. With `--pr-base`, every mode also requires `<pr-base>` to have an upstream on a remote that has that branch. Exit 0 passes, 1 is a `PROBLEM` line per failure, 2 means a check could not run. Act on it, first match wins:
+**In a stacked chain** (`--pr-base` passed) add `--pr-base <pr-base>` and keep `--base` as the repo's default branch, because passing the parent as `--base` would let it approve renaming the default branch; step 4 then passes `--base <pr-base>`. First match wins:
 
-- **Exit 2, any mode** → the remote could not answer (network, auth, no `origin`) or git could not run: never create the branch on an unanswered question — `warn`, and **Ship, Revise and Archive all become `skip`** (no PR will open).
-- **Exit 1 with a `no-upstream`, `upstream-missing` or `upstream-not-remote` line** (`--pr-base` only), whatever else it lists → STOP and surface it: the parent is not on the remote.
-- **`OK preflight on-branch`** (typically a worktree made for a concurrent run) → skip the checkout; stage directly. The collision check is skipped here: it would false-positive on the branch you are on and wrongly `skip` Ship, Revise and Archive.
-- **`preflight create`**: exit 0 → `git pull` (so the branch is not cut from a `<base-branch>` gone stale since this session's last fetch), then `git checkout -b <branch>`. Exit 1 → the branch exists and you are not on it: `warn`, name `<branch>-<today's date>` as the name to rerun with, and Ship, Revise and Archive become `skip` the same way. If the only line is `remote-tracking`, the branch may be gone from the remote and its ref stale: say so, and name `git fetch --prune origin` as the fix before a rerun.
-- **`preflight rename`**: only a fresh `/cla:new-worktree` branch with nothing on it yet may go on. Exit 0 → `git branch -m <branch>` and continue as on-branch. Exit 1 → fail loudly; a non-zero count would carry unrelated commits into this PR, and an `on-base` line means the run sits on the default branch or the parent, which is never renamed.
+- **Exit 2, any mode** → the remote or git could not answer. Never create a branch on an unanswered question: `warn`, and **Ship, Revise and Archive all become `skip`** (no PR will open).
+- **Exit 1 with a `no-upstream`, `upstream-missing` or `upstream-not-remote` line** → STOP and surface it: the parent is not on the remote, so the child's PR base would not resolve.
+- **`OK preflight on-branch`** → skip the checkout; stage directly.
+- **`create`**: exit 0 → `git pull` (so the branch is not cut from a stale base), then `git checkout -b <branch>`. Exit 1 → the branch already exists: `warn`, name `<branch>-<today's date>` to rerun with, and Ship, Revise and Archive become `skip`. If the only line is `remote-tracking`, name `git fetch --prune origin` as the fix before a rerun.
+- **`rename`**: exit 0 → `git branch -m <branch>` and continue as on-branch. Exit 1 → fail loudly: the branch carries commits that are not this change's, or it is the default branch or the parent, which is never renamed.
 
-**Branch name.** Use `<branch>`. A change name long enough to read awkwardly in `git log --oneline` (somewhere past 50 characters; judgment, not a rule) may be shortened to a form that keeps a recognizable hint of the change. Do not pause to confirm a branch name.
+**Branch name.** Use `<branch>`. A change name long enough to read awkwardly in `git log --oneline` may be shortened to a form that keeps a recognizable hint of the change. Do not pause to confirm a branch name.
 
 ## 2. Pre-commit git-state check
 
@@ -31,7 +29,7 @@ Exit 0 → proceed. Exit 2 (in-progress git op) or 3 (wrong branch) → halt and
 
 **`grep -rn "\[DEBUG-" <the paths about to be staged>` must return nothing; remove any tagged line before staging.** It is `/cla:diagnose`'s instrumentation tag, which only an interrupted run leaks this far. The pattern also lives in `${CLAUDE_PLUGIN_ROOT}/skills/diagnose/SKILL.md` Phase 6 and in the guard hook `${CLAUDE_PLUGIN_ROOT}/hooks/ask-staged-debug-tag.py`; a rename must touch all three, or this grep searches for a string nothing writes.
 
-Then scan the untracked (`??`) entries of `git status --porcelain` for a stray scratch artifact: a background agent's tool-redirect bug can write a mangled, extension-bearing filename into the repo root instead of the scratchpad. It sits at the repo root (no `/` in the path) AND contains a substring characteristic of a scratch/temp-dir path. Read its first lines to confirm (typically a `git diff` dump), then `rm "<path>"` before staging. Never fold it into the commit, and never skip this because Implement's delegate reported success.
+Then scan the untracked (`??`) entries of `git status --porcelain` for a stray scratch artifact: a background agent's tool-redirect bug can write a mangled, extension-bearing filename into the repo root instead of the scratchpad. It sits at the repo root (no `/` in the path) AND contains a substring characteristic of a scratch/temp-dir path. Read its first lines to confirm (typically a `git diff` dump), then `rm "<path>"` before staging rather than folding it into the commit. Run the scan even when Implement's delegate reported success, since the delegate is what writes such a file.
 
 ## 2b. Every measurement this change asserts names the command that produced it
 
@@ -41,21 +39,21 @@ For each measurement the change asserts — a count, a coverage figure, "measure
 Measured-by: <the exact command, runnable as written> — <the claim it produced>
 ```
 
-The command is a real invocation a reader can re-run, not "the test suite". A claim you cannot pair with a runnable command has two exits and both are edits: **run the command now, or delete the claim** and restate it as the reasoning it is ("expected", "by inspection"). There is no third exit in which the claim ships and the command is owed. A change asserting no measurement carries no trailer — never `Measured-by: none`, which certifies a check nobody ran.
+The command is a real invocation a reader can re-run, not "the test suite". A claim you cannot pair with a runnable command has two exits, both edits: **run the command now, or delete the claim** and restate it as the reasoning it is ("expected", "by inspection"). A change asserting no measurement carries no trailer — never `Measured-by: none`, which certifies a check nobody ran.
 
-**A measurement is evidence about the tree and conditions that produced it, and nothing else.** Three shapes break that, and each reads as settled fact. A pair asserting sameness — "unchanged", "same counts", "no regression" — must come from one tree, and the trailer must name it; measured on two, it asserts a third claim, that conditions matched, with no command behind it. A number measured earlier and restated as current is the same defect with one run missing. A number true on one platform, shell or edition is not true generally until someone runs the others. Three exits, all edits: run the comparison now, restate the numbers as two independent observations, or name the conditions. A before/after delta is allowed — two trees by construction, so name both.
+**A measurement holds only for the tree and conditions that produced it.** A pair asserting sameness — "unchanged", "same counts", "no regression" — must come from one tree, and the trailer must name it. A number measured earlier, or on one platform or shell, is not current or general: run it again, or name the conditions. A before/after delta names both trees.
 
-**The trigger is a claim this change asserts, not a check that ran.** The standing pre-PR gates (the suite, the linters, the conformance scripts) earn no trailer; their outcome goes in the PR body's `Checks:` line. Trailers are the one exception to the subject-only message style. The PR body follows the same rule: a measurement added to it names its command, or is not asserted there.
+**The trigger is a claim this change asserts, not a check that ran.** The standing pre-PR gates (the suite, the linters, the conformance scripts) earn no trailer; their outcome goes in the PR body's `Checks:` line. The PR body follows the same rule: a measurement added to it names its command, or is not asserted there.
 
 ## 3. Stage, commit, push
 
-Path-scoped staging — NEVER `git add -A` (`${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/bash-discipline.md`). Name the change directory and each source directory the change touched (from `git status --porcelain` or the tasks.md file list), e.g. in a monorepo:
+Stage named paths only (`${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/bash-discipline.md` says why): the change directory and each source directory the change touched (from `git status --porcelain` or the tasks.md file list), e.g. in a monorepo:
 ```
 git add openspec/changes/<change-name>/ apps/<app>/src/ packages/<package>/src/
 git commit -m "feat: <change-name>"
 git push -u origin <branch>
 ```
-Add any other legitimately touched file by name on the same line — a stylesheet, a smoke script, a config file, root `TODO.md`, or for a `.claude/`-meta change the harness files it edited **inside this repo** (never a path in the installed plugin tree). Never expand to `-A`.
+Add any other legitimately touched file by name on the same line — a stylesheet, a smoke script, a config file, root `TODO.md`, or for a `.claude/`-meta change the harness files it edited **inside this repo** (never a path in the installed plugin tree, a version-keyed cache an update replaces).
 
 **Trailers go in a single second `-m`**, newline-separated, which makes them the message's last paragraph; the session-attribution lines go directly under the last `Measured-by:` line, with no blank line:
 

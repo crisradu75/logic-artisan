@@ -1,41 +1,31 @@
 # turn-liveness — how a turn of an unattended chain ends
 
-Read by the chain orchestrators (`multi-pr`, `multi-lite`, `multi-spec`, `autopilot`; `spec-to-pr`
-states the same rule for its phases). Each keeps a one-sentence rule in its `SKILL.md` and restates it at the seam
-between two units, where its reference file has been closed.
+The full rule behind the one-line pointer in `multi-pr`, `multi-lite`, `multi-spec`, `autopilot`
+and `spec-to-pr`. Each keeps that line at the seam between two units, where its own reference file
+has been closed.
 
 ## The failure
 
 The rule against pausing to ask "ready to continue?" forbids *asking permission*. The failure that
 actually stops a chain asks nothing: the orchestrator announces the next unit, ends the turn believing
 it is continuing, and nothing re-invokes the session. The chain does not pause, it stops, silently,
-until a human notices. The seam between two units is where it happens: a finished unit with a status
-line reads as a natural place to stop.
+until a human notices. A finished unit with a status line reads as a natural place to stop, so the
+seam between two units is where it happens.
 
-## The test
+## The rule
 
-The question is not "did I ask the user something" but **is there a pending event that will re-invoke
-this session?**
+Status text and the next tool call go **in the same message**; if there is no tool call to pair the
+text with, the unit is not over, so start the next one. The test is whether a **pending event** will
+re-invoke this session: a backgrounded `Agent` or `Bash(run_in_background: true)` will, and a tool
+call in the same message does not end the turn at all, while announcing the next step **is not a
+mechanism**. Ending a turn is legitimate in exactly two cases: something will re-invoke the session
+(a backgrounded dispatch genuinely in flight, or a plain-text question to the user, whose reply
+re-invokes it), or the run is complete. A question goes out only for a blocker the skill names as
+the user's (`${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/runtime-rules.md`, "Asking the user a
+question"); where the skill quarantines instead, the unit is quarantined and the loop continues.
 
-- A backgrounded `Agent` or `Bash(run_in_background: true)` is safe: its completion notification
-  wakes the session.
-- A tool call in the same turn is safe: it does not end the turn at all. The next
-  `Skill(...)` or awaited `Agent(...)` call of the loop is one.
-- An idle turn has no wake signal.
-
-## The mechanical form
-
-Status text and the next tool call go in the **same message**. If there is no tool call to pair the
-text with, the unit is not over: start the next one instead of narrating the last. "Is there a tool
-call in this message?" needs no judgement, and the judgement version ("does this read like an
-ending?") is the one that failed in practice.
-
-## The two cases
-
-Ending a turn is legitimate in exactly two cases: a backgrounded dispatch is genuinely in flight, or
-the run is complete. Announcing the next step is not a mechanism. A blocker is not a third case: it
-goes out as an `AskUserQuestion`, which is itself a tool call, or (where the skill quarantines) the
-unit is quarantined and the loop continues with the independents.
+"Is there a tool call in this message?" needs no judgement; the judgement version ("does this read
+like an ending?") is the one that failed in practice.
 
 ## A watchdog, when a seam has nothing to dispatch
 

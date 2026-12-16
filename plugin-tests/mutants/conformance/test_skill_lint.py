@@ -70,8 +70,8 @@ MUTANTS = [
     (
         "one copy of the resolver short form drifts from the others",
         REVIEW_CHANGE,
-        "If neither works, say so and stop.",
-        "If neither works, guess the usual path.",
+        "if you\ncannot, say so and stop.",
+        "if you\ncannot, guess the usual path.",
         TARGETS,
     ),
 ]

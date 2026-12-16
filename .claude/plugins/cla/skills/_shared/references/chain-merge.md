@@ -120,15 +120,10 @@ user's to review and merge by hand.
 
 ## Pre-merge checks (every merge)
 
-Run them in this order. The local gate runs before GitHub's merge state is read, because the gate
-takes minutes and remote checks are usually still running right after a push. So a PR that turns
-out `DIRTY` at step 5 has run the gate once already, and runs it again on the resolved tree; that
-costs less than reading a merge state before the remote checks have settled. A skill may run checks
-of its own before these.
-
-**One exception, for `/cla:autopilot` only:** it replaces step 3 with "The test gate before a merge"
-in its own `SKILL.md`, which runs targeted tests for a change outside the protected areas. Its other
-steps are these. `multi-lite` and `multi-pr` run step 3 as written.
+Run them in this order. The local gate runs before GitHub's merge state is read, because remote
+checks are usually still running right after a push; a PR that turns out `DIRTY` at step 5
+runs it again on the resolved tree. A skill may run checks of its own first. `/cla:autopilot` alone
+replaces step 3 with "The test gate before a merge" in its own `SKILL.md`.
 
 1. **The PR is this chain's and open on the recorded head, and so is the checkout.** Run
    `python3 "${CLAUDE_PLUGIN_ROOT}/skills/_shared/scripts/chain_check.py" before-merge --notes <run notes> --id <id> --base <base-branch>`. Exit 0 →
@@ -169,31 +164,22 @@ steps are these. `multi-lite` and `multi-pr` run step 3 as written.
    - `cla.io/project-facts.md` names no test commands and the PR changes source-affecting paths (as `/cla:lite-pr`'s Test phase defines them) → do not merge; the reason is `full gate unavailable`. A merge cannot treat this as a warning, because nothing would have tested the merged code.
    - The PR changes no source-affecting paths → nothing to gate. Record
      `gate skipped: no source-affecting paths` beside the status and continue.
-4. **Remote checks have finished.** Run `gh pr checks <pr> --json name,bucket` and read the result
-   in context:
-   - JSON output → each check's `bucket` is `pass`, `fail`, `pending`, `skipping`, or `cancel`.
-     - Any `pending` → in one message, start `gh pr checks <pr> --watch --interval 60` as
-       `Bash(run_in_background: true)` and arm a 15-minute watchdog, `Bash(command: "python3 -c
-       \"import time; time.sleep(900)\"", run_in_background: true)` (covered by the
-       wildcards `Bash(gh *)` and `Bash(python3 *)` in `required-permissions.json`;
-       `_shared/references/turn-liveness.md` "A watchdog" says why `python3`). Do
-       not poll or loop: a completion notification wakes the session. When the watch's
-       notification arrives first, read its exit code before anything else; the exit code only
-       says the watch ended (it exits non-zero for a failing or still-pending check), so it is not
-       `checks not readable` by itself. Query the JSON once more and take the arms here; still
-       `pending` → the reason is `checks still pending`. When the watchdog's arrives first, stop
-       waiting: the reason is `checks still pending`. The 15 minutes is the watchdog's, not the
-       watch's: the watch has no deadline of its own. Ignore the other task's later notification
-       (or stop it with `TaskStop`).
-     - Any `fail` or `cancel` → the reason is `checks not green`.
-     - Only `pass` and `skipping` → continue.
-   - The output says `no checks reported` → checks may not have registered for a head pushed
-     moments ago. Wait once with `python3 -c "import time; time.sleep(60)"` and query again. Still
-     none → the repo has no remote checks for this PR; continue. (GitHub starts no CI run for a
-     conflicting PR, so this is also how a conflict reaches step 5 instead of an endless wait.)
-   - Any other output with a non-zero exit (an auth, network, or rate-limit error) → do not merge;
-     the reason is `checks not readable`. `gh pr checks` exits 1 both for no checks and for a
-     failure, so only the message tells them apart.
+4. **Remote checks have finished.** Run `gh pr checks <pr> --json name,bucket` and read the result:
+   - Any `pending` → in one message, start `gh pr checks <pr> --watch --interval 60` as
+     `Bash(run_in_background: true)` and a 15-minute watchdog, `Bash(command: "python3 -c
+     \"import time; time.sleep(900)\"", run_in_background: true)`
+     (`_shared/references/turn-liveness.md` "A watchdog" says why `python3`).
+     A completion notification wakes the session, so do not poll. The first notification decides. The watch's:
+     its exit code only says it ended, so query the JSON once more and take the arms here; still
+     `pending` → the reason is `checks still pending`. The watchdog's: stop waiting: the reason is
+     `checks still pending`. Ignore or `TaskStop` the other task.
+   - Any `fail` or `cancel` → the reason is `checks not green`. Only `pass` and `skipping` → continue.
+   - `no checks reported` → checks may not have registered for a fresh push: wait once with
+     `python3 -c "import time; time.sleep(60)"` and query again. Still none → no remote checks run
+     for this PR (GitHub starts none for a conflicting PR, so step 5 catches a conflict); continue.
+   - Any other non-zero exit (auth, network, rate limit) → do not merge; the reason is
+     `checks not readable`. `gh pr checks` exits 1 both for no checks and for a failure, so only
+     the message tells them apart.
 5. **`mergeStateStatus` allows the merge.** Run `gh pr view <pr> --json mergeStateStatus`.
    - `CLEAN`, `HAS_HOOKS`, or `BEHIND` → proceed. `BEHIND` means the base gained commits after this branch was cut, so the merged tree was never tested as a whole. Squash applies onto the current base, so GitHub can still merge it; branch protection that requires an up-to-date branch reports `BLOCKED` instead. Record `behind base: merged tree not tested` beside the status so the skill's final report names it.
    - `DIRTY` → the reason is `conflicts`. Never rebase or force-push to clear it: that rewrites the
@@ -216,13 +202,12 @@ Pass the checked head to the merge, so GitHub refuses it if the branch moved aft
 ALLOW_PR_MERGE=1 gh pr merge <pr> --squash --delete-branch --match-head-commit <head_sha>
 ```
 
-**The `ALLOW_PR_MERGE=1` prefix is required, and belongs on the merge command only.**
-`ask-destructive-git.py` prompts on every `gh pr merge`, because a hook cannot tell an authorized
-merge from one the agent assumed — a real failure that shipped two unrequested merges. A chain is
-the legitimate exception: the user confirmed the plan that authorizes this merge at the start, and
-the run is unattended, so a prompt here would hang. Use the narrow variable, NOT
-`ALLOW_DESTRUCTIVE_GIT=1`, which would also disarm the force-push, `reset --hard` and
-branch-force-delete checks. Export neither; prefixing this one command keeps the exception scoped.
+**Prefix `ALLOW_PR_MERGE=1` to this one command, and export nothing.** `ask-destructive-git.py`
+prompts on every `gh pr merge`, because a hook cannot tell an authorized merge from one an agent
+assumed (two unrequested merges once shipped that way). A chain is the exception: the user confirmed
+the plan that authorizes this merge, and a prompt in an unattended run would hang it. Never set
+`ALLOW_DESTRUCTIVE_GIT=1`, here or to get any later step through (a `branch -D` included), because it
+also disarms the force-push, `reset --hard` and branch-force-delete checks.
 
 **An exit code of 0 does not prove a merge.** On a branch that requires a merge queue, `gh pr merge` exits 0 after only adding the PR to the queue, or after turning on auto-merge while required checks are pending. Confirm it:
 
@@ -242,10 +227,10 @@ branch-force-delete checks. Export neither; prefixing this one command keeps the
 against `origin/<base-branch>`, after a fetch, never the local ref; a stale ref silently pads a diff
 with every earlier item's files.
 
-**Leave the local feature branch.** No force or history-rewriting git mid-chain (`git branch -D`,
+**Leave the local feature branch.** Run no force or history-rewriting git mid-chain (`git branch -D`,
 `git push --force`, `git reset --hard`): `ask-destructive-git.py` prompts on each, and an unattended
 prompt stalls the chain until a human returns. `ALLOW_PR_MERGE=1` does not cover `branch -D`, by
-design. Never set `ALLOW_DESTRUCTIVE_GIT=1` to get one through.
+design.
 
 ### If `gh pr merge` exits non-zero
 

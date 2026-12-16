@@ -11,15 +11,12 @@ argument-hint: "[change-name | description | (empty)]"
 
 Drives one OpenSpec change from a description, a change name or an `/opsx:explore` result to an opened, archived PR with its review fixes applied. Order: Precheck → Propose → Review → Implement → Test → Ship → Revise → Archive → Handoff (`references/workflow-diagram.md`).
 
-**Each phase that names a reference reads it first; its stub here carries only the rules that gate correctness.** Why a rule exists is in `references/design-tradeoffs.md`, `${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/past-offenses.md` and this repo's `cla.io/lessons-learned/`. Read those only when revising the skill; a run does not need them.
+**Each phase that names a reference reads it first; its stub here carries only the rules that gate correctness.** Why a rule exists is in `references/design-tradeoffs.md` and this repo's `cla.io/lessons-learned/`. Read those only when revising the skill; a run does not need them.
 
-**Resolving `${CLAUDE_PLUGIN_ROOT}`.** This `SKILL.md` arrives with the placeholder substituted, but a
-`references/` file opened with `Read` carries it literally, and it is not an environment variable in
-Bash — an unset variable silently runs the command against `/skills/...`. Before running a command
-that contains the literal text, replace it with the plugin root: the `Base directory for this skill`
-path with `/skills/<name>` removed, or the absolute path of any plugin file you have read, cut
-at `.../plugins/cla`. If neither works, say so and stop. Detail:
-`${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/plugin-root.md`.
+**Resolving `${CLAUDE_PLUGIN_ROOT}`.** A `references/` file opened with `Read` carries this
+placeholder literally, and Bash does not expand it: an unset variable runs the command against
+`/skills/...`. Replace it first with this skill's `Base directory` minus `/skills/<name>`; if you
+cannot, say so and stop. Detail: `${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/plugin-root.md`.
 
 ## Placeholders
 
@@ -35,7 +32,7 @@ at `.../plugins/cla`. If neither works, say so and stop. Detail:
 These rules apply across every phase.
 
 - **No `TaskCreate` for phases or for walking `tasks.md`** — the checkboxes are the task list, and every harness TaskCreate nudge during this skill is wrong. Use it only for parallel, externally gated or cross-session sub-work.
-- **Never run `git add -A`. Stage named paths only:** Ship — the change dir plus each source path the change touched, by name; Archive — the change dir, its dated archive dir and one `openspec/specs/<cap>/` per capability the change modifies, never `openspec/` (in a chain it sweeps in sibling changes), then a two-sided `git diff --name-only --cached` scope check; Handoff — `TODO.md`, and `cla.io/retro/spec-to-pr-runs.jsonl`. An untracked file never rides into a commit it does not belong to (`${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/bash-discipline.md`).
+- **Stage named paths only** (`${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/bash-discipline.md` says why): Ship — the change dir plus each source path the change touched; Archive — the change dir, its dated archive dir and one `openspec/specs/<cap>/` per capability the change modifies, never `openspec/`, then a two-sided `git diff --name-only --cached` scope check; Handoff — `TODO.md` and `cla.io/retro/spec-to-pr-runs.jsonl`.
 - **Verify `git_state` before every commit-creating Bash call.** Run `python3 ${CLAUDE_PLUGIN_ROOT}/skills/_shared/scripts/git_state.py [--expect-branch <name>]` at startup AND before each commit in Ship, Revise, Archive and Handoff. Working on a worktree the session is not in: `${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/bash-discipline.md`, "Working on a worktree you are not in". **Exit-code contract:** 0 = proceed; **any non-zero exit halts and surfaces to the user via `AskUserQuestion`** — never special-case "exit 1 is probably fine". 1 = fail-closed (cannot resolve `.git`, malformed worktree marker, `git rev-parse` failed); 2 = in-progress op (cherry-pick / merge / rebase / revert / bisect); 3 = wrong branch. `git status --porcelain` alone is NOT sufficient — an external cherry-pick on another branch is invisible to it.
 - **Conflict resolution: show before applying.** In a rebase, `--theirs` is the commits being rebased. Read the markers first, name which side is which, then resolve (`${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/bash-discipline.md` "Conflict resolution discipline").
 - **Route every dispatched agent per `${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/model-routing.md`**: every `Agent(...)` passes an explicit `model:`, and Revise round 1 dispatches its reviewers in parallel, one message with one `Agent` call per reviewer; a `Workflow` fan-out only when the user has opted into workflows. On a **sub-Opus session**, escalate two inline moments to an `opus` `Agent`: Propose authoring (description / explore-result modes) and a Review verdict of RETHINK or of FIX FIRST with a Critical finding. Inline work is not routable.
@@ -168,7 +165,7 @@ Each round, smoke first: a smoke failure → diagnose and fix, decrement, re-run
 
 **Default: run Propose → Handoff continuously, without any confirmation, including before push.** Do not ask "ready to push?", "shall I continue to Revise?", "merge now?" or any variant, pause to summarise, or end a turn on a question between phases: only the exceptions below authorize a pause, and every other pause costs minutes. No finality headers (`## Done`, `## Summary`) before Handoff: a phase boundary gets at most one brief sentence (`**Revise:** dispatching 3 review agents.`), and Handoff's report is the only finality-shaped block.
 
-**Status text and the next tool call go in the SAME message.** If you have no tool call to pair the text with, the phase is not over — start the next phase instead of narrating the last one. Ending a turn is legitimate in exactly two cases: a backgrounded `Agent`/`Workflow` dispatch is genuinely in flight (its completion notification re-invokes the session — that is the harness, not a pause), or the run is complete. Nothing else. The discriminator is whether a **pending event** will re-invoke this session — not whether you asked the user anything, because this failure asks nothing; **announcing the next step is not a mechanism**.
+**Status text and the next tool call go in the same message**; with no tool call to pair the text with, the phase is not over, so start the next one. Full rule: `${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/turn-liveness.md`.
 
 The exceptions:
 - **Bootstrap permission decline** — halts before any phase.
@@ -212,4 +209,4 @@ Cap: `--pr-rounds N` (default `2`): round 2 runs only after round 1 applied a fi
 
 ## References
 
-Read first by their phase: `precheck.md` (shared, see below), `ship.md` (shared, see below), `revise.md`, `archive.md`, `handoff.md`. Read when their trigger fires: `branch-and-pr-base.md`, `scope-asks.md`, `implement-checks.md`, `implement-delegate.md`, `test-notes.md`, `concurrent-runs.md`, `required-permissions-narrow.json`, and the shared `review-sweeps.md`, `subagent-brief.md`, `blocking-findings.md`, `test-quality.md` and `orchestration-economy.md`. Orientation: `workflow-diagram.md`. Only when revising the skill: `design-tradeoffs.md` and the shared `past-offenses.md`. Shared, under `${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/`: `model-routing.md`, `runtime-rules.md`, `bash-discipline.md`, `run-log-schema.md`, `skill-authoring.md`, `required-permissions.json`, `ship.md`, `subagent-brief.md`, `precheck.md`, `review-sweeps.md`, `blocking-findings.md`, `test-quality.md`, `orchestration-economy.md`, `past-offenses.md`, `overlays.md`.
+Read first by their phase: `precheck.md` (shared, see below), `ship.md` (shared, see below), `revise.md`, `archive.md`, `handoff.md`. Read when their trigger fires: `branch-and-pr-base.md`, `scope-asks.md`, `implement-checks.md`, `implement-delegate.md`, `test-notes.md`, `concurrent-runs.md`, `required-permissions-narrow.json`, and the shared `review-sweeps.md`, `subagent-brief.md`, `blocking-findings.md`, `test-quality.md` and `orchestration-economy.md`. Orientation: `workflow-diagram.md`. Only when revising the skill: `design-tradeoffs.md`. Shared, under `${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/`: `model-routing.md`, `runtime-rules.md`, `turn-liveness.md`, `bash-discipline.md`, `run-log-schema.md`, `required-permissions.json`, `ship.md`, `subagent-brief.md`, `precheck.md`, `review-sweeps.md`, `blocking-findings.md`, `test-quality.md`, `orchestration-economy.md`, `overlays.md`.

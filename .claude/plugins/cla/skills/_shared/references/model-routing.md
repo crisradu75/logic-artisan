@@ -1,23 +1,13 @@
 # model + effort routing (single source of truth, repo-wide)
 
-Every dispatched sub-agent in `/cla:spec-to-pr` is routed to a model (and, where the mechanism allows, an
-effort level) chosen to keep quality at the judgment-critical points while spending cheaply on the
-mechanical bulk. This file is the ONE place the routing table lives — SKILL.md and the workflow
-diagram point here; change routing HERE and reflect it in those pointers, never fork the table.
+The one place the plugin's routing lives: which model (and, where the mechanism allows, which
+effort) each dispatched agent runs at, so judgment-critical points get the strong model and the
+mechanical bulk runs cheaply. Skills point here; change routing here and never fork the table, or two
+copies drift. `review-change` and `project-review` route their review dispatches by "Review-agent
+dispatch" below. Models: `opus`, `sonnet`, `haiku`.
 
-**Shared.** This is the repo's single routing source for *all* dispatched
-review work: `review-change/references/dispatch.md` (the checklist's Step 4 3-agent dispatch) and `project-review/SKILL.md`
-(Step 2 5-agent dispatch) both route by the "Review-agent dispatch" section below. Keeping one table
-means the "reviewer runs at the top tier, structured-rubric work runs a tier down" posture is
-consistent wherever agents review code — see that section for why each review dimension gets the tier
-it does.
-
-**Palette:** `opus` / `sonnet` / `haiku` only. (No `fable` — none of these dispatches are
-creative-writing-shaped work, so there's no fit for it here.)
-
-**Why routing is possible at all:** the orchestrator's own main-loop turns run at whatever model the
-*session* was launched with — the skill cannot change that mid-run. Routing therefore applies only to
-**dispatched** work. Only one mechanism is used to set effort, and only when a user has opted in:
+The session's own turns run at the model it was launched with, which a skill cannot change, so
+routing applies only to **dispatched** work. Effort is set by one mechanism, and only on opt-in:
 
 | Mechanism | Model knob | Effort knob | Used for |
 |---|---|---|---|
@@ -138,10 +128,9 @@ five reviewer roles (`${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/run-log-sc
 
 ## Review-agent dispatch (shared: spec-to-pr Review + review-change + project-review)
 
-The `Revise` table above routes the PR-review (post-Ship) agents. The *pre-implementation* review
-dispatch — the 3-agent `review-change` fan-out and the 5-agent `project-review` fan-out — routes here
-too, on the same "top tier for premise-level judgment, one tier down for structured-rubric
-application" principle:
+The *pre-implementation* review dispatch — the 3-agent `review-change` fan-out and the 5-agent
+`project-review` fan-out — routes here: the top tier for premise-level judgment, one tier down for
+applying a structured rubric.
 
 | Dispatch | Model | Effort | Mechanism |
 |---|---|---|---|
@@ -150,37 +139,21 @@ application" principle:
 | `project-review` Agent 1 (**Vision & Clarity**) + Agent 4 (**Architecture & Design**) — the two premise/judgment-heavy dimensions | opus | inherited | `Agent(subagent_type: "cla:repo-reviewer", model:)` |
 | `project-review` Agents 2, 3, 5 (**Structure**, **Requirements & Specs**, **Validation & QA**) — rubric-application over structure/specs/tests | sonnet | inherited | `Agent(subagent_type: "cla:repo-reviewer", model:)` |
 
-Rationale mirrors the high-risk bug-hunter economics (see "Why high-risk diffs keep the bug-hunters on Opus"): the design/architecture/vision reviewers
-catch the expensive "the premise itself is wrong" class, where a cheaper model's miss ships a bad
-design; the task/spec/structure/validation reviewers apply a well-specified rubric where sonnet is
-sufficient. **These dispatches are `Agent`-based, and this plugin leaves effort inherited** (the session's —
-see the mechanism table above); only an opted-in Revise round-1 `Workflow` fan-out sets effort per call (and `/cla:right-model` on its own dispatch); on the default `Agent` path round 1 inherits the session effort, as round 2 onward does.
-
-**Which branch is the normal path depends on how the session was started, so check rather than
-assume.** Every rule below phrased as "when the session is sub-Opus" applies only when it actually
-is, and the "no-op on an Opus session" branch applies otherwise. Neither is the default in the
-abstract: a launcher pins a model, and a launcher's pin is a local decision that changes.
-
-Read the session's own model rather than a documented default. **When the session is below Opus,
-budget for escalate-up as a per-run cost, not an occasional one:** a normal `spec-to-pr` run pays
-an extra opus `Agent` dispatch for Propose authoring and for each Agent-1-class review dispatch (plus a verdict second on RETHINK or a Critical-bearing FIX FIRST), on
-top of the session's own tier. That is the intended trade — the alternative is a design review at
-the cheaper tier — but it shows up on every run.
-
-**When the session is already Opus**, the escalate-UP dispatches are no-ops and cost nothing extra;
-routing Agent-1-class dispatches to `opus` changes nothing, and the real economy is routing the
-rubric-application agents *down* to `sonnet`. When the session is at or
-below Sonnet, route the Agent-1-class dispatches *up* to `opus` (the same escalate-up logic as the
-inline-verdict rule below) and leave the rubric agents at the session model, naming it in their
-`model:` (`sonnet` on a Sonnet session): the Agent tool has no value meaning "the session model",
-and a dispatch with no `model:` draws a warning. Apply the routing whenever the session model
-differs from the target tier for a dimension.
+A premise-level miss ships a bad design, while a rubric is well specified enough for `sonnet`. These
+dispatches are `Agent`-based and leave effort inherited (the mechanism table above).
 
 ## Escalate-up rule (session below Opus)
 
-The judgment-critical moments — Propose artifact authoring and the Review verdict — run inline at the
-session model. When the session is **below Opus**, quality at these two highest-leverage moments is
-protected by dispatching *up*:
+Read the session's own model from the environment context, not a documented default: a launcher pins
+it, and the pin changes. Name a model on every dispatch, the session's included (`sonnet` on a Sonnet
+session), because the Agent tool has no value meaning "the session model", and a dispatch with no
+`model:` draws a warning.
+
+- **On an Opus session** the escalate-up dispatches below are no-ops; the saving is routing the
+  rubric agents *down* to `sonnet`.
+- **Below Opus**, route the Agent-1-class review dispatches *up* to `opus`, leave the rubric agents at
+  the session model, and run the two judgment-critical inline moments through an `opus` dispatch, as
+  follows. This costs an extra `opus` dispatch on every run, by design.
 
 - **Propose authoring** (description / explore-result modes): dispatch the proposal/design/tasks
   authoring to `Agent(subagent_type: "claude", model: "opus")`, giving it the same description/context
@@ -194,21 +167,9 @@ protected by dispatching *up*:
   and its worst finding grade, never the session's own sense that the call was close. A plain FIX FIRST with only
   Important or Suggestion findings, and a READY verdict, are not seconded.
 
-On an **Opus session this rule is a no-op** — the inline model already is Opus. There is no flag;
-detection is from the session-model line in the environment context. Revise triage itself is NOT
-escalated (it is adjudication over already-structured findings — Sonnet handles it).
+Revise triage itself is NOT escalated: it adjudicates already-structured findings, which Sonnet
+handles.
 
-## Why high-risk diffs keep the bug-hunters on Opus (phantom-finding economics)
-
-On a high-risk diff, `code-reviewer` and `silent-failure-hunter` run on `opus`. A cheaper model's
-failure mode here is *expensive*, not cheap: it emits more **phantom findings** (plausible-but-wrong
-bugs). Each phantom costs a main-loop verification Read at the session model plus, if it slips triage,
-a misleading "fix" commit and a follow-up revert. On a high-risk diff the savings from a cheaper
-bug-hunter get eaten by that triage overhead, and a missed bug there is costly.
-
-A low-risk diff accepts a Sonnet reviewer. A miss there is cheap, so the weaker reviewer is the
-right trade. Rubric checks (`pr-test-analyzer`, `type-design-analyzer`, `plugin-dev:skill-reviewer`) and comment nits (`comment-analyzer`) run on sonnet, except as noted next. The skill reviewer's model
-on a high-risk prose-dominant diff comes from "Review sizing by risk" above. The
-`routing.revise_findings_by_tier` telemetry (found vs phantom **per agent**, see `${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/run-log-schema.md`)
-is the standing check on this bet; `/cla:spec-to-pr-retro` flags a phantom rate concentrated on any one
-agent, including the sonnet-routed ones, relative to the opus bug-hunters.
+The `routing.revise_findings_by_tier` telemetry (found vs phantom **per agent**,
+`${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/run-log-schema.md`) is the standing check on these
+tiers; `/cla:spec-to-pr-retro` flags a phantom rate concentrated on any one agent.

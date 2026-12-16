@@ -5,7 +5,7 @@ check: passing by finding a word while the rule it vouches for has lost the
 property that made it work. Each mutant removes ONE property and leaves the
 surrounding text intact, which is what a real rewrite would do.
 
-Mutants 9-12 aim at the GUARD rather than a skill. Its structural properties —
+The last three mutants aim at the GUARD rather than a skill. Its structural properties —
 the declared family, the seam exemption, the span cap — cannot be exercised from
 the asset side, and every one of them was a live defect in an earlier revision:
 a review proved that emptying `_FAMILY` or `_MARKERS` left tests passing while
@@ -37,59 +37,61 @@ GUARD = DEV / "tests" / "consistency" / "test_orchestrators_state_turn_liveness.
 # merits.
 TARGETS = [GUARD]
 
+SHARED = SKILLS / "_shared" / "references" / "turn-liveness.md"
+
 MUTANTS = [
     (
-        "multi-pr's rule loses the mechanical same-message form",
+        "multi-pr's line loses the mechanical same-message form",
         SKILLS / "multi-pr" / "SKILL.md",
-        "Put status text and the next tool call in the same message",
-        "Put status text and the next tool call wherever reads best",
+        "put status text and the next tool call in the same message",
+        "put status text and the next tool call wherever reads best",
         TARGETS,
     ),
     (
-        "multi-lite's rule reverts to the asked-a-question discriminator",
+        "multi-lite's line loses its pointer to the full rule",
         SKILLS / "multi-lite" / "SKILL.md",
-        "An idle turn has no **pending event** to re-invoke the session",
-        "An idle turn has no **question** to re-invoke the session",
+        "Full rule and the watchdog: `${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/turn-liveness.md`",
+        "Full rule and the watchdog: elsewhere",
         TARGETS,
     ),
     (
-        "multi-spec's rule drops announcing-is-not-doing",
-        SKILLS / "multi-spec" / "SKILL.md",
-        "Announcing the next step is not a mechanism",
-        "Announcing the next step is good practice",
-        TARGETS,
-    ),
-    (
-        "spec-to-pr, the rule's origin, loses the discriminator",
+        "spec-to-pr, the rule's origin, loses the mechanical form",
         SKILLS / "spec-to-pr" / "SKILL.md",
-        "whether a **pending event** will re-invoke this session",
-        "whether you have said what happens next",
+        "**Status text and the next tool call go in the same message**",
+        "**Status text and the next tool call go wherever reads best**",
         TARGETS,
     ),
     (
         "multi-pr's seam stops stating the mechanical form",
         SKILLS / "multi-pr" / "references" / "change-loop.md",
-        "step-1 resume check go **in the same message**",
-        "step-1 resume check follow promptly",
+        "step-1 resume check\ngo in the same message",
+        "step-1 resume check\nfollow promptly",
         TARGETS,
     ),
     (
-        "multi-lite's seam drops announcing-is-not-doing",
-        SKILLS / "multi-lite" / "references" / "candidate-loop.md",
-        "announcing the next candidate **is not a mechanism**",
-        "announcing the next candidate is courteous",
-        TARGETS,
-    ),
-    (
-        "multi-spec's seam loses the discriminator",
+        "multi-spec's seam loses its pointer",
         SKILLS / "multi-spec" / "references" / "authoring-brief.md",
-        "**pending event** will re-invoke this session, not whether you asked",
-        "the previous change went well, not whether you asked",
+        "(`${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/turn-liveness.md`)",
+        "(see the skill)",
         TARGETS,
     ),
     (
-        "a skill drifts back to a third legitimate exit case",
-        SKILLS / "multi-pr" / "SKILL.md",
+        "the shared rule reverts to the asked-a-question discriminator",
+        SHARED,
+        "The test is whether a **pending event** will",
+        "The test is whether a **question** will",
+        TARGETS,
+    ),
+    (
+        "the shared rule drops announcing-is-not-doing",
+        SHARED,
+        "announcing the next step **is not a\nmechanism**",
+        "announcing the next step is good\npractice",
+        TARGETS,
+    ),
+    (
+        "the shared rule drifts to a third legitimate exit case",
+        SHARED,
         "legitimate in exactly two cases",
         "legitimate in exactly three cases",
         TARGETS,

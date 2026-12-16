@@ -20,12 +20,9 @@ and this skill owns the questions up front, the routing, the merging, the resume
 - **Ask first, then run.** Every question that can be foreseen is asked at the opening gate, before
   any work. After it, stop only when going on could destroy or corrupt work, such as a git state
   that cannot be resolved. Other questions are saved for the end report.
-- **Never end a turn with nothing in flight.** Put status text and the next tool call in the same
-  message; with no tool call to pair it with, start the next item. A finished sub-skill's final
-  report is not the end of this run. An idle turn has no pending event to wake the session, and
-  announcing the next step is not a mechanism. End a turn in exactly two cases: a background task is
-  in flight, or the run is complete (the opening questions go out as `AskUserQuestion`, a tool
-  call). See `${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/turn-liveness.md`.
+- **Never end a turn with nothing in flight, or the run stops silently:** put status text and the
+  next tool call in the same message. A finished sub-skill's final report is not the end of this
+  run. Full rule: `${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/turn-liveness.md`.
 - **A choice nobody covered:** when it is reversible, take the option you would recommend, write it
   under `## Decisions made` in the run notes, and go on. When it is irreversible or costs money
   (deleting data, spending, a force push), skip that item and its dependents and ask at the end,

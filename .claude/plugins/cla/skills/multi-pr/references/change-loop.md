@@ -128,18 +128,8 @@ For each change in the confirmed order:
 
 Move to the next change in the sequence — **in the same message as step 7's report.**
 
-This seam is where the chain stops. Step 7 produces a natural closing shape (a finished change, a
-wall-clock figure, a revised estimate), and a well-written status report reads as a legitimate place
-to stop even though nothing is blocked and nobody is waiting on input. It is not a pause: an idle
-turn has no pending event to re-invoke the session, so the chain stops until a human notices.
-
-The hoisted turn-liveness rule in `SKILL.md` binds here, and is restated because this is exactly the
-point at which that file has been closed and the orchestrator is running on the `SKILL.md` summary.
-Mechanically: step 7's report and the next change's step-1 resume check go **in the same message**.
-If there is no tool call to pair the report with, the change is not over. The test is whether a
-**pending event** will re-invoke this session, not whether you asked the user anything — announcing
-the next change **is not a mechanism**, while a backgrounded dispatch, the next
-`Skill(cla:spec-to-pr, …)` call itself, or a watchdog armed before the message ends all are.
+This seam is where a chain stops silently: step 7's report and the next change's step-1 resume check
+go in the same message (`${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/turn-liveness.md`).
 
 ## Mid-chain blockers
 

@@ -39,7 +39,7 @@ git diff --name-only --cached
 - **Non-zero with no `✗` line** (`command not found`, `unknown option`) → a tooling fault, not a spec fault. Say so.
 - **`No items found to validate.`** → nothing was checked; not a pass. Where the repo does not use OpenSpec, say so once and skip.
 
-**Stage the named path groups, NEVER a broad `git add openspec/`.** It stages untracked files too, so in a `multi-pr` chain it sweeps every sibling's still-untracked `openspec/changes/<sibling>/` into this commit. If a capability's materialization touched spec assets beyond `spec.md`, add those files by name.
+**Stage the named path groups, never a broad `git add openspec/`** (`${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/bash-discipline.md` says why). If a capability's materialization touched spec assets beyond `spec.md`, add those files by name.
 
 Every staged path in `git diff --name-only --cached` must match one of:
 - `openspec/changes/<change-name>/...` (deletions — the change dir moves out)
@@ -58,7 +58,7 @@ git commit -m "chore: archive <change-name>"
 git push
 ```
 
-A path you missed is added alone (never `openspec/`, never `-A`), then the two-sided check runs again: a bare `openspec/` after the check re-sweeps the siblings it exists to catch.
+A path you missed is added alone, by name, then the two-sided check runs again: a bare `openspec/` after the check re-sweeps the siblings it exists to catch.
 
 **Push post-check (required).** A 0-exit push is not enough: a `pre-push` hook can skip the commit and exit 0, the run can drift onto another branch, a detached HEAD can push to a non-PR ref. Each as a separate Bash call:
 ```

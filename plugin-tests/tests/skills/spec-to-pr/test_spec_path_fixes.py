@@ -83,7 +83,7 @@ def test_the_references_list_files_each_shared_file_under_one_read_condition() -
     refs = _SKILL.read_text(encoding="utf-8").split("## References", 1)[1]
     trigger, revising = refs.split("Only when revising the skill:", 1)
     revising = revising.split("Shared, under", 1)[0]
-    assert "`past-offenses.md`" in revising and "`past-offenses.md`" not in trigger
+    assert "`design-tradeoffs.md`" in revising and "`design-tradeoffs.md`" not in trigger
     for cited in ("blocking-findings.md", "test-quality.md", "orchestration-economy.md"):
         assert f"`{cited}`" in trigger, f"{cited} is cited in the body but not listed"
     assert "`implement-checks.md`" in trigger
