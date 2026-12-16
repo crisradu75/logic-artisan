@@ -216,8 +216,8 @@ MUTANTS = [
     (
         "the sizing section stops sending other prose to the low-risk row",
         ROUTING,
-        "low-risk docs row.",
-        "high-risk reviewers.",
+        "takes the low-risk docs",
+        "takes the high-risk",
         TARGETS,
     ),
     (

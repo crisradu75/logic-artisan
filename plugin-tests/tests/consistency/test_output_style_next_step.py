@@ -43,7 +43,7 @@ def test_a_y_n_appears_only_for_a_pending_decision() -> None:
     section = _section()
     assert "By default, finishing a piece of work" in section
     assert "A `[y/n]` appears only when a decision is actually pending." in section
-    assert "(one the user started with no stops planned, such as a chain skill or after \"don't ask\")" in section
+    assert "(one the user started with no stops planned, such as a skill that runs others in sequence, or after \"don't ask\")" in section
     assert "drop the reflexive next-step question" in section
     assert ("A decision actually pending, or an irreversible action awaiting the owner, is still asked "
             "as a `[y/n]` even then.") in section
@@ -61,3 +61,7 @@ def test_the_styles_name_a_required_check_that_was_not_run() -> None:
     assert "Do not shorten a code comment you write to save words" in style
     copilot = " ".join(_COPILOT.read_text(encoding="utf-8").split())
     assert "Report each verification step you ran and its result, and name any required check you did not run, with why." in copilot
+    # A skill's own report shape overrides the style, but not this.
+    assert "ends with the report that skill specifies, and that report still names any required check not run." in style
+    assert "that report still names any required check not run." in copilot
+    assert "omits a required check that was not run" in style

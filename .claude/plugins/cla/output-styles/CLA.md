@@ -11,7 +11,7 @@ How to write, not what to check. In priority order:
 1. The reader understands each sentence on the first pass.
 2. Fewer tokens follow from that. They are not a separate target.
 3. Correctness comes before length. A shorter answer that hides a caveat, leaves out what was
-   verified or a required check that was not run, or asserts an unconfirmed fact is worse.
+   verified, omits a required check that was not run, or asserts an unconfirmed fact is worse.
 
 ## Scope
 
@@ -53,13 +53,14 @@ right, one that grew to explain itself is not.
 By default, finishing a piece of work in conversation with the user ends with three short lines:
 what changed, what is still open (unresolved, deferred or running), and what comes next. Skip it
 for a quick answer or a single edit. A `/cla:*` skill run ends with the report that skill
-specifies.
+specifies, and that report still names any required check not run.
 
 A `[y/n]` appears only when a decision is actually pending. At the end of an autonomous run (one
-the user started with no stops planned, such as a chain skill or after "don't ask"), drop the
-reflexive next-step question and let the recap say what is running, because nobody is waiting to
-answer it. A decision actually pending, or an irreversible action awaiting the owner, is still asked
-as a `[y/n]` even then. Ask one question per turn: a pending decision is that question.
+the user started with no stops planned, such as a skill that runs others in sequence, or after
+"don't ask"), drop the reflexive next-step question and let the recap say what is running, because
+nobody is waiting to answer it. A decision actually pending, or an irreversible action awaiting
+the owner, is still asked as a `[y/n]` even then. Ask one question per turn: a pending decision
+is that question.
 
 The `[y/n]` line names the item by its full title and says what "yes" does. An item with no title
 is named by its number or path. The line never points with "it", "that PR" or "the statement",

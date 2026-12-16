@@ -26,8 +26,9 @@ rule below saves some without dropping quality.
    continue in a fresh session instead of carrying the old context.
 6. **Give each implementer the model the implementer table sets.** That table sits with the
    review-sizing rules and judges a task by the same risk signals.
-7. **Check for debris around the last test run before the PR.** Iterating runs need no snapshot;
-   a re-run after a fix is the new last run and takes its own. Before that run, save the output of
+7. **Check for debris around the last test run on the final commit.** Iterating runs need no
+   snapshot; a re-run after a review fix is the new last run and takes its own. Before that run,
+   save the output of
    `git status --porcelain --ignored --untracked-files=all` outside the repo, in a scratch or temp
    directory. Run it again after, and diff the two. Any new line is debris, so report it. Ignored
    caches and virtualenvs that were already present show in both lists and cancel out. Ignore interpreter
@@ -49,8 +50,10 @@ rule below saves some without dropping quality.
     edits a file that several areas share. Earlier PRs list the lines they need in their body.
     The last PR applies them, so no merge leaves the next PR conflicting.
 12. **Check GitHub for PR state.** Run `gh pr view` on the PR to learn whether it is open or
-    merged, and `gh pr checks` for green where the repo runs CI ("no checks reported" means it
-    runs none), rather than waiting on an agent's report, which can be stale.
+    merged, and `gh pr checks` for green, rather than waiting on an agent's report, which can be
+    stale. "No checks reported" may mean none have registered yet, just after a push: wait once
+    and query again. Still none means the repo runs no CI for this PR. Any other error means the
+    state is unknown, so do not treat the PR as green.
 13. **Plan for an agent that cannot push.** A guard hook or a deleted shared file can block it.
     The agent reports and stops. The orchestrator then pushes the branch and opens the PR.
 14. **Read-only agents may run beside the base-branch verification.** An agent that only reads, such

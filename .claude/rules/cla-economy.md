@@ -73,8 +73,9 @@ rule below saves some without dropping quality.
    continue in a fresh session instead of carrying the old context.
 6. **Give each implementer the model the implementer table sets.** That table sits with the
    review-sizing rules and judges a task by the same risk signals.
-7. **Check for debris around the last test run before the PR.** Iterating runs need no snapshot;
-   a re-run after a fix is the new last run and takes its own. Before that run, save the output of
+7. **Check for debris around the last test run on the final commit.** Iterating runs need no
+   snapshot; a re-run after a review fix is the new last run and takes its own. Before that run,
+   save the output of
    `git status --porcelain --ignored --untracked-files=all` outside the repo, in a scratch or temp
    directory. Run it again after, and diff the two. Any new line is debris, so report it. Ignored
    caches and virtualenvs that were already present show in both lists and cancel out. Ignore interpreter
@@ -96,8 +97,10 @@ rule below saves some without dropping quality.
     edits a file that several areas share. Earlier PRs list the lines they need in their body.
     The last PR applies them, so no merge leaves the next PR conflicting.
 12. **Check GitHub for PR state.** Run `gh pr view` on the PR to learn whether it is open or
-    merged, and `gh pr checks` for green where the repo runs CI ("no checks reported" means it
-    runs none), rather than waiting on an agent's report, which can be stale.
+    merged, and `gh pr checks` for green, rather than waiting on an agent's report, which can be
+    stale. "No checks reported" may mean none have registered yet, just after a push: wait once
+    and query again. Still none means the repo runs no CI for this PR. Any other error means the
+    state is unknown, so do not treat the PR as green.
 13. **Plan for an agent that cannot push.** A guard hook or a deleted shared file can block it.
     The agent reports and stops. The orchestrator then pushes the branch and opens the PR.
 14. **Read-only agents may run beside the base-branch verification.** An agent that only reads, such
@@ -123,16 +126,17 @@ read a per-repo list. A diff is high risk when it shows any of these signals:
 - concurrency
 - agent definitions
 - prose (a skill, prompt or instruction file) that adds, removes, weakens or rewords a rule guarding
-  a protected area; the protected areas are the ones the round-2 paragraph below lists. Text counts
-  as guarding "anything shipped to other repos" only when breaking it makes the plugin misbehave in
-  a repo it was not written in, not merely because it ships
+  a protected area; the protected areas are the ones the round-2 paragraph below lists. A change
+  touches "anything shipped to other repos" only when breaking it makes what ships misbehave in a
+  repo it was not written in, not merely because the changed text ships
 
 **Unsure means high.** A missed defect in a high-risk diff ships, so doubt goes to the stronger
 review.
 
 **Other prose is low risk.** A diff to skill or prompt prose that adds, removes, weakens or rewords
-no rule guarding a protected area, and changes no guard hook, checker or agent definition, takes the
-low-risk docs row.
+no rule guarding a protected area, changes no guard hook, checker or agent definition, and shows no
+other signal above (such as a new write, delete, merge or force-push step), takes the low-risk docs
+row.
 
 **The PR-body line.** The pull-request body carries one line: `Risk: <level> — <reason>; reviewers: <list>.`
 It stays on one line, so a grep over PR bodies can audit the call. The first review pass reads this
@@ -147,14 +151,14 @@ diff as high risk. Say so in your report.
 | Low risk, code | `code-reviewer` | Sonnet |
 | High risk | `code-reviewer` + `silent-failure-hunter` | Opus |
 
-On a high-risk diff that is **prose-dominant** (more changed lines in files that steer an agent,
-meaning skill, prompt and agent-definition files wherever they live, than in every other file,
-counted by changed lines per file; a README or docs-tree diff outside `skills/` is not
-prose-dominant), add the skill reviewer (`plugin-dev:skill-reviewer`, where installed) on Opus to
-the high-risk reviewers.
+On a high-risk diff that is **prose-dominant** (more changed lines in files that steer an agent
+than in all other files combined, counted by changed lines per file; files that steer an agent are
+skill, prompt and agent-definition files, inside `skills/` or not, while a README or docs-tree file
+outside `skills/` is not one), add the skill reviewer (`plugin-dev:skill-reviewer`, where
+installed) on Opus to the high-risk reviewers.
 
 **A second review pass** (round 2) runs only after round 1 applied a protected-area fix
-(a fix touching a protected area: what the Stakes section of `cla.io/project-facts.md` names, or with no such section money, personal data, accessibility, the user's own files or anything shipped to other repos, and always security, safe writes to a user's files or honesty claims; or a guard hook; or a re-entry for still-open
+(a fix touching a protected area: what the Stakes section of `cla.io/project-facts.md` names, or with no such section money, personal data, accessibility, the user's own files or anything shipped to other repos, and always security, safe writes to a user's files or honesty claims, with "anything shipped to other repos" read as the prose signal above limits it; or a guard hook; or a re-entry for still-open
 findings), and only while the repo's limit on review passes allows it. Round 2 reviews the
 fix diff with the same reviewers, at round 1's final level, never lower (judged after any raise or missing-line default).
 

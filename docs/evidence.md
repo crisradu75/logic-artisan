@@ -533,8 +533,10 @@ pick, as every skill will.
 
 Rule 12 told an orchestrator to run `gh pr checks` to learn whether a PR is green. In a repo with
 no CI there are no checks, so the command reports nothing (this repo's `TODO.md` recorded the gap).
-The rule now scopes it: `gh pr checks` where the repo runs CI, and "no checks reported" means it
-runs none; `gh pr view` still answers open or merged. Rule 7's debris snapshot said "when you run
-the tests", which read as every run; it now runs around the last test run before the PR, and a
-re-run after a fix takes its own snapshot. Owner decision 2026-12-16, same decisions file, narrowed
+The rule keeps `gh pr checks`, read with care: "no checks reported" may only mean none have
+registered yet just after a push, so it waits once and queries again; still none means no CI runs
+for that PR; any other error leaves the state unknown, never green. `gh pr view` still answers
+open or merged. Rule 7's debris snapshot said "when you run the tests", which read as every run;
+it now runs around the last test run on the final commit, and a re-run after a review fix takes
+its own snapshot. Owner decision 2026-12-16, same decisions file, narrowed
 in the review of PR #602.

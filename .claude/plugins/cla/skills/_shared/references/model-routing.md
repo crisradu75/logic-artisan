@@ -84,16 +84,17 @@ read a per-repo list. A diff is high risk when it shows any of these signals:
 - concurrency
 - agent definitions
 - prose (a skill, prompt or instruction file) that adds, removes, weakens or rewords a rule guarding
-  a protected area; the protected areas are the ones the round-2 paragraph below lists. Text counts
-  as guarding "anything shipped to other repos" only when breaking it makes the plugin misbehave in
-  a repo it was not written in, not merely because it ships
+  a protected area; the protected areas are the ones the round-2 paragraph below lists. A change
+  touches "anything shipped to other repos" only when breaking it makes what ships misbehave in a
+  repo it was not written in, not merely because the changed text ships
 
 **Unsure means high.** A missed defect in a high-risk diff ships, so doubt goes to the stronger
 review.
 
 **Other prose is low risk.** A diff to skill or prompt prose that adds, removes, weakens or rewords
-no rule guarding a protected area, and changes no guard hook, checker or agent definition, takes the
-low-risk docs row.
+no rule guarding a protected area, changes no guard hook, checker or agent definition, and shows no
+other signal above (such as a new write, delete, merge or force-push step), takes the low-risk docs
+row.
 
 **The PR-body line.** The pull-request body carries one line: `Risk: <level> — <reason>; reviewers: <list>.`
 It stays on one line, so a grep over PR bodies can audit the call. The first review pass reads this
@@ -108,14 +109,14 @@ diff as high risk. Say so in your report.
 | Low risk, code | `code-reviewer` | Sonnet |
 | High risk | `code-reviewer` + `silent-failure-hunter` | Opus |
 
-On a high-risk diff that is **prose-dominant** (more changed lines in files that steer an agent,
-meaning skill, prompt and agent-definition files wherever they live, than in every other file,
-counted by changed lines per file; a README or docs-tree diff outside `skills/` is not
-prose-dominant), add the skill reviewer (`plugin-dev:skill-reviewer`, where installed) on Opus to
-the high-risk reviewers.
+On a high-risk diff that is **prose-dominant** (more changed lines in files that steer an agent
+than in all other files combined, counted by changed lines per file; files that steer an agent are
+skill, prompt and agent-definition files, inside `skills/` or not, while a README or docs-tree file
+outside `skills/` is not one), add the skill reviewer (`plugin-dev:skill-reviewer`, where
+installed) on Opus to the high-risk reviewers.
 
 **A second review pass** (round 2) runs only after round 1 applied a protected-area fix
-(a fix touching a protected area: what the Stakes section of `cla.io/project-facts.md` names, or with no such section money, personal data, accessibility, the user's own files or anything shipped to other repos, and always security, safe writes to a user's files or honesty claims; or a guard hook; or a re-entry for still-open
+(a fix touching a protected area: what the Stakes section of `cla.io/project-facts.md` names, or with no such section money, personal data, accessibility, the user's own files or anything shipped to other repos, and always security, safe writes to a user's files or honesty claims, with "anything shipped to other repos" read as the prose signal above limits it; or a guard hook; or a re-entry for still-open
 findings), and only while the repo's limit on review passes allows it. Round 2 reviews the
 fix diff with the same reviewers, at round 1's final level, never lower (judged after any raise or missing-line default).
 

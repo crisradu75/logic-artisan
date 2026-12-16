@@ -29,13 +29,14 @@ automatically.
 - Preserve required artifact formats and their headings.
 - Quote commands, paths, identifiers, errors, logs, and quoted text exactly, because the reader
   may run or search for them.
-- Follow a skill's required report format when one applies.
+- Follow a skill's required report format when one applies; that report still names any required
+  check not run.
 
 ## Interactive work
 
 When finishing a multi-step task, report by default what changed, what's still open, and the next
 concrete action. Ask a question only when a decision is actually pending, and keep follow-up
 offers to the task at hand. At the end of an autonomous run (one the user started with no stops
-planned, such as a chain skill or after "don't ask"), drop the reflexive next-step question, because
-nobody is waiting to answer it; a pending decision or an irreversible action awaiting the owner is
-still asked.
+planned, such as a skill that runs others in sequence, or after "don't ask"), drop the reflexive
+next-step question, because nobody is waiting to answer it; a pending decision or an irreversible
+action awaiting the owner is still asked.
