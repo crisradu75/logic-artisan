@@ -73,7 +73,8 @@ rule below saves some without dropping quality.
    continue in a fresh session instead of carrying the old context.
 6. **Give each implementer the model the implementer table sets.** That table sits with the
    review-sizing rules and judges a task by the same risk signals.
-7. **Check for debris when you run the tests.** Before the final test run, save the output of
+7. **Check for debris once, around the final test run.** Iterating runs need no snapshot. Before
+   the final test run, save the output of
    `git status --porcelain --ignored --untracked-files=all` outside the repo, in a scratch or temp
    directory. Run it again after, and diff the two. Any new line is debris, so report it. Ignored
    caches and virtualenvs that were already present show in both lists and cancel out. Ignore interpreter
@@ -94,9 +95,8 @@ rule below saves some without dropping quality.
 11. **Plan the merge order up front, and merge one PR at a time.** Only the last PR in the order
     edits a file that several areas share. Earlier PRs list the lines they need in their body.
     The last PR applies them, so no merge leaves the next PR conflicting.
-12. **Check GitHub for PR state.** Do not wait on an agent's report to learn whether a PR is open,
-    green or merged. Run `gh pr view` on the PR for open or merged, and `gh pr checks` for green,
-    because an agent's report can be stale.
+12. **Check GitHub for PR state.** Run `gh pr view` on the PR to learn whether it is open or
+    merged, rather than waiting on an agent's report, which can be stale.
 13. **Plan for an agent that cannot push.** A guard hook or a deleted shared file can block it.
     The agent reports and stops. The orchestrator then pushes the branch and opens the PR.
 14. **Read-only agents may run beside the base-branch verification.** An agent that only reads, such
@@ -120,16 +120,15 @@ read a per-repo list. A diff is high risk when it shows any of these signals:
 - auth or secrets
 - guard hooks and checkers
 - concurrency
-- changes to agent instructions (skills, prompts and agent definitions)
+- agent definitions
+- prose (a skill, prompt or instruction file) that states a protected-area rule; the protected areas
+  are the ones the round-2 paragraph below lists
 
-**Unsure means high.** A prose-dominant diff is high risk, because prose that steers an agent ships
-like code. It also puts the skill reviewer (`plugin-dev:skill-reviewer`, where installed) on Opus,
-alongside the two bug-hunters.
+**Unsure means high.** A missed defect in a high-risk diff ships, so doubt goes to the stronger
+review.
 
-**Prose-dominant** means more changed lines in files that steer an agent (skill, prompt and
-agent-definition files, such as `.md` files under `skills/`) than in every other file, counted by
-changed lines per file. Files that steer an agent count wherever they live; a README or
-docs-tree diff outside `skills/` is not prose-dominant.
+**Other prose is low risk.** A diff to skill or prompt prose that touches no protected-area rule,
+guard hook, checker or agent definition takes the low-risk docs row.
 
 **The PR-body line.** The pull-request body carries one line: `Risk: <level> — <reason>; reviewers: <list>.`
 It stays on one line, so a grep over PR bodies can audit the call. The first review pass reads this
@@ -144,8 +143,9 @@ diff as high risk. Say so in your report.
 | Low risk, code | `code-reviewer` | Sonnet |
 | High risk | `code-reviewer` + `silent-failure-hunter` | Opus |
 
-On a prose-dominant diff, add the skill reviewer (`plugin-dev:skill-reviewer`, where installed) on
-Opus to the high-risk reviewers.
+On a high-risk diff that is **prose-dominant** (more changed lines in files that steer an agent,
+meaning skill, prompt and agent-definition files wherever they live, than in every other file), add
+the skill reviewer (`plugin-dev:skill-reviewer`, where installed) on Opus to the high-risk reviewers.
 
 **A second review pass** (round 2) runs only after round 1 applied a protected-area fix
 (a fix touching a protected area: what the Stakes section of `cla.io/project-facts.md` names, or with no such section money, personal data, accessibility, the user's own files or anything shipped to other repos, and always security, safe writes to a user's files or honesty claims; or a guard hook; or a re-entry for still-open

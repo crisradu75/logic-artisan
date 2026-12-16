@@ -470,3 +470,67 @@ were merged: 457 `keep` entries became 443 lines, under 78 file headings instead
 by splitting each `- ` line under a `## ` heading on ` | ` and tallying the first field, over the
 ledger before the change (commit 43ec5fa6) and after it.
 
+### Prose diffs are high risk only when they touch a protected rule
+
+**The old rule.** The risk-sized-review change (2026-10-11) made every prose-dominant diff high
+risk, with `plugin-dev:skill-reviewer` on Opus beside the two bug-hunters. Its reasoning lived in
+`model-routing.md` under "Artifact-class override": the routing table tiers by reviewer archetype
+(bug-hunters on Opus because a missed bug ships, rubric-appliers on Sonnet because the rubric
+carries the judgment), and that split assumes the artifact is code. In this plugin a `SKILL.md` edit
+ships like code and nothing compiles it, so the skill reviewer held the place `code-reviewer` holds
+for a Python diff. The signal list also named "changes to agent instructions" outright.
+
+**The owner decision, 2026-12-16** (`cla.io/decisions/prompt-diet-2026-12-16.md`, item
+`economy-and-output-style`). A prose diff is high risk only when it touches a protected-area rule, a
+guard hook, a checker or an agent definition. Other skill prose takes the low-risk docs row.
+"Unsure means high" stays. The skill reviewer still joins a high-risk prose-dominant diff. The
+prompt-diet batch rewrites most shipped skills, and under the old rule every one of those PRs would
+have paid for three Opus reviewers whatever it touched.
+
+**Before and after on the last ten merged PRs** (`gh pr list --state merged --limit 10`, files from
+`gh pr diff <n> --name-only`, 2026-12-16):
+
+| PR | Old | New | Deciding file |
+|---|---|---|---|
+| #601 rule ledger | high (checker; CLAUDE.md) | high | `plugin-tests/sweep/docs/test_rule_ledger.py` (checker) |
+| #600 decisions file | low, docs | low, docs | `cla.io/decisions/prompt-diet-2026-12-16.md` |
+| #599 TODO note | low, docs | low, docs | `TODO.md` |
+| #598 setup refresh | high (agent instructions) | high | `.claude/rules/cla-economy.md` (states protected rules) |
+| #597 release 2.7.0 | high (CLAUDE.md is agent instructions) | low, code | `CLAUDE.md` (release line only); manifests |
+| #596 stale counts | low, docs | low, docs | `DEVELOPER-GUIDE.md`, `README.md` |
+| #595 docs sweep | high (checkers; CLAUDE.md) | high | `plugin-tests/sweep/docs/*` (checkers moved) |
+| #594 token checker | high (checker; skills) | high | `plugin-tests/scripts/check_no_project_tokens.py` |
+| #593 opt-in style | high (checker; output style) | high | `.claude/skills/release/scripts/check_shipped_tree.py` |
+| #592 guard logging | high (guard hooks) | high | `.claude/plugins/cla/hooks/*` |
+
+Only #601 and #600 carry a `Risk:` line; the other "old" levels apply the old rule to the file list.
+One PR in ten moves. The batch the decision was made for, skill-prose diets, is where it moves most.
+
+### The output style: guidance in plain prose, a default recap, a question only when one is pending
+
+**The old rules.** `output-styles/CLA.md` set sentence mechanics as rules: one instruction per
+sentence, "a dash, colon, or parenthetical does not end a sentence", find and split the longest
+sentence before sending, active voice and simple tenses. It required a three-line recap ending in a
+`[y/n]` on every piece of interactive work, and listed what to delete and what to keep as two lists
+with a rule for when they collide.
+
+**The guidance and the decision, 2026-12-16** (`cla.io/decisions/prompt-diet-2026-12-16.md`, item
+`economy-and-output-style`). The audit read Anthropic's prompting guidance for its newest models:
+rigid style rules make prose choppy, and absolute rules should carry their scope and reason. The
+owner decided: plain-prose guidance replaces the sentence rules; the closing recap is a default; a
+`[y/n]` appears only when a decision is actually pending, never at the end of an autonomous run,
+where a question waits on a reader who is not there. The `[y/n]`-naming and bare-"y" rules came
+from issues #448 and #449 (PR #450) and stay, now with their reasons in the sentence. "Never skip a
+verification step" became "report what was verified", in `CLA.md` and `COPILOT.md` alike: the old
+wording read as an instruction to run more checks, which the newest models already over-do.
+`COPILOT.md` now asks questions in plain text, with the options, their effects and a recommended
+pick, as every skill will.
+
+### Economy rules 7 and 12: one debris snapshot, no `gh pr checks`
+
+Rule 12 told an orchestrator to run `gh pr checks` to learn whether a PR is green. In a repo with
+no CI there are no checks, so the command reports nothing (this repo's `TODO.md` recorded the gap).
+A chain's merge step reads checks itself (`chain-merge.md`), so the rule now keeps only `gh pr view`
+for open or merged. Rule 7's debris snapshot said "when you run the tests", which read as every run;
+it runs once, around the final test run, which is the run whose leftovers matter. Owner decision
+2026-12-16, same decisions file.

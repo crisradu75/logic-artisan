@@ -177,7 +177,20 @@ def test_model_routing_holds_the_one_sizing_table() -> None:
     assert (
         "only after round 1 applied a protected-area fix"
     ) in " ".join(section.split())
-    assert "Prose-dominant" in section and "outside `skills/` is not prose-dominant" in " ".join(section.split())
+
+def test_prose_is_high_risk_only_when_it_touches_a_protected_rule() -> None:
+    """Owner decision 2026-12-16: a prose diff is high risk only when it touches a protected-area
+    rule, a guard hook, a checker or an agent definition. Other skill prose takes the low-risk docs
+    row, and the old "prose-dominant means high" rule is gone."""
+    section = _read(_ROUTING).split(f"## {_SECTION}", 1)[1].split("\n## ", 1)[0]
+    flat = " ".join(section.split())
+    assert "- agent definitions" in section
+    assert "prose (a skill, prompt or instruction file) that states a protected-area rule" in flat
+    assert "- guard hooks and checkers" in section
+    assert "touches no protected-area rule, guard hook, checker or agent definition takes the low-risk docs row" in flat
+    assert "A prose-dominant diff is high risk" not in flat
+    assert "changes to agent instructions" not in flat
+    assert "On a high-risk diff that is **prose-dominant**" in flat
 
 
 def test_other_skills_cite_the_table_and_carry_no_row() -> None:
@@ -226,6 +239,10 @@ def test_the_orchestration_rules_live_once_and_all_three_chains_cite_them() -> N
     economy = _read(_ECONOMY)
     assert "git status --porcelain --ignored --untracked-files=all" in economy
     assert "explicit `model:`" in economy
+    # One debris snapshot around the final run; PR state from `gh pr view` only, since a repo
+    # with no CI has no checks to read (chain merges read checks themselves).
+    assert "**Check for debris once, around the final test run.**" in economy
+    assert "gh pr view" in economy and "gh pr checks" not in economy
     for name, path in _CHAINS.items():
         text = _read(path)
         assert _ECONOMY_POINTER in text, f"{name}/SKILL.md does not cite {_ECONOMY_POINTER}"

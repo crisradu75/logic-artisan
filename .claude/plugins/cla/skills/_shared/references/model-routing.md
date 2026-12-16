@@ -82,16 +82,15 @@ read a per-repo list. A diff is high risk when it shows any of these signals:
 - auth or secrets
 - guard hooks and checkers
 - concurrency
-- changes to agent instructions (skills, prompts and agent definitions)
+- agent definitions
+- prose (a skill, prompt or instruction file) that states a protected-area rule; the protected areas
+  are the ones the round-2 paragraph below lists
 
-**Unsure means high.** A prose-dominant diff is high risk, because prose that steers an agent ships
-like code. It also puts the skill reviewer (`plugin-dev:skill-reviewer`, where installed) on Opus,
-alongside the two bug-hunters.
+**Unsure means high.** A missed defect in a high-risk diff ships, so doubt goes to the stronger
+review.
 
-**Prose-dominant** means more changed lines in files that steer an agent (skill, prompt and
-agent-definition files, such as `.md` files under `skills/`) than in every other file, counted by
-changed lines per file. Files that steer an agent count wherever they live; a README or
-docs-tree diff outside `skills/` is not prose-dominant.
+**Other prose is low risk.** A diff to skill or prompt prose that touches no protected-area rule,
+guard hook, checker or agent definition takes the low-risk docs row.
 
 **The PR-body line.** The pull-request body carries one line: `Risk: <level> — <reason>; reviewers: <list>.`
 It stays on one line, so a grep over PR bodies can audit the call. The first review pass reads this
@@ -106,8 +105,9 @@ diff as high risk. Say so in your report.
 | Low risk, code | `code-reviewer` | Sonnet |
 | High risk | `code-reviewer` + `silent-failure-hunter` | Opus |
 
-On a prose-dominant diff, add the skill reviewer (`plugin-dev:skill-reviewer`, where installed) on
-Opus to the high-risk reviewers.
+On a high-risk diff that is **prose-dominant** (more changed lines in files that steer an agent,
+meaning skill, prompt and agent-definition files wherever they live, than in every other file), add
+the skill reviewer (`plugin-dev:skill-reviewer`, where installed) on Opus to the high-risk reviewers.
 
 **A second review pass** (round 2) runs only after round 1 applied a protected-area fix
 (a fix touching a protected area: what the Stakes section of `cla.io/project-facts.md` names, or with no such section money, personal data, accessibility, the user's own files or anything shipped to other repos, and always security, safe writes to a user's files or honesty claims; or a guard hook; or a re-entry for still-open
@@ -126,26 +126,9 @@ final level. This is the one implementer table; other files point here.
 | High risk | Opus |
 <!-- economy-rules-file:review-sizing:end -->
 
-### Artifact-class override — a prose-dominant diff promotes the prose reviewer
-
-The routing table tiers by **reviewer archetype**: bug-hunters get opus on high-risk diffs because a missed bug ships,
-rubric-appliers get sonnet because the rubric carries the judgment. That split silently assumes the
-artifact under review is *code*.
-
-In a repo whose behaviour lives in markdown, it isn't. A `SKILL.md` edit ships like code and
-nothing compiles it: no typechecker, no test that executes the prose, and a wrong instruction
-reaches every consuming repo on the next release. For that diff `plugin-dev:skill-reviewer`
-occupies the position `code-reviewer` holds for a Python diff. A prose-dominant diff is high risk.
-
-Decide it mechanically: `git diff --numstat origin/<pr-base>...HEAD`, summing the changed lines of
-the files that steer an agent against everything else. The definition (files that steer an agent,
-wherever they live) is the one in "Review sizing by risk" above. Keep this recipe in step with the
-prose-dominant row of `spec-to-pr` Revise.
-
-All six Revise agents are dispatched by their full registered `subagent_type`: the five reviewer
-roles with the prefix "Which reviewers" above gives, and `plugin-dev:skill-reviewer`. The run-log
-ledger key stays the **bare** name for the first five (see
-`${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/run-log-schema.md`) since `plugin-dev:skill-reviewer` has no bare form.
+The mechanical prose-dominant count is in `spec-to-pr` Revise's prose-dominant row; Revise
+dispatches every agent by its full `subagent_type`, and the run-log key stays the bare name for the
+five reviewer roles (`${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/run-log-schema.md`).
 
 ## Review-agent dispatch (shared: spec-to-pr Review + review-change + project-review)
 

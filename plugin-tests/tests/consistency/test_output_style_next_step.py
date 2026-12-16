@@ -14,7 +14,7 @@ _STYLE = Path(__file__).resolve().parents[3] / ".claude" / "plugins" / "cla" / "
 
 def _section() -> str:
     text = _STYLE.read_text(encoding="utf-8")
-    start = text.index("## The one recap that stays")
+    start = text.index("## Closing recap")
     end = text.index("## Length and structure", start)
     return " ".join(text[start:end].split())
 
@@ -31,6 +31,14 @@ def test_a_bare_y_answers_only_the_last_question() -> None:
     assert 'A bare "y" answers only a question asked in the last message.' in section
     assert "If that message asked no question or a different one, confirm which item the reply means." in section
     assert "That confirmation is the turn's `[y/n]` line." in section
-    assert "Never pick an older open question the reply might mean." in section
+    assert "Never pick an older open question the reply might mean, because the bare \"y\" could then approve the wrong item." in section
     assert 'The bare-"y" reply rule holds in a `/cla:*` skill run too.' in section
     assert "the one-line confirmation replaces the skill's report for that turn" in section
+
+
+def test_a_y_n_appears_only_for_a_pending_decision() -> None:
+    """The recap is a default, and an autonomous run never ends on a question nobody needs to answer."""
+    section = _section()
+    assert "By default, finishing a piece of work" in section
+    assert "A `[y/n]` appears only when a decision is actually pending, and never at the end of an autonomous run" in section
+    assert "offered as a `[y/n]`" not in section

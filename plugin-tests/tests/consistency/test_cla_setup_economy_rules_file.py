@@ -215,7 +215,8 @@ def test_the_written_file_holds_both_sources_and_no_plugin_only_name(tmp_path: P
                 "| High risk | `code-reviewer` + `silent-failure-hunter` | Opus |"):
         assert row in text, f"the sizing table row {row!r} is missing"
     assert "Unsure means high" in text and "never lower" in text
-    assert "Artifact-class override" not in text
+    assert "Other prose is low risk" in text
+    assert "spec-to-pr Revise's prose-dominant row" not in " ".join(text.split()), "text after the end marker leaked"
     assert "<!--" not in text, "an include or extraction marker leaked into the written file"
     assert "${CLAUDE_PLUGIN_ROOT}" not in text
     # The one plugin name allowed: the file says which command rewrites it.
@@ -247,7 +248,7 @@ def test_the_markers_occur_once_and_a_footnote_after_the_table_still_extracts(tm
     routing = _ROUTING.read_text(encoding="utf-8")
     assert routing.count(_BEGIN) == 1 and routing.count(_END) == 1
     assert routing.index(_BEGIN) < routing.index("## Review sizing by risk") < routing.index(_END)
-    assert routing.index(_END) < routing.index("### Artifact-class override")
+    assert routing.index(_END) < routing.index("The mechanical prose-dominant count is in `spec-to-pr` Revise")
     footnote = "A footnote added after the sizing table."
     plugin = _plugin(tmp_path / "plugin", edit=lambda name, text: (
         text.replace(_END, footnote + "\n" + _END) if name == "model-routing.md" else text))
