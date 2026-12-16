@@ -272,3 +272,11 @@ def test_a_review_brief_asks_style_comments_to_carry_a_one_line_fix_and_no_repea
     flat = _flat(_BRIEF.read_text(encoding="utf-8"))
     assert "Report a non-blocking style comment only with a one-line concrete fix" in flat
     assert "do not suggest a test that repeats coverage an existing test already gives" in flat
+
+
+def test_review_change_keeps_its_rubric_agents_on_sonnet_on_every_session() -> None:
+    """model-routing.md routes the rubric agents down to `sonnet` even on an Opus session; a
+    fallback that ran all three at the session's model would undo that saving."""
+    dispatch = _flat((_SKILLS / "review-change" / "references" / "dispatch.md").read_text(encoding="utf-8"))
+    assert "Agents 2 and 3 `sonnet` on any session" in dispatch
+    assert "on an Opus session all three may run at the session's model" not in dispatch

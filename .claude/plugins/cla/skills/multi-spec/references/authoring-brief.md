@@ -61,17 +61,15 @@ Follow these steps, mirroring `.claude/skills/openspec-propose`'s own artifact-c
 **Terminal contract.** End with exactly one of:
 - `done` — valid ONLY when `openspec validate <name> --strict` exited 0 AND you confirm `proposal.md`, `tasks.md`, and either at least one `specs/*/spec.md` or `skip_specs: true` in `.openspec.yaml` exist under `openspec/changes/<name>/`. State the validate command's exit status explicitly, and name the stock trigger if you wrote `design.md`.
 - `blocked` — state exactly what's missing or failing (a validate failure or a missing input). A gap in the decisions goes under Open questions, not here.
-
-Do not claim `done` without that evidence — an unverified claim is treated as not done by the caller.
 ```
 
 ## Resume check (before dispatching)
 
-Does `openspec/changes/<name>/proposal.md` already exist AND is it tracked (`git ls-files openspec/changes/<name>/proposal.md` non-empty)? If yes, this change is already committed from a prior run — skip it, move to the next change in the plan. If the directory exists but is **untracked** (a crash landed between authoring and commit), treat it as incomplete: instruct the dispatched agent to skip the `openspec new change` call (it errors on an existing directory) and go straight to `openspec status --change "<name>" --json` instead.
+Is `openspec/changes/<name>/proposal.md` tracked (`git ls-files openspec/changes/<name>/proposal.md` non-empty)? Then a prior run committed this change: skip to the next. If the directory exists but is **untracked** (a crash between authoring and commit), it is incomplete: tell the agent to skip `openspec new change` (it errors on an existing directory) and start from `openspec status --change "<name>" --json`.
 
 ## Post-check (after dispatching, regardless of what the agent reports)
 
-Confirm `openspec/changes/<name>/proposal.md`, `tasks.md`, and either at least one `specs/*/spec.md` or `skip_specs: true` in `.openspec.yaml` exist, that a `design.md`, if present, came with a named stock trigger, and re-run `openspec validate <name> --strict` yourself. A `done` claim without this holding is treated as not done — finish it inline (or re-dispatch once) rather than trusting the report, same discipline `/cla:spec-to-pr`'s Implement delegate contract uses. The agent's `done`/`blocked` status is a signal, not a trusted fact.
+Confirm `openspec/changes/<name>/proposal.md`, `tasks.md`, and either at least one `specs/*/spec.md` or `skip_specs: true` in `.openspec.yaml` exist, that a `design.md`, if present, came with a named stock trigger, and re-run `openspec validate <name> --strict` yourself. The agent's `done` is a claim, not a fact: when this does not hold, finish the change inline or re-dispatch once.
 
 Also record, for the PR body and the final report, the change's `## Open questions` in `proposal.md` (one line each) and a budget result, with the author's still-over list beside it. Run `python3 ${CLAUDE_PLUGIN_ROOT}/skills/_shared/scripts/check_spec_proof.py` once over the repo and read only its budget lines that name this change, plus any protected-area requirement the agent says it could not fit. The script checks the whole repo and flags every new requirement `uncovered` on a proposals-only branch, so its exit code and `uncovered` lines do not fail the post-check. An exit 2 is recorded as "budget not checked: <its message>". The budget result is information for the owner: it is not `done` evidence, and it does not block the commit or trigger a re-dispatch.
 
@@ -83,7 +81,7 @@ git add -- openspec/changes/<name>/
 git commit -m "docs(openspec): propose <name>"
 git push
 ```
-`git push` (not just commit) is deliberate — a local-only commit still doesn't survive a dead disk; pushing after every change is what actually protects against a local-machine incident. **Then run the push post-check** (`references/phases.md`) before moving to the next change — an unverified push here is the exact silent-loss scenario this skill exists to prevent.
+The push is what survives a dead disk; a local commit does not. Then run the push post-check (`references/phases.md`) before starting the next change.
 
 This is the one point in the loop with nothing pending, where a batch stops silently: the post-check
 result and the next change's dispatch go in the same message

@@ -1,18 +1,18 @@
 # multi-spec — Phase 1 / 2 / 5 mechanics + the shared push post-check
 
-Full step-by-step procedures for the phases without their own dedicated reference (Phase 3's dispatch mechanics live in `authoring-brief.md`; Phase 4's dispatch + fix-application mechanics live in `review-gate.md`). `SKILL.md`'s phase stubs carry the load-bearing invariants; this file carries the recipes.
+Phase 3 is in `authoring-brief.md` and Phase 4 in `review-gate.md`.
 
 ## Phase 1 — deriving the change plan
 
-**Primary source: the file's own sequencing/grouping.** Look for a "Sequencing" section (or an equivalently-named ordering decision — `shape-decision` output typically numbers it as the last decision). When present, derive the change list, each change's covered decision numbers, and the dependency order directly from it — **do not** default to one change per numbered decision; the file's own grouping is authoritative (amendments may fold into existing changes rather than becoming new ones).
+**Primary source: the file's own sequencing.** Look for a "Sequencing" section (or an equivalent ordering decision; `shape-decision` usually numbers it last). When present, derive the change list, each change's decision numbers and the dependency order from it; the file's grouping is authoritative, and amendments may fold into existing changes rather than become new ones.
 
-**Fallback: derive grouping by judgment.** When no such section exists, read every numbered decision and the Decision Summary table, and group them into coherent, dependency-ordered changes yourself — decisions that share a data model, a component, or an explicit "depends on" relationship belong in one change or in dependency order across changes. This is the same kind of reasoning `multi-pr`'s Phase 1 does over already-authored changes, applied here to raw decisions text.
+**Fallback: group by judgment.** With no such section, read every numbered decision and the Decision Summary table and group them into coherent, dependency-ordered changes: decisions that share a data model, a component or an explicit "depends on" belong in one change or in order across changes.
 
-**Escalate-up on a sub-Opus session.** This grouping judgment sets every change's scope — on a session below Opus, dispatch it to an `opus` `Agent` (same escalate-up rule `${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/model-routing.md` documents for Propose authoring) rather than deriving it at a lower tier. No-op on an Opus session.
+**Escalate-up on a session below Opus.** This grouping sets every change's scope, so dispatch it to an `opus` `Agent` per the escalate-up rule in `${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/model-routing.md`.
 
 **Sort by path, before anything is authored.** For each change, decide `spec` or `lite`: `spec` when it touches a protected area or behaviour shipped to other repos, read against `${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/blocking-findings.md` "What is protected", `lite` otherwise. A path the owner stated for a change wins. Give each change a one-line Stakes reason. A `lite` change gets no proposal, branch or commit: it goes to `lite_items` in the plan and to the report. Phases 2 to 5 run over the `spec` changes only. **Zero `spec` changes:** write no plan file, create no branch, open no PR, and end with the report (lite items only). A re-run re-derives the sort, which costs one grouping pass.
 
-**Output** a change plan — one row per change: kebab-case `name`, the decision numbers it covers, a one-line scope, and `depends_on` (other change names in this batch, if any) — per `references/plan-schema.md`, with the `spec` changes in `changes` and the `lite` ones in `lite_items`. Print it before authoring starts. Hold it in working context only — do not write/commit it here. Phase 2 persists it once the branch exists, because two of the plan's required fields (`batch_slug`, `branch`) only exist after Phase 2's branch derivation, and a Phase-1 commit would land on `<base-branch>` (which this skill never pushes), so it wouldn't survive a dead disk anyway.
+**Output** a change plan — one row per change: kebab-case `name`, the decision numbers it covers, a one-line scope, and `depends_on` (other change names in this batch, if any) — per `references/plan-schema.md`, with the `spec` changes in `changes` and the `lite` ones in `lite_items`. Print it before authoring starts; Phase 2 persists it (`plan-schema.md` says why not here).
 
 ## Phase 2 — branch preflight + persist the plan
 
@@ -37,17 +37,15 @@ git add -- cla.io/decisions/<stem>.multi-spec-plan.json
 git commit -m "docs(openspec): multi-spec plan for <batch-slug>"
 git push -u origin docs/propose-<batch-slug>
 ```
-**This is the first push to the new branch, so it sets the upstream (`-u`)** — `push.autoSetupRemote` is not assumed set, so a bare `git push` here would fail with "no upstream branch." Every push after this one is bare. On a resume where the branch already existed (steps 1–2 took the checkout path), only write+commit+push the plan here if it's missing — it's normally already committed from the original run.
+This first push sets the upstream (`-u`), since `push.autoSetupRemote` may be unset; every later push is bare. On a resume where the branch already existed, write, commit and push the plan only if it is missing.
 
-## Push post-check (shared procedure — Phase 2, every Phase 3 change, Phase 4)
+## Push post-check (Phase 2, every Phase 3 change, Phase 4)
 
-A push's own 0 exit code is not sufficient evidence a commit reached the remote — a pre-push hook can rewrite/skip the commit and still exit 0; the session can drift onto the wrong branch and push that instead; a detached HEAD can push to a non-PR ref. This skill's entire value proposition is "a pushed commit survives a dead local disk" — an unverified push failure would silently reproduce the exact loss scenario the skill exists to prevent, which is worse than the loss itself because the orchestrator would report success.
-
-After every push named anywhere in this skill:
+A push's 0 exit does not show the commit reached the remote: a pre-push hook can skip it and still exit 0, and a session on the wrong branch or a detached HEAD pushes something else. An unverified push would reproduce the dead-disk loss this skill exists to prevent while reporting success. After every push in this skill:
 ```
 python3 "${CLAUDE_PLUGIN_ROOT}/skills/_shared/scripts/ship_check.py" pushed --branch docs/propose-<batch-slug>
 ```
-It checks that the current branch is `docs/propose-<batch-slug>`, that `HEAD` equals the remote's branch, and that the branch's configured upstream is that branch on `origin`. Exit 0 → the push genuinely landed, proceed. Exit 1 (`push not verified`) or 2 (the remote did not answer) → halt and ask the user in plain text — do not silently retry and do not mark the phase done.
+It checks that the current branch is `docs/propose-<batch-slug>`, that `HEAD` equals the remote's branch, and that the branch's configured upstream is that branch on `origin`. Exit 0 → the push landed, proceed. Exit 1 (`push not verified`) or 2 (the remote did not answer) → halt and ask the user in plain text (`${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/runtime-rules.md`, "Asking the user a question"); never retry silently or mark the phase done, because a silent retry could report a loss as a success.
 
 ## Phase 5 — open the PR
 

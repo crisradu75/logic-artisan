@@ -9,8 +9,6 @@ argument-hint: "[change-name]"
 > **Copilot CLI support: unsupported.** Large changes require Claude Code's parallel agent
 > dispatch; use Claude Code for the complete review workflow.
 
-The full review workflow lives in `references/checklist.md` and, for a large change's agent prompts, `references/dispatch.md` (the single source of truth). `/cla:spec-to-pr`'s Review phase reads `checklist.md` directly, and `dispatch.md` only for a large change.
-
 **Resolving `${CLAUDE_PLUGIN_ROOT}`.** A `references/` file opened with `Read` carries this
 placeholder literally, and Bash does not expand it: an unset variable runs the command against
 `/skills/...`. Replace it first with this skill's `Base directory` minus `/skills/<name>`, or with
@@ -21,4 +19,4 @@ If neither works, say so and stop. Detail: `${CLAUDE_PLUGIN_ROOT}/skills/_shared
 
 Pass `$ARGUMENTS` (the change name, optional) through to Step 1 of the checklist.
 
-To revise review behavior, edit `references/checklist.md` (or `references/dispatch.md` for the dispatched agents) — do NOT add workflow logic to this shell.
+Review behaviour belongs in `references/checklist.md` (or `references/dispatch.md` for the dispatched agents) rather than in this shell, because `/cla:spec-to-pr`'s Review phase reads `checklist.md` directly, and `dispatch.md` only for a large change, never this file.

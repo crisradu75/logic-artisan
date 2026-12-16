@@ -39,11 +39,10 @@ def test_the_second_pass_does_not_key_on_the_risk_level_or_a_severity_label():
 def test_the_second_pass_is_the_last():
     step = _review_step("4. **A second pass only for a protected-area fix.**")
     assert "then stop: there is no third pass" in step
-    assert "Otherwise do NOT re-dispatch the review agents" in step, (
+    assert "Otherwise do not re-dispatch the review agents" in step, (
         "a low-risk fix, or a clean round 1, now re-dispatches the reviewers"
     )
     text = _SKILL.read_text(encoding="utf-8")
-    assert "one pass, plus one pass over the fix diff of a protected-area fix; never a third." in text
     assert "(a second, on the fix diff, for a protected-area fix)" in text.split("\n---", 1)[0], (
         "lite-pr's description still promises a single fix round at every risk"
     )

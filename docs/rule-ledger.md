@@ -379,7 +379,8 @@ benchmark run: step 6 of `plugin-tests/benchmarks/mnemo/README.md` gives the com
 
 ## skills/lite-pr/SKILL.md
 - honesty | predates extraction (ee4034ad, 2026-07-23); reason in file: a missed lockstep doc is a silent spec violation | The plan lists the specs and lockstep docs to update alongside the code files
-- user's files | predates extraction (ee4034ad, 2026-07-23); a delta would leave an unarchived change in the consumer repo | lite-pr never creates a delta file or touches openspec/changes/
+- user's files | predates extraction (ee4034ad, 2026-07-23); a delta would leave an unarchived change in the consumer repo; reason inline since prompt-diet 2026-12-17 | lite-pr writes no delta file and nothing under openspec/changes/
+- honesty | matches spec-to-pr archive.md; prompt-diet review 2026-12-17 | No items found to validate is never a pass in an OpenSpec repo; an unfixed cause goes on the Checks line
 - user's files | predates extraction (ee4034ad, 2026-07-23); same contract as spec-to-pr's git_state rule | A non-zero git_state exit halts and asks; it is never inferred to be fine
 - user's files | #426 (a43f5ca1, 2026-10-26) and #420 (775fa0b9): reviewers hold Bash and Edit in the user's checkout | Reviewers run no git command and write no file
 - honesty | 775fa0b9 2026-10-25, Reviewer agents: say which line number the line field means (#420) | A finding's line number is the changed file's line, never the diff file's
@@ -487,6 +488,8 @@ benchmark run: step 6 of `plugin-tests/benchmarks/mnemo/README.md` gives the com
 - user's files | 87aeac6a 2026-09-16, third-round review findings | An unmerged must-merge candidate gets a failed status, never open
 - user's files | 6df50092 2026-10-08, shared chain-merge reference | A conflicting PR is never rebased; it is left open and flagged
 - user's files | 1325ac6a 2026-09-16, merge-each-clean policy; ba21ee82 2026-09-16, fix: address second-round review findings | A resume never infers review clean and never merges a moved head
+- user's files | SKILL.md's resume section, moved to "Resuming" by prompt-diet 2026-12-17; the gate's answers cover one session | A fresh session re-confirms the gate, merge authorization included
+- user's files | prompt-diet review 2026-12-17: the primary clone's git state is every later candidate's base | lite-pr's git_state halt in Ship halts the whole run; no further candidate runs
 
 ## skills/autopilot/SKILL.md
 - shipped to other repos | the autopilot skill; same turn-liveness rule as the chains (#130) | An unattended run never ends a turn with nothing in flight
@@ -499,13 +502,13 @@ benchmark run: step 6 of `plugin-tests/benchmarks/mnemo/README.md` gives the com
 - user's files | ee4034ad 2026-07-23 (extraction); the skill's anti-data-loss mechanism (line text) | Each change is committed right after authoring, never batched to the end
 - shipped to other repos | #134; issue #130, a chain lost ~4.5 hours | An unattended batch never ends a turn with nothing in flight
 - user's files | ee4034ad 2026-07-23 (extraction); none found earlier | A non-zero git_state exit halts and asks, never special-cased
-- user's files | ee4034ad 2026-07-23 (extraction); an unverified push reproduces the dead-disk loss (line text); `ship_check.py pushed` holds the comparison since add-ship-check-script 2026-11-18 | A failed push check halts and asks, never retried silently
 - user's files | ee4034ad 2026-07-23 (extraction); sequential is what makes commit-before-next possible | Proposal authors run one at a time, never in parallel, so each is committed before the next
 - user's files | ee4034ad 2026-07-23 (extraction); none found earlier | multi-spec is proposals-only and never invokes spec-to-pr, lite-pr or multi-pr
 - user's files | text since ee4034ad 2026-07-23 (extraction) | The batch review gate always runs before the PR opens
 - user's files | ee4034ad 2026-07-23 (extraction); durability needs a committed decisions file | Phase 1 never starts from transient conversation state; it needs a committed decisions file
 - honesty | #515 (94280abd 2026-11-17), principle 8: the owner can override the path | A path the owner states always wins
 - user's files | ee4034ad 2026-07-23 (extraction); none found earlier; reworded 2026-11-18 (owner approved): the old wording barred the plan file, which the next line loads on resume | Every phase resumes from committed repo state, never conversation memory or a log
+- user's files | ee4034ad 2026-07-23 (extraction), the "does not do" list; moved into Phase 5 with its reason by prompt-diet 2026-12-17 | multi-spec never merges the PR it opens, pushes to <base-branch> or publishes
 
 ## skills/multi-spec/references/authoring-brief.md
 - security | #512 (bebb4a7e 2026-11-17), one definition of what is protected | The protected floor always applies in an authoring brief
@@ -517,6 +520,7 @@ benchmark run: step 6 of `plugin-tests/benchmarks/mnemo/README.md` gives the com
 
 ## skills/multi-spec/references/phases.md
 - safe writes | #510 (b89b2369 2026-11-17), authoring brief tested on the mnemo benchmark | The PR body file is written in the system temp folder, never inside the repo, and deleted after
+- user's files | ee4034ad 2026-07-23 (extraction); an unverified push reproduces the dead-disk loss; `ship_check.py pushed` holds the comparison since add-ship-check-script 2026-11-18; moved from SKILL.md by prompt-diet 2026-12-17 | A failed push check halts and asks, never retried silently
 
 ## skills/multi-spec/references/plan-schema.md
 - user's files | d452a82d 2026-07-28, git-global-option regex hardening and downstream port | The plan is committed in Phase 2, since a Phase 1 commit would sit on the never-pushed base branch
@@ -600,7 +604,7 @@ benchmark run: step 6 of `plugin-tests/benchmarks/mnemo/README.md` gives the com
 - user's files | #164, a review agent's "temporary" revert destroyed uncommitted work | Review agents are read-only and never write to the working tree (the read-only block from subagent-brief.md is injected into each of the three agent prompts)
 - honesty | #511 (principle 5); a brief never says nothing is protected; warn-agent-dispatch warns on the filled slot | A brief's protected list is never (none recorded)
 - honesty | pre-extract (ee4034ad), lockstep formula docs | A silent formula change updates its lockstep spec and doc files together
-- honesty | #158 (grounding-contract-claim-shapes); a relabelled question manufactures a finding | An Open line is not a finding and is never relabelled with a severity (stated in two agent prompts)
+- honesty | #158 (grounding-contract-claim-shapes); a relabelled question manufactures a finding | An Open line is not a finding and is never relabelled with a severity (one shared line, pasted into two agent prompts)
 - honesty | #389 (docs-task); a left-out doc goes stale | The docs task never leaves out a doc on the repo's list that the proposal alters
 
 ## skills/project-review/SKILL.md
