@@ -559,13 +559,18 @@ dated story behind a shared rule here, under a heading naming the rule. What mov
 - The `git add -A` rule is stated once, with both reasons, in `bash-discipline.md`; `ship.md`,
   `conflict-resolution.md`, `spec-to-pr`, `multi-pr`, `multi-lite` and `multi-spec` point to it.
 - The read-only block for a dispatched agent is kept once, in `subagent-brief.md` slot 3.
-  `review-change`'s three agent prompts inject it, and `lite-pr` Review pastes the diff-review rule
-  from there rather than holding a fourth copy.
-- `bash-discipline.md`'s conflict section duplicated `conflict-resolution.md` section 2 and became a
-  pointer.
-- The `${CLAUDE_PLUGIN_ROOT}` short form in each skill shrank to about half; the full rule stays in
-  `plugin-root.md`, and the short form keeps its reason, because a skill needs it before it opens
-  any reference.
+  `review-change`'s three agent prompts inject it. The diff-review sentence is the exception: it
+  stays verbatim in `lite-pr` Review and `spec-to-pr`'s `revise.md`, because for a reviewer that
+  holds Bash and Edit it is the only restraint, and a skill keeps its own load-bearing rule inline.
+  `test_reviewer_dispatch.py` holds each copy equal to the shared one.
+- `bash-discipline.md`'s conflict section moved into `conflict-resolution.md`, which already held the
+  side table and the marker reading. Two parts it held alone moved with it: the staged-diff check
+  before `--continue`, and the cherry-pick row (the old table lumped cherry-pick with rebase, but
+  in a cherry-pick `--ours` is the current branch). The bash-discipline section is now a pointer.
+- The `${CLAUDE_PLUGIN_ROOT}` short form in each skill was shortened; the full rule stays in
+  `plugin-root.md`, and the short form keeps its reason and both ways to find the root (the
+  skill's base directory, or any plugin file already read), because a skill needs it before it
+  opens any reference.
 
 ### The turn-liveness rule is written once
 
@@ -577,7 +582,9 @@ seam is where it bites, because the reference holding the loop has been closed t
 the same-message line and a pointer at every skill and seam, and the full rule once in
 `turn-liveness.md`; `test_orchestrators_state_turn_liveness.py` now pins that split. With questions
 asked in plain text (below), a question to the user is a legitimate turn end: the user's reply is the
-pending event that re-invokes the session.
+pending event that re-invokes the session. That made a question a second way to end a turn, so the
+shared file limits it: a question goes out only for a blocker the skill names as the user's, since in
+an unattended run it stops the run until the user returns.
 
 ### Questions to the user are asked in plain text
 

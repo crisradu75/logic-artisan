@@ -13,8 +13,9 @@ The full review workflow lives in `references/checklist.md` and, for a large cha
 
 **Resolving `${CLAUDE_PLUGIN_ROOT}`.** A `references/` file opened with `Read` carries this
 placeholder literally, and Bash does not expand it: an unset variable runs the command against
-`/skills/...`. Replace it first with this skill's `Base directory` minus `/skills/<name>`; if you
-cannot, say so and stop. Detail: `${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/plugin-root.md`.
+`/skills/...`. Replace it first with this skill's `Base directory` minus `/skills/<name>`, or with
+the absolute path of any plugin file you have read, cut at `.../plugins/cla`.
+If neither works, say so and stop. Detail: `${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/plugin-root.md`.
 
 **Read `${CLAUDE_PLUGIN_ROOT}/skills/review-change/references/checklist.md` and follow it end-to-end.** It defines: change selection, parallel artifact reads, the 8 high-yield checks (`0a`–`0e`, `0j`–`0l`; a repo overlay may add `0f`–`0i`), the context-brief table format, the size gate (small vs large), the 3-agent dispatch (pointer to `references/dispatch.md`, read only for a large change), the weight and proof checks, and the final report shape + verdict rubric (READY / FIX FIRST / RETHINK).
 

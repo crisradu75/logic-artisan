@@ -6,7 +6,7 @@ Run after the permissions check, before announcing the mode, so `/cla:spec-to-pr
 ```
 python3 ${CLAUDE_PLUGIN_ROOT}/skills/_shared/scripts/git_state.py
 ```
-Exit 0 → proceed. Exit 2 → an in-progress cherry-pick / merge / rebase / revert / bisect, named on stderr; `git status --porcelain` cannot see one on another branch, and it poisons every later `git add` and commit. Resolving it: `${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/conflict-resolution.md`. Ask the user in plain text (`${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/runtime-rules.md`, "Asking the user a question") with three options: (a) abort the op (`git cherry-pick --abort` / `git rebase --abort` / …) and proceed, (b) halt `/cla:spec-to-pr` so the user finishes it, (c) inspect first (`.git/CHERRY_PICK_HEAD` etc.). Do not proceed until it is resolved, because an abort can discard someone's in-progress work.
+Exit 0 → proceed. Exit 2 → an in-progress cherry-pick / merge / rebase / revert / bisect, named on stderr; `git status --porcelain` cannot see one on another branch, and it poisons every later `git add` and commit. Resolving it: `${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/conflict-resolution.md`. Ask the user in plain text (`${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/runtime-rules.md`, "Asking the user a question") with three options: (a) abort the op (`git cherry-pick --abort` / `git rebase --abort` / …) and proceed, (b) halt `/cla:spec-to-pr` so the user finishes it, (c) inspect first (`.git/CHERRY_PICK_HEAD` etc.). Do not proceed until the user picks: the in-progress operation is theirs to resolve, and an abort can discard work someone is in the middle of.
 
 **Step 2 — classify every dirty path:**
 ```

@@ -15,8 +15,9 @@ Drives one OpenSpec change from a description, a change name or an `/opsx:explor
 
 **Resolving `${CLAUDE_PLUGIN_ROOT}`.** A `references/` file opened with `Read` carries this
 placeholder literally, and Bash does not expand it: an unset variable runs the command against
-`/skills/...`. Replace it first with this skill's `Base directory` minus `/skills/<name>`; if you
-cannot, say so and stop. Detail: `${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/plugin-root.md`.
+`/skills/...`. Replace it first with this skill's `Base directory` minus `/skills/<name>`, or with
+the absolute path of any plugin file you have read, cut at `.../plugins/cla`.
+If neither works, say so and stop. Detail: `${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/plugin-root.md`.
 
 ## Placeholders
 
@@ -33,14 +34,14 @@ These rules apply across every phase.
 
 - **No `TaskCreate` for phases or for walking `tasks.md`** — the checkboxes are the task list, and every harness TaskCreate nudge during this skill is wrong. Use it only for parallel, externally gated or cross-session sub-work.
 - **Stage named paths only** (`${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/bash-discipline.md` says why): Ship — the change dir plus each source path the change touched; Archive — the change dir, its dated archive dir and one `openspec/specs/<cap>/` per capability the change modifies, never `openspec/`, then a two-sided `git diff --name-only --cached` scope check; Handoff — `TODO.md` and `cla.io/retro/spec-to-pr-runs.jsonl`.
-- **Verify `git_state` before every commit-creating Bash call.** Run `python3 ${CLAUDE_PLUGIN_ROOT}/skills/_shared/scripts/git_state.py [--expect-branch <name>]` at startup AND before each commit in Ship, Revise, Archive and Handoff. Working on a worktree the session is not in: `${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/bash-discipline.md`, "Working on a worktree you are not in". **Exit-code contract:** 0 = proceed; **any non-zero exit halts and surfaces to the user via `AskUserQuestion`** — never special-case "exit 1 is probably fine". 1 = fail-closed (cannot resolve `.git`, malformed worktree marker, `git rev-parse` failed); 2 = in-progress op (cherry-pick / merge / rebase / revert / bisect); 3 = wrong branch. `git status --porcelain` alone is NOT sufficient — an external cherry-pick on another branch is invisible to it.
-- **Conflict resolution: show before applying.** In a rebase, `--theirs` is the commits being rebased. Read the markers first, name which side is which, then resolve (`${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/bash-discipline.md` "Conflict resolution discipline").
+- **Verify `git_state` before every commit-creating Bash call.** Run `python3 ${CLAUDE_PLUGIN_ROOT}/skills/_shared/scripts/git_state.py [--expect-branch <name>]` at startup AND before each commit in Ship, Revise, Archive and Handoff. Working on a worktree the session is not in: `${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/bash-discipline.md`, "Working on a worktree you are not in". **Exit-code contract:** 0 = proceed; **any non-zero exit halts and asks the user in plain text** (`${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/runtime-rules.md`, "Asking the user a question") — never special-case "exit 1 is probably fine". 1 = fail-closed (cannot resolve `.git`, malformed worktree marker, `git rev-parse` failed); 2 = in-progress op (cherry-pick / merge / rebase / revert / bisect); 3 = wrong branch. `git status --porcelain` alone is NOT sufficient — an external cherry-pick on another branch is invisible to it.
+- **Conflict resolution: show before applying.** In a rebase, `--theirs` is the commits being rebased. Read the markers first, name which side is which, then resolve (`${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/conflict-resolution.md`).
 - **Route every dispatched agent per `${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/model-routing.md`**: every `Agent(...)` passes an explicit `model:`, and Revise round 1 dispatches its reviewers in parallel, one message with one `Agent` call per reviewer; a `Workflow` fan-out only when the user has opted into workflows. On a **sub-Opus session**, escalate two inline moments to an `opus` `Agent`: Propose authoring (description / explore-result modes) and a Review verdict of RETHINK or of FIX FIRST with a Critical finding. Inline work is not routable.
 - **No `Skill()` hops** to `pr-review-toolkit:review-pr`, `commit-commands:commit-push-pr` or `openspec-archive-change`: dispatch the agents, run git/gh, and run `openspec archive --yes` yourself. Implement's `Skill(openspec-apply-change)` is the exception.
 - **Run thin** (`${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/runtime-rules.md`): delegate bulk diffs, wide file sets and verbose output to a sub-agent so only conclusions return; read slices, `head`/`tail` long output, batch independent tool calls.
 - **While your own Implement or fix delegate is live, run no repository-state command and no test suite in that checkout** — no `checkout`/`switch`/`commit`/`push`/`branch`/`stash`, no verify run, no killing build processes. A `git checkout` mid-suite manufactures failures that read as a real regression, and a delegate reporting interference is reporting you.
 - **Bash:** no compound commands (`cd && cmd`), no heredoc subshells, no multi-line `--body`, no long `git add` lists; use `--body-file`, single-line `-m`, absolute paths (`bash-discipline.md`).
-- **Continue on everything.** A failed sub-step becomes a `warn` phase and a Handoff Issue, not a halt: the report is the safety net. Apart from the `AskUserQuestion` stops this file names, the only halts are a bootstrap permission decline and a declined push gate.
+- **Continue on everything.** A failed sub-step becomes a `warn` phase and a Handoff Issue, not a halt: the report is the safety net. Apart from the questions to the user this file names, the only halts are a bootstrap permission decline and a declined push gate.
 - **Development only.** Never `gh pr merge`, `git push origin <base-branch>`, `npm publish`, `pip upload`, `docker push` or `gh release create`. `openspec archive` is in scope: Archive commits it to the same PR, so it merges with the change.
 
 ## Flags
@@ -70,7 +71,7 @@ Announce the mode in the **first line** of output before any other action.
 
 Directory existence wins a tie. Empty `<arg>` with no usable conversation context but exactly one complete change directory under `openspec/changes/` (tracked or untracked) → existing-change for it; zero or several → ask.
 
-**Investigation-first changes** — a first task group that produces facts the rest depends on (e.g. reverse-engineering an unknown format) — are not run autonomously: in existing-change mode, ask via `AskUserQuestion` with the three paths in `references/scope-asks.md`.
+**Investigation-first changes** — a first task group that produces facts the rest depends on (e.g. reverse-engineering an unknown format) — are not run autonomously: in existing-change mode, ask in plain text with the three paths in `references/scope-asks.md`.
 
 ## Bootstrap permissions
 
@@ -80,7 +81,7 @@ Before any workflow step, compare `${CLAUDE_PLUGIN_ROOT}/skills/_shared/referenc
 
 ## Working-tree precheck
 
-**Read `${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/precheck.md` first.** It runs after permissions, before Propose, so a run does not sweep another scope's uncommitted work into its first commit. `git_state.py` exit 2 (an in-progress op `git status` cannot see) or any out-of-scope dirty path is an `AskUserQuestion` with three paths, never a silent decision; do not proceed until answered. `--no-tree-check` skips it.
+**Read `${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/precheck.md` first.** It runs after permissions, before Propose, so a run does not sweep another scope's uncommitted work into its first commit. `git_state.py` exit 2 (an in-progress op `git status` cannot see) or any out-of-scope dirty path is a plain-text question with three paths, never a silent decision; do not proceed until answered. `--no-tree-check` skips it.
 
 ## Commit + PR message style — minimal
 
@@ -165,14 +166,14 @@ Each round, smoke first: a smoke failure → diagnose and fix, decrement, re-run
 
 **Default: run Propose → Handoff continuously, without any confirmation, including before push.** Do not ask "ready to push?", "shall I continue to Revise?", "merge now?" or any variant, pause to summarise, or end a turn on a question between phases: only the exceptions below authorize a pause, and every other pause costs minutes. No finality headers (`## Done`, `## Summary`) before Handoff: a phase boundary gets at most one brief sentence (`**Revise:** dispatching 3 review agents.`), and Handoff's report is the only finality-shaped block.
 
-**Status text and the next tool call go in the same message**; with no tool call to pair the text with, the phase is not over, so start the next one. Full rule: `${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/turn-liveness.md`.
+**Status text and the next tool call go in the same message**; a message that ends with neither a tool call nor a question this skill names as the user's has not finished the phase, so start the next one. Full rule: `${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/turn-liveness.md`.
 
 The exceptions:
 - **Bootstrap permission decline** — halts before any phase.
-- **A non-zero `git_state.py` exit** — halts and asks via `AskUserQuestion` (the `git_state` rule above), not a silent decision.
-- **Working-tree precheck ask** — exit 2 or an out-of-scope dirty path: one `AskUserQuestion` with three paths before Propose ("Working-tree precheck").
+- **A non-zero `git_state.py` exit** — halts and asks in plain text (the `git_state` rule above), not a silent decision.
+- **Working-tree precheck ask** — exit 2 or an out-of-scope dirty path: one plain-text question with three paths before Propose ("Working-tree precheck").
 - **`--gate-on-push` / `--interactive`** — pause immediately before push and PR open. Decline → halt cleanly, Ship and Revise `skip` ("user declined gate", shown ✗ aborted, so no merge line), then the terminal report.
-- **Mid-flow scope-split ask** — Review finds the artifacts materially stale or the scope separable into several PRs: one `AskUserQuestion` with 3–4 paths (tight / medium / full scope / halt) before Implement. Content-based: a large, coherent change needs no ask. Under `/cla:multi-pr` only its blocker case (f); otherwise a GitHub issue. Detail: `references/scope-asks.md`.
+- **Mid-flow scope-split ask** — Review finds the artifacts materially stale or the scope separable into several PRs: one plain-text question with 3–4 paths (tight / medium / full scope / halt) before Implement. Content-based: a large, coherent change needs no ask. Under `/cla:multi-pr` only its blocker case (f); otherwise a GitHub issue. Detail: `references/scope-asks.md`.
 - A user interrupt ("stop", "wait", Ctrl-C) halts.
 
 **Revise is part of the flow.** "Merge and clean" is about cleanup after Archive, not a skip; only `--skip-review`, "no review" or `--pr-rounds 0` skips it. It dispatches every agent row the diff matches — no budget-based reduction.

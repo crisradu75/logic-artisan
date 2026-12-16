@@ -121,8 +121,8 @@ user's to review and merge by hand.
 ## Pre-merge checks (every merge)
 
 Run them in this order. The local gate runs before GitHub's merge state is read, because remote
-checks are usually still running right after a push; a PR that turns out `DIRTY` at step 5
-runs it again on the resolved tree. A skill may run checks of its own first. `/cla:autopilot` alone
+checks are usually still running right after a push. A PR that turns out `DIRTY` at step 5
+runs the step 3 test gate again on the resolved tree. A skill may run checks of its own first. `/cla:autopilot` alone
 replaces step 3 with "The test gate before a merge" in its own `SKILL.md`.
 
 1. **The PR is this chain's and open on the recorded head, and so is the checkout.** Run
@@ -169,10 +169,11 @@ replaces step 3 with "The test gate before a merge" in its own `SKILL.md`.
      `Bash(run_in_background: true)` and a 15-minute watchdog, `Bash(command: "python3 -c
      \"import time; time.sleep(900)\"", run_in_background: true)`
      (`_shared/references/turn-liveness.md` "A watchdog" says why `python3`).
-     A completion notification wakes the session, so do not poll. The first notification decides. The watch's:
-     its exit code only says it ended, so query the JSON once more and take the arms here; still
-     `pending` → the reason is `checks still pending`. The watchdog's: stop waiting: the reason is
-     `checks still pending`. Ignore or `TaskStop` the other task.
+     A completion notification wakes the session, so do not poll. The first notification decides:
+     - The watch finished first: its exit code only says it ended, so query the JSON once more
+       and take the arms of this step; any check still `pending` → the reason is `checks still pending`.
+     - The watchdog finished first: stop waiting; the reason is `checks still pending`.
+     Then ignore the other task or stop it with `TaskStop`.
    - Any `fail` or `cancel` → the reason is `checks not green`. Only `pass` and `skipping` → continue.
    - `no checks reported` → checks may not have registered for a fresh push: wait once with
      `python3 -c "import time; time.sleep(60)"` and query again. Still none → no remote checks run

@@ -84,7 +84,8 @@ sibling, and a restore over an uncommitted file destroys work no reflog holds: a
 `git checkout --` over three files carrying ~344 uncommitted insertions and reported success.
 
 **A diff reviewer** gets a diff file and this sentence, verbatim, in its prompt (the diff-review
-rule; `lite-pr` Review and `spec-to-pr` Revise paste it from here). Which reviewers run is set by
+rule; `lite-pr`'s `SKILL.md` Review and `${CLAUDE_PLUGIN_ROOT}/skills/spec-to-pr/references/revise.md`
+each carry a verbatim copy, so a change here changes both). Which reviewers run is set by
 "Which reviewers" in `model-routing.md`: the plugin's read-only ones, or on a protected-area change
 the `pr-review-toolkit` ones, which hold Bash and Edit and are held back by this sentence alone.
 

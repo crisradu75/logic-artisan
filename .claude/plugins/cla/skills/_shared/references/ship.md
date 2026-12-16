@@ -14,7 +14,7 @@ python3 "${CLAUDE_PLUGIN_ROOT}/skills/_shared/scripts/ship_check.py" preflight -
 - **Exit 1 with a `no-upstream`, `upstream-missing` or `upstream-not-remote` line** → STOP and surface it: the parent is not on the remote, so the child's PR base would not resolve.
 - **`OK preflight on-branch`** → skip the checkout; stage directly.
 - **`create`**: exit 0 → `git pull` (so the branch is not cut from a stale base), then `git checkout -b <branch>`. Exit 1 → the branch already exists: `warn`, name `<branch>-<today's date>` to rerun with, and Ship, Revise and Archive become `skip`. If the only line is `remote-tracking`, name `git fetch --prune origin` as the fix before a rerun.
-- **`rename`**: exit 0 → `git branch -m <branch>` and continue as on-branch. Exit 1 → fail loudly: the branch carries commits that are not this change's, or it is the default branch or the parent, which is never renamed.
+- **`rename`**: only a fresh branch with nothing on it yet is renamed: the check requires zero commits ahead of the base (`origin/<base-branch>..HEAD` empty), so no commits are lost or carried into this PR. Exit 0 → `git branch -m <branch>` and continue as on-branch. Exit 1 → fail loudly: the branch has commits ahead of the base, or it is the default branch or the parent, which is never renamed.
 
 **Branch name.** Use `<branch>`. A change name long enough to read awkwardly in `git log --oneline` may be shortened to a form that keeps a recognizable hint of the change. Do not pause to confirm a branch name.
 

@@ -19,8 +19,9 @@ Orchestrates `/cla:lite-pr` across a **sequence** of lite candidates (changes th
 
 **Resolving `${CLAUDE_PLUGIN_ROOT}`.** A `references/` file opened with `Read` carries this
 placeholder literally, and Bash does not expand it: an unset variable runs the command against
-`/skills/...`. Replace it first with this skill's `Base directory` minus `/skills/<name>`; if you
-cannot, say so and stop. Detail: `${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/plugin-root.md`.
+`/skills/...`. Replace it first with this skill's `Base directory` minus `/skills/<name>`, or with
+the absolute path of any plugin file you have read, cut at `.../plugins/cla`.
+If neither works, say so and stop. Detail: `${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/plugin-root.md`.
 
 This is the `lite-pr` analogue of `/cla:multi-pr` (which chains `/cla:spec-to-pr` over OpenSpec changes). Use `multi-lite` for a batch of changes that touch no protected area and no behaviour shipped to other repos: lite is the default path. A change that touches a protected area belongs on `spec-to-pr`; `multi-lite` flags it out of scope.
 

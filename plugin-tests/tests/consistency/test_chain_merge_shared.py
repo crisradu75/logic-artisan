@@ -169,7 +169,7 @@ def test_the_shared_file_keeps_the_rules_the_move_dropped() -> None:
     checks = _between(shared, "## Pre-merge checks (every merge)", "## Merge, then confirm it landed")
     behind = next(line for line in checks.splitlines() if "`BEHIND` → proceed" in line)
     assert "reports `BLOCKED` instead" in behind and "the skill's final report" in behind
-    assert "runs it again on the resolved tree" in checks
+    assert "runs the step 3 test gate again on the resolved tree" in " ".join(checks.split())
     dirty = next(line for line in checks.splitlines() if "`DIRTY` →" in line)
     assert "Never rebase or force-push" in dirty
 
@@ -208,7 +208,7 @@ def test_the_ci_wait_is_one_background_watch_under_a_watchdog_everywhere() -> No
     assert "`pending` → the reason is `checks still pending`" in flat, (
         "the watch-finished arm no longer names a still-pending check"
     )
-    assert "stop waiting: the reason is `checks still pending`" in flat, (
+    assert "The watchdog finished first: stop waiting; the reason is `checks still pending`" in flat, (
         "the watchdog arm no longer names a still-pending check"
     )
     # "at most twice" only in the old timeout sentence ("`timeout` set to 450000 ms, at most

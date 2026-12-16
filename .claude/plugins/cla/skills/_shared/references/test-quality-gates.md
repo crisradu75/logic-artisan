@@ -51,7 +51,10 @@ can no longer see, since one category can stop entirely while the total stays hi
 
 When you prove such an alarm by handing it bad state (below), size the bad state to
 the real operating point: a batch of 150 against a 200-sample precondition goes red,
-a comfortable 500 passes and proves nothing about the volume it will meet.
+a comfortable 500 passes and proves nothing about the volume it will meet. Do not rely
+on planting against the live tree to find a precondition set too high: the guard's
+comparison is correct, so mutating the precondition shows only as a *surviving* mutant,
+not a red run, and a survivor is the signal most easily read as noise.
 
 ## Which gates are worth planting against
 
@@ -127,7 +130,10 @@ for one rule, review finds it missing on a second, then on a third.
 
 **Test the cross product.** Enumerate the rules and the constructs, and generate a case
 per cell, so a new rule must handle every construct and a new construct must reach
-every rule. A cell that does not apply carries a written reason. A per-bug test pins
+every rule. A cell that does not apply carries a written reason, because an unexplained
+exemption is how a matrix quietly stops covering what it was built for. A length floor
+over that reason ("longer than 30 characters") is decorative: any "n/a" padded to 31
+characters passes it, so it reads as a guard while checking nothing. A per-bug test pins
 the instance; a matrix cell pins the class. Prove the matrix by planting the
 displacement and **running the whole file**, and claim only what that run showed: that
 the matrix catches the plant, not that it was the only test that did.

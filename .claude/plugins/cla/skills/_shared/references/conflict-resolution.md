@@ -51,10 +51,14 @@ classic way to delete the change you meant to keep.**
 | Operation | `--ours` / `HEAD` | `--theirs` |
 |---|---|---|
 | merge | the branch you are on | the branch being merged in |
-| rebase / cherry-pick | the branch being replayed **onto** (the base) | **your own commits** being replayed |
+| rebase | the branch being replayed **onto** (the base) | **your own commits** being replayed |
+| cherry-pick | the branch you are on | the commit being applied |
 
 Rebase inverts the intuition: during a rebase, `--theirs` is *your* work. Confirm
-which is which from the table before you resolve anything, not after.
+which is which from the table before you resolve anything, not after, and never
+from positional intuition about which side is "ours": a `--theirs` taken during a
+rebase in the belief that it was the base commits the wrong content without an
+error, and undoing it takes a reset and a redo.
 
 Then get the intent, not just the text:
 
@@ -87,9 +91,14 @@ out: the alternative is discovering it three commits later with the fix buried.
 
 ```
 git add -- <the specific resolved paths>          # named paths, per bash-discipline.md
+git diff HEAD --cached -- <file>                  # each resolved file: must match your intent
 git rebase --continue                             # or: git cherry-pick --continue / git merge --continue
 python3 ${CLAUDE_PLUGIN_ROOT}/skills/_shared/scripts/git_state.py
 ```
+
+Read the staged diff of each resolved file before `--continue`, and continue only if
+it matches the intent you named in step 2: `--continue` records whatever is staged,
+and a wrong side caught here costs an edit, where caught after it costs a reset.
 
 A rebase can stop again on the next commit — the exit-2 check is a loop, not a
 one-shot. Re-run it until it exits 0, resolving each stop the same way.

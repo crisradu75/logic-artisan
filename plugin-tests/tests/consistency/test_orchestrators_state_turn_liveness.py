@@ -69,6 +69,10 @@ _LOCAL = (_MECHANICAL, _POINTER)
 # The exhaustive-set clause the shared file pins.
 _EXHAUSTIVE = "exactly two cases"
 
+# A question to the user is a legitimate turn end, so it must stay scarce: in an
+# unattended run it stops the run until the user returns.
+_QUESTION_GATE = "a question goes out only for a blocker the skill names as the user's"
+
 _MAX_SPAN = 1200
 
 # skill -> (seam reference file, the anchor naming that seam), or None when the
@@ -144,7 +148,9 @@ def test_the_declared_family_matches_the_tree():
         "empty tuple makes every check in this file vacuously pass"
     )
     assert len(_LOCAL) == 2 and all(_LOCAL), f"_LOCAL must hold two phrases, got {_LOCAL!r}"
-    assert _MAX_SPAN > 0 and _EXHAUSTIVE, "the span cap and the clause must be set"
+    assert _MAX_SPAN > 0 and _EXHAUSTIVE and _QUESTION_GATE, (
+        "the span cap and the two clauses must be set"
+    )
     assert _SKILLS.is_dir(), f"{_SKILLS} is not a directory — the guard scans nothing"
     assert len(_FAMILY) >= 4, (
         f"_FAMILY declares {len(_FAMILY)} skills; the four chain orchestrators "
@@ -182,9 +188,15 @@ def test_the_shared_file_states_the_whole_rule_once():
         "The rule is only load-bearing when the mechanical check, the pending-event "
         "discriminator, and 'announcing is not a mechanism' arrive together."
     )
-    assert _EXHAUSTIVE in " ".join(text.lower().split()), (
+    flat = " ".join(text.lower().split())
+    assert _EXHAUSTIVE in flat, (
         f"turn-liveness.md does not say {_EXHAUSTIVE!r}; the legitimate turn ends "
         "must be a closed set, or a paragraph of prose becomes a third one"
+    )
+    assert _QUESTION_GATE in flat, (
+        f"turn-liveness.md does not say {_QUESTION_GATE!r}. A question is a legitimate "
+        "turn end, so without the limit any unit can end the turn on a question and "
+        "an unattended run stops until the user returns."
     )
 
 

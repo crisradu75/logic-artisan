@@ -9,8 +9,9 @@ A bare `EnterWorktree` leaves the new worktree without a working dev setup — n
 
 **Resolving `${CLAUDE_PLUGIN_ROOT}`.** A `references/` file opened with `Read` carries this
 placeholder literally, and Bash does not expand it: an unset variable runs the command against
-`/skills/...`. Replace it first with this skill's `Base directory` minus `/skills/<name>`; if you
-cannot, say so and stop. Detail: `${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/plugin-root.md`.
+`/skills/...`. Replace it first with this skill's `Base directory` minus `/skills/<name>`, or with
+the absolute path of any plugin file you have read, cut at `.../plugins/cla`.
+If neither works, say so and stop. Detail: `${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/plugin-root.md`.
 
 **The dominant cost here is round-trips, not the install's own execution time.** What actually makes a rerun feel slower is extra tool calls layered on top (a separate `git worktree list` lookup, ad hoc verification checks, status checks) — each one is a full model round-trip regardless of how fast the command inside it runs. So run the steps below as written, and add a check only when a command's own output or exit code looks wrong; those already confirm each step.
 

@@ -215,8 +215,8 @@ MUTANTS = [
     (
         "the routing reference leaves the rubric agents' model out again",
         ROUTING,
-        'session), because the Agent tool has no value meaning "the session model", and a dispatch with no\n`model:` draws a warning.',
-        'session).',
+        'session), because the Agent tool has no value meaning "the session model", and a dispatch with no',
+        'session), because a dispatch with no',
         TARGETS,
     ),
     (

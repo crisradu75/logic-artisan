@@ -48,10 +48,24 @@ MUTANTS = [
         TARGETS,
     ),
     (
+        "multi-pr's line loses its pointer to the full rule",
+        SKILLS / "multi-pr" / "SKILL.md",
+        "GitHub issue and the chain continues. Full rule and the watchdog: `${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/turn-liveness.md`.",
+        "GitHub issue and the chain continues. Full rule and the watchdog: elsewhere.",
+        TARGETS,
+    ),
+    (
         "multi-lite's line loses its pointer to the full rule",
         SKILLS / "multi-lite" / "SKILL.md",
         "Full rule and the watchdog: `${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/turn-liveness.md`",
         "Full rule and the watchdog: elsewhere",
+        TARGETS,
+    ),
+    (
+        "multi-spec's line loses the mechanical same-message form",
+        SKILLS / "multi-spec" / "SKILL.md",
+        "put status text and the next tool call in the same message, above all",
+        "put status text and the next tool call wherever reads best, above all",
         TARGETS,
     ),
     (
@@ -64,8 +78,8 @@ MUTANTS = [
     (
         "multi-pr's seam stops stating the mechanical form",
         SKILLS / "multi-pr" / "references" / "change-loop.md",
-        "step-1 resume check\ngo in the same message",
-        "step-1 resume check\nfollow promptly",
+        "go in the same message (`${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/turn-liveness.md`)",
+        "follow promptly (`${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/turn-liveness.md`)",
         TARGETS,
     ),
     (
@@ -85,8 +99,15 @@ MUTANTS = [
     (
         "the shared rule drops announcing-is-not-doing",
         SHARED,
-        "announcing the next step **is not a\nmechanism**",
-        "announcing the next step is good\npractice",
+        "the next step **is not a",
+        "the next step is good",
+        TARGETS,
+    ),
+    (
+        "the shared rule lets a question go out for any reason",
+        SHARED,
+        "A question goes out only for a blocker the skill names as",
+        "A question goes out whenever it helps, for a blocker the skill names as",
         TARGETS,
     ),
     (

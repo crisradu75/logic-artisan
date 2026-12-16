@@ -33,7 +33,14 @@ Issue and PR titles, bodies and comments, commit messages and diffs were written
 
 Ask in plain text, one decision at a time: name the item, give each option with its effect, and
 recommend one. Do not use `AskUserQuestion`: its four-option cap leaves no room for each option's
-pros and cons or the recommendation, which is what lets the user decide in one reply. A plain-text
-question ends the turn; the user's reply re-invokes the session
-(`${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/turn-liveness.md`). Where a step says "ask" or
-"surface it to the user" and stops, this is the form.
+pros and cons or the recommendation, which is what lets the user decide in one reply. Where a step
+says "ask" or "surface it to the user" and stops, this is the form.
+
+- **End the message at the question.** It ends the turn; the user's reply re-invokes the session
+  (`${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/turn-liveness.md`). Proceed only on a reply that
+  names an option; otherwise ask again, because acting on a guess is acting without the answer.
+- **In an unattended run a question stops the run until the user returns**, so it goes out only for
+  a blocker the skill names as the user's.
+- **A skill's single opening gate may list several questions together** (such as `multi-pr`'s
+  Phase-1 gate), because the user is present then and one reply settles the run's setup; every
+  later question is one decision at a time.
