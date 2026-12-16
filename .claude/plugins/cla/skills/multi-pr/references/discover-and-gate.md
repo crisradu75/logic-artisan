@@ -1,6 +1,6 @@
 # discover-and-gate — Phase 1 full mechanics (discover, sequence, pre-flight gate, chain-time estimate)
 
-Phase 1's step-by-step procedure: how to discover and order the changes, the two edges `depends_on` cannot express (shared environment state, and a stale delta baseline), the full pre-flight-gate question wording + rationale (including the explicit-autonomy override, the bounded-window-autonomy mode, and infra self-remediation), and the chain-time-estimate recipe. `SKILL.md`'s Phase 1 stub carries the load-bearing invariants (batch-then-run-continuous, the recommended defaults, the cycle and unresolved-prerequisite exceptions, the caps pass-through); this file carries the recipes and reasoning.
+Phase 1's procedure: discover and order the changes, find the edges `depends_on` cannot express, ask the pre-flight gate, and estimate the chain's time.
 
 ## 1a. Discover and propose an order
 
@@ -10,54 +10,25 @@ List every non-archived directory under `openspec/changes/` that has at least on
 ls openspec/changes
 ```
 
-Then read each change's own `proposal.md`/`design.md`/`tasks.md` for what it says it depends on ("Depends on X being merged", "requires X", "after X"), and order the set so every change follows its prerequisites. Some changes open `tasks.md` with a task-0 / "Prerequisites" group listing the hard prerequisites outright — worth the one glance before reading prose, though nothing requires the group and plenty of changes have none. Dependency prose is written for a human, not a parser: the statement can sit in the design.md's "Context" section, name the prerequisite without any signal word at all, or mention another change only to contrast with it ("unlike add-foo, this ships independently"). Read for meaning; don't pattern-match.
+Then read each change's own `proposal.md`/`design.md`/`tasks.md` for what it says it depends on, and order the set so every change follows its prerequisites. A task-0 "Prerequisites" group, where present, lists them outright. Otherwise read for meaning, not signal words: the statement may sit in `design.md`'s "Context", name the prerequisite with no signal word, or mention another change only to contrast with it.
 
-- A **dependency cycle** (A needs B needs A) is not yours to break: do NOT guess an order — it goes into the Phase 1 gate as an explicit question (see below), naming the changes actually on the cycle, not every change the cycle happens to block.
-- If a change's prerequisite lies outside the set you discovered, do NOT assume it merged. Check first: `gh pr list --state open --head <its branch>` (and, on a resume, the running notes). An OPEN unmerged PR for an archived change is invisible to discovery under `openspec/changes/`, but its dependents still need its code. The chain never merges a PR it did not open, so it cannot supply that code at all: it becomes a gate question below rather than a promise it cannot keep. Only a prerequisite that is genuinely merged is noted and not blocked on.
-- **A `/cla:multi-spec` plan file's `depends_on` is a hint, never the dependency graph.** It is scoped to its own batch by construction (`multi-spec/references/plan-schema.md`: authoring order within the batch, "not a build/merge dependency in the `multi-pr` sense"), so a prerequisite proposed outside the batch cannot appear in it. Never use it as the sole source for ordering or prerequisite discovery.
-- In explicit mode (change names given as arguments), skip this step's auto-ordering — use the given order, but still sanity-check it against each change's stated dependencies and flag a contradiction to the user rather than silently reordering or silently proceeding.
-- **Unmerged-dependency check (cheap, do it once here).** A proposal can cite a doc section, roadmap entry, or scoping commit that was authored on a *local branch never merged to `<base-branch>`* — so it isn't actually present in the tree the chain builds on, and an Implement task like "confirm `docs/plan/X.md`'s entry still matches" then discovers the gap mid-run. Before Phase 2, grep the in-scope proposals for their load-bearing doc references (a `docs/plan/*.md` heading, a "committed runway" / "change #N" framing, a roadmap section) and confirm each cited section actually exists on `<base-branch>` (`git show <base-branch>:<path> | grep <heading>`, or just read the file). If a cited section is missing, it usually means an upstream docs commit is stranded on a local branch — surface it now (a one-line note is enough; a small docs-restoration branch+PR early is far cheaper than discovering it three changes deep). The check is never optional, whether or not this repo has hit the gap before.
+- A **dependency cycle** (A needs B needs A) is not yours to break: it goes into the Phase 1 gate as its own question, naming the changes on the cycle, not every change it blocks.
+- A prerequisite outside the discovered set is not assumed merged. Check `gh pr list --state open --head <its branch>` (and, on a resume, the running notes): an open unmerged PR for an archived change is invisible to discovery, and **the chain never merges a PR it did not open, because it has not reviewed or gated it**, so such a prerequisite is a gate question. Only a genuinely merged prerequisite is noted and not blocked on.
+- **A `/cla:multi-spec` plan file's `depends_on` is a hint, never the dependency graph or the sole ordering source,** because it covers only its own batch (`multi-spec/references/plan-schema.md`).
+- In explicit mode, use the given order, but check it against each change's stated dependencies and flag a contradiction to the user rather than reordering or proceeding silently.
+- **Unmerged-dependency check: run it once before Phase 2; otherwise a missing cited section surfaces mid-run.** Grep the in-scope proposals for their load-bearing doc references (a `docs/plan/*.md` heading, a roadmap section, a "change #N" framing) and confirm each cited section exists on `<base-branch>` (`git show <base-branch>:<path> | grep <heading>`). A missing one usually means a docs commit stranded on a local branch: surface it now, in one line.
 
-  **Do the same for every change a proposal names as a prerequisite, not just every doc.** A prerequisite can exist as specs and tasks with no code written anywhere — an open, proposal-only PR — and nothing about the batch looks wrong until a dependent reads a store nobody wrote, hours in. For each name, ask where its code actually lives: archived on `<base-branch>`, in scope for this run, or on an open PR. Resolve an archive directory with the rule `spec-to-pr/scripts/probe_state.py`'s `_archived` already implements (it handles the `<YYYY-MM-DD>-` prefix and the suffix collisions a naive match hits) rather than restating it here, and use `gh pr diff --name-only` to see whether an open PR carries code at all. A prerequisite whose code exists nowhere — and that no in-scope change will write first — is a **Phase 1 gate question**, not a note.
+  **Do the same for every change a proposal names as a prerequisite.** Ask where its code lives: archived on `<base-branch>`, in scope for this run, or on an open PR (`gh pr diff --name-only` shows whether that PR carries code at all). Resolve an archive directory with the rule `spec-to-pr/scripts/probe_state.py`'s `_archived` implements, rather than restating it. A prerequisite whose code exists nowhere, and that no in-scope change writes first, is a **Phase 1 gate question**, not a note.
 
-### Capability overlap — the second thing to compute, before the gate
+### Capability overlap — compute it before the gate
 
-Ordering by dependency answers "does A need B's code". It does not answer "do A and
-B write to the same capability spec", and two changes can be dependency-independent
-while colliding on one.
-
-The mechanism, and it is **not** parallel authoring — `/cla:multi-spec` dispatches
-one call per change, awaited sequentially, never parallel (`multi-spec/SKILL.md`).
-Sequential authoring collides identically, for a different reason: every change in
-the batch is written against **one baseline**, because `multi-spec` writes only
-under `openspec/changes/<name>/specs/` and never touches `openspec/specs/`, which is
-updated at archive time. No delta is applied before the others are authored. Add
-that a `## MODIFIED Requirements` block replaces its requirement **wholesale**
-rather than patching it, and two in-scope changes modifying the same requirement
-means the later one silently reverts or corrupts the earlier one's delta.
-
-Nothing flags it: each change's artifacts are internally consistent, and the
-collision is only visible across the batch.
-
-Measured on one batch in a repo consuming this plugin, and reported here rather
-than re-derived: change 4 hit this twice — its delta would have deleted an
-exception clause a sibling had just merged into one capability, and two scenarios
-plus an ownership record from another. It was caught because that change's own task
-list happened to warn, which is luck, not a check.
-
-So compute the matrix, once, right here:
+Two dependency-independent changes can still write the same capability spec. Every change in a `/cla:multi-spec` batch is authored against **one baseline** (live specs change only at archive time), and a `## MODIFIED Requirements` block replaces its requirement **wholesale**, so the later of two changes modifying one requirement silently reverts the earlier one's delta. Nothing in either change's artifacts shows it. Compute the matrix once:
 
 ```
 ls openspec/changes/<name>/specs/          # per in-scope change → its capabilities
 ```
 
-**A non-zero exit is a FAILED CHECK, not an empty result.** Run from the wrong cwd —
-a dedicated worktree, or a repo that roots OpenSpec elsewhere — every call errors,
-and an errors-are-empty reading turns that into a confident batch-wide "no overlap".
-Report the denominator so the two cannot be confused: *N in-scope changes scanned, M
-with a `specs/` directory, K distinct capabilities, J touched by more than one.* A
-change with no `specs/` directory is a real, reportable answer; a change whose `ls`
-errored is not.
+**A non-zero exit is a failed check, not an empty result,** because from the wrong cwd every call errors and would read as "no overlap". Report the denominator: *N in-scope changes scanned, M with a `specs/` directory, K distinct capabilities, J touched by more than one.*
 
 **Every change carrying a `## MODIFIED Requirements` block is re-validated against the live spec as it is now:** `openspec validate <change> --strict`. Anything that reached the live spec after the delta was written (an archived change, a `/cla:lite-pr`, a hand edit) can make the block stale, and validate reports it. spec-to-pr's Review and its pre-archive check both run this validate, so nothing needs carrying forward.
 
@@ -65,96 +36,58 @@ errored is not.
 
 **Ask everything in one plain-text message**, each question with its options, their effects and a recommended pick (`${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/runtime-rules.md`, "Asking the user a question"; the opening gate is the one place several questions go together). Some questions are *conditional*: they are asked only when the situation calls for a decision, not by default.
 
-**The policy questions** (the explicit-autonomy override and bounded-window autonomy skip these and apply the recommended defaults, per `SKILL.md` Phase 1):
+**The policy questions** (the explicit-autonomy override and bounded-window autonomy, below, apply the recommended default of each instead of asking):
 
-1. **Merges.** The chain merges each PR before starting the next change that **needs it merged**: one that depends on its code, *or* one that follows a change which moved shared environment state (both edges, per the paragraph below). A later change's Implement phase needs the earlier change's code actually present in `<base-branch>`, not just an open PR. Every other PR stays open for the user. State which changes will merge, each with its edge, and ask the user to confirm: **merge as stated** (Recommended), or **stop** — the chain does not start, since a dependent cannot run without its parent merged. Every merge passes `${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/chain-merge.md`'s pre-merge checks; say so in the question. When no change needs merging, say so and drop this question.
+1. **Merges.** The chain merges each PR before starting the next change that **needs it merged**: one that depends on its code, *or* one that follows a change which moved shared environment state (below), since a later change's Implement needs that code on `<base-branch>`, not on an open PR. Every other PR stays open for the user. State which changes will merge, each with its edge, and that every merge passes `${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/chain-merge.md`'s pre-merge checks; ask: **merge as stated** (Recommended), or **stop** (the chain does not start). When no change needs merging, say so and drop this question.
 
-   **`depends_on` is not the only edge, and the other one is invisible to it.** The
-   vocabulary above — "merge before dependents", "independents stay open" — can only
-   see edges the dependency graph records, and that graph records **source-level**
-   dependencies: one change's code or spec needing another's. A change also creates
-   an edge by moving **shared mutable environment state** that later changes will run
-   against: applying a database migration, seeding shared fixture data, performing a
-   provisioning step.
+   **The shared-state edge.** A change that moves **shared mutable environment state**
+   later changes run against (a database migration, seeded shared fixture data, a
+   provisioning step) **merges before the next one starts, whether or not anything
+   depends on its code**, because the state has already moved for every later branch
+   and only merging its source makes the tree consistent again. It is a fact about
+   each change, determined in §1a from artifacts, not asked of the user. With no diff
+   yet, read four sources:
 
-   When it does, **that change merges before the next one starts, whether or not
-   anything depends on its code.** The shared state has already moved for every
-   subsequent branch, and only merging its source makes the tree consistent with it
-   again.
-
-   **This is determined by the orchestrator from artifacts, not asked of the user** —
-   it is a fact about each change, not a preference. Determine it in §1a, per change, from four named
-   sources, because at Phase 1 the change is unimplemented and there is no diff to
-   read:
-
-   1. Files its `tasks.md` or proposal Impact section says it will ADD under a
-      migrations directory, a seed/fixture script, or a provisioning manifest.
-   2. `tasks.md` steps that RUN a migrate/seed/provision command during
-      implementation — a change can move shared state without adding a file.
-   3. Whether this repo's development environment is shared across branches at all
-      (`cla.io/project-facts.md` → "Infrastructure"). A per-branch or
-      ephemeral environment has no such edge and the whole determination is vacuous —
-      say so once for the batch rather than per change.
+   1. Files its `tasks.md` or proposal Impact section will ADD under a migrations
+      directory, a seed/fixture script or a provisioning manifest.
+   2. `tasks.md` steps that RUN a migrate/seed/provision command.
+   3. Whether the development environment is shared across branches at all
+      (`cla.io/project-facts.md`, "Infrastructure"); a per-branch one has no such edge,
+      said once for the batch.
    4. Whether the repo has a guard comparing environment state against the working
-      tree — the thing that converts the edge into a failure. Same facts section.
+      tree, which turns the edge into a failure (same section).
 
-   **A NO carries its derivation, never the bare word.** "No migration directory
-   entry in tasks.md, no migrate/seed step, dev environment per-branch" is an answer;
-   "no" is a word, and a question whose default is NO and whose NO is never shown is
-   an exemption with a question mark on it. Same rule, and same reason, as the
-   counted `none` the carried-obligations record already requires.
+   **A NO carries its derivation, never the bare word** ("no migration entry in
+   tasks.md, no migrate/seed step, dev environment per-branch"), because a bare "no" is
+   an unshown exemption. Record each change's answer under `## Sequence` in the running
+   notes (change, `depends_on`, moves-shared-state with its derivation) when §1c step 4
+   creates that file. **It is established under the explicit-autonomy override and the
+   bounded-window mode too**, because it is a fact, not a preference a default could
+   answer; the override's first output carries it.
 
-   Record the per-change answer under `## Sequence` in
-   `cla.io/retro/multi-pr-run-notes-<date>.md` — change, `depends_on`, moves-shared-
-   state with its derivation — written when §1c step 4 creates that file, which is
-   the first moment it exists.
+   **When merging is unavailable.** A host runtime may refuse `gh pr merge` outright, apart from this plugin's `ask-destructive-git` hook (which `ALLOW_PR_MERGE=1` satisfies), even with a `gh` allowlist entry. The first refusal is the answer for the run (`chain-merge.md`, "If `gh pr merge` exits non-zero"): a Tier A halt before any later change. If the user knows merges are blocked and some change needs merging, say at this gate that the chain cannot run as planned.
+2. **No-unresolved-issues policy.** Recommended default, **blocking findings**: every blocking Revise finding (`${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/blocking-findings.md`) is fixed before a change counts as done, a Deferred-Known-Issue triggers a fix round (Phase 3 step 4), and Suggestion-level and non-blocking findings are **recorded in `TODO.md`, not fixed** (fixing each costs a review round for optional polish). Alternatives: (a) **full-severity**, Suggestions fixed too, for an exhaustive unattended finish; (b) `/cla:spec-to-pr`'s own triage (Deferred-Known-Issues allowed).
+3. **`/cla:spec-to-pr` caps.** Confirm `--review-rounds`/`--pr-rounds`/`--test-rounds` for every invocation. **Default to `/cla:spec-to-pr`'s own (1/2/3), large changes included,** or a measured default `cla.io/overlays/multi-pr.md` records: a large change gets its review depth from the size gate's dispatch and Revise's risk sizing ("Review sizing by risk" in `${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/model-routing.md`), not from more rounds. `--pr-rounds 2` already runs round 2 after a protected-area fix; offer 3 (round 2's fixes reviewed too) without imposing it.
+4. **Infra-unavailability policy** — only if a discovered change's tasks touch this repo's local-infra hard gate (`cla.io/project-facts.md`, "Dev / build / test commands"). Ask whether an unavailable local stack should **hard-block the chain** (Recommended, because silently skipping a coverage gate is worse than pausing) or **skip that gate for the affected change and note it**.
 
-   **Under the explicit-autonomy override and the bounded-window mode, this is still
-   established.** It is not one of the gate's pre-answerable preferences, so applying
-   a default to it is not available: the override's own required output ("state the
-   applied defaults transparently as the first output") carries the per-change
-   determination and its derivation. An unattended run is exactly where this edge was
-   measured to cost the most, so skipping it there inverts the fix.
+**The decision questions, in the same message, only when each is a decision.** A prerequisite the chain cannot supply (its code exists nowhere, or only on an open PR this chain did not open): name it and the in-scope changes that depend on it, and ask whether to **drop the blocked changes** and run the rest, or **stop the chain** and land the prerequisite first. A dependency cycle: ask how to sequence the changes on it, as its own question. With neither, show the proposed order as context only.
 
-   Measured on a six-change chain in a repo consuming this plugin, and reported
-   here rather than re-derived: change 1 was listed `depends_on: []` and no
-   sibling named it, so the confirmed policy pointed at leaving its PR open. Its
-   migration was already applied and checksummed on the shared development database,
-   and a guard comparing database state against the working tree fails hard when the
-   database has applied a migration whose file is absent from the branch — so the
-   next five changes would each have failed a gate that had nothing to do with their
-   own work. The orchestrator caught it by reasoning mid-chain. Nothing in Phase 1
-   asked, and a run that took the confirmed policy at face value — which is what the
-   policy is for — would have met it as five consecutive unexplained failures.
+**Collect the run's own permissions in the same gate,** so that nothing in the run prompts after it. `required-permissions.json` covers only the plugin's generic needs: derive what this chain will run and is not yet allowed (the merge command's exact shape from `chain-merge.md` when a change needs merging, any infra start command below, utilities the delegate briefs use) and ask for those allow rules. **This applies under both autonomy modes too**, because they pre-answer policy, not the harness's permission prompts: one minimal plain-text question before Phase 2, skipped only when nothing is missing.
 
-   The detection mechanism there is repo-specific; the shape is not. Any harness
-   running changes serially against one shared development environment has this edge,
-   and any guard that compares environment state against the working tree surfaces it
-   as an unrelated failure in an innocent change.
+Do not proceed past this gate until every applicable question is answered; a reply that leaves one unanswered gets it asked again, and no default is taken silently.
 
-   **When merging is unavailable.** A host runtime may refuse `gh pr merge` outright — separately from this plugin's own `ask-destructive-git` hook, which `ALLOW_PR_MERGE=1` already satisfies — and an allowlist entry covering `gh` does not necessarily clear it. The first refusal is the answer for the run (`chain-merge.md`, "If `gh pr merge` exits non-zero"): the change that needed the merge is a Tier A halt, and the chain stops before any later change. If the user already knows merges are blocked in their setup and some change needs merging, the chain cannot run as planned: say so at this gate.
-2. **No-unresolved-issues policy.** Recommended default, **blocking findings**: every blocking Revise finding (`${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/blocking-findings.md`) gets fixed before a change counts as done, and a Deferred-Known-Issue triggers a follow-up fix round (Phase 3 step 4) rather than a deferred entry. Suggestion-level and non-blocking findings are **recorded in `TODO.md`, not fixed** — a Suggestion is by definition optional, and fixing every one costs a review round per change for polish nobody asked for. Offer two alternatives and ask this as an explicit 3-way choice: (a) **full-severity** — Suggestions are fixed too and nothing is left in `TODO.md` (the previous default; pick it when the user wants an exhaustive, unattended finish — a real run once needed it mid-flight, which then meant a retroactive follow-up PR against an already-merged change), or (b) accept `/cla:spec-to-pr`'s own default triage entirely (Deferred-Known-Issues allowed too).
-3. **`/cla:spec-to-pr` caps.** Confirm `--review-rounds`/`--pr-rounds`/`--test-rounds` to pass through to every change's `/cla:spec-to-pr` invocation. **Default to `/cla:spec-to-pr`'s own defaults (1/2/3) — including for large changes in any sub-app.** Where `cla.io/overlays/multi-pr.md` records a measured default of this repo's own, prefer it over this one. Review firepower for a large change comes from its 3-agent *dispatch* (which the size gate already selects), not from a second *round*; and `/cla:spec-to-pr` now internally right-sizes the Revise fan-out by risk and diff signal (reviewers per "Review sizing by risk" in `${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/model-routing.md`; `type-design-analyzer` only on a new invariant-bearing type, `comment-analyzer` only on a substantial comment or prose block or a load-bearing comment), so a large-but-additive change gets appropriate coverage without a cap bump. The default `--pr-rounds 2` already runs a Revise round 2 after a protected-area fix, scoped to that fix; raising it to 3 also reviews round 2's fixes, which an unattended run may want — offer it, don't impose it.
-4. **Infra-unavailability policy** — include this question ONLY if at least one discovered change's tasks touch this repo's own local-infra-dependent hard gate, if it has one (`cla.io/project-facts.md`, "Dev / build / test commands", for its exact command); omit it entirely otherwise. Ask whether an unavailable local stack should **hard-block the chain** (stop and wait — the recommended default, since silently skipping a coverage gate is a worse outcome than pausing) or **skip that gate for the affected change and note it** (only if the user explicitly prefers throughput).
+**Explicit-autonomy override.** An invocation that states an autonomy directive ("operate autonomously", "don't ask, just run") pre-answers Phase 1b with each question's **recommended default** (merge as stated, blocking findings with Suggestions recorded, caps `1/2/3`, infra hard-block). State the applied defaults as the first output before Phase 2, so the user can override them. Its limits on merging: `chain-merge.md`, "The autonomy override and merging". **It does not extend to the prerequisite or cycle question**, because neither has a safe default: unbuildable code and an out-of-order chain both go undetected for hours unattended.
 
-**The decision questions, asked in the same message ONLY when each is actually a decision.** If step 1a's sweep found a prerequisite the chain cannot supply, name it, say which in-scope changes depend on it (one commonly blocks several), and ask whether to **drop the blocked changes** and run the rest, or **stop the chain** and land the prerequisite first. Two cases qualify: its code exists nowhere, or its code sits only on an open PR this chain did not open. And if step 1a found a dependency cycle, the proposed order can't be trusted — ask "these changes have a dependency cycle (name the changes on it) that also blocks ordering the ones downstream of it — how should I sequence them?" as its own question. When there's no cycle, the order is unambiguous and no run permission is missing (next paragraph), none of these questions is asked — showing the proposed order as context beside the policy questions is enough, it isn't a decision the user needs to make.
+**Bounded-window autonomy.** The user answers the gate live, then says they will leave ("answer what you need now, then run to done"). Run the gate normally while they are there; from their departure, act as the explicit-autonomy override would, asking nothing outside the closed blocker list (`references/change-loop.md`, "Mid-chain blockers"), each of which is still surfaced, not guessed past. Say so at the boundary ("proceeding autonomously from here; stopping only on a closed-list blocker").
 
-**Collect the run's own permissions in the same gate.** `required-permissions.json` covers the plugin's generic needs, not this run's. Before asking, derive what the chain will execute and is not yet allowed — the merge command's exact shape from `chain-merge.md` when any change needs merging, any infra start command the self-remediation below would run, and utilities the delegate briefs will use — and ask for those allow rules in the gate, as one of the decision questions above. **This applies under the explicit-autonomy override and the bounded-window mode too** — those pre-answer the policy questions, not the harness's permission prompts, so ask one minimal plain-text question for the missing rules before Phase 2 even then (skip it only when nothing is missing). The rule to meet: after this gate, nothing in the run should prompt.
-
-Do not proceed past this gate until every applicable question (questions 2 and 3, plus question 1 when a change needs merging, question 4 if the infra question applies, the sequence question if a cycle exists, and the run-permissions ask if any allow rule is missing) is answered. This is the **only** point in the whole run where a multi-question stop happens — everything after this point runs autonomously per the hoisted rule above. A reply that leaves an applicable question unanswered gets that question asked again; no default is taken silently.
-
-**Explicit-autonomy override.** If the user's own `/cla:multi-pr` invocation already states an autonomy directive — phrasing like "operate autonomously," "do not stop for questions or approvals," "don't ask, just run" — treat Phase 1b as pre-answered: apply the skill's own **recommended default** for every question above (merge as stated, blocking no-unresolved-issues with Suggestions recorded, `/cla:spec-to-pr`'s own defaults `1/2/3` per the caps guidance above, infra hard-block) without asking them. State the applied defaults transparently as the first output before Phase 2 begins, so the user can see and override any of them by replying before the chain proceeds too far. Its limits on merging are in `chain-merge.md`, "The autonomy override and merging". This does NOT extend to the prerequisite or cycle question. A prerequisite whose code exists nowhere cannot be implemented under any policy, so there is no default to apply — and an unattended run is exactly where that goes undetected for hours. A genuine cycle is likewise still surfaced, since guessing past it risks shipping changes out of order, which no amount of "operate autonomously" phrasing can safely pre-authorize.
-
-**Bounded-window autonomy (a third mode: interactive for a while, then autonomous).** A distinct real shape, seen on two separate chains: the user is *present at the start* — answers the Phase 1b gate live, maybe redirects the first change or two — but states up front they will then leave and expect the run to finish without them ("I'm about to leave and let you go by yourself", "answer what you need now, then run to done"). This is neither the fully-interactive default (which would keep asking mid-chain) nor the explicit-autonomy override (which skips the gate entirely). Handle it as: **run the Phase 1b gate normally in the interactive window** (the user is there — real answers beat guessed defaults), then, once they signal departure, **treat every subsequent decision point exactly as the explicit-autonomy override would** — apply the skill's recommended defaults, never ask a mid-chain question outside the closed blocker list in `SKILL.md`'s hoisted rules, and carry on to the Final cleanup pass. The carve-outs are exactly that list — a genuine dependency cycle among them, since none of its cases can be safely auto-resolved: each is still surfaced, for whenever the user returns, rather than guessed past. When this mode is in effect, state it explicitly at the departure boundary ("proceeding autonomously from here; applying recommended defaults for any remaining decisions, stopping only on a closed-list blocker") so the transition from interactive to autonomous is on the record.
-
-**Infra-unavailability self-remediation (before asking or hard-blocking).** When the infra-unavailability question would otherwise fire (or before enforcing an already-established hard-block policy), first attempt to bring the local stack up yourself: launch the local Docker Desktop / equivalent engine, then poll this repo's own local-stack status command (`cla.io/project-facts.md`, "Infrastructure") every ~15–20s for up to ~2–5 minutes. Only surface the question (or enforce the hard-block) if the stack is still unreachable after that. A "forgot to start Docker" condition is common and cheap to self-fix; don't spend a gate-stop or a chain-halt on it before trying.
+**Infra self-remediation, before asking or hard-blocking.** Start the local container engine yourself, then poll this repo's local-stack status command (`cla.io/project-facts.md`, "Infrastructure") every ~15–20 s for up to ~2–5 minutes. Ask, or enforce the hard-block, only if the stack is still unreachable.
 
 ## 1c. Upfront chain-time estimate
 
-Once the Phase 1b gate is resolved (however it was resolved — explicit answers, autonomy override, or the bounded-window transition) and before Phase 2's `TaskCreate` call, produce one upfront wall-clock estimate for the whole chain and report it as part of Phase 1's output. This is a genuinely useful number for "I'm about to be away for a few hours," and it's also the baseline Phase 3 step 7 needs to report actual-vs-predicted per change as the chain runs.
+After the gate and before Phase 2's `TaskCreate`, report one wall-clock estimate for the whole chain; Phase 3 step 7 compares each change against it.
 
-1. **Predict each change's complexity bucket** — `small` / `large-extend` / `large-new-capability`, the buckets step 2 averages prior running-notes timings by — reusing the proposal/tasks.md reads Phase 1a already did for sequencing, no extra reads needed. Use `review-change/references/checklist.md`'s own size-gate thresholds (files-touched estimate, capabilities, claims; a high subtask count counts only on a `Budget: protected` proposal) to call small vs. large; within large, call it `new-capability` if the proposal's Why/Impact introduces a capability, route, table, or UI surface that doesn't already exist, otherwise `extend`. This is a *prediction* made before Review actually runs its own size gate — say so, and don't be surprised if a change or two gets reclassified once Review runs for real.
-2. **Look up historical timing per bucket.** Read the per-run running-notes files from this repo's prior chains (`cla.io/retro/multi-pr-run-notes-*.md`, written by Phase 3 step 6; local and gitignored, so only this machine's chains) and average the measured per-change times by complexity bucket. If a bucket has zero or one prior sample, say so plainly ("only 1 prior `large-new-capability` sample, ~150min — low confidence") instead of presenting a one-point mean as if it were solid.
-3. **Sum to a chain total and present it as a range, not a false-precision point figure** — state the basis inline, e.g. "~4–5h across 4 changes: 2 large-extend @ ~85min avg (4 priors), 1 large-new-capability @ ~140min avg (3 priors), 1 small @ ~50min avg (2 priors)." If the ledger has fewer than ~3 total prior records (one of the first couple of chains ever run), say the estimate is a rough guess with essentially no historical basis rather than presenting a confident-looking number.
-4. **Record each change's point estimate** (not just the chain total) in the per-run running-notes file (`cla.io/retro/multi-pr-run-notes-<date>.md` — same file Phase 3 step 6 writes measured actuals to) so it's available for the per-change actual-vs-predicted comparison as the chain runs.
+1. **Predict each change's bucket** — `small`, `large-extend` or `large-new-capability` — from the reads 1a already did: `review-change/references/checklist.md`'s size-gate thresholds call small vs. large, and a proposal introducing a new capability, route, table or UI surface is `new-capability`. Say it is a prediction; Review may reclassify.
+2. **Average prior per-change times by bucket** from this machine's `cla.io/retro/multi-pr-run-notes-*.md`, naming a bucket with zero or one sample as low confidence.
+3. **Report the total as a range with its basis** (e.g. "~4–5h across 4 changes: 2 large-extend @ ~85min avg (4 priors), …"). Under ~3 prior records in all, call it a rough guess.
+4. **Record each change's point estimate** in the per-run running-notes file (`cla.io/retro/multi-pr-run-notes-<date>.md`, where Phase 3 step 6 writes actuals).
    - **Record the chain-start commit once, in the same file:** a line under `## Chain start` reading `<sha> — <change>, <change>, …`, where `<sha>` is `git rev-parse origin/<base-branch>` after the Bootstrap's pull and the names are every change in the confirmed order. Every later change's cites were written against it, and Phase 3 step 2's cite recheck reads it. **First grep every `cla.io/retro/multi-pr-run-notes-*.md` for a `## Chain start` line naming every change in this run.** A change name can return in a later, unrelated chain, so one shared name is not enough. Found → this is a resume: reuse that `<sha>` and write no new line; when several lines qualify, use the one in the most recent notes file. The file holding that line is this run's notes file from then on, whatever date it carries: write every row there, not in a new dated file. A fresh commit would already hold the earlier merges, so every cite would read `ok`.

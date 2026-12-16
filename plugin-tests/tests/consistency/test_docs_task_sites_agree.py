@@ -145,9 +145,13 @@ def test_lite_prs_docs_check_names_the_doc_list_heading():
 # requirement: docs-currency / A change keeps the repo's docs current
 def test_the_implement_docs_check_diffs_against_pr_base():
     # `<pr-base>` is the diff anchor for a stacked child; `<base-branch>` would count the parent's doc edits.
-    line = _line(_read(_SKILLS / "spec-to-pr" / "SKILL.md"), "**The docs task, where the repo's")
-    assert "git diff --name-only $(git merge-base origin/<pr-base> HEAD)" in line and "git status --porcelain" in line
-    assert "git diff --name-only <base-branch>" not in line
+    # The recipe is stated once, in the "changed paths" bullet; the docs task and Test point to it.
+    skill = _read(_SKILLS / "spec-to-pr" / "SKILL.md")
+    line = _line(skill, "**The docs task, where the repo's")
+    assert "**changed paths**" in line and "git diff --name-only <base-branch>" not in line
+    recipe = _line(skill, "**The changed paths**")
+    assert "git diff --name-only $(git merge-base origin/<pr-base> HEAD)" in recipe and "git status --porcelain" in recipe
+    assert "never an empty list" in recipe
 
 
 # requirement: docs-currency / A change keeps the repo's docs current
@@ -155,7 +159,9 @@ def test_no_spec_to_pr_diff_anchor_is_the_bare_base_branch():
     # Test runs before Ship commits, and Revise diffs a branch that may be stacked on a parent. Both read `<pr-base>`.
     skill = _read(_SKILLS / "spec-to-pr" / "SKILL.md")
     gates = _line(skill, "**Which gates to run.**")
-    assert "git diff --name-only $(git merge-base origin/<pr-base> HEAD)" in gates and "git status --porcelain -uall" in gates
+    assert "Take the changed paths (Implement's post-check recipe)" in gates
+    recipe = _line(skill, "**The changed paths**")
+    assert "git diff --name-only $(git merge-base origin/<pr-base> HEAD)" in recipe and "git status --porcelain -uall" in recipe
     revise = _read(_SKILLS / "spec-to-pr" / "references" / "revise.md")
     assert "git diff --numstat origin/<pr-base>...HEAD" in revise
     # Every review-diff command in revise.md reads the remote base with a merge-base range; a local ref goes stale.

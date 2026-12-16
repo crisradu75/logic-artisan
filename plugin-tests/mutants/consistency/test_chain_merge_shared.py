@@ -92,8 +92,8 @@ MUTANTS = [
     (
         "a multi-pr resume merges a moved head",
         PR_LOOP,
-        "; a moved head is never merged (",
-        "; a moved head is re-checked and merged (",
+        "\"Record the head\", a moved head is never merged,",
+        "\"Record the head\", a moved head is re-checked and merged,",
         TARGETS,
     ),
     (
@@ -106,15 +106,15 @@ MUTANTS = [
     (
         "the stacked policy comes back to multi-pr",
         PR_SKILL,
-        "Genuine independents — neither edge — stay open.",
-        "Genuine independents — neither edge — stay open; under the stacked policy nothing merges.",
+        "a later change needs merged; independents stay open.**",
+        "a later change needs merged; independents stay open, or stack under the stacked policy.**",
         TARGETS,
     ),
     (
         "a multi-pr resume merges a head with no enforced marker",
         PR_LOOP,
-        "with the `head_sha` the running notes recorded, **but only when its row's `status` is `enforced`** (written once step 4b passes);",
-        "with the `head_sha` the running notes recorded;",
+        "(open at the recorded `head_sha`), row `status` `enforced` |",
+        "(open at the recorded `head_sha`), row `status` set |",
         TARGETS,
     ),
     (

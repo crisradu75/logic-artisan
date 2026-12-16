@@ -119,12 +119,77 @@ def test_a_multi_pr_resume_merges_only_an_enforced_change() -> None:
     fixed its findings. A resume must not merge that head."""
     loop = _read(_PR_LOOP)
     step_1 = _between(loop, "1. **Resume check.**", "2. **Capture a real start timestamp**")
-    assert "**but only when its row's `status` is `enforced`**" in step_1
+    assert "| Archived, `OK resume open` (open at the recorded `head_sha`), row `status` `enforced` |" in step_1
     assert "**Never infer them fixed.**" in step_1
     assert "The reason is `findings lost on resume`: a change a later one needs merged is a Tier A halt" in step_1
     step_4b = _between(loop, "4b. **Validate the live spec set", "5. **Merge")
     assert "**Passing → write `status: enforced` to this change's row.**" in step_4b
     assert "`enforced` (step 4b passed)" in _read(_PR / "SKILL.md")
+
+
+# requirement: change-chains / Running a batch of OpenSpec changes in dependency order
+def test_a_multi_pr_resume_counts_done_only_a_merged_or_enforced_archived_change() -> None:
+    """An archived change is Done only on the chain check at the recorded head: merged, or open,
+    enforced and needed by nothing later. Every other result is not Done, a Tier A halt when a
+    later change needs it, and never step 2, which would propose a new change from the bare name."""
+    loop = _read(_PR_LOOP)
+    step_1 = _between(loop, "1. **Resume check.**", "2. **Capture a real start timestamp**")
+    assert "so a reused branch name cannot pass an older PR off as this one" in step_1
+    rows = [line for line in step_1.splitlines() if line.strip().startswith("| ")]
+    done = [r for r in rows if "Done: mark its task complete" in r]
+    assert len(done) == 2, done
+    assert done[0].strip().startswith("| Archived, `OK resume merged` (merged into `<base-branch>` at the recorded `head_sha`) |")
+    assert done[1].strip().startswith("| Archived, `OK resume open` (open at the recorded `head_sha`), row `status` `enforced` |")
+    assert "No later change needs it merged → Done" in done[1]
+    held = next(r for r in rows if "row `status` `open — rejected remedy held: <finding>`" in r)
+    assert rows.index(held) < rows.index(done[1]), "the held row must match before the enforced row"
+    assert "Not done" in held and "Tier A halt" in held
+    closed = next(r for r in rows if "Archived, `PR closed without merging`" in r)
+    assert "Tier A halt" in closed and "not done" in closed
+    outside = next(r for r in rows if "Archived, `merged at a head this run did not check`" in r)
+    assert "It does not count as merged" in outside and "Tier A halt" in outside
+    other = next(r for r in rows if "Archived, any other result" in r)
+    for wanted in ("`recorded PR not found` (reason `PR not found`)", "on exit 2", "Not done",
+                   "Tier A halt", "**Never step 2,** because spec-to-pr on an archived change would propose"):
+        assert wanted in other, wanted
+    assert rows[-1].strip().startswith("| Not archived, anything else | Step 2. |")
+    assert ("A change not yet archived is never Done, whatever its PR state, with one exception: "
+            "`OK resume merged`") in step_1
+
+
+# requirement: change-chains / Running a batch of OpenSpec changes in dependency order
+def test_a_held_rejected_remedy_is_recorded_reported_and_never_done() -> None:
+    loop = " ".join(_read(_PR_LOOP).split())
+    assert "write `status: open — rejected remedy held: <finding>` in its row" in loop
+    assert "Do not ask mid-chain unless a later change needs this one merged (then it is a Tier A halt, blocker (d))" in loop
+    assert "A row holding `open — rejected remedy held: <finding>` (step 3) keeps that status instead." in loop
+    assert "The one exception is an open rejected remedy, which is held for the final report instead" in loop
+    skill = " ".join(_read(_PR / "SKILL.md").split())
+    assert ("The one exception to filing an issue: an open rejected remedy, which is held for the final report "
+            "(change-loop step 3).") in skill
+    report = _read(_PR / "references" / "cleanup.md").split("\n5. ", 1)[1]
+    left_open = next(line for line in report.splitlines() if "**Left open**" in line)
+    assert "`open — rejected remedy held: <finding>`" in left_open
+    assert "**Closed without merging** — every change whose reason is `PR closed without merging`" in report
+
+
+# requirement: change-chains / Running a batch of OpenSpec changes in dependency order
+def test_both_resume_sites_give_the_one_reason_a_fresh_session_re_asks() -> None:
+    reason = "because the user's earlier gate answers, merge authorization included, covered only the earlier run."
+    skill = _between(_read(_PR / "SKILL.md"), "## Resume behavior", "## What this skill")
+    assert "A fresh session always re-asks the Phase 1 gate, " + reason in skill
+    loop = _read(_PR_LOOP).split("## Resume behavior", 1)[1]
+    assert "a fresh session always re-asks, " + reason in loop
+
+
+# requirement: change-chains / Running a batch of OpenSpec changes in dependency order
+def test_multi_pr_gives_the_hooks_reason_for_never_setting_allow_destructive_git() -> None:
+    """The override is read from the environment only (ask-destructive-git.py), so it holds for
+    the session and disarms every destructive-git check, not one command's."""
+    flat = " ".join(_read(_PR / "SKILL.md").split())
+    assert ("Never set `ALLOW_DESTRUCTIVE_GIT=1` to get past it either, because it works only from the "
+            "environment, so it holds for the whole session, and it disarms every destructive-git check") in flat
+    assert "for the whole command" not in flat
 
 
 # requirement: change-chains / An OpenSpec change chain merges only a later change's prerequisite, on the head it checked
