@@ -1,4 +1,4 @@
-Detail for items 6 and 7 of `SKILL.md`. Moved verbatim from `SKILL.md`; each item's ask-first rule is repeated there.
+Detail for items 6 and 7 of `SKILL.md`.
 
 ### 6. Retired ledgers — `cla.io/retro/`
 

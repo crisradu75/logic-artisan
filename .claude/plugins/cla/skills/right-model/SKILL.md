@@ -16,8 +16,8 @@ disable-model-invocation: true
 Recommend the cheapest model and effort likely to do a described task well, then optionally start
 it. Bias downward: "it will probably get this wrong on Sonnet" justifies escalating; "it would do a
 bit better on Opus" does not. **Quality floor, not a race to the bottom:** cost breaks ties only
-between tiers that would each meet the bar. If the task needs the escalated tier, recommend it.
-Redoing a hard task, or shipping a wrong answer, costs more than the tokens saved.
+between tiers that would each meet the bar, because redoing a task or shipping a wrong answer costs
+more than the tokens saved.
 
 ## Step 1: Get the task description
 
@@ -37,21 +37,17 @@ Judge five axes. "The domain sounds hard" is not one of them.
 Map to the cheapest tier that clears the bar:
 
 - **Cheapest** (small model, low effort) — narrow, mechanical, low-stakes, well-specified.
-- **Default** (mid-size model, medium effort) — most engineering work. Land here unless something
-  pushes you off it.
+- **Default** (mid-size model, medium effort) — most engineering work.
 - **Escalated** (largest model, high or above) — real ambiguity, design tradeoffs, hard-to-reverse
   or large-scope work where a shallow pass would ship a real bug.
-- **Long-form** — the model positioned for extended writing, when the task is about prose quality;
-  effort still matches the piece's real length and complexity.
+- **Long-form** — the model positioned for extended writing, when the task is about prose quality.
 - **Split** (plan on the largest model, execute on a mid-size one) — when deciding what to do is the
-  expensive part. Often missed; check the session actually offers such an alias.
+  expensive part, if the session offers such an alias.
 
-Take the live model roster from the `Agent` tool's `model` enum; a list written here goes stale.
-For effort, use what the session exposes and pick the lowest level the classification supports:
-
-- The scale runs past `high`, and `high` is often the default — "recommend high" may change nothing.
-- A level means different things on different models; calibrate to the model you recommend.
-- The top levels can overthink: more latency and tokens for a worse-shaped answer.
+Take the live model roster from the `Agent` tool's `model` enum, since a list written here goes
+stale. For effort, pick the lowest level the session exposes that the classification supports,
+calibrated to the model you recommend: `high` is often already the default, and the top levels
+can spend more latency and tokens on a worse-shaped answer.
 
 ## Step 3: Present the recommendation
 
@@ -67,10 +63,6 @@ change.** `spec-to-pr` routes every dispatched agent per
 `multi-pr` runs whole `spec-to-pr` runs; the helper agents `multi-pr` dispatches itself are never routed per that file.
 For those, escalating the session changes only the inline judgment moments
 (Propose authoring, a RETHINK or Critical-bearing FIX FIRST Review verdict). Check the actual file before citing it.
-
-**One expensive turn does not need a session change.** When one judgment or diagnosis is the hard
-part, an in-prompt reasoning keyword raises effort for that turn alone, if the session supports one.
-Check the real keyword in Claude Code's documentation before citing it; vague encouragement is inert. Wrong tool for a long unattended run.
 
 ## Step 4: Offer to start the task with those settings
 

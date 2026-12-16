@@ -8,8 +8,8 @@ disable-model-invocation: true
 
 # /cla:autopilot — finish a whole scope without supervision
 
-> **Copilot CLI support: degraded, untested.** See "On GitHub Copilot" below. Nobody has run that
-> path.
+> **Copilot CLI support: degraded, untested.** On Copilot, read `references/copilot.md` in this
+> skill's folder first. Nobody has run that path.
 
 Takes a scope (a plan, a list, a described goal) to done: every item merged or listed with why not.
 It builds nothing itself beyond trivial edits: `/cla:lite-pr` and `/cla:spec-to-pr` do each item,
@@ -26,10 +26,11 @@ and this skill owns the questions up front, the routing, the merging, the resume
 - **A choice nobody covered:** when it is reversible, take the option you would recommend, write it
   under `## Decisions made` in the run notes, and go on. When it is irreversible or costs money
   (deleting data, spending, a force push), skip that item and its dependents and ask at the end,
-  unless the user approved that exact action at the opening gate. This run never publishes a release
-  and never deploys; either one is listed for the user.
+  unless the user approved that exact action at the opening gate.
+- **No release or deploy:** both need a separate yes from the user, which the opening gate's merge
+  authorization does not give, so list either one for the user instead.
 - **Shared references, followed as written:** `<base-branch>` from `base-branch-resolution.md`,
-  commands per `bash-discipline.md`, delegation and untrusted text per `runtime-rules.md`, cost per
+  commands per `bash-discipline.md`, delegation, untrusted text and questions per `runtime-rules.md`, cost per
   `orchestration-economy.md`, all in `${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/`.
 
 ## 1. Read the scope
@@ -103,21 +104,19 @@ found on GitHub have no recorded head, so they are left open.
      item that has not run yet, named in the description its skill gets, so that item's review
      covers it. Once a branch has been reviewed, nothing unrelated is added to it.
 4. Record `branch`, `pr_number` and `head_sha` ("Record the head").
-5. Settle the review. A PR no sub-skill reviewed (`direct`, or one this skill opened itself) first
-   gets one review pass, sized by "Review sizing by risk" in
-   `${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/model-routing.md`:
-   `comment-analyzer` for a docs-only diff, `code-reviewer` otherwise, dispatched as `lite-pr`'s
-   Review phase says: `cla:` when the diff touches no protected area, `pr-review-toolkit:` when it
-   does or you are unsure. Then count the blocking findings still
-   open from the reviewers' own reports, as step 6 of `candidate-loop.md` does; for `spec-to-pr`,
-   its open and rejected-remedy findings count too. Record them in `deferred` and under
-   `## Deferred findings`. Fix blocking findings only, each shown to work as step 7 there
-   describes, then run `chain_check.py fix-pushed`. Minor findings go to `TODO.md`. Write
-   `review: clean` when no blocking finding is left open, else `review: unresolved` with the
-   reason; a resume depends on it. A reviewer's `no diff reviewed` is a failed dispatch, not a
-   review with no findings. Where one still stands after the retry, or a dispatched reviewer did not
-   return at all (a reviewer shortfall), here or in a sub-skill's report,
-   the PR was not reviewed, so write `review: unresolved`.
+5. Settle the review as steps 6 and 7 of `candidate-loop.md` do: count the blocking findings
+   still open from the reviewers' own reports (for `spec-to-pr`, its open and rejected-remedy
+   findings too), record them in `deferred` and under `## Deferred findings`, fix blocking findings
+   only, each shown to work, then run `chain_check.py fix-pushed` ("Record the head" in
+   `chain-merge.md`). Minor findings go to `TODO.md`. A PR no sub-skill reviewed (`direct`, or one
+   this skill opened itself) first gets one review pass, sized by "Review sizing by risk" in
+   `${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/model-routing.md`: `comment-analyzer` for a
+   docs-only diff, `code-reviewer` otherwise, `cla:` when the diff touches no protected area,
+   `pr-review-toolkit:` when it does or you are unsure. Write `review: clean` when no blocking
+   finding is left open, else `review: unresolved` with the reason; a resume depends on it. Where a
+   reviewer's `no diff reviewed` still stands after the retry, or a dispatched reviewer did not
+   return at all (a reviewer shortfall), here or in a sub-skill's report, the PR was not reviewed,
+   so write `review: unresolved`.
 6. Merge it through "Pre-merge checks" to "If `gh pr merge` exits non-zero" in `chain-merge.md`,
    with one exception: the test gate below replaces its step 3. Every other check there applies as
    written.
@@ -135,13 +134,14 @@ Take the first line that matches the PR's whole diff:
 | Has targeted tests: the test files it added or edited, plus those that import or read a path it changed | smoke, then those tests |
 | Anything else: no targeted test exists, or you cannot tell which tests cover it | the full run |
 
-A gate with nothing to run is not a pass, and when in doubt run the full suite. Red → do not merge.
+A gate with nothing to run is not a pass. Red → do not merge.
 A `direct` PR takes the same table. Write what ran beside the row's status. While iterating on a
 fix, run only the targeted tests.
 
 **Two fix rounds per item, at most**, counting review findings and a red gate together. Stop after
-the first if the same failure comes back. **A PR with an unfixed blocking finding is never merged:**
-it stays open, with the reason in its row, and its dependents are skipped. A conflicting PR is left
+the first if the same failure comes back. **A PR with an unfixed blocking finding is never merged,
+because this run merges unattended and the defect would ship with nobody having accepted it:** it stays open, with the
+reason in its row, and its dependents are skipped. A conflicting PR is left
 open too, not rebased.
 
 **Before marking any PR not merged**, whatever the reason, check what it really changes, as step 8a
@@ -179,15 +179,3 @@ of section 4.
 4. Report: done or not done; each item as merged (with its PR) or not merged (with why); the final
    run's result; every decision taken without asking; deferred findings; left-over branches; and the
    open questions, irreversible steps first. No release, no deploy.
-
-## On GitHub Copilot
-
-The same loop, degraded, and say so in the opening gate:
-
-- No nested skills: read `${CLAUDE_PLUGIN_ROOT}/skills/lite-pr/SKILL.md` or
-  `${CLAUDE_PLUGIN_ROOT}/skills/spec-to-pr/SKILL.md` and follow it inline.
-- No subagents: everything runs in sequence, and the session reviews its own diff. That is weaker
-  than an independent reviewer; the end report says each review was a self-review.
-- It may stop between items. The user says "continue", and the run notes say where it was.
-- Ask questions in ordinary conversation. `${CLAUDE_PLUGIN_ROOT}` is not set there: it is the folder
-  two levels above this skill's own.

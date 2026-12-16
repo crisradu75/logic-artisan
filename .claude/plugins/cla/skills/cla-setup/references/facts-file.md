@@ -1,4 +1,4 @@
-Detail for the start of Part 2 of `SKILL.md`: where a fact goes, what `cla.io/project-facts.md` holds, and the terminology file. Moved verbatim from `SKILL.md`.
+Detail for the start of Part 2 of `SKILL.md`: where a fact goes, what `cla.io/project-facts.md` holds, and the terminology file.
 
 ### Where a fact goes
 

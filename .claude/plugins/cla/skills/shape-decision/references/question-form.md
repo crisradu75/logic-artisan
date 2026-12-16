@@ -37,9 +37,11 @@ Do not recommend a shortcut or heuristic that half meets the stated need: the ga
 
 When a cleaner option becomes possible mid-session (for example, a capability an earlier answer unlocked), offer it even if it was not in the original set.
 
-## Why not `AskUserQuestion`
+## Asked in plain text
 
-Do not use the `AskUserQuestion` tool. Its four-option cap and short label slots cannot carry the Pros, Cons and recommendation rationale this form needs.
+Every skill asks in plain text (the question rule in the plugin's shared `runtime-rules.md` §6). Here
+it also matters for the form: the `AskUserQuestion` tool's four-option cap and short label slots
+cannot carry the Pros, Cons and recommendation rationale.
 
 ## Reading answers
 

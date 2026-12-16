@@ -39,4 +39,4 @@ Under 40 lines: the window, then the 2–4 patterns that would change the loop, 
 
 ## Apply
 
-Apply only the numbers the user picks. Never edit `openspec/**` or a script. The plugin is writable only when `${CLAUDE_PLUGIN_ROOT}` is inside `git rev-parse --show-toplevel`; otherwise send the edits to `/cla:report-upstream`.
+Apply only the numbers the user picks. Edits go to skill prose only, never to `openspec/**` or a script, because specs and scripts have their own proof checks this retro does not run. The plugin is writable only when `${CLAUDE_PLUGIN_ROOT}` is inside `git rev-parse --show-toplevel`; otherwise send the edits to `/cla:report-upstream`.

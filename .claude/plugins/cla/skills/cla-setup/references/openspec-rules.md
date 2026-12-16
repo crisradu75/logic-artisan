@@ -1,4 +1,4 @@
-Detail for item 5 of `SKILL.md`. Moved verbatim from `SKILL.md`; the item's start-of-step rules are repeated there.
+Detail for item 5 of `SKILL.md`.
 
 ### 5. OpenSpec authoring rules — `openspec/config.yaml`
 

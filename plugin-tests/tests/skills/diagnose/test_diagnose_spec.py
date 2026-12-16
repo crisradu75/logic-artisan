@@ -30,8 +30,7 @@ def test_the_loop_is_built_and_confirmed_before_any_hypothesis_and_its_absence_s
     text = _flat()
     assert "one command reproduces the failure and exits non-zero" in text
     assert "exits zero against a known-good state" in text
-    assert "No buildable loop is a stop, not a licence to proceed." in text
-    assert "say what you tried, and hand back" in text
+    assert "With no buildable loop, edit nothing: report what you tried and hand back" in text
     assert "the loop's output matches the reported symptom in specifics" in text
     _order(text, "## Phase 1 — a deterministic pass/fail loop", "## Phase 2 — reproduce, and confirm",
            "## Phase 3 — rank falsifiable hypotheses, before touching anything")
@@ -41,7 +40,7 @@ def test_the_loop_is_built_and_confirmed_before_any_hypothesis_and_its_absence_s
 def test_hypotheses_are_ranked_falsifiable_and_pruned_only_by_a_present_user():
     text = _flat()
     assert "Write 3–5 hypotheses" in text and "**what would prove it wrong**" in text
-    assert "Not before an `Edit`. Not after." in text
+    assert "**Done when:** before the first `Edit`, the list exists in writing" in text
     assert "**The discriminator is whether an invoker is present to answer, not which skill called**" in text
     assert "**Attended** — show the ranked list and let the user prune it" in text
     assert "**Unattended** — proceed on the top hypothesis without asking. Write the full ranked list into the report" in text
@@ -80,7 +79,7 @@ def test_the_skill_and_the_ship_scan_name_every_home_of_the_tag():
     """Regression: both once said the pattern lives in two files, missing the guard hook that also
     searches for it, so a rename following that prose left the hook checking nothing."""
     skill, ship = _flat(), _flat(_SHIP)
-    assert "**The tag pattern lives in three files, and a rename must touch all three.**" in skill
+    assert "**The tag pattern lives in three files, and a rename must touch all three:**" in skill
     for text in (skill, ship):
         assert "${CLAUDE_PLUGIN_ROOT}/hooks/ask-staged-debug-tag.py" in text
     assert "skills/diagnose/SKILL.md` Phase 6 and in the guard hook" in ship

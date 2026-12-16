@@ -601,6 +601,15 @@ script exists.
   `plugin-tests/tests/consistency/test_ledger_dir_agrees.py` checks that the writer and the
   aggregator resolve the same directory when run from a subdirectory of the repo.
 
+- **`/cla:diagnose`'s debug tag (`DEBUG-` plus four hex characters, in brackets) lives in three
+  files kept in lockstep:** the
+  skill's Phase 6, where the run greps for leftovers; Ship's scan in
+  `skills/_shared/references/ship.md` §2a, which runs the same grep at the commit choke point so a
+  tag leaked by an interrupted run is still caught; and the guard hook `ask-staged-debug-tag.py`,
+  which asks before a commit that stages one. A rename that misses one leaves it searching for a
+  string nothing writes: it passes and checks nothing. `test_diagnose_spec.py` and
+  `test_ask_staged_debug_tag.py` check that all three agree.
+
 - **`CLAUDE.md` holds the rules; read it before a change.** The layout, the script table and the
   guard reference are below, and the evidence behind each rule is in [docs/evidence.md](docs/evidence.md). Deferred work goes
   in GitHub issues. A root `TODO.md` is not a backlog: `/cla:spec-to-pr`'s Handoff writes leftover

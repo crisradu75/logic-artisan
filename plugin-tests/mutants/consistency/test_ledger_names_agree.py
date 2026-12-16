@@ -103,8 +103,8 @@ MUTANTS = [
         # writer would refuse at the end of every such run.
         "a skill's prose writes a retired ledger again",
         FEEDBACK_SKILL,
-        "## What this skill deliberately does not do\n",
-        "## What this skill deliberately does not do\n\n`log_run.py feedback-runs.jsonl`\n",
+        "## Phase 3 — Report & hand off\n",
+        "## Phase 3 — Report & hand off\n\n`log_run.py feedback-runs.jsonl`\n",
         TARGETS,
     ),
     (

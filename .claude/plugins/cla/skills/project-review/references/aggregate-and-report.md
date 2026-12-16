@@ -1,8 +1,6 @@
 # Project Review — Snapshot, Aggregation and Report Template
 
-**Mandatory read** for Step 1 (before building the Project Snapshot) and Step 3 (before printing the
-report). `SKILL.md` keeps only the verdict rubric inline; this file is
-the full recipe for everything else in those two steps.
+The recipe for Step 1 and Step 3; the verdict rubric stays in `SKILL.md`.
 
 ## Step 1 — Project Snapshot template
 
@@ -19,17 +17,15 @@ Active OpenSpec changes: {count from ls openspec/changes/ excluding archive/}   
 Build: {PASS/FAIL}   Lint: {PASS/FAIL}   Tests: {PASS/FAIL}
 ```
 
-This snapshot + the Baseline Facts table (`references/baseline-checks.md`) = the complete brief
-every agent receives. Do NOT read full file contents to paste into agent prompts — agents read
-specific files themselves.
+Agents read specific files themselves, so the snapshot names paths rather than quoting files.
 
-## Step 3 — Aggregate and report (full recipe)
+## Step 3 — Aggregate and report
 
 Wait for all five agents. Then:
 
 1. **Deduplicate:** If two agents found the same gap, keep the more specific version.
 2. **Merge mechanical + qualitative:** Combine FAIL items from Step 0 with agent findings. Build/lint/test FAILs count as gaps in Validation or Architecture.
-3. **Compute verdict:** per the rubric table in `SKILL.md` Step 3 (kept inline there — the correctness-gating thresholds).
+3. **Compute verdict:** per the rubric table in `SKILL.md` Step 3.
 4. **Extract top recommendations:** the 3-5 highest-impact gaps, prioritized by: core-flow impact (the product's primary user path), real breakage risk (broken build, corrupted core calculations, missing translations, tenant-isolation holes) over aesthetics, and actionability.
 
 Print the full report:
@@ -66,7 +62,5 @@ Print the full report:
 (repeat for all five dimensions)
 ```
 
-Write each finding in a line or two. The report should be scannable in one screen.
-
-This skill persists no state. The report is the output; to compare a run against the
-last one, read the prior report.
+Write each finding in a line or two. The report should be scannable in one screen. To compare a
+run against the last one, read the prior report.

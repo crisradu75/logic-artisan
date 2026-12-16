@@ -48,23 +48,18 @@ dst="$(git rev-parse --git-path hooks)/pre-push"
 if [ ! -L "$dst" ] && sed -n 2p "$dst" | grep -q '^# CLA guard: refuse a push'; then cp "${CLAUDE_PLUGIN_ROOT}/hooks/git/pre-push" "$dst" && chmod +x "$dst" && echo "replaced: $dst"; else echo "not replaced (not a CLA copy): $dst"; fi
 ```
 
-The plugin itself (`SKILL.md` bodies, agents, hooks) arrives with the install and is never touched
-here: it is a read-only cache.
-
 **Resolving `${CLAUDE_PLUGIN_ROOT}`.** A `references/` file opened with `Read` carries this
 placeholder literally, and Bash does not expand it: an unset variable runs the command against
 `/skills/...`. Replace it first with this skill's `Base directory` minus `/skills/<name>`, or with
 the absolute path of any plugin file you have read, cut at `.../plugins/cla`.
 If neither works, say so and stop. Detail: `${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/plugin-root.md`.
 
-**Step detail lives in `references/`.** Items 5, 6, 7, 7a, 9 to 12, "Where a fact goes" and "The spec
-map scaffold" are stubs here: each states what the step does and when it asks, and names the reference
-to **read before running the step**. The never-clobber contract below applies to every step, including
-those.
+**Step detail lives in `references/`.** Items 5, 6, 7, 7a, 9 to 12, "Where a fact goes" and "The
+spec map scaffold" each name the reference to read before running the step.
 
 ## Repo-root resolution
 
-Resolve the repo root ONCE and read and write everything relative to it:
+Resolve the repo root once and read and write everything relative to it:
 
 ```bash
 ROOT="$(git rev-parse --show-toplevel)"
@@ -78,12 +73,11 @@ The first step of every run, before item 1. `setup_guard.py` records the files t
 leave alone: the instruction files (`CLAUDE.md`, `AGENTS.md`, `CLAUDE.local.md`), the settings files
 (`.claude/settings*.json`), the repo's own `.claude/rules/*.md`, an existing `notes.md`, the
 machine-read `*.local.md` files, the terminology file and the overlays. Write the snapshot to a new
-file in the session scratchpad. With no scratchpad, use a folder the repo gitignores (run
-`git check-ignore -q` on it first). With neither, make a fresh temp folder outside the repo,
+file in the session scratchpad; with none, make a fresh temp folder outside the repo,
 `d="$(mktemp -d "${TMPDIR:-/tmp}/cla-setup.XXXXXX")"`, and pass `--out "$d/snapshot.json"` (in Git
-Bash on Windows, as a native path through `cygpath -w`). Write it nowhere else: the script refuses a
-path in the repo that git does not ignore, a path inside `.git/`, a symlink, a folder that does not
-exist, and any existing file that is not an earlier snapshot.
+Bash on Windows, as a native path through `cygpath -w`). The script refuses a repo path git does not
+ignore, a path inside `.git/`, a symlink, a missing folder and any existing file that is not an
+earlier snapshot.
 
 ```bash
 : "${ROOT:?ROOT unset: set it with the repo-root step at the top of this skill first}"
@@ -96,26 +90,34 @@ stop, since nothing is written yet and the run's promises could not be checked a
 
 ## Never-clobber contract
 
-- **Skip anything that exists — via a guarded idiom, never a bare redirect.** For every directory and
-  seed file in Part 1 (the rules file of item 7a is the one exception, replaced whole), check existence FIRST; if present, skip it untouched (no truncate, no
-  overwrite, no re-seed, no merge) and report `exists (skipped)`.
-- **The guard is load-bearing.** A bare `> "$f"` or `cat > "$f"` truncates an existing file and defeats
-  the never-clobber contract. ALWAYS guard with `if [ -e "$f" ]`. Every pinned idiom echoes its outcome, so the
-  per-target report below needs no second command:
+The repo's existing files are the user's: this skill creates what is missing and changes nothing
+that exists without the user's yes. The contract applies to every step, including those whose
+detail lives in `references/`.
+
+- **Skip anything that exists.** For every directory and seed file in Part 1 (the rules file of item
+  7a is the one exception, replaced whole), check existence first; if present, leave it untouched
+  (no truncate, overwrite, re-seed or merge) and report `exists (skipped)`. A `.jsonl` with history
+  or a filled `notes.md` is skipped even though the seed content differs, so a partly set-up repo
+  ends fully set up with every pre-existing piece byte-for-byte unchanged.
+- **Guard every seed write with `[ -e ]`, because a bare `>` or `cat >` truncates an existing
+  file.** Each pinned idiom echoes its outcome, so the per-target report needs no second command:
   - directory → `if [ -e "$dir" ]; then echo "exists (skipped): $dir"; else mkdir -p "$dir"; echo "created: $dir"; fi`
   - 0-byte ledger → `if [ -e "$f" ]; then echo "exists (skipped): $f"; else : > "$f"; echo "created: $f"; fi`
   - seed file with content → `if [ -e "$f" ]; then echo "exists (skipped): $f"; else cat > "$f" <<'EOF'` … `EOF`, then `echo "created: $f"; fi`
-- **Create only what is missing.** A partly set-up repo ends fully set up with every pre-existing
-  piece byte-for-byte unchanged, the rules file aside: a `.jsonl` with history or a filled
-  `notes.md` is ALWAYS skipped, even though the seed content differs.
 - **A change to an existing file needs the user's yes, every time**; each item says where it asks.
   The unasked writes are item 7's appended `.gitignore` line and item 7a's rules file, which the
   plugin owns whole and replaces on every run.
-- **Overlays are optional, and this skill never creates one.** `cla.io/overlays/<skill>.md` holds a
-  repo's skill-specific rules when it has some; a skill without one runs on its generic procedure
-  and `cla.io/project-facts.md`.
-- **Report `created` vs `exists (skipped)` per target**, so a re-run is transparently a no-op. The
-  rules file reports `created`, `replaced` or `unchanged` instead.
+- **Every write target is repo content.** The installed plugin (`SKILL.md` bodies, agents, hooks)
+  is a read-only, version-keyed cache, so a target that resolves inside it is reported as a
+  migration recommendation, never written.
+- **Files this skill never changes:** `CLAUDE.md` and `AGENTS.md`, because the repo's rules stay in
+  its instruction files and the rules file of item 7a is the plugin's own; `.claude-plugin/plugin.json`
+  and `.claude/settings*.json`, which are per-repo manual onboarding steps.
+- **Overlays are optional, and this skill never creates one or writes a fact into one.**
+  `cla.io/overlays/<skill>.md` holds a repo's skill-specific rules when it has some; a skill without
+  one runs on its generic procedure and `cla.io/project-facts.md`.
+- **Report `created` vs `exists (skipped)` per target**, so a re-run is visibly a no-op. The rules
+  file reports `created`, `replaced` or `unchanged` instead.
 
 ## Part 1 — Structure
 
@@ -131,10 +133,9 @@ for dir in decisions feedback retro lessons-learned; do
 done
 ```
 
-`cla.io/decisions/` gets no seed file — an empty dir is the correct initial state (it holds ad-hoc
-shaped-decision `.md` files created by `shape-decision`/`multi-spec`).
+`cla.io/decisions/` gets no seed file: `shape-decision` and `multi-spec` add its files.
 
-### 2. Retro ledger (0-byte — an empty file is a valid empty JSONL ledger; NO `[]` or placeholder line)
+### 2. Retro ledger (0 bytes: an empty file is a valid empty JSONL ledger, so no `[]` or placeholder line)
 
 ```bash
 # The one ledger lib/log_run.py accepts; /cla:spec-to-pr-retro reads it.
@@ -173,10 +174,10 @@ echo "created: $f"; fi
 Seeds or compares the OpenSpec `rules:` block through `scripts/seed_openspec_rules.py`. An existing
 `config.yaml` or `config.yml` stays **byte-identical** unless the user says yes to the exact `+` and `-`
 lines the script lists; `openspec/` absent → create nothing. A non-zero exit, or output with no
-`openspec/...:` status line, means the config was not checked: say so, never call the rules current.
-**Read `references/openspec-rules.md` first** for the cases, the version check, the script call and the
-quoting rule. If item 13 records a `scenario` test-proof choice or a `lean` change budget, re-run the
-item 5 script after the facts file is written.
+`openspec/...:` status line, means the config was not checked: say so, and do not call the rules
+current, since nothing compared them. **Read `references/openspec-rules.md` first** for the cases,
+the version check, the script call and the quoting rule. If item 13 records a `scenario` test-proof
+choice or a `lean` change budget, re-run the item 5 script after the facts file is written.
 
 ### 6. Retired ledgers — `cla.io/retro/`
 
@@ -194,9 +195,9 @@ listed paths only on the user's explicit yes. Nothing is committed. **Read the s
 
 The plugin owns this file whole: it is rendered from `_shared/references` sources and replaced with no
 prompt whenever it differs (report `created`, `replaced` or `unchanged`). A failure prints `NOT written`
-with the reason and stops only this block; carry on with item 8. This skill never touches `CLAUDE.md`
-or `AGENTS.md`. **Read `references/economy-rules-block.md` first** for the block; the sources and the
-checks before writing are in the header of `scripts/render_economy_rules.py`, which it runs.
+with the reason and stops only this block; carry on with item 8. **Read
+`references/economy-rules-block.md` first** for the block; the sources and the checks before writing
+are in the header of `scripts/render_economy_rules.py`, which it runs.
 
 ## Part 2 — Facts
 
@@ -204,10 +205,10 @@ checks before writing are in the header of `scripts/render_economy_rules.py`, wh
 
 `cla.io/project-facts.md` holds the repo's facts (commands, paths, ports, env files); an optional
 `cla.io/overlays/<skill>.md` holds only that skill's own rules; a dated incident's story goes to
-`cla.io/lessons-learned/`; machine-read `*.local.md` files are never reshaped here. **Read
-`references/facts-file.md` first** for the section list of the facts file, the exact `Test proof`,
-`Full gate` and `Spec map` line forms, and the terminology file. Keep the facts file terse: one fact
-per line, under its `##` section.
+`cla.io/lessons-learned/`; machine-read `*.local.md` files are never reshaped here, because guards
+and skills parse them. **Read `references/facts-file.md` first** for the section list of the facts
+file, the exact `Test proof`, `Full gate` and `Spec map` line forms, and the terminology file. Keep
+the facts file terse: one fact per line, under its `##` section.
 
 ### The spec map scaffold
 
@@ -219,13 +220,11 @@ first** for the recommended path, what goes in the file and the scaffold text.
 
 ### 8. Read the repo
 
-Read whatever this repo actually has — do not assume any particular stack. Typical sources: the
-workspace manifest, the root package/build manifest and its scripts, lint/test config, per-member
-manifests, dev-server configs for ports, `.env.example` files, the root guidance docs (every instruction file that
-exists, `CLAUDE.md` and `AGENTS.md`; see `${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/instruction-files.md`)
-and any per-subapp guidance docs, `README.md`, and `openspec/specs/**` if the repo uses
-OpenSpec. This is deliberately an LLM read-and-reason pass, not a stack-specific parser — that is what
-makes it portable.
+Read whatever this repo has, and assume no stack: the workspace manifest, the root package or build
+manifest and its scripts, lint and test config, per-member manifests, dev-server configs for ports,
+`.env.example` files, every root instruction file that exists (`CLAUDE.md` and `AGENTS.md`; see
+`${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/instruction-files.md`) and any per-subapp guidance
+docs, `README.md`, and `openspec/specs/**` if the repo uses OpenSpec.
 
 ### 9. Read the existing state
 
@@ -244,16 +243,14 @@ legacy-location overlay (never edited), and the Test proof line. Detail in
 ### 11. Optionally reconcile `cla.io/terminology.md`
 
 If the file exists, draft merges for near-duplicate or conflicting terms; absent file or no issues:
-skip silently. Detail in `references/overlay-reconcile.md`.
+skip silently. This skill writes no new entry. Detail in `references/overlay-reconcile.md`.
 
 ### 12. Propose new `project-tokens.local.md` entries
 
 Only in the plugin's source repo, which holds `plugin-tests/scripts/check_no_project_tokens.py`;
-nothing reads the list anywhere else, so skip silently there.
-
-Draft additions for new distinctive compound repo-specific tokens only, never generic words; grep the
-plugin tree for each candidate first. Detail in
-`references/overlay-reconcile.md`.
+nothing reads the list anywhere else, so skip silently there. Draft additions for new distinctive
+compound repo-specific tokens only, never generic words, and grep the plugin tree for each candidate
+first. Detail in `references/overlay-reconcile.md`.
 
 ### 13. Confirm, write, check
 
@@ -277,11 +274,10 @@ Show the user, in order:
 
 Ask for a yes, in plain text, before writing anything; on a request for
 changes, revise and ask again rather than applying part of it. On yes, write each confirmed file
-with `Write`/`Edit` and delete each confirmed overlay with `rm --`. **Every target must be repo
-content** — `cla.io/**`, or the spec map path the user chose in "The spec map scaffold". A target that resolves inside the plugin tree is reported as a migration
-recommendation, never written. A declined proposal leaves its file untouched. Note each protected
-file a yes covers (a `*.local.md` file, the terminology file, an overlay): the post-run check takes
-it as `--approved`.
+with `Write`/`Edit` and delete each confirmed overlay with `rm --`, at repo targets only (`cla.io/**`,
+or the spec map path the user chose). A declined proposal leaves its file untouched. Note each
+protected file a yes covers (a `*.local.md` file, the terminology file, an overlay): the post-run
+check takes it as `--approved`.
 
 **Then run the staleness checker against what was just written:**
 
@@ -289,11 +285,12 @@ it as `--approved`.
 python3 "${CLAUDE_PLUGIN_ROOT}/skills/cla-setup/scripts/check_fact_paths.py"
 ```
 
-It MUST exit 0. Exit 1 names each stale path: fix every one and re-run. A path containing a
+It should exit 0. Exit 1 names each stale path: fix every one and re-run. A path containing a
 placeholder (`{...}` or `<...>`) is never checked, so write an example path with one. A line that
-says `found at <path>` means the path exists only deeper in the tree: it is likely such an example. Exit 2 means it could not
-look (stderr says why): fix that, and never read a 2 as a pass. Nothing in the plugin runs it
-again; a repo that wants it standing wires it into its own gate.
+says `found at <path>` means the path exists only deeper in the tree: it is likely such an example.
+Exit 2 means it could not look (stderr says why): fix that, and do not read a 2 as a pass, since
+nothing was checked. Nothing in the plugin runs it again; a repo that wants it standing wires it
+into its own gate.
 
 ## Post-run check — the protected files
 
@@ -314,10 +311,10 @@ overlay or a new terminology file: the script reports those whatever `--approved
 - Exit 0: report its first line, which names each approved change.
 - Exit 1: the run is not clean. Report the first line and every line after it: each `PROBLEM` line
   (it names the file and whether it was changed, created or deleted) and each `UNCHECKED` line (a
-  file it could not read); never call the run clean, and leave the files as they are for the user
+  file it could not read). Do not call the run clean, and leave the files as they are for the user
   to judge.
-- Exit 2: say the check could not run, with its first line and every line after it,
-  and never treat that exit as a pass.
+- Exit 2: say the check could not run, with its first line and every line after it; it is not a
+  pass, since nothing was compared.
 
 Then, whatever the exit, clean up before the Report: `rm -f -- "<snapshot file>"`, and with the
 temp-folder fallback also `rmdir -- "$d"`.
@@ -328,17 +325,3 @@ One summary at the end, item by item: each target's outcome in the words its ite
 overlay's lines and where they went (kept, facts file, lessons log, dropped), every declined
 proposal, the checker's exit code with every stale path it named, every legacy-location
 recommendation, and the post-run check's first line with every line after it.
-
-## Non-goals
-
-- Does **NOT** create, read, or modify `.claude-plugin/plugin.json` or `.claude/settings*.json` —
-  per-repo manual onboarding steps.
-- Does **NOT** touch any plugin file (a `SKILL.md`, an agent, a hook). The plugin tree is a read-only
-  cache.
-- Does **NOT** create overlays, and never writes a fact into one.
-- Does **NOT** touch `CLAUDE.md` or `AGENTS.md`: the economy rules file of item 7a is the plugin's own file, and
-  the repo's rules stay in its instruction files.
-- Does **NOT** write anything in Part 2 without the user's yes.
-- Does **NOT** parse a stack-specific config format with a hardcoded parser — it reads and reasons
-  about whatever this repo actually has.
-- Does **NOT** author `cla.io/terminology.md` entries — only item 11's reconciliation.

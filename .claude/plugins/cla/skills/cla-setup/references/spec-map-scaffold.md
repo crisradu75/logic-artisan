@@ -1,4 +1,4 @@
-Detail for "The spec map scaffold" in `SKILL.md`. Moved verbatim from `SKILL.md`.
+Detail for "The spec map scaffold" in `SKILL.md`.
 
 ### The spec map scaffold
 
