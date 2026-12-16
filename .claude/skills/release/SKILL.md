@@ -2,7 +2,7 @@
 name: release
 description: "Cut a new release of the cla plugin: verify the preconditions (on the default branch, clean tree, green test suite, work already reviewed and merged), bump the version in the two plugin manifests, the two marketplace catalog refs, and the CLAUDE.md release line in one commit on a release PR, cut the tag on that PR's head commit with `claude plugin tag`, then merge the PR with a merge commit. Refuses rather than guesses when a precondition fails, and never moves a tag that has already been published. Triggers on /release or natural language like 'cut a release', 'publish a new version', 'tag a version', 'ship the plugin', 'bump the plugin version'."
 argument-hint: "[major|minor|patch|<explicit version>] (default: ask)"
-allowed-tools: Bash, Read, Edit, Grep, Glob, AskUserQuestion
+allowed-tools: Bash, Read, Edit, Grep, Glob
 ---
 
 # /release — publish a new version of the plugin
@@ -77,8 +77,8 @@ version, propose that. Otherwise propose the bump the changes call for:
 - **minor** — a skill added or removed, a new guard, a restructure consumers will notice.
 - **major** — a change that breaks a consuming repo's existing usage.
 
-**This is the release's one `AskUserQuestion`.** Call it one time, before any file is
-edited, any branch is made or anything is pushed. It shows:
+**This is the release's one question.** Ask it once, in plain text, before any file is
+edited, any branch is made or anything is pushed, and end the message there. It shows:
 
 - the proposed version, with the patch, minor and major alternatives as the other options, and a
   last option "Don't release";
@@ -89,7 +89,7 @@ edited, any branch is made or anything is pushed. It shows:
 Choosing a version approves the release at that version. "Don't release", or any other answer,
 stops: nothing is edited,
 branched, pushed, merged or tagged. Once a version is chosen, Step 3 and Step 4 run without another
-`AskUserQuestion`. One more prompt can still come, from a guard: `ask-destructive-git` asks the user
+question. One more prompt can still come, from a guard: `ask-destructive-git` asks the user
 before Step 4's `gh pr merge` unless `ALLOW_PR_MERGE=1` prefixes it (a `/cla:multi-*` chain sets it).
 Step 4 says what to do on a no.
 

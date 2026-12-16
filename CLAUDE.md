@@ -75,12 +75,8 @@ pytest plugin-tests/sweep                        # the docs sweep: occasional, n
   Some test folders skip themselves entirely, so the only sign one didn't run is a higher skip
   count. Re-check whenever you change which tests the command runs.
 - `pytest-xdist` is the one test-only dependency. Without it, use the serial form.
-- **When a mutation batch is run, `mutate.py` stays serial.** It reads pytest's exit code to tell
-  whether a planted bug was caught. Put speed flags like `-n` on the command line, never in
-  pytest's `addopts` setting, which every run picks up, `mutate.py`'s included.
-- **When a mutation batch is run, never run `mutate.py` while a review agent reads the same tree.** It edits real files and puts
-  them back afterwards; an agent reading mid-run sees a broken file while `git status` shows
-  nothing. Run one after the other, or run `mutate.py` in a copy.
+- The rules for running a mutation batch, including why `-n` stays out of pytest's `addopts`, are
+  in DEVELOPER-GUIDE §11, "Running a mutation batch".
 
 ## Where things go
 
@@ -138,39 +134,25 @@ A prose edit here ships like code, and nothing compiles it. Each check comes fro
    A rate or score compared across variants uses the same inputs and the same judge on both
    sides. A figure from another input set or judge is not a comparison.
 4. **Fixing a defect a review found?** For a fix to a blocking finding
-   (`.claude/plugins/cla/skills/_shared/references/blocking-findings.md`), or a guard-hook rewrite:
-   Break the fix and confirm a test fails, then restore it. Do
-   this by hand, once per such fix. That is the whole floor. Any other fix needs only a test that
-   fails without it. **A mutation batch is opt-in** (owner
-   decision, 2026-10-14): run `python3 plugin-tests/mutate.py <batch.py>` (a batch is a Python file
-   whose `MUTANTS` list holds small deliberate bugs) only when the owner asks for it, or when a
-   guard hook, a file under `.claude/plugins/cla/hooks/`, is rewritten. A checker or a guard test
-   does not trigger one. When a batch is run, run it once per PR, over the changed lines, after the
-   last fix. Check the function's other return paths too: fixing one often breaks another.
+   (`.claude/plugins/cla/skills/_shared/references/blocking-findings.md`) or a guard-hook rewrite,
+   by hand and once per such fix: Break the fix and confirm a test fails, then restore it. That is
+   the whole floor. Any other fix needs only a test that fails without it. Check the function's
+   other return paths too: fixing one often breaks another. **A mutation batch is opt-in** (owner
+   decision, 2026-10-14): run one only when the owner asks for it, or when a guard hook, a file
+   under `.claude/plugins/cla/hooks/`, is rewritten. A checker or a guard test does not trigger
+   one. How to run one: DEVELOPER-GUIDE §11, "Running a mutation batch".
 5. **Changed a function's signature?** Grep for its callers across the whole repo and fix them in
    the same edit. The folder you are working in is not the whole blast radius.
-
-- **When a batch is run, a clean mutation run (every planted bug caught) is not a reason to stop.** Plant bugs in
-  every guard or checker line the PR changed, not only the line a fix meant to fix.
-- **When a batch is run, a KILLED mutant is not a pass until you read the test that killed it.** A test built on a wrong
-  belief catches planted bugs just as reliably. Worst when the planted bug is a simpler form of the
-  code. If the simpler code is actually right, the test is protecting the bug. Rule:
-  `.claude/plugins/cla/skills/_shared/references/test-quality-gates.md`, "How planting goes
-  wrong".
-- **When a batch is run, a SURVIVOR is not automatically a finding.** Some planted bugs make no visible difference while
-  the files are correct. If no correct file can tell the real check from the broken one, add a bad
-  input file instead of breaking the check. Never leave a planted bug no test can catch in a batch.
 
 **Weigh cost against value before every check, review round or fix** (owner decision 2026-11-18).
 If a step costs more than it can plausibly catch, skip it and say why in one line; when the call is
 close, ask. Fix only blocking findings (`blocking-findings.md`); close the rest with a one-line reason
-instead of coding them. A green or killed result is not re-run: a mutant already checked by hand is
-not planted again, and a second review round runs only when a fix touched a guard's decision logic.
+instead of coding them. A green or killed result is not re-run, except to test for a flake, which
+then gets fixed. A mutant already checked by hand is not planted again, and a second review round
+runs only when a fix touched a guard's decision logic.
 
-**Match the checking to the change, and run each gate once.** The five checks are sized for a fix
-or a new component. A small addition to something already built and tested does not need them. A
-green run is not more true for being repeated: re-run only to test for a flake, and then fix the
-flake.
+**Match the checking to the change.** The five checks are sized for a fix or a new component. A
+small addition to something already built and tested does not need them.
 
 | | run |
 |---|---|

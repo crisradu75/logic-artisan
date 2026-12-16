@@ -41,7 +41,13 @@ that needs it cannot run, which reads as CLA being broken.
 | **OpenSpec** — the `opsx:*` / `openspec-*` skills **and** the `openspec` CLI | `spec-to-pr`, `multi-spec`, `multi-pr`, `review-change` | **Required** for the spec path (protected or shipped-behaviour changes). The CLI is called directly — `validate`, `archive`, `status`. (`lite-pr` calls `openspec validate` once and documents skipping it in a repo not using OpenSpec, so it degrades rather than failing.) |
 | **`pr-review-toolkit`** — `code-reviewer`, `silent-failure-hunter`, `comment-analyzer`, `pr-test-analyzer`, `type-design-analyzer` | every review of a change that touches a protected area, or that might: `spec-to-pr`, `lite-pr` (and `multi-pr`/`multi-lite`/`autopilot`, which chain them) | **Required.** These reviewers hold Bash and Edit, so each dispatch passes `model:` and a prompt that forbids git commands and file edits; that prompt is the only safeguard. |
 | **`commit-commands`** | `lite-pr`'s commit/push/PR step, and `multi-lite`, which chains it | **Required for the lightweight path.** The spec path commits directly and does not need it. |
-| **`plugin-dev`** — `skill-reviewer` | two rows of the Revise agent-selection table, plus `lite-pr`'s own agent picking | **Conditional.** Fires on a changed `SKILL.md` **frontmatter**, a new skill, a new command under `.claude/commands/`, or a high-risk prose-dominant diff — not on a body-only prose edit that is not both. On a high-risk prose-dominant diff its model follows "Review sizing by risk" in `model-routing.md`; the frontmatter and new-skill cases are not in that table, so they run on Sonnet as `lite-pr`'s Review and `spec-to-pr/references/revise.md` say. |
+| **`plugin-dev`** — `skill-reviewer` | two rows of the Revise agent-selection table, plus `lite-pr`'s own agent picking | **Conditional.** See *When `skill-reviewer` runs* below. |
+
+**When `skill-reviewer` runs.** It fires on a changed `SKILL.md` **frontmatter**, a new skill, a new
+command under `.claude/commands/`, or a high-risk prose-dominant diff — not on a body-only prose edit
+that is not both. On a high-risk prose-dominant diff its model follows "Review sizing by risk" in
+`model-routing.md`; the frontmatter and new-skill cases are not in that table, so they run on Sonnet
+as `lite-pr`'s Review and `spec-to-pr/references/revise.md` say.
 
 There is no `openspec apply` CLI subcommand — apply is a skill. See `spec-to-pr/SKILL.md` for the
 full list of subcommands the CLI actually ships.
@@ -123,14 +129,14 @@ them in one Python process each; `warn-wholesale-rewrite` runs on its own after 
 
 | Severity | Hook | Fires on |
 |---|---|---|
-| **Block**: the call does not run | `block-cd-in-bash` | a `cd`, which persists and breaks later calls (the working directory is already the repo root). A subagent's Bash `cd` into a directory below (relative, no `..`) is allowed, since it does not persist, unless the same command runs git or a delete |
+| **Block**: the call does not run | `block-cd-in-bash` | a `cd`, which persists and breaks later calls (the working directory is already the repo root). A subagent's Bash `cd` into a directory below (relative, no `..`) is allowed, since it does not persist, unless the same command runs git or a delete, or agent teams are enabled |
 | | `block-unsafe-recursive-delete` | a recursive, forced delete (`rm -rf`, `Remove-Item -Recurse -Force`) whose target is itself a symlink or junction, which would delete the real files behind it |
 | | `block-dishonest-commit` | a `git commit` whose message has a `Measured-by: none` trailer, or `--allow-empty` with a review-round subject (any other `--allow-empty` warns) |
 | | `block-worktree-path-escape` | a write that escapes the worktree boundary |
-| | `guard-bash-text` | three checks on a Bash or PowerShell command's text. **Blocks** a `${CLAUDE_PLUGIN_ROOT}/` or `$CLAUDE_PLUGIN_ROOT/` path the shell would expand: the Bash tool's shell does not set that variable, so the path collapses to `/...` (a placeholder copied from a `references/` file; single quotes, `\$`, a quoted heredoc and a comment stay silent). **Asks** before a write redirect, `tee`, `mkdir`, or a `cp`/`mv` destination whose path starts with `..` and lands outside the checkout, where a consuming repo keeps the user's other projects. **Warns** on a `git commit -m` or `gh pr`/`gh issue` `--body` holding a real newline or a `$(cat <<...)` heredoc (use `-F` / `--body-file`). Reads only the command text, so it runs on every call at no budget cost |
-| **Ask**: a permission prompt | `ask-destructive-git` | force-push, `reset --hard`, branch force-delete and PR merges (`ALLOW_PR_MERGE=1` drops only the merge prompt, for the chainers' unattended runs); `git checkout <path>`, `git restore <path>`, a forced `checkout -f`/`switch -f` and `git clean`, but only when they would destroy uncommitted work; a saving `git stash` while a merge, cherry-pick or revert is in progress, because it drops `MERGE_HEAD`; a `git rebase` or rebasing `git pull` that would rewrite commits already on a remote-tracking ref (this clone's refs: a stale or missing one, as in a single-branch clone or a push to a URL, is missed); `git switch -C`/`git checkout -B` over a branch whose commits nothing else reaches; a merging `switch`/`checkout -m` while changes are staged; a push that skips or overrides the `pre-push` guard (`--no-verify`, `core.hooksPath`, `ALLOW_PUSH_TO_MAIN=1` or `ALLOW_TAG_REWRITE=1`, PowerShell's `$env:` form included); a `git push --mirror`. Also inside a shell wrapper's body (the wrappers are listed under *What the guards are, and what they are not* below), and when a subcommand or flag comes from a variable it cannot resolve |
-| | `ask-plugin-cache-edit` | an Edit or Write whose target, resolved through symlinks and `..`, lies inside an installed plugin copy: the `cache/` or `marketplaces/` part of the plugins directory (`~/.claude/plugins`, moved by `CLAUDE_CONFIG_DIR` or `CLAUDE_CODE_PLUGIN_CACHE_DIR`), or the plugin's own root when that root is in there. The edit would be lost on the next update; a repo's rules go in `cla.io/overlays/<skill>.md` or `cla.io/project-facts.md`. Silent for a plugin run with `--plugin-dir`, for the plugin's `data/` directory and on bad input; if the hook itself fails to load, every Edit and Write asks |
-| | `ask-secret-in-checkpoint` | an Edit or Write under `cla.io/checkpoints/`, `cla.io/decisions/`, `cla.io/feedback/` or `cla.io/lessons-learned/` (committed briefings) whose new text holds a secret-shaped string: an AWS, GitHub, Anthropic, OpenAI, Slack, Google or Stripe live key, a `PRIVATE KEY` header, a JWT, or a `scheme://user:password@host` URL whose password is not a placeholder. It names the kind and the line, leaves the value out, and points at the checkpoint rule: name the file, not its value. Silent for placeholders (`<password>`, `***`, `${VAR}`), ordinary prose and on bad input; if the hook itself fails to load or its scan crashes, every Edit and Write asks. |
+| | `guard-bash-text` | three checks on a Bash or PowerShell command's text: it **blocks** a plugin-root path the shell would expand, **asks** before a write that lands outside the checkout, and **warns** on a multi-line commit message or PR body (details below the table) |
+| **Ask**: a permission prompt | `ask-destructive-git` | force-push, `reset --hard`, branch force-delete, PR merges, and other git commands that would destroy uncommitted work or rewrite pushed history (the full list is below the table) |
+| | `ask-plugin-cache-edit` | an Edit or Write inside an installed plugin copy, which the next update would discard (details below the table) |
+| | `ask-secret-in-checkpoint` | an Edit or Write of a secret-shaped string into a committed `cla.io/` briefing (details below the table) |
 | | `ask-staged-debug-tag` | a `git commit` that would add a line holding a `/cla:diagnose` debug tag (best-effort: reads `git diff --cached`); names up to ten |
 | | `ask-broad-git-add` | a `git add` of the current directory, the repo root or a bare `openspec/` (`-A`, `--all`, `.`, `:/`, `*`) that would stage untracked files; it names up to ten and suggests staging named paths. Silent for `-u`, for named paths (`-A <path>` included), when only tracked files changed, and whenever it cannot check; skipped, like a warning, when the hook time budget is spent |
 | **Warn**: a caution, and the call runs | `warn-stacked-pr-merge` | `gh pr merge --delete-branch` on a PR whose branch open child PRs are based on (states the retarget-first rule and the squash hazard) |
@@ -141,6 +147,46 @@ them in one Python process each; `warn-wholesale-rewrite` runs on its own after 
 | | `warn-wholesale-rewrite` | a Write that replaces a tracked file with a much shorter one |
 | | `warn-agent-dispatch` | an Agent call that passes no `model` (it runs on an unplanned model), a prompt with a line starting `diff --git ` (pass the diff file's path instead), or a review brief whose protected-areas slot reads `(none recorded)`. A `Workflow` script's `agent()` calls are not Agent calls and are not checked |
 | | `warn-agent-reply-format` | a completed `doc-sweeper` reply with no `Scanned:` footer line, or a reply with no `Fact corrections:` field when the brief asked for one. Presence only: a wrong count or a wrong `(none)` passes. A report handed back through `SubagentHandback` is checked only when the result carries it |
+
+**What the four longer guards check.**
+
+- **`guard-bash-text`** runs three checks on a Bash or PowerShell command's text. **Blocks** a
+  `${CLAUDE_PLUGIN_ROOT}/` or `$CLAUDE_PLUGIN_ROOT/` path the shell would expand: the Bash tool's
+  shell does not set that variable, so the path collapses to `/...` (a placeholder copied from a
+  `references/` file; single quotes, `\$`, a quoted heredoc and a comment stay silent). **Asks**
+  before a write redirect, `tee`, `mkdir`, or a `cp`/`mv` destination whose path starts with `..`
+  and lands outside the checkout, where a consuming repo keeps the user's other projects. **Warns**
+  on a `git commit -m` or `gh pr`/`gh issue` `--body` holding a real newline or a `$(cat <<...)`
+  heredoc (use `-F` / `--body-file`). Reads only the command text, so it runs on every call at no
+  budget cost.
+- **`ask-destructive-git`** asks before force-push, `reset --hard`, branch force-delete and PR
+  merges (`ALLOW_PR_MERGE=1` drops only the merge prompt, for the chainers' unattended runs);
+  `git checkout <path>`, `git restore <path>`, a forced `checkout -f`/`switch -f` and `git clean`,
+  but only when they would destroy uncommitted work; a saving `git stash` while a merge,
+  cherry-pick or revert is in progress, because it drops `MERGE_HEAD`; a `git rebase` or rebasing
+  `git pull` that would rewrite commits already on a remote-tracking ref (this clone's refs: a stale
+  or missing one, as in a single-branch clone or a push to a URL, is missed);
+  `git switch -C`/`git checkout -B` over a branch whose commits nothing else reaches; a merging
+  `switch`/`checkout -m` while changes are staged; a push that skips or overrides the `pre-push`
+  guard (`--no-verify`, `core.hooksPath`, `ALLOW_PUSH_TO_MAIN=1` or `ALLOW_TAG_REWRITE=1`,
+  PowerShell's `$env:` form included); a `git push --mirror`. Also inside a shell wrapper's body
+  (the wrappers are listed under *What the guards are, and what they are not* below), and when a
+  subcommand or flag comes from a variable it cannot resolve.
+- **`ask-plugin-cache-edit`** asks before an Edit or Write whose target, resolved through symlinks
+  and `..`, lies inside an installed plugin copy: the `cache/` or `marketplaces/` part of the
+  plugins directory (`~/.claude/plugins`, moved by `CLAUDE_CONFIG_DIR` or
+  `CLAUDE_CODE_PLUGIN_CACHE_DIR`), or the plugin's own root when that root is in there. The edit
+  would be lost on the next update; a repo's rules go in `cla.io/overlays/<skill>.md` or
+  `cla.io/project-facts.md`. Silent for a plugin run with `--plugin-dir`, for the plugin's `data/`
+  directory and on bad input; if the hook itself fails to load, every Edit and Write asks.
+- **`ask-secret-in-checkpoint`** asks before an Edit or Write under `cla.io/checkpoints/`,
+  `cla.io/decisions/`, `cla.io/feedback/` or `cla.io/lessons-learned/` (committed briefings) whose
+  new text holds a secret-shaped string: an AWS, GitHub, Anthropic, OpenAI, Slack, Google or Stripe
+  live key, a `PRIVATE KEY` header, a JWT, or a `scheme://user:password@host` URL whose password is
+  not a placeholder. It names the kind and the line, leaves the value out, and points at the
+  checkpoint rule: name the file, not its value. Silent for placeholders (`<password>`, `***`,
+  `${VAR}`), ordinary prose and on bad input; if the hook itself fails to load or its scan crashes,
+  every Edit and Write asks.
 
 **Asks and warnings are counted.** The transcript records a block but not these, so each one adds a
 line, the time and the hook's name, to `cla.io/guard-log/firings.log` in the repo the session
@@ -408,13 +454,14 @@ live-tested. The adapter handles shell and file tools only, so `warn-agent-dispa
 Copilot CLI timeout probe confirmed the hook is killed at its timeout while the tool call proceeds;
 the exact probe command and result are in the repository README. Hook timeout is 30 seconds and
 fail-open, so it is not a guaranteed block. Direct pushes to `main` remain protected by the
-separately installed Git `pre-push` hook. The hook wiring first ships in
-`cla--v2.3.0`; the smoke test above predates it. Skills that require Claude-only agent delegation,
+separately installed Git `pre-push` hook. Skills that require Claude-only agent delegation,
 skill chaining, model routing, or permission settings are marked unsupported in their `SKILL.md`
 files. `autopilot` is marked degraded instead: it follows the ship skills' instructions inline, one
-item at a time, reviews its own diff, and has not been run under Copilot CLI. Other skill text may still name `AskUserQuestion` or `${CLAUDE_PLUGIN_ROOT}`; Copilot CLI does
-not provide those Claude-specific interfaces or expand that placeholder for the plugin. Copilot app
-and cloud agent support are out of scope.
+item at a time, reviews its own diff, and has not been run under Copilot CLI. Skills ask their
+questions in plain text, so a question needs no Claude-only tool. Other skill text may still name
+Claude's `Agent` or `Skill` calls or `${CLAUDE_PLUGIN_ROOT}`; Copilot CLI does not provide those
+Claude-specific interfaces or expand that placeholder for the plugin. Copilot app and cloud agent
+support are out of scope.
 
 Install, update, troubleshooting and the instructions file (Copilot CLI does not apply plugin output
 styles) are under *GitHub Copilot CLI* in *Installing and updating* above.

@@ -44,7 +44,7 @@ one place to look one up.
   repo only. It adds or narrows rules; it cannot relax a stop (a point where a skill pauses or halts on purpose, such as a failing test), a protected-area rule or a report
   field another skill reads (`skills/_shared/references/overlays.md`).
 - **Guard hook**: an always-on check that blocks, asks about or warns on a risky tool call (§8).
-- **Risk level**: the `Risk:` line in a PR body (low, medium or high, with a reason). It picks the
+- **Risk level**: the `Risk:` line in a PR body (low or high, with a reason). It picks the
   reviewers and their models ("Review sizing by risk" in `skills/_shared/references/model-routing.md`).
 - **Handoff**: the last phase of `spec-to-pr`: it writes the PR body, leftover suggestions and the
   run-log entry.
@@ -146,8 +146,8 @@ The phases, in order:
    and tests, kept in step.
 4. **Test**: the one place the run stops. An unresolved failure halts it.
 5. **Ship**: commit, push, open the PR.
-6. **Review**: one automated pass over the opened PR, then one fix round. A fix made under high
-   risk gets one more pass over its own diff. Ship writes a `Risk:` line in the PR body, and that
+6. **Review**: one automated pass over the opened PR, then one fix round. A fix that touches a
+   protected area gets one more pass over its own diff. Ship writes a `Risk:` line in the PR body, and that
    line picks the reviewers and their models ("Review sizing by risk" in
    `_shared/references/model-routing.md`).
 
@@ -215,7 +215,7 @@ For open exploration first, use `opsx:explore`.
    change in a protected area lists its rejected alternatives in `design.md`; if the build departs
    from a requirement on purpose, the spec delta is edited in the same commit. After the fix rounds,
    Handoff refreshes only the PR body's `Risk:` and `Checks:` lines; the rule for the post-Archive
-   full gate is the Test-row bullet in `references/handoff.md`, section 1.
+   full gate is the Test-row bullet in `spec-to-pr/references/handoff.md`, section 1.
 
    ```
    /cla:spec-to-pr add-hook-config-overlay
@@ -308,7 +308,8 @@ change to a protected area gets its own full run, and so does one with no such t
 run closes the whole scope, and a failure there gets a fix PR. A PR with a blocking finding it
 could not fix in two rounds stays open, and what depends on it is skipped. It finishes with a
 cleanup of its own branches and a report of what it decided on its own and what it left for you. It
-never releases or deploys. Run it again after an interruption and it resumes from its run notes. On
+never releases or deploys, even with your approval at its opening questions; it lists any release
+or deploy the scope named in its final report. Run it again after an interruption and it resumes from its run notes. On
 GitHub Copilot it works in a
 degraded, untested form: one item at a time, no independent reviewers.
 
@@ -581,8 +582,9 @@ script exists.
   Run it before a release or after a large docs change. Watch the skip count: a skipped guard has not run (one
   pre-push permission-bit test always skips on Windows), and the skip count is how you check a
   parallel run against a serial one. `-n 4 --dist loadfile` needs `pytest-xdist`; without it,
-  drop both flags. Use `-n 4`, never `-n auto`, always with `--dist loadfile`, and when a mutation batch is run,
-  run `mutate.py` serially. `CLAUDE.md` states the rules; [the evidence](docs/evidence.md#the-parallel-gate-measurements-and-the-cache-incident) has the measurements.
+  drop both flags. The worker count and `--dist loadfile` rules are in `CLAUDE.md`, "The parallel
+  gate"; [the evidence](docs/evidence.md#the-parallel-gate-measurements-and-the-cache-incident) has
+  the measurements. A mutation batch's rules are under "Running a mutation batch" below.
 
 - **The tests live outside the plugin.** `.claude/plugins/cla/` is published whole and carries only
   what an installing repo can use, so every test, mutation batch, the mutation runner and the pytest
@@ -763,6 +765,32 @@ command imports (`spec_proof_*.py`, `render_doc_*.py`, `render_change_*.py`,
 | `_shared/scripts/chain_check.py` | Makes the comparisons the two chains used to make by eye before they merge or resume a pull request nobody is watching: `before-merge` (the PR is open, on the branch the run notes recorded and not a fork, against the base; its head, `ls-remote` and `HEAD` equal the recorded `head_sha`; a clean tree outside `cla.io/retro`), `after-merge` (`MERGED` into the base at `head_sha`, else queued or not confirmed), `fix-pushed` (the chain's own fix committed past `head_sha` and on the remote), `resume` (open on the recorded head, or merged into the base at it) and `deps` (each dependency's row merged with a `merge_commit` the base holds). It reads the number, branch and head from the run-notes row itself, from the one notes file this run writes (never another chain's, which can reuse an id), read from the primary clone when the path is relative, so none is retyped, and prints the reason the chain records; exit 2 when `gh` or the remote does not answer, never a pass. Imports `ship_check.py`'s git helpers. |
 | `spec-to-pr/scripts/_git_common.py` | Repo root plus the `branch-prefix.local.md` overlay contract, for `probe_state.py`. |
 
+### Running a mutation batch
+
+A batch is opt-in: `CLAUDE.md`, check 4 of "Before shipping a change: five checks", says when one
+runs. A batch is a Python file whose `MUTANTS` list holds small deliberate bugs; run it with
+`python3 plugin-tests/mutate.py <batch.py>`, once per PR, over the changed lines, after the last
+fix. When one runs, these rules hold. The story behind each is in
+[the evidence](docs/evidence.md), under the heading naming the rule.
+
+- **When a mutation batch is run, `mutate.py` stays serial.** It reads pytest's exit code to tell
+  whether a planted bug was caught. Put speed flags like `-n` on the command line, never in
+  pytest's `addopts` setting, which every run picks up, `mutate.py`'s included.
+- **When a mutation batch is run, never run `mutate.py` while a review agent reads the same tree.**
+  It edits real files and puts them back afterwards; an agent reading mid-run sees a broken file
+  while `git status` shows nothing. Run one after the other, or run `mutate.py` in a copy.
+- **When a batch is run, a clean mutation run (every planted bug caught) is not a reason to stop.**
+  Plant bugs in every guard or checker line the PR changed, not only the line a fix meant to fix.
+- **When a batch is run, a KILLED mutant is not a pass until you read the test that killed it.** A
+  test built on a wrong belief catches planted bugs just as reliably. Worst when the planted bug is
+  a simpler form of the code. If the simpler code is actually right, the test is protecting the
+  bug. Rule: `.claude/plugins/cla/skills/_shared/references/test-quality-gates.md`, "How planting
+  goes wrong".
+- **When a batch is run, a SURVIVOR is not automatically a finding.** Some planted bugs make no
+  visible difference while the files are correct. If no correct file can tell the real check from
+  the broken one, add a bad input file instead of breaking the check. Never leave a planted bug no
+  test can catch in a batch.
+
 ### Adding a skill
 
 Four contracts, each enforced by a test, so a miss fails the suite instead of shipping:
@@ -840,7 +868,8 @@ what enforces it; read that code rather than a copy of it here.
    refuse, ask about or warn on, and calls it must let through, including the near-miss spelling of
    each. A guard that only has deny tests passes while it blocks everything. Tests never go
    in the plugin.
-6. **Mutation batch.** `CLAUDE.md`, "Before shipping a change: five checks", decides when. A new case
+6. **Mutation batch.** `CLAUDE.md`, "Before shipping a change: five checks", decides when, and
+   "Running a mutation batch" above says how. A new case
    in an existing guard is an edit: break it by hand once and confirm a test fails. Rewriting a file
    under `hooks/` is when `python3 plugin-tests/mutate.py plugin-tests/mutants/hooks/test_<hook_name>.py`
    runs; the batches sit beside the existing ones, named after the guard, outside `tests/` (two guards

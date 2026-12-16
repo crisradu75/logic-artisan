@@ -6,7 +6,9 @@ Part of the [CLA developer guide](../DEVELOPER-GUIDE.md), section 12.
 paragraph for the measurement, incident or decision that produced it. Kept verbatim so the evidence
 survives; each heading names the rule it backs. Where `CLAUDE.md` compressed a rule when it became
 rules-only (change `claude-md-rules-only`), the full earlier wording is kept here too, so nothing the
-compression left out is lost.
+compression left out is lost. The rules for running a mutation batch (`mutate.py` stays serial,
+never beside a reading agent, and how to read a clean run, a killed mutant and a survivor) moved
+from `CLAUDE.md` to DEVELOPER-GUIDE §11, "Running a mutation batch"; their stories stay here.
 
 ### The parallel gate: measurements and the cache incident
 
@@ -237,8 +239,8 @@ there; no gate did.
 Some mutants cannot be killed, because the edit is unobservable in a correct tree — a floor
 constant that only binds when something is missing, or two expressions that agree on every input
 the real files reach. **Where a guard's two candidate rules agree on all correct inputs, mutate the
-input, not the guard** (CLAUDE.md now says it as "add a bad input file instead of breaking the
-check"). Never leave one in a batch: a survivor nobody acts on trains the next reader to skip the
+input, not the guard** (DEVELOPER-GUIDE §11, "Running a mutation batch", now says it as "add a bad
+input file instead of breaking the check"). Never leave one in a batch: a survivor nobody acts on trains the next reader to skip the
 whole list.
 
 Measured 2026-08-28 with
