@@ -6,7 +6,7 @@ Read this from Review, before the dispatch. `SKILL.md` holds the diff-review sen
 
 **Save the diff first.** Save the diff to a file outside the working tree: the session scratchpad, or when none is listed a `mktemp` file passed as a native path (`cygpath -w` in Git Bash on Windows). Delete it when the round ends.
 
-**Brief each one per `${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/subagent-brief.md`** (scope / task / do-not-touch / report / done-when). They run in parallel over one working tree, where two agents editing one file overwrite each other with no warning, so each brief says the agent reports findings and edits nothing.
+**Brief each one per `${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/subagent-brief.md`** (scope / task / do-not-touch / report / done-when). They run in parallel over one working tree, where two agents editing one file overwrite each other with no warning, so each brief says the agent reports findings and edits nothing. Where an agent type exists in `.claude/agents/`, prefer a `tools:` allowlist that makes that mechanically true rather than relying on the prose.
 
 **Launch them in parallel in one message.** Pass each reviewer the diff described by file and symbol plus the absolute path of its diff file, not the raw diff pasted inline.
 

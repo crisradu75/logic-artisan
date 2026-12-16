@@ -656,6 +656,10 @@ hidden-claims check) from one definition each. What left the shipped text, and w
   checklist's own `0j`, moved to `0m`, which was the next label the checklist would take. An
   orchestrator that already ran the checklist's check of that name reads "add it" as done and skips
   the one check the batch gate exists for, so the label sits outside the `0[a-z]` namespace.
+- **lite-pr Review's self-read step.** It used to re-read each fix's diff and grep the same file for
+  other reads of the input the fix guarded, with the reason that a vaguer "check sibling instances"
+  prompt is easy to satisfy without grepping. The re-read half only re-checked the fix and went;
+  the sibling grep widens the fix, so it stays as one sentence in Review step 1.
 - **The batch gate's precedent.** One real follow-up commit fixed a stale cross-reference between
   two changes of one batch six times over: a rescoped change left a sibling's caveat describing the
   old model.

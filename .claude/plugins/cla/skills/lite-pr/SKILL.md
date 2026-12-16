@@ -37,7 +37,7 @@ Skip when the description is already concrete (a clear single change, known file
 
 ### Plan
 
-Post the plan in the conversation as plain text, then go straight to Implement: `EnterPlanMode`/`ExitPlanMode` would add an approval gate, and lite-pr runs continuously (Autonomy). Alongside the code files to change, the plan lists:
+Post the plan in the conversation as plain text, then go to Implement after the duplicate search below: `EnterPlanMode`/`ExitPlanMode` would add an approval gate, and lite-pr runs continuously (Autonomy). Alongside the code files to change, the plan lists:
 
 - which `openspec/specs/<capability>/spec.md` file(s) need updating (or note "new capability — no existing spec" / "no outcome or interface change — no spec update needed").
 - if the change touches a formula or rule this repo keeps in lockstep with its docs and specs, whether every doc/spec in that lockstep set needs updating too — see the set of files `cla.io/project-facts.md` lists for it, under whatever heading; a change shipped without all of them is a silent spec violation, not just stale docs.
@@ -64,7 +64,7 @@ Edit with `Edit`/`Write`; the plan's list is the task list (there is no `tasks.m
    openspec validate <capability> --type spec --strict   # each spec you edited
    ```
 
-   `✗ spec/<cap>`, or a `very long` warning on a requirement you edited (`requirements[<n>]`, the n-th `### Requirement:` from 0), is a fix before committing; the same warning on one you did not touch is older text. A non-zero exit with no `✗` line (`command not found`, `unknown option`) is a tooling fault: say so rather than blaming this edit. `No items found to validate.` means nothing was checked, which is also what a repo not using OpenSpec sees: say so once and skip the step.
+   `✗ spec/<cap>`, or a `very long` warning on a requirement you edited (`requirements[<n>]`, the n-th `### Requirement:` from 0), is a fix before committing; the same warning on one you did not touch is older text. A non-zero exit with no `✗` line (`command not found`, `unknown option`) is a tooling fault: say so rather than blaming this edit. `No items found to validate.` is **not** a pass: nothing was checked. In a repo that does not use OpenSpec, say so once and skip the step; in one that does, find why nothing was checked.
 3. Update the instruction-file section(s) (`CLAUDE.md` or `AGENTS.md`; see `${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/instruction-files.md`) and the docs the plan named (in the instruction file, most often the section that states the rule or convention the change touches).
 4. Add or update the test file(s) the plan named (a bug fix's regression test is already written by step 1).
 
@@ -123,7 +123,7 @@ Before it opens the PR, make the risk call from the diff and put one line in the
 
 One pass, and a second only for a protected-area fix (step 4). Then:
 
-1. Filter, then triage. The reviewers report everything; keep only the findings that block a merge, as `${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/blocking-findings.md` defines them. Judge each yourself: lite-pr has one review pass and no filter agent. For each blocking finding, apply a fix via `Edit`/`Write`, or record a one-line deferred rationale if it's genuinely out of scope.
+1. Filter, then triage. The reviewers report everything; keep only the findings that block a merge, as `${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/blocking-findings.md` defines them. Judge each yourself: lite-pr has one review pass and no filter agent. For each blocking finding, apply a fix via `Edit`/`Write`, or record a one-line deferred rationale if it's genuinely out of scope. After a fix that guards an input, grep the same file for every other place that reads that same input and fix those too: this widens the fix, it is not a re-check.
 2. **Mutation gate (by hand, not an automated mutation batch; required before the commit in step 3).** When step 1 applied a fix of a blocking finding or rewrote a guard hook (`blocking-findings.md`),
    read `${CLAUDE_PLUGIN_ROOT}/skills/lite-pr/references/mutation-gate.md` before staging and follow it in full; that fix
    commit does not ship without it.

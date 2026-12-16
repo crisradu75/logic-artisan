@@ -64,6 +64,20 @@ def test_the_stop_list_names_the_git_state_halt() -> None:
     assert "plain-text question halt" in autonomy
 
 
+def test_an_empty_spec_validation_is_not_a_pass_in_an_openspec_repo() -> None:
+    """A trim once dropped "not a pass" and let "skip" cover every repo, so an OpenSpec repo that
+    validated nothing read as clean. spec-to-pr's archive.md states the same outcome."""
+    skill = _flat(_SKILL)
+    assert "`No items found to validate.` is **not** a pass" in skill
+    assert "In a repo that does not use OpenSpec, say so once and skip the step; in one that does, find why nothing was checked." in skill
+
+
+def test_review_fixes_widen_to_other_reads_of_the_guarded_input() -> None:
+    """The sibling-site grep widens a fix; it survived the cut of the self-read step."""
+    step = _flat(_line("1. Filter, then triage."))
+    assert "grep the same file for every other place that reads that same input" in step
+
+
 # requirement: change-workflow / The pull request description describes the branch as it is
 def test_spec_to_pr_revise_does_not_rewrite_the_one_line_pr_body() -> None:
     """Only lite-pr rewrites the description. spec-to-pr's body is one minimal line written by Ship and

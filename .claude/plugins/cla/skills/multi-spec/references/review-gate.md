@@ -37,7 +37,7 @@ Same model routing as `review-change/references/dispatch.md` (the checklist's St
 - **Agent 1 (Design Reviewer) → `opus`**
 - **Agents 2 & 3 (Task Reviewer, Spec & Codebase Reviewer) → `sonnet`**
 
-Use the same three agent prompts verbatim from `${CLAUDE_PLUGIN_ROOT}/skills/review-change/references/dispatch.md`, with these adaptations:
+Use the same three agent prompts verbatim from `${CLAUDE_PLUGIN_ROOT}/skills/review-change/references/dispatch.md`, with every `<shared:>` and `<inject:>` placeholder filled and that file's placeholder grep run before dispatch, plus these adaptations:
 
 - **"Change:"** becomes a list of all N change names.
 - **"Affected area:"** becomes the union of affected areas (workspace members, where the repo has them) across the batch.
