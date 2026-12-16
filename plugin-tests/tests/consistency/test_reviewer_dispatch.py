@@ -88,9 +88,9 @@ def test_every_dispatcher_treats_no_diff_as_a_failed_dispatch(path: str, phrase:
         "leave `deferred` empty whatever the other reviewers found, so step 7 writes `review: unresolved`",
     )),
     ("multi-pr/references/change-loop.md", (
-        "**A review that did not happen blocks the merge under EVERY policy too.**",
-        "still replied `no diff reviewed` after its re-dispatch, or did not return at all",
-        "**do not run step 5's merge for this change**",
+        "do not run step 5's merge for this change while either of these stands",
+        "**A review that did not happen:** a dispatched reviewer that still replied `no diff reviewed` "
+        "after its re-dispatch, or did not return at all",
     )),
     ("autopilot/SKILL.md", (
         "or a dispatched reviewer did not return at all (a reviewer shortfall)",

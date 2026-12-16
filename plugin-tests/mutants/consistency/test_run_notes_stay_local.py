@@ -205,11 +205,10 @@ MUTANTS = [
         TARGETS,
     ),
     (
-        "multi-pr's SKILL.md stops stating the notes-less stop",
+        "multi-pr's SKILL.md stops pointing at the resume rules (the notes-less stop among them)",
         PR_SKILL,
-        " A resume with no running notes stops before any not-yet-shipped change that has an earlier change, "
-        "since its obligations are unknown.",
-        "",
+        ': `references/change-loop.md`, "Resume behavior".',
+        ".",
         TARGETS,
     ),
 ]

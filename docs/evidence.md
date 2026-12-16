@@ -572,6 +572,57 @@ dated story behind a shared rule here, under a heading naming the rule. What mov
   skill's base directory, or any plugin file already read), because a skill needs it before it
   opens any reference.
 
+### spec-to-pr and multi-pr: rules stated once, stories moved here
+
+**The decision, 2026-12-16** (`cla.io/decisions/prompt-diet-2026-12-16.md`, item
+`spec-to-pr-multi-pr-diet`), on the same guidance as the shared-references item above. Each rule the
+two skills stated in several places is now stated once, with its reason, and the other places point
+to it: the "changed paths" recipe (Implement; Test reuses it), the merge line (`handoff.md` §4), the
+PR-body mirror and the three Deferred subsections (`handoff.md`), the `openspec validate --specs`
+outcomes (`archive.md`; multi-pr's step 4b points there), the base-drift honesty line, "a blocking
+finding never exits unaddressed or silently evaporates", the defect-gone evidence rule, and
+multi-pr's merge rule, resume rules and `-D` rule. What left the shipped text, and why:
+
+- **Capability overlap (discover-and-gate.md, the overlap matrix).** Measured on one batch in a repo
+  consuming the plugin: change 4 hit it twice. Its delta would have deleted an exception clause a
+  sibling had just merged into one capability, and two scenarios plus an ownership record from
+  another. It was caught only because that change's own task list happened to warn, which is luck,
+  not a check. The matrix rule stays; the story is here.
+- **Shared-state edge (discover-and-gate.md 1b).** Measured on a six-change chain in a consuming
+  repo: change 1 was listed `depends_on: []` and no sibling named it, so the confirmed policy
+  pointed at leaving its PR open. Its migration was already applied and checksummed on the shared
+  development database, and a guard comparing database state against the working tree fails hard
+  when the database has applied a migration whose file is absent from the branch, so the next five
+  changes would each have failed a gate that had nothing to do with their own work. The
+  orchestrator caught it by reasoning mid-chain; nothing in Phase 1 asked. Why the edge is still
+  established under both autonomy modes: an unattended run is where it was measured to cost the most.
+- **Bounded-window autonomy.** A real shape, seen on two separate chains: the user answers the gate
+  live, then leaves and expects the run to finish. The rule (no mid-chain question outside the
+  closed blocker list once they leave) stays in `discover-and-gate.md`.
+- **Full-severity policy.** It was the earlier default. A real run once needed it mid-flight, which
+  then meant a retroactive follow-up PR against an already-merged change; that is why the gate still
+  offers it.
+- **Step 4b, the live-spec validation before a merge.** Placement is the point: spec-to-pr's own
+  Archive already validated at its commit, so 4b covers what comes after it returns, step 4's fix
+  rounds and any hand-resolved conflict in a materialized spec. The measured instance was a
+  hand-filled TBD `## Purpose`, with no delta involved.
+- **The halt enumeration.** Phase 4 never runs on a halt, so a bare "change 3 failed because X"
+  leaves the reader to work out what happened to the other changes; a partially applied chain then
+  reads as a cleanly stopped one. The rule keeps that reason in one line.
+- **"Prefer landing on the still-open PR"** (change-loop step 4) was dropped: step 4 already lands
+  the fix on the same branch, so the preference only repeated it.
+- **Revise's `Workflow` script.** The opted-in fan-out keeps a three-line script (dispatch, drop
+  `no_diff`, merge) plus a prose description of the schema and the deduplication; the longer worked
+  script repeated what the description says.
+- **Round N's re-run of each enumeration's `searched:` command** was dropped: it repeated the
+  agent's own search. An uncited enumeration is still corrected and recorded as a Handoff Issue
+  (`round N enumeration uncited`).
+- **spec-to-pr's openspec CLI subcommand list** was cut to the one fact a run needs (there is no
+  `openspec apply` subcommand; apply is a skill), since the full list goes stale with each CLI
+  release.
+- **archive.md's "No re-review" section** was deleted: the Handoff commit after it is the run's last
+  and says so itself.
+
 ### The turn-liveness rule is written once
 
 Each chain skill (`multi-pr`, `multi-lite`, `multi-spec`, `autopilot`, `spec-to-pr`) and each seam

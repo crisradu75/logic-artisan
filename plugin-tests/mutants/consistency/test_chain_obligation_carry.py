@@ -137,7 +137,7 @@ MUTANTS = [
         # C1, exactly: the notes file is dated, so a later-date resume sees none.
         "the read is scoped to this run's notes file only",
         CHANGE_LOOP,
-        "**Read EVERY running-notes file, not just this run's**",
+        "**Read every running-notes file, not just this run's**",
         "**Read this run's running-notes file**",
         TARGETS,
     ),
@@ -151,22 +151,22 @@ MUTANTS = [
     (
         "an empty carry reverts to a word anyone can type",
         CHANGE_LOOP,
-        "**Zero obligations is a real answer, and it is written as the DERIVATION, never the bare word.**",
-        "**Zero obligations is written as `none`.**",
+        "**Zero obligations is written as its derivation, never the bare word,**",
+        "**Zero obligations is written as `none`,**",
         TARGETS,
     ),
     (
         "the third derivation source goes — the finding that names its consumer outright",
         CHANGE_LOOP,
-        "genuinely out of scope for this change — belongs to a different change entirely",
+        "set aside as out of scope for this change, belonging to a different change",
         "genuinely large in scope",
         TARGETS,
     ),
     (
         "multi-pr's hoisted invariant loses the reason the record alone is not enough",
         MULTI_PR,
-        "A carry list written and then not fed into the dependent's own Review is indistinguishable from never having written it",
-        "A carry list should be fed into the dependent's own Review",
+        "a carry list not fed into the dependent's own Review is indistinguishable from never having written it",
+        "a carry list should be fed into the dependent's own Review",
         TARGETS,
     ),
     # ---- the guard's own structure ----------------------------------------

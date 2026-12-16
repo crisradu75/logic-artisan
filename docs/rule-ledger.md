@@ -290,17 +290,15 @@ benchmark run: step 6 of `plugin-tests/benchmarks/mnemo/README.md` gives the com
 - shipped to other repos | #47 (c8d91de6, 2026-08-09), resolve the real branch rather than a spelled prefix | The branch is resolved, never spelled as feature/<change-name>
 - user's files | e4ad3989 2026-08-14 stacked chain mode: a bare merge lands a stacked child against the wrong base | Handoff never prints a bare gh pr merge for a stacked child
 - user's files | predates extraction (ee4034ad, 2026-07-23); reason in line: an untracked file or sibling change rides into the commit | spec-to-pr stages named paths only (the rule and its reason live in bash-discipline.md)
-- user's files | text since 9cd5f32f 2026-10-08 (slim spec-to-pr) | Archive stages each touched capability, never openspec/
-- user's files | predates extraction (ee4034ad, 2026-07-23); reason in line: an external cherry-pick is invisible to `git status` | Any non-zero git_state exit halts and asks; exit 1 is never treated as fine
-- user's files | none found (text since 9cd5f32f 2026-10-08); guards the base branch and publishing | spec-to-pr never merges, pushes to the base, publishes or releases
+- user's files | predates extraction (ee4034ad, 2026-07-23); reason in line: an external cherry-pick is invisible to `git status`; reworded 2026-12-16 prompt diet (non-zero means the state is unknown) | Any non-zero git_state exit halts and asks; exit 1 is never treated as fine
+- user's files | none found (text since 9cd5f32f 2026-10-08); guards the base branch and publishing; reason stated in line since 2026-12-16 prompt diet (merging and publishing are the user's call) | spec-to-pr never merges, pushes to the base, publishes or releases
 - safe writes | none found (text since 9cd5f32f 2026-10-08); guards the user's settings file | Bootstrap permission edits are additive only, never removing or rewriting another settings key
 - user's files | #79 (5b344487, 2026-08-14); precheck.md: a run must not sweep another scope's uncommitted work | An out-of-scope dirty tree is a question to the user, never a silent decision
 - user's files | concurrent-runs.md: a stale local ref after a squash merge gives an unmergeable PR needing a force-push repair; predates extraction | Worktrees branch off origin/<base-branch>, never the primary clone's local ref
-- honesty | #397 (31bcbb5d, 2026-10-16): an empty merge-base read as "no docs changed" | An empty merge-base output is a Handoff Issue, never an empty doc list (Implement)
-- honesty | #397 (31bcbb5d, 2026-10-16): an empty merge-base read as "nothing changed" | An empty merge-base output is a Handoff Issue, never an empty file list (Test)
+- honesty | #397 (31bcbb5d, 2026-10-16): an empty merge-base read as "no docs changed" / "nothing changed"; one "changed paths" recipe in Implement since 2026-12-16 prompt diet, which Test reuses | An empty merge-base output is a Handoff Issue, never an empty list of changed paths
 - honesty | design-tradeoffs Test, "No commands is `warn`, not `skip`": a skip announced a source change as docs-only | Source changes with no gate commands named is warn, never skip
 - honesty | none found (text since 9cd5f32f 2026-10-08); a skipped full gate would read as tested | A smoke pass never skips the full gate
-- user's files | predates extraction (ee4034ad, 2026-07-23); archive.md: a bare `openspec/` sweeps sibling changes into the commit | Archive stages only the change dirs and touched specs, never openspec/
+- user's files | predates extraction (ee4034ad, 2026-07-23); archive.md: a bare `openspec/` sweeps sibling changes into the commit; the Archive stub points to the staging bullet since 2026-12-16 prompt diet | Archive stages only the change dirs and touched specs, never openspec/
 - honesty | #141 (3bccef73, 2026-08-24), issues #98, #100, #102: three chained changes dropped one inherited obligation | A non-empty <inherits> always runs checklist Step 2b, whatever the resume probe says
 
 ## skills/spec-to-pr/references/design-tradeoffs.md
@@ -328,7 +326,7 @@ benchmark run: step 6 of `plugin-tests/benchmarks/mnemo/README.md` gives the com
 
 ## skills/spec-to-pr/references/handoff.md
 - honesty | #324 (2ecdbdfd, 2026-10-11) risk-sized review: an assumed risk level and unreviewed fixes are stated | Handoff Issues always list a defaulted Risk line and each fix round not reviewed again
-- honesty | design-tradeoffs "Deferred items in three named subsections": one heading hid an undone fix | Deferred Known Issues always use the three named subsections, even when empty
+- honesty | design-tradeoffs "Deferred items in three named subsections": one heading hid an undone fix; #136 (a9cb3161, 2026-08-24); stated here only since 2026-12-16 prompt diet (revise.md points here) | Deferred Known Issues always use the three named subsections, even when empty
 - honesty | #516 (86f13b82, 2026-11-17); a skipped review must not get a bare merge line | A skipped phase shows as a warning and never gets a bare merge line
 - user's files | text since 9cd5f32f 2026-10-08 (slim spec-to-pr) | A stacked child never gets a bare merge command
 - honesty | design-tradeoffs "Built from the example, not memory": a reconstruction gives the plausible number | Round data in the run record comes from entries written as each round closed, never reconstructed
@@ -357,15 +355,13 @@ benchmark run: step 6 of `plugin-tests/benchmarks/mnemo/README.md` gives the com
 - honesty | none found (text since 9cd5f32f 2026-10-08); an empty diff reviewed would read as clean | An empty fix diff gets a full PR review; an empty diff is never called clean
 - honesty | #152 (d6c99eec, 2026-08-25); design-tradeoffs "Round 2 asks its own question" | An empty enumeration is a stated result, never a skipped step
 - honesty | #485 (0781b607, 2026-11-10); a lower rating could drop a finding below the bar | One finding rated differently by two agents is triaged at the higher severity
-- honesty | predates extraction (ee4034ad, 2026-07-23) | A blocking finding never exits unaddressed
+- honesty | predates extraction (ee4034ad, 2026-07-23); INT-CAP / INT-SYC; the two statements merged into one, with its reason, 2026-12-16 prompt diet | A blocking finding never exits unaddressed or silently evaporates; it exits applied, deferred, rejected with a reason, or as captured residue
 - honesty | design-tradeoffs "The three-status rejection"; text since 9cd5f32f 2026-10-08 | A finding closed by disproof is never recorded as Applied
-- honesty | #136 (a9cb3161, 2026-08-24); design-tradeoffs "Deferred items in three named subsections" | Deferred items go in three named subsections, never one bucket
 - honesty | predates extraction (ee4034ad, 2026-07-23); the orchestrator's own check of a delegate's fix | The orchestrator's post-fix re-verification is never delegated
 - honesty | design-tradeoffs "The three-status rejection": the two-status form makes a delegate apply a wrong remedy | Fix briefs use the three-status contract, never the two-status done/blocked form
 - honesty | design-tradeoffs "The three-status rejection" (recording it as failure teaches delegates to apply wrong remedies) | A remedy-rejected return is never recorded as a delegate failure
 - honesty | #155 (a55f4d98 2026-08-25) fix-brief-binding-defect: the field is the only channel for a wrong fact row whose defect survived | A missing Fact corrections field is never read as (none)
 - honesty | text since 9cd5f32f 2026-10-08 (slim spec-to-pr) | A contract firing is recovered inline but recorded as a Handoff Issue, never silently
-- honesty | predates extraction (ee4034ad, 2026-07-23); INT-CAP / INT-SYC | A finding never silently evaporates; it exits applied, deferred, rejected with a reason, or as captured residue
 - honesty | text since 9cd5f32f 2026-10-08 (slim spec-to-pr) | A finding is Applied only when a re-read shows the defect gone, never because an edit was made
 - honesty | #155 (a55f4d98 2026-08-25) fix-brief-binding-defect design.md, "Why a round-start snapshot and not `git show HEAD:<path>`": an earlier draft's command fails on an uncommitted change dir | The rejected-alternatives snapshot is captured before any fix, never via git show HEAD:<path>
 - safe writes | 7ded852d 2026-09-23, mutation-gate backup wording | Mutation backups go to the session scratchpad, never elsewhere outside the checkout
@@ -410,18 +406,15 @@ benchmark run: step 6 of `plugin-tests/benchmarks/mnemo/README.md` gives the com
 - user's files | #18 (cdf0795e 2026-08-06, Field Guide audit): skill merges PRs | multi-pr merges pull requests, so it never self-triggers on a description match
 - shipped to other repos | a5d451d6 2026-08-10, stop assuming the plugin lives in the repo it runs in | <base-branch> is resolved, never assumed
 - shipped to other repos | #134; issue #130, a chain lost ~4.5 hours with 4 of 6 changes unstarted | An unattended chain never ends a turn with nothing in flight, which would stop it silently
-- user's files | a24ef7e7 2026-09-28; issue #281, unattended destructive-git prompt stalls the chain | ALLOW_DESTRUCTIVE_GIT=1 is never set; branches -d refuses are listed for the user
+- user's files | a24ef7e7 2026-09-28; issue #281, unattended destructive-git prompt stalls the chain; reason stated in line since 2026-12-16 prompt diet (it disarms the checks for the whole command) | ALLOW_DESTRUCTIVE_GIT=1 is never set; branches -d refuses are listed for the user
 - user's files | #74 (f096f799 2026-08-14), conflict-resolution procedure | A non-zero git_state exit halts and surfaces, never special-cased
 - user's files | 6df50092 2026-10-08, shared chain-merge reference | Unrelated local commits are never merged, rebased or pushed as part of the chain
-- user's files | 4eb407fe 2026-08-10; none found earlier | A dependency cycle is always an explicit question, never guessed past
+- user's files | 4eb407fe 2026-08-10; none found earlier; one bullet with the prerequisite rule since 2026-12-16 prompt diet | A dependency cycle is always an explicit question, never guessed past
 - user's files | #94 (c5d73be8 2026-08-21), --pr-base promise scoped to policy | A prerequisite the chain cannot supply is never guessed past
-- user's files | text since 6df50092 2026-10-08 (one shared chain-merge reference) | The chain never merges a PR it did not open
 - user's files | a43ed1fb 2026-10-04, autonomy modes reconciled with the blocker list | The cycle question is never skipped, even under autonomy
 - user's files | a43ed1fb 2026-10-04, Reconcile autonomy modes with the blocker list and permission ask | Mid-chain, a closed-list blocker is surfaced, never guessed past
-- honesty | ee4034ad 2026-07-23 (extraction); none found earlier | A change never counts done while a Deferred-Known-Issue remains for it
 - safe writes | #361 (issue #272), a second --fix run moves cites again | The cite recheck runs once per change, since a second --fix run moves cites again
 - user's files | 6df50092 2026-10-08, head-commit guards adopted | A head the change's review and full gate did not cover is never merged
-- user's files | ee4034ad 2026-07-23 (extraction); none found earlier | A fresh session always re-asks the start gate
 
 ## skills/multi-pr/references/change-loop.md
 - user's files | add-chain-check-script review round 2, 2026-11-18: a glob over every dated notes file read an old chain's merged PR for a reused change name as this one's | Every chain check takes this chain's notes file, never another chain's
@@ -438,6 +431,8 @@ benchmark run: step 6 of `plugin-tests/benchmarks/mnemo/README.md` gives the com
 - user's files | 6df50092 2026-10-08, shared chain-merge reference | A failed merge is never retried in the hope of green
 - safe writes | #361 (issue #272) | Inherit entries come from the recorded cite-recheck rows, never a new script run
 - user's files | 45ee062e 2026-10-08, run notes stay local and untracked | Running notes are gitignored and never added or committed
+- honesty | ee4034ad 2026-07-23 (extraction); none found earlier; moved from SKILL.md's Phase 3 stub 2026-12-16 prompt diet (step 4) | A change never counts done while a Deferred-Known-Issue remains for it
+- user's files | ee4034ad 2026-07-23 (extraction); none found earlier; moved from SKILL.md's Resume section 2026-12-16 prompt diet | A fresh session always re-asks the start gate
 
 ## skills/multi-pr/references/cleanup.md
 - user's files | #485 (0781b607 2026-11-10), teardown refuses to delete unrecoverable files | Worktree teardown deletes only listed or byte-identical files, never comparing a clone with itself
@@ -448,10 +443,10 @@ benchmark run: step 6 of `plugin-tests/benchmarks/mnemo/README.md` gives the com
 ## skills/multi-pr/references/discover-and-gate.md
 - user's files | 6df50092 2026-10-08, shared chain-merge reference | The chain never merges a PR it did not open, so such a prerequisite becomes a gate question
 - user's files | #88 (issue #87), prerequisite sweep missed change references; 5ae3048c 2026-08-21, fix: multi-pr prerequisite sweep covers change references, not just... | A plan file's depends_on is a hint, never the dependency graph or the sole ordering source
-- user's files | text since 016203d7 2026-10-08 (cla-setup replaces cla-init) | The missing-docs prerequisite check is never optional
-- honesty | #149 (760962fb 2026-08-24), the two chain edges depends_on cannot express | A shared-state NO carries its derivation, never the bare word
-- shipped to other repos | 082c4678 2026-10-04, the four P1 gaps in multi-pr | Allow-rule asks never take a slot in the always-ask call
-- shipped to other repos | ee4034ad 2026-07-23 (extraction); "seen on two separate chains" (line text) | After the user leaves, no mid-chain question is asked outside the closed blocker list
+- user's files | text since 016203d7 2026-10-08 (cla-setup replaces cla-init); reworded 2026-12-16 prompt diet | The unmerged-dependency (missing-docs) check runs once before Phase 2, so a missing cited section never surfaces mid-run
+- honesty | #149 (760962fb 2026-08-24), the two chain edges depends_on cannot express; the incident moved to docs/evidence.md 2026-12-16 | A shared-state NO carries its derivation, never the bare word
+- shipped to other repos | 082c4678 2026-10-04, the four P1 gaps in multi-pr; the always-ask wording retired with plain-text questions | The permission ask runs under both autonomy modes too, since they pre-answer policy, not the harness's prompts
+- shipped to other repos | ee4034ad 2026-07-23 (extraction); seen on two separate chains, story in docs/evidence.md since 2026-12-16 | After the user leaves, no mid-chain question is asked outside the closed blocker list
 
 ## skills/multi-lite/SKILL.md
 - user's files | #18 (cdf0795e 2026-08-06, Field Guide audit): skill merges PRs | multi-lite opens and merges pull requests unattended, so it never self-triggers on a description match

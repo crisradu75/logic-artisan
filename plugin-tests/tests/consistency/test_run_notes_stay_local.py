@@ -45,7 +45,7 @@ def _between(text: str, start: str, end: str | None) -> str:
 
 # requirement: run-ledgers / The spec-to-pr run record rides its pull request
 def test_spec_to_pr_commits_its_record_on_the_feature_branch_only() -> None:
-    step_6 = _between(_read(_HANDOFF), "## 6. Commit the run-log line", "Steps 5 and 6")
+    step_6 = _between(_read(_HANDOFF), "## 6. Commit the run-log line", None)
     assert "--expect-branch <branch>" in step_6
     assert "git add -- cla.io/retro/spec-to-pr-runs.jsonl" in step_6
     assert "Do this ONLY when Ship opened a PR" in step_6
@@ -98,9 +98,9 @@ def test_a_multi_pr_resume_without_its_notes_stops_before_a_later_change() -> No
     assert ("resume on the machine that holds the notes, or run the remaining changes one at a time with "
             "`/cla:spec-to-pr`") in resume
     assert "were not carried" not in loop
+    # Resume is stated once, in change-loop.md; SKILL.md points there.
     skill = _between(_read(_PR / "SKILL.md"), "## Resume behavior", "\n## ")
-    assert ("A resume with no running notes stops before any not-yet-shipped change that has an earlier "
-            "change, since its obligations are unknown.") in skill
+    assert '`references/change-loop.md`, "Resume behavior"' in skill
 
 
 def test_this_repo_ignores_new_run_notes() -> None:

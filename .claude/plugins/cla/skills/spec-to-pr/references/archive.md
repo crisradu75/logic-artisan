@@ -33,11 +33,11 @@ git add openspec/changes/<change-name>/ openspec/changes/archive/<YYYY-MM-DD>-<c
 git diff --name-only --cached
 ```
 
-**`validate --specs`, not `--strict`:** archiving rewrites the live specs, which validating the change does not check; §1 already ran `--strict` on the change, and an older live requirement is rewritten only when a change touches it. Read the output, not only the exit code:
+**Reading `openspec validate --specs`** (this is the one statement of its outcomes; `multi-pr`'s pre-merge check points here). `--specs`, not `--strict`: archiving rewrites the live specs, which validating the change does not check; §1 already ran `--strict` on the change, and an older live requirement is rewritten only when a change touches it. The exit code alone conflates three outcomes:
 
 - **`✗ spec/<cap>`** → the live set is broken. Halt and ask the user in plain text; do not commit. Read the line before blaming this change — an earlier one may have left it.
 - **Non-zero with no `✗` line** (`command not found`, `unknown option`) → a tooling fault, not a spec fault. Say so.
-- **`No items found to validate.`** → nothing was checked; not a pass. Where the repo does not use OpenSpec, say so once and skip.
+- **`No items found to validate.`** → nothing was checked; not a pass. Confirm the `Totals:` line names at least one item; where the repo does not use OpenSpec, say so once and skip.
 
 **Stage the named path groups, never a broad `git add openspec/`** (`${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/bash-discipline.md` says why). If a capability's materialization touched spec assets beyond `spec.md`, add those files by name.
 
@@ -60,13 +60,9 @@ git push
 
 A path you missed is added alone, by name, then the two-sided check runs again: a bare `openspec/` after the check re-sweeps the siblings it exists to catch.
 
-**Push post-check (required).** A 0-exit push is not enough: a `pre-push` hook can skip the commit and exit 0, the run can drift onto another branch, a detached HEAD can push to a non-PR ref. Each as a separate Bash call:
+**Push post-check (required),** because a 0-exit push is not enough: a `pre-push` hook can skip the commit and exit 0, the run can drift onto another branch, a detached HEAD can push to a non-PR ref. Each as a separate Bash call:
 ```
 python3 "${CLAUDE_PLUGIN_ROOT}/skills/_shared/scripts/ship_check.py" pushed --branch <branch>
 gh pr view <#> --json commits
 ```
 The script must exit 0: it checks that the current branch is `<branch>`, that `HEAD` equals the remote's `refs/heads/<branch>`, and that the branch's configured upstream is that branch on `origin`, and its first line names that sha. The sha must appear in the returned `commits[]`, compared in your own context: a commit on the remote branch is not yet proof it is in this PR. Any failing → Archive `⚠ proceeded with issues`, captured for Handoff, and a prominent warning in the report: "archive commit DID NOT REACH the PR — merging the PR will not include the archive". Never mark Archive `✓` on the local file moves or a 0-exit push alone.
-
-## 4. No re-review
-
-The archive commit is not re-reviewed: Revise's cap is spent, and the archive is mechanical.

@@ -104,15 +104,15 @@ MUTANTS = [
     (
         "revise.md judges risk by the literal Risk line again",
         REVISE,
-        "at round 1's final level (never lower), per",
-        "at the literal level (its `Risk:` line), per",
+        "at round 1's final level (never lower). Do not",
+        "at the literal level (its `Risk:` line). Do not",
         TARGETS,
     ),
     (
         "multi-pr's caps question brings back round 2 after any fix commit",
         DISCOVER_AND_GATE,
-        "round 2 after a protected-area fix, scoped to that fix;",
-        "round 2 after any committed fix, scoped to that fix;",
+        "runs round 2 after a protected-area fix; offer 3",
+        "runs round 2 after any committed fix; offer 3",
         TARGETS,
     ),
     (
