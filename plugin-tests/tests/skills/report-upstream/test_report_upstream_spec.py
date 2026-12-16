@@ -85,11 +85,11 @@ def test_the_skill_holds_a_tool_to_write_the_body_file_it_asks_for():
 def test_the_draft_is_shown_and_approved_before_any_comment_or_new_issue():
     text = _flat()
     assert "Show the draft before anything is posted" in text
-    assert "ask with `AskUserQuestion` whether to post it" in text
+    assert "ask in plain text whether to post it" in text
     assert "Post only on an explicit yes" in text
     assert "covers both `gh issue comment` and `gh issue create`" in text
     assert text.index("Post only on an explicit yes") < text.index("gh issue create --repo")
-    assert "AskUserQuestion" in _allowed_tools()
+    assert "AskUserQuestion" not in _allowed_tools()
 
 
 # requirement: upstream-reports / A known defect gets a comment, not a second issue

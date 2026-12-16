@@ -18,13 +18,13 @@ One `/cla:lite-pr` per candidate. Order by explicit dependency cues first (a can
 
 ## 1c. Confirm the plan (the only stop before the chain runs)
 
-Print the derived plan and confirm it once via `AskUserQuestion` before any `/cla:lite-pr` runs:
+Print the derived plan and confirm it once, in one plain-text message (`${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/runtime-rules.md`, "Asking the user a question"), before any `/cla:lite-pr` runs:
 
 - the ordered candidate list (id + one-line description),
 - for each, its `depends_on`,
 - **the shared-environment-state determination for every item, with its derivation.** For an item routed out, name the part of the doc that says it moves shared state. For an admitted candidate, name what the negative rests on — the doc section read and what it describes — never a bare "no". A negative with no derivation is an exemption, not a check,
 - the "out of scope" items being skipped and why,
-- **the merge policy question**, in the same `AskUserQuestion` call:
+- **the merge policy question**, in the same message:
   - **`merge-each-clean` (Recommended)** — every candidate that passes the clean check in `candidate-loop.md` step 8 merges as soon as it passes. Each later candidate branches off a base that already holds the earlier merges, so its tests run on the combined tree. Expect open PRs at the end only for candidates that could not merge, each with its reason.
   - **`merge-dependencies-only`** — only a candidate that must merge before a later one does: a later candidate `depends_on` it, or its PR turns out to move shared environment state (step 8a checks the changed files). Every other PR is left open for the user to review and merge. Choose this when the user wants to read each PR before it lands.
 

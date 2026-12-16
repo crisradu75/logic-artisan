@@ -106,8 +106,15 @@ MUTANTS = [
     (
         "the shared rule lets a question go out for any reason",
         SHARED,
-        "A question goes out only for a blocker the skill names as",
-        "A question goes out whenever it helps, for a blocker the skill names as",
+        "A question goes out only for a",
+        "A question goes out whenever it helps, for a",
+        TARGETS,
+    ),
+    (
+        "the shared rule lets a message ask and then act",
+        SHARED,
+        "**ends at that question**, with no tool call after it",
+        "may go on to its next tool call",
         TARGETS,
     ),
     (

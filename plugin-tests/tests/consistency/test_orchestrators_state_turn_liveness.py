@@ -73,6 +73,9 @@ _EXHAUSTIVE = "exactly two cases"
 # unattended run it stops the run until the user returns.
 _QUESTION_GATE = "a question goes out only for a blocker the skill names as the user's"
 
+# A message that asks ends there: a tool call after the question acts before the answer.
+_ENDS_AT_QUESTION = "ends at that question"
+
 _MAX_SPAN = 1200
 
 # skill -> (seam reference file, the anchor naming that seam), or None when the
@@ -148,8 +151,8 @@ def test_the_declared_family_matches_the_tree():
         "empty tuple makes every check in this file vacuously pass"
     )
     assert len(_LOCAL) == 2 and all(_LOCAL), f"_LOCAL must hold two phrases, got {_LOCAL!r}"
-    assert _MAX_SPAN > 0 and _EXHAUSTIVE and _QUESTION_GATE, (
-        "the span cap and the two clauses must be set"
+    assert _MAX_SPAN > 0 and _EXHAUSTIVE and _QUESTION_GATE and _ENDS_AT_QUESTION, (
+        "the span cap and the three clauses must be set"
     )
     assert _SKILLS.is_dir(), f"{_SKILLS} is not a directory — the guard scans nothing"
     assert len(_FAMILY) >= 4, (
@@ -197,6 +200,11 @@ def test_the_shared_file_states_the_whole_rule_once():
         f"turn-liveness.md does not say {_QUESTION_GATE!r}. A question is a legitimate "
         "turn end, so without the limit any unit can end the turn on a question and "
         "an unattended run stops until the user returns."
+    )
+    assert _ENDS_AT_QUESTION in flat, (
+        f"turn-liveness.md does not say a message that asks {_ENDS_AT_QUESTION!r}. "
+        "Without it a message can ask and then run the tool call the question was "
+        "about, acting before the user has answered."
     )
 
 

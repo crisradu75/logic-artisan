@@ -12,7 +12,7 @@ If a change's first task group is "reverse-engineer / investigate an unknown bin
 - **(b) Proceed autonomously — trust current assumptions.** Treat the existing reverse-engineering as authoritative; defer the cross-validation task(s) to TODO.md; run Review→Handoff now. Accept the risk that a hidden assumption may force a follow-up PR.
 - **(c) User has the artifact — point at it.** User provides the path/file the investigation needs (e.g. an alternate save, a sibling install path); run the investigation task in this session before Implement.
 
-Do NOT free-text the question — the three-paths shape forces a clear choice and the deferral semantics are unambiguous.
+Do not ask an open question without the paths: the three-paths shape forces a clear choice and the deferral semantics are unambiguous.
 
 ## Mid-flow scope-split ask
 

@@ -36,11 +36,15 @@ recommend one. Do not use `AskUserQuestion`: its four-option cap leaves no room 
 pros and cons or the recommendation, which is what lets the user decide in one reply. Where a step
 says "ask" or "surface it to the user" and stops, this is the form.
 
-- **End the message at the question.** It ends the turn; the user's reply re-invokes the session
-  (`${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/turn-liveness.md`). Proceed only on a reply that
-  names an option; otherwise ask again, because acting on a guess is acting without the answer.
-- **In an unattended run a question stops the run until the user returns**, so it goes out only for
-  a blocker the skill names as the user's.
+- **End the message at the question**, with no tool call after it: it ends the turn, and the user's
+  reply re-invokes the session (`${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/turn-liveness.md`).
+- **Act on the reply as given.** A reply that names an option proceeds with it. A reply that gives
+  another instruction (stop, or a choice not listed) is followed. A reply that leaves a listed
+  question unanswered, or says only "ok" to several, gets that question asked again: a default is
+  never taken silently, because acting on a guess is acting without the answer.
+- **A question goes out only for a stop the skill names, attended or not**, because in an
+  unattended run it stops the run until the user returns. A skill's opening gate counts as one such
+  stop.
 - **A skill's single opening gate may list several questions together** (such as `multi-pr`'s
   Phase-1 gate), because the user is present then and one reply settles the run's setup; every
   later question is one decision at a time.

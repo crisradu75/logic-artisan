@@ -2,7 +2,7 @@
 name: feedback
 description: "Capture the user's notes one at a time, ground each read-only in the repo, and consolidate them into a dated triage doc under cla.io/feedback/ grouped by area with severity. Triage, not a fix or a decision (that is shape-decision). Triggers: /cla:feedback, 'take these notes one at a time', 'capture my feedback'."
 argument-hint: "[optional first note | (empty = start interactive capture)]"
-allowed-tools: Read, Grep, Glob, Write, AskUserQuestion
+allowed-tools: Read, Grep, Glob, Write
 ---
 
 # /cla:feedback — capture feedback notes → one consolidated, grounded triage doc

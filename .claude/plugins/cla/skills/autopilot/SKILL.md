@@ -47,7 +47,7 @@ run-notes check here is `git check-ignore -q --no-index cla.io/retro/autopilot-r
 non-zero → stop: "run /cla:cla-setup first". Missing permissions and a dirty tree join the questions
 below.
 
-Then show the plan and ask with `AskUserQuestion`, in as many calls as it takes, all before the
+Then show the plan and ask in one plain-text message (the opening gate), all before the
 first item starts. The gate runs even when the invocation says not to ask, because it is where
 merging is authorized.
 

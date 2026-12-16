@@ -2,7 +2,7 @@
 name: diagnose
 description: "Find a failure's root cause instead of guessing: a deterministic repro loop, ranked falsifiable hypotheses, one-variable instrumentation, the regression test before the fix. Also reached when a Test phase stalls on one cause. Triggers: /cla:diagnose, 'why is this failing', 'find the root cause', 'bug', 'regression', 'flaky', 'test keeps failing'."
 argument-hint: "[what is failing | (empty — infer from the conversation)]"
-allowed-tools: Read, Grep, Glob, Edit, Write, Bash, AskUserQuestion, Agent
+allowed-tools: Read, Grep, Glob, Edit, Write, Bash, Agent
 ---
 
 # /cla:diagnose — find the cause, then fix it
@@ -87,8 +87,7 @@ interesting; it is the one that costs least to eliminate.
 
 **The gate is mode-aware:**
 
-- **Attended** — show the ranked list and let the user prune it, via
-  `AskUserQuestion`. They often know something that kills three of them at once.
+- **Attended** — show the ranked list and let the user prune it, asked in plain text. They often know something that kills three of them at once.
 - **Unattended** — proceed on the top hypothesis without asking. Write the full
   ranked list into the report regardless, so the reasoning survives the run.
 

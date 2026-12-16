@@ -14,21 +14,24 @@ seam between two units is where it happens.
 
 ## The rule
 
-Status text and the next tool call go **in the same message**; if there is neither a tool call to
-pair the text with nor a question the skill names as the user's, the unit is not over, so start the
-next one. The test is whether a **pending event** will re-invoke this session: a backgrounded
-`Agent` or `Bash(run_in_background: true)` will, the user's reply to a question will, and a tool
-call in the same message does not end the turn at all, while announcing the next step **is not a
-mechanism**. Ending a turn is legitimate in exactly two cases: something will re-invoke the session
-(a backgrounded dispatch genuinely in flight, or a message that ends with a question the skill names
-as the user's), or the run is complete. A question goes out only for a blocker the skill names as
-the user's, because in an unattended run it stops the run until the user returns
-(`${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/runtime-rules.md`, "Asking the user a question");
-where the skill quarantines instead, the unit is quarantined and the loop continues.
+Status text and the next tool call go **in the same message**; a message with neither a tool call
+nor a question the skill names as the user's has not finished the unit, so start the next one. A
+message that holds such a question **ends at that question**, with no tool call after it: asking and
+acting in one message (asking whether to abort a rebase, then running the abort) acts before the user
+has answered. The test is whether a **pending event** will re-invoke this session: a backgrounded
+`Agent` or `Bash(run_in_background: true)` will, the user's reply to a question the skill names as
+the user's will, and a tool call in the same message does not end the turn at all, while announcing
+the next step **is not a mechanism**. Ending a turn is legitimate in exactly two cases: something
+will re-invoke the session (a backgrounded dispatch genuinely in flight, or a message that ends at a
+question the skill names as the user's), or the run is complete. A question goes out only for a
+blocker the skill names as the user's, attended or not, because in an unattended run it stops the
+run until the user returns (`${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/runtime-rules.md`,
+"Asking the user a question"); where the skill quarantines instead, the unit is quarantined and the
+loop continues.
 
-"Does this message end with a tool call, or with a question the skill names as the user's?" needs no
-judgement; the judgement version ("does this read like an ending?") is the one that failed in
-practice.
+The quick check: does this message end with a tool call, or end at a question the skill names as
+the user's, with nothing after it? The judgement version ("does this read like an ending?") is the
+one that failed in practice.
 
 ## A watchdog, when a seam has nothing to dispatch
 

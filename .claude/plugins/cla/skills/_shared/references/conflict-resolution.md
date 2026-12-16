@@ -92,13 +92,15 @@ out: the alternative is discovering it three commits later with the fix buried.
 ```
 git add -- <the specific resolved paths>          # named paths, per bash-discipline.md
 git diff HEAD --cached -- <file>                  # each resolved file: must match your intent
-git rebase --continue                             # or: git cherry-pick --continue / git merge --continue
+git rebase --continue                             # or: git cherry-pick --continue / git merge --continue / git commit
 python3 ${CLAUDE_PLUGIN_ROOT}/skills/_shared/scripts/git_state.py
 ```
 
-Read the staged diff of each resolved file before `--continue`, and continue only if
-it matches the intent you named in step 2: `--continue` records whatever is staged,
-and a wrong side caught here costs an edit, where caught after it costs a reset.
+Read the staged diff of each resolved file before the step that concludes the operation,
+whether that is `--continue` or, for a merge, a plain `git commit`. Conclude only if it
+matches the intent you named in step 2; on a mismatch, re-edit the file and re-stage it,
+and never conclude on it. The concluding step records whatever is staged, and a wrong side
+caught here costs an edit, where caught after it costs a reset.
 
 A rebase can stop again on the next commit — the exit-2 check is a loop, not a
 one-shot. Re-run it until it exits 0, resolving each stop the same way.

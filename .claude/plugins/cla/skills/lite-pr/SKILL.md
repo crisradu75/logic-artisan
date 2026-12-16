@@ -103,7 +103,7 @@ Then, smoke tier first, then full:
 
 4. Still failing after the `/cla:diagnose` path in step 3 (its confirmed fix re-run once still red, a `diagnose` that stopped, or the user declined the offer) → **HALT.** Report the failing check(s) and stop — do not proceed to Ship.
 
-These are the deliberate halts on a failure (this one, and the labelled-test halt under `/cla:multi-lite`); the only other pauses are the Plan wait for a likely duplicate, the ask or halt for a labelled known-failing test (`red-gate.md`) and the `AskUserQuestion` halt on a non-zero `git_state.py` exit in Ship. It deviates from `/cla:spec-to-pr`'s "warn and continue regardless" policy on purpose: that policy is safe there because spec-to-pr's Revise phase and round caps exist to catch a problem later. lite-pr has neither downstream safety net, so an unresolved test failure has to stop the run here.
+These are the deliberate halts on a failure (this one, and the labelled-test halt under `/cla:multi-lite`); the only other pauses are the Plan wait for a likely duplicate, the ask or halt for a labelled known-failing test (`red-gate.md`) and the plain-text question halt on a non-zero `git_state.py` exit in Ship. It deviates from `/cla:spec-to-pr`'s "warn and continue regardless" policy on purpose: that policy is safe there because spec-to-pr's Revise phase and round caps exist to catch a problem later. lite-pr has neither downstream safety net, so an unresolved test failure has to stop the run here.
 
 ### Ship
 
@@ -113,7 +113,7 @@ Pre-commit safety check:
 python3 ${CLAUDE_PLUGIN_ROOT}/skills/_shared/scripts/git_state.py
 ```
 
-Exit 0 → proceed. Any non-zero exit → halt and surface via `AskUserQuestion` — same contract as `/cla:spec-to-pr`: never infer "probably fine" on a non-zero exit. This bare invocation passes no `--expect-branch` (lite-pr's feature branch doesn't exist until `commit-push-pr` runs), so a non-zero exit means an in-progress rebase/cherry-pick from another session (exit 2) or an unresolvable/corrupt git state (exit 1) — not a branch mismatch. Resolving an exit-2 in-progress op: `${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/conflict-resolution.md`. If another session is active in this same clone, prefer running lite-pr from an isolated worktree (`/cla:new-worktree`) in the first place — a shared-clone `git commit` mid-flow is a real collision risk here, not a hypothetical one.
+Exit 0 → proceed. Any non-zero exit → halt and ask the user in plain text (`${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/runtime-rules.md`, "Asking the user a question") — same contract as `/cla:spec-to-pr`: never infer "probably fine" on a non-zero exit. This bare invocation passes no `--expect-branch` (lite-pr's feature branch doesn't exist until `commit-push-pr` runs), so a non-zero exit means an in-progress rebase/cherry-pick from another session (exit 2) or an unresolvable/corrupt git state (exit 1) — not a branch mismatch. Resolving an exit-2 in-progress op: `${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/conflict-resolution.md`. If another session is active in this same clone, prefer running lite-pr from an isolated worktree (`/cla:new-worktree`) in the first place — a shared-clone `git commit` mid-flow is a real collision risk here, not a hypothetical one.
 
 **Before the commit message is written: does this change assert a measurement** (a count, a coverage figure, "measured", "verified", "zero X", any number offered as fact, or a sameness claim such as "unchanged" or "no regression", in the commit message or the PR body)? Then read `${CLAUDE_PLUGIN_ROOT}/skills/lite-pr/references/measured-by.md` first and follow it: the `Measured-by:` trailer rules, the trailer-block layout and the parse check to run before the push. Unsure whether a sentence is a measurement: read it.
 
@@ -154,7 +154,7 @@ Suggestion-level and non-blocking findings: append them to the repo-root `TODO.m
 
 ## Autonomy
 
-Continuous — no "confirm to proceed?" prompts between phases, matching `/cla:spec-to-pr`'s default. Plan does not gate on approval (no `EnterPlanMode`/`ExitPlanMode`) — the plan is posted, then every phase runs straight through: Plan → Implement → Test → Ship → Review. The stops are the Test-phase halt on an unresolved failure (see Test above), the ask or halt for a labelled known-failing test, the wait for a likely duplicate in Plan, and the `AskUserQuestion` halt when `git_state.py` exits non-zero in Ship. A user-driven interrupt (Ctrl-C, an explicit "stop"/"wait" message) still halts — that's a hard interrupt, not a model-side pause.
+Continuous — no "confirm to proceed?" prompts between phases, matching `/cla:spec-to-pr`'s default. Plan does not gate on approval (no `EnterPlanMode`/`ExitPlanMode`) — the plan is posted, then every phase runs straight through: Plan → Implement → Test → Ship → Review. The stops are the Test-phase halt on an unresolved failure (see Test above), the ask or halt for a labelled known-failing test, the wait for a likely duplicate in Plan, and the plain-text question halt when `git_state.py` exits non-zero in Ship. A user-driven interrupt (Ctrl-C, an explicit "stop"/"wait" message) still halts — that's a hard interrupt, not a model-side pause.
 
 ## Scope
 
