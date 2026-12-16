@@ -1,6 +1,4 @@
-# candidate-extraction — Phase 1's extract / sequence / confirm mechanics (full mechanics)
-
-The Phase 1 step-by-step procedure. `SKILL.md`'s Phase 1 stub carries the load-bearing invariant (the one confirmation gate, stated in the hoisted rules); this file carries the extraction filter, the sequencing rule, and the exact confirmation-gate question shape.
+# candidate-extraction — Phase 1: extract, sequence, confirm
 
 ## 1a. Extract the lite-pr candidates
 
@@ -14,7 +12,7 @@ Read the doc and pull out every discrete, **lite** change it describes (not prot
 
 ## 1b. Sequence them
 
-One `/cla:lite-pr` per candidate. Order by explicit dependency cues first (a candidate runs after everything in its `depends_on`); where the doc states no dependency between two candidates, fall back to **document order** (deterministic, predictable). Do **not** try to *group* multiple candidates into one PR the way `/cla:multi-spec` groups decisions into one change — lite candidates are individually small and independent by nature; if the user wants two fused, they say so at the confirmation step.
+One `/cla:lite-pr` per candidate, so a failure stays in its own subtree. Order by dependency first (a candidate runs after everything in its `depends_on`), then by document order. Keep candidates in separate PRs rather than grouping them the way `/cla:multi-spec` groups decisions; the user can ask for two to be fused at the confirmation step.
 
 ## 1c. Confirm the plan (the only stop before the chain runs)
 

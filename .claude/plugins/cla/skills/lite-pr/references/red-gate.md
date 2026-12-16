@@ -19,4 +19,4 @@ With a labelled and an unlabelled failure in one run, the one fix goes to the un
 
 ## 4. A long log
 
-Over 4,000 characters: read the first error and the final summary, not the whole log.
+For a long log, read the first error and the final summary rather than the whole log.

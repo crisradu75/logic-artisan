@@ -132,8 +132,8 @@ MUTANTS = [
         # silently smaller rule.
         "a marked line loses its marker in a reword",
         CHECKLIST,
-        "not on the change's self-description. <!-- enumerates-checks -->",
-        "not on the change's self-description.",
+        "never on the change's self-description. <!-- enumerates-checks -->",
+        "never on the change's self-description.",
         TARGETS,
     ),
     (
@@ -162,8 +162,8 @@ MUTANTS = [
         # the marker from a pinned line, and no decoy elsewhere can compensate.
         "a pinned line in review-gate.md loses its marker",
         REVIEW_GATE,
-        'verify claims once, dispatch once. <!-- enumerates-checks -->',
-        'verify claims once, dispatch once.',
+        'one dispatch fed all N changes. <!-- enumerates-checks -->',
+        'one dispatch fed all N changes.',
         TARGETS,
     ),
     (

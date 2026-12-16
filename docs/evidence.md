@@ -621,6 +621,45 @@ multi-pr's merge rule, resume rules and `-D` rule. What left the shipped text, a
   not re-reviewed: Revise's cap is spent, and the archive is mechanical), since no other file states
   it for the archive commit; `handoff.md` §6 states the same only for the run-log commit.
 
+### lite-pr, multi-lite, multi-spec and review-change: rules stated once, stories moved here
+
+**The decision, 2026-12-16** (`cla.io/decisions/prompt-diet-2026-12-16.md`, item
+`lite-pr-family-diet`), on the same guidance as the two items above. lite-pr's stop list is stated
+once, in Autonomy; its Scope and "does not do" sections went (the intro and Review step 4 hold
+their rules). multi-lite's and multi-spec's "does not do" and resume sections became one place
+each (`candidate-loop.md` step 2 and "Resuming"; multi-spec's Resume section). review-change's
+dispatch prompts take their shared lines (the complete-text line, the `[Open]` line, the
+hidden-claims check) from one definition each. What left the shipped text, and why:
+
+- **lite-pr's fix-weight line (`review-fix-weight.md`, deleted).** Worked case: a guard hook gained
+  a detection rule. The feature commit (`0d409fa`, 474 insertions) was reviewed by three agents,
+  who returned five criticals; the fix commit (`e57902d`, 590 insertions) went through the mutation
+  gate with both suites green, and the run reported review complete. Nobody had read the fix
+  commit, which was larger than the reviewed one. Reviewing it found five more criticals, one
+  predating the PR and silently disarming two unrelated guards. Review step 5 keeps the rule: name
+  both sizes, say so when there is no fix commit, and flag hardest a fix near the size of the
+  change. It adds no review round.
+- **The Measured-by blank line.** Measured on a controlled pair: a blank line before the
+  attribution lines took three written `Measured-by:` trailers to 0 parsed, and `git log --grep`
+  does not notice, because it scans the whole message. `ship_check.py trailers` holds the
+  comparison; `measured-by.md` keeps the check.
+- **A guard with no failing test.** This repo has shipped a guard whose only test would have passed
+  had the function returned nothing at all, which is why `regression-test-first.md` asks for the
+  test to go red against the unfixed code, or for a non-vacuity test.
+- **The decisions file is committed.** An untracked decisions doc destroyed in an `rm -rf`
+  worktree-junction incident had to be reconstructed by hand and only then committed; that is why
+  `cla.io/decisions/*` is committed and the multi-spec plan file sits beside it.
+- **multi-lite's run log.** `phase4-and-log.md` used to also append to
+  `cla.io/retro/multi-lite-runs.jsonl`. That ledger held 4 records across five repos and no skill
+  read it, so it was deleted with two other unread chain ledgers.
+- **review-gate.md's `B1` label.** The batch-only check was first labelled `0j`, collided with the
+  checklist's own `0j`, moved to `0m`, which was the next label the checklist would take. An
+  orchestrator that already ran the checklist's check of that name reads "add it" as done and skips
+  the one check the batch gate exists for, so the label sits outside the `0[a-z]` namespace.
+- **The batch gate's precedent.** One real follow-up commit fixed a stale cross-reference between
+  two changes of one batch six times over: a rescoped change left a sibling's caveat describing the
+  old model.
+
 ### The turn-liveness rule is written once
 
 Each chain skill (`multi-pr`, `multi-lite`, `multi-spec`, `autopilot`, `spec-to-pr`) and each seam

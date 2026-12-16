@@ -81,7 +81,6 @@ def test_a_retry_failing_on_a_new_cause_reaches_diagnose_before_the_halt() -> No
     assert "On a new cause, also name the fix just applied as the first suspect" in ref, (
         "the fix is named first suspect on every failure, steering a same-cause diagnose wrong"
     )
-    cause_ref = (_LITE_PR / "references" / "state-the-cause.md").read_text(encoding="utf-8")
-    assert "a red re-run after `diagnose` goes to the HALT" in cause_ref, (
+    assert "re-run the failing tier once: green proceeds to Ship, still red falls to step 4" in ref, (
         "nothing stops a red re-run after diagnose from going back into diagnose"
     )

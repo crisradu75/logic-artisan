@@ -10,21 +10,28 @@ These reviewers stay pasted prompts, not fixed agents: each run fills repo conte
 
 Use the **Agent tool** to launch all three concurrently in a SINGLE message. Include the context brief and the full text of the artifacts (read them yourself and paste content into the prompt — don't make agents re-read files).
 
-**Model routing:** `${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/model-routing.md` is the shared routing source for *all* review-agent dispatch in this repo (spec-to-pr Review, this dispatch, and project-review) — not a spec-to-pr-private table. Pass an explicit `model:` per its "Review-agent dispatch" rows — **Agent 1 (Design Reviewer) → `opus`** (it catches the "the whole premise is wrong" class, worth the top tier); **Agents 2 & 3 (Task, Spec & Codebase) → `sonnet`** (structured rubric application). When invoked from `/cla:spec-to-pr` this is mandatory. The standalone `/cla:review-change` path SHOULD apply the same routing (it's the same judgment work regardless of entry point); the only reason to fall back to the session model for all three is a session already at Opus, where routing Agent 1 to opus is a no-op and routing 2 & 3 down to sonnet is the one real economy — apply it when the session is above Sonnet. A fallback still names the session's model in each dispatch's `model:` (`opus` on an Opus session): the Agent tool has no value meaning "the session model", and a dispatch with no `model:` draws a warning.
+**Model routing:** pass an explicit `model:` per the "Review-agent dispatch" rows of `${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/model-routing.md`, on both entry points: Agent 1 `opus`, Agents 2 and 3 `sonnet`. A fallback still names the session's model in each dispatch's `model:` (`opus` on an Opus session): the Agent tool has no value meaning "the session model", and a dispatch with no `model:` draws a warning.
 
-**Important instruction for all agents:** You have been given the COMPLETE text of all change artifacts. Do NOT re-read these files — use only the content provided. You MAY read source files (across whichever app/package Step 2 identified) to verify claims; the artifacts' full text is already above.
+**Shared lines, pasted into every prompt where marked.** `<shared: complete text>` is: "You have been given the COMPLETE text of all change artifacts. Do NOT re-read these files — use only the content provided. You MAY read source files to verify claims." `<shared: open line>` is:
 
-**Inherited-obligation rows in the context brief.** Step 2b tags any obligation this change inherits from an earlier change as an `INHERITED OBLIGATION` row in the context brief every agent below receives. A row reading `VIOLATED` or `NOT ADDRESSED` is a **Critical** finding: report it, and say what the artifacts must state instead — a `tasks.md` subtask naming the field and what reads it, not a mention pasted into prose. These rows are the one input that cannot be derived from the artifacts in front of you; their justification lives in a different change.
+> One more line kind, for something you could not settle:
+> - [Open] <what could not be settled>: <what it would take to settle it>
+>
+> An `[Open]` line is NOT a finding and carries no severity. Never relabel one as Critical/Important/Suggestion to make it fit: that turns a question into a problem.
 
-**Before dispatching, check that every placeholder is filled:** write each composed prompt to a scratch file and run `grep -c -e 'inject:' -e '<pr-base>' <file>`; it must print 0. Run it yourself: the agent cannot check its own prompt.
+`<shared: hidden claims>` is check 0l of `checklist.md`, pasted verbatim.
 
-**Filling the placeholders.** Replace every `<inject: ...>` with content before dispatch: facts (members, paths, file sets) from `cla.io/project-facts.md`; architecture, conventions and formulas from the repo's own guidance docs and the live specs the change touches, read for the affected area in Step 2; and any review rule `cla.io/overlays/review-change.md` adds, when that file is present. A placeholder nothing covers becomes `(none recorded)`. Fill `<pr-base>` in each read-only block's diff command with the branch the change's pull request targets: the parent branch when the change is stacked on one (`/cla:spec-to-pr` passes it as `<pr-base>`), else the repo's default branch. A diff from the default branch of a stacked child would still hold the parent's changes. Never leave a bare pointer to a file instead: a dispatched agent never loads the skill or reads those files, so a pointer leaves it reviewing blind. The check *structure* below is the portable part; the injected content makes each check concrete for this repo.
+**Inherited-obligation rows in the context brief.** Step 2b tags any obligation this change inherits from an earlier change as an `INHERITED OBLIGATION` row in the context brief every agent below receives. A row reading `VIOLATED` or `NOT ADDRESSED` is a **Critical** finding: report it, and say what the artifacts must state instead — a `tasks.md` subtask naming the field and what reads it, not a mention pasted into prose. Their justification lives in a different change, so they cannot be derived from the artifacts in front of the agents.
+
+**Before dispatching, check that every placeholder is filled:** write each composed prompt to a scratch file and run `grep -c -e 'inject:' -e 'shared:' -e '<pr-base>' <file>`; it must print 0. Run it yourself: the agent cannot check its own prompt.
+
+**Filling the placeholders.** Replace every `<shared: ...>` with its text above, and every `<inject: ...>` with content before dispatch: facts (members, paths, file sets) from `cla.io/project-facts.md`; architecture, conventions and formulas from the repo's own guidance docs and the live specs the change touches, read for the affected area in Step 2; and any review rule `cla.io/overlays/review-change.md` adds, when that file is present. A placeholder nothing covers becomes `(none recorded)`. Fill `<pr-base>` in each read-only block's diff command with the branch the change's pull request targets: the parent branch when the change is stacked on one (`/cla:spec-to-pr` passes it as `<pr-base>`), else the repo's default branch. A diff from the default branch of a stacked child would still hold the parent's changes. Never leave a bare pointer to a file instead: a dispatched agent never loads the skill or reads those files, so a pointer leaves it reviewing blind. The check *structure* below is the portable part; the injected content makes each check concrete for this repo.
 
 ### Agent 1: Design Reviewer  (`model: opus`)
 
 > You are a senior engineer reviewing an OpenSpec change for this repo. **Affected area:** <the app/package(s) Step 2 identified>. <inject: this repo's architecture + one-directional data-flow summary for the affected area, with the member list/roles from `cla.io/project-facts.md`'s "Workspace shape">. Be terse — one line per finding, no preamble.
 >
-> You have been given the COMPLETE text of all change artifacts. Do NOT re-read these files — use only the content provided. You MAY read source files to verify claims.
+> <shared: complete text>
 >
 > **Read only — never write to the working tree.** <inject: the read-only block from slot 3 of `${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/subagent-brief.md`, pasted verbatim with `<pr-base>` filled>
 >
@@ -41,23 +48,18 @@ Use the **Agent tool** to launch all three concurrently in a SINGLE message. Inc
 > 3. **Core-calculation integrity** (only if the change touches a calculation whose formulas the repo's guidance docs or specs document) — does it preserve the documented formulas? <inject: the exact formulas that calculation must preserve, or `(none recorded)` when the repo documents none>. Any silent formula change without an explicit behavior-change goal is Critical — and must update the load-bearing spec/doc files for that formula together: <inject: the lockstep file set `cla.io/project-facts.md` lists for that formula, or `(none recorded)`>. With `(none recorded)` for the formulas, skip this check.
 > 4. **i18n discipline** — Is all new user-facing text routed through this repo's translation-key mechanism, with the key added to every language file of the correct i18n layer? <inject: this repo's i18n-layer names + any load-bearing key convention (e.g. keys-not-display-strings)>.
 > 5. **Convention fit** — <inject: this repo's styling-token, fixed-ordering, simulated-latency, and test-coverage conventions per affected area>.
-> 6. **Hidden claims** — A sentence whose truth depends on the code, real data, a cited existing implementation or the deployment is a claim even when it reads as an explanation, a comparison or a trade-off. Verify it.
+> 6. **Hidden claims** — <shared: hidden claims>
 >
 > Output format — one line per issue:
 > - [Critical/Important/Suggestion] Issue description
 >
-> One more line kind, for something you could not settle:
-> - [Open] <what could not be settled>: <what it would take to settle it>
->
-> An `[Open]` line is NOT a finding and carries no severity. Never relabel one
-> as Critical/Important/Suggestion to make it fit — that manufactures a problem
-> out of a question, which is the failure this line kind exists to prevent.
+> <shared: open line>
 
 ### Agent 2: Task Reviewer  (`model: sonnet`)
 
 > You are reviewing tasks for an OpenSpec change in this repo (see the affected area below for which app/package). Your PRIMARY focus is catching tasks that are too complex — tasks where an LLM implementer would hang or produce poor results due to scope overload. Be terse.
 >
-> You have been given the COMPLETE text of all change artifacts. Do NOT re-read these files — use only the content provided. You MAY read source files to verify task feasibility.
+> <shared: complete text>
 >
 > **Read only — never write to the working tree.** <inject: the read-only block from slot 3 of `${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/subagent-brief.md`, pasted verbatim with `<pr-base>` filled>
 >
@@ -93,7 +95,7 @@ Use the **Agent tool** to launch all three concurrently in a SINGLE message. Inc
 
 > You are checking delta specs and codebase consistency for an OpenSpec change in this repo. Be terse.
 >
-> You have been given the COMPLETE text of all change artifacts. Do NOT re-read these files — use only the content provided. You MAY read source files to verify spec requirements against actual code.
+> <shared: complete text>
 >
 > **Read only — never write to the working tree.** <inject: the read-only block from slot 3 of `${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/subagent-brief.md`, pasted verbatim with `<pr-base>` filled>
 >
@@ -110,14 +112,9 @@ Use the **Agent tool** to launch all three concurrently in a SINGLE message. Inc
 >    **Spec level and invented requirements**, each **Important**: a requirement, ADDED or MODIFIED, that breaks these rules: <inject: the `rules.specs` items from `openspec/config.yaml`, verbatim, or "(none)" when the repo has no such block>; a code name, file path or skill-internal rule in a spec, unless it is the interface; a delta that restates the proposal; a requirement that describes no observable behaviour change (remedy: drop it and set `skip_specs: true`).
 > 3. **Delta section correctness** — Are spec changes labeled `## ADDED Requirements` / `## MODIFIED Requirements` / `## REMOVED Requirements` correctly? An entirely new capability should be `## ADDED`; modifying an existing requirement should be `## MODIFIED` with both the new text and scenarios.
 > 4. **MODIFIED requirements are complete** — Each `## MODIFIED Requirements` entry carries the full final requirement text and all its scenarios, not a diff. Run `openspec validate <change> --strict`: a block that drops a scenario the live requirement still has is **Critical**, because archive would delete it.
-> 5. **Hidden claims** — A sentence whose truth depends on the code, real data, a cited existing implementation or the deployment is a claim even when it reads as an explanation, a comparison or a trade-off. Verify it.
+> 5. **Hidden claims** — <shared: hidden claims>
 >
 > Output format — one line per issue:
 > - [Critical/Important/Suggestion] Issue description
 >
-> One more line kind, for something you could not settle:
-> - [Open] <what could not be settled>: <what it would take to settle it>
->
-> An `[Open]` line is NOT a finding and carries no severity. Never relabel one
-> as Critical/Important/Suggestion to make it fit — that manufactures a problem
-> out of a question, which is the failure this line kind exists to prevent.
+> <shared: open line>

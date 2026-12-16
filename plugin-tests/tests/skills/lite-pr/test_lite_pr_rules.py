@@ -57,10 +57,11 @@ def test_a_duplicate_match_shares_a_concrete_detail_and_is_confirmed_by_the_user
     assert "show it and wait for their reply to confirm it" in plan
 
 
-def test_the_stop_lists_name_the_git_state_halt() -> None:
-    """Review of the skill found two stop lists that left out the question halt Ship describes."""
-    flat = _flat(_SKILL)
-    assert flat.count("plain-text question halt") >= 2
+def test_the_stop_list_names_the_git_state_halt() -> None:
+    """Review of the skill found stop lists that left out the question halt Ship describes. The list
+    is now stated once, in Autonomy."""
+    autonomy = _flat(_SKILL.split("\n## Autonomy", 1)[1].split("\n## ", 1)[0])
+    assert "plain-text question halt" in autonomy
 
 
 # requirement: change-workflow / The pull request description describes the branch as it is

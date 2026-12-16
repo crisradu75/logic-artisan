@@ -181,7 +181,7 @@ MUTANTS = [
     (
         "lite-pr stops citing the missing-line-means-high rule",
         LITE_PR,
-        "treat the diff as high risk. Say so in your report, as \"A missing line means high\" in that section says. ",
+        " and say so (\"A missing line means high\")",
         "",
         TARGETS,
     ),
@@ -279,8 +279,8 @@ MUTANTS = [
     (
         "multi-spec copies a rule from the orchestration reference",
         MULTI_SPEC,
-        "Standing discipline across every phase below",
-        "Run the full suite once. Standing discipline across every phase below",
+        "- **Run thin.** Keep raw material",
+        "- **Run thin.** Run the full suite once. Keep raw material",
         TARGETS,
     ),
     (

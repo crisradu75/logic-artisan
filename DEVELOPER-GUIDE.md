@@ -644,7 +644,7 @@ The published plugin; everything here ships to an installing repo:
   skills/<name>/
     SKILL.md                   the skill itself (portable procedure)
     references/                supporting docs (portable; overlays live in cla.io/overlays/); `lite-pr/references/`
-                               holds `red-gate.md`, `measured-by.md`, `mutation-gate.md`, `diagnose-escalation.md`, `state-the-cause.md`, `regression-test-first.md` and `review-dispatch.md`, each read only when its trigger in `lite-pr/SKILL.md` fires, and `review-fix-weight.md`, a worked example
+                               holds `red-gate.md`, `measured-by.md`, `mutation-gate.md`, `diagnose-escalation.md`, `state-the-cause.md`, `regression-test-first.md` and `review-dispatch.md`, each read only when its trigger in `lite-pr/SKILL.md` fires
     scripts/                   deterministic helpers (stdlib Python)
 ```
 
