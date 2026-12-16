@@ -6,9 +6,10 @@ by the owner on 2026-12-16; `docs/evidence.md`, "The rule ledger lists protected
 The rule's reason lives in the shipped sentence itself, not here.
 
 What it checks, and only this:
-- every entry parses as `- <area> | <origin> | <summary>` under a `## <file>` heading;
-- the ledger is not empty;
-- every heading names a file that exists under `.claude/plugins/cla/`;
+- every non-blank line after the header is a `## <file>` heading or a
+  `- <area> | <origin> | <summary>` entry, and no entry comes before the first heading;
+- the ledger holds at least `MIN_ENTRIES` entries, and every heading has at least one;
+- every heading is a relative path to a file inside `.claude/plugins/cla/`;
 - every area is one of the fixed protected areas, and every origin is non-empty.
 
 It does not scan the shipped text for `never`, `always` or `must`, and it does not match the summary
@@ -17,7 +18,7 @@ every protected rule has an entry is the owner's audit, not this test's.
 """
 from __future__ import annotations
 
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 import pytest
 
@@ -29,11 +30,20 @@ PROTECTED = {
     "money", "personal data", "accessibility", "user's files", "shipped to other repos",
     "security", "safe writes", "honesty",
 }
+# The ledger held 443 entries when it took its protected-only shape. A floor well below that
+# catches a parser that silently stops reading entries, without failing on an ordinary removal.
+MIN_ENTRIES = 400
+
+Sections = dict[str, list[tuple[str, str, str]]]
 
 
-def parse_ledger(text: str) -> tuple[dict[str, list[tuple[str, str, str]]], list[str]]:
-    """Return ({path: [(area, origin, summary), ...]}, problems)."""
-    sections: dict[str, list[tuple[str, str, str]]] = {}
+def parse_ledger(text: str) -> tuple[Sections, list[str]]:
+    """Return ({path: [(area, origin, summary), ...]}, problems).
+
+    Lines before the first `## ` heading are the free-form header, except that a `- ` entry there
+    is a problem. After the first heading, every non-blank line must be a heading or an entry.
+    """
+    sections: Sections = {}
     problems: list[str] = []
     current: str | None = None
     for n, line in enumerate(text.splitlines(), 1):
@@ -43,15 +53,57 @@ def parse_ledger(text: str) -> tuple[dict[str, list[tuple[str, str, str]]], list
                 problems.append(f"line {n}: duplicate section {current}")
             sections.setdefault(current, [])
             continue
-        if not line.startswith("- ") or current is None:
+        if current is None:
+            if line.startswith("- ") and line.count(" | ") >= 2:
+                problems.append(f"line {n}: entry before the first `## ` heading: {line}")
+            continue
+        if not line.strip():
+            continue
+        if not line.startswith("- "):
+            problems.append(f"line {n}: not a `## ` heading or a `- ` entry: {line}")
             continue
         parts = line[2:].split(" | ", 2)
-        if len(parts) != 3 or not parts[2].strip():
+        if len(parts) != 3 or not all(p.strip() for p in parts):
             problems.append(f"line {n}: not `- area | origin | summary`: {line}")
             continue
         area, origin, summary = (p.strip() for p in parts)
         sections[current].append((area, origin, summary))
     return sections, problems
+
+
+def count_problems(sections: Sections, floor: int) -> list[str]:
+    problems = []
+    total = sum(len(v) for v in sections.values())
+    if total < floor:
+        problems.append(f"{total} entries, fewer than the floor of {floor}")
+    problems += [f"section {p} has no entries" for p, entries in sections.items() if not entries]
+    return problems
+
+
+def heading_problems(sections: Sections, plugin_root: Path) -> list[str]:
+    problems = []
+    root = plugin_root.resolve()
+    for p in sections:
+        if PurePosixPath(p).is_absolute() or Path(p).is_absolute():
+            problems.append(f"section {p!r} is an absolute path")
+            continue
+        target = (root / p).resolve()
+        if not target.is_relative_to(root):
+            problems.append(f"section {p!r} resolves outside the plugin root")
+        elif not target.is_file():
+            problems.append(f"section {p!r} is not a file under the plugin root")
+    return problems
+
+
+def entry_problems(sections: Sections) -> list[str]:
+    problems = []
+    for path, entries in sections.items():
+        for area, origin, summary in entries:
+            if area not in PROTECTED:
+                problems.append(f"{path}: area {area!r} is not a protected area: {summary}")
+            if not origin:
+                problems.append(f"{path}: empty origin (write `none found`): {summary}")
+    return problems
 
 
 @pytest.fixture(scope="module")
@@ -61,32 +113,102 @@ def ledger():
     return sections
 
 
-def test_the_ledger_parses_and_is_not_empty(ledger):
-    assert sum(len(v) for v in ledger.values()) > 0
+def test_the_ledger_holds_entries_in_every_section(ledger):
+    problems = count_problems(ledger, MIN_ENTRIES)
+    assert not problems, "\n".join(problems)
 
 
 def test_every_section_names_a_shipped_file(ledger):
-    missing = [p for p in ledger if not (_PLUGIN / p).is_file()]
-    assert not missing, f"ledger sections with no such file under .claude/plugins/cla/: {missing}"
+    problems = heading_problems(ledger, _PLUGIN)
+    assert not problems, "\n".join(problems)
 
 
 def test_every_entry_names_a_protected_area_and_an_origin(ledger):
-    bad = []
-    for path, entries in ledger.items():
-        for area, origin, summary in entries:
-            if area not in PROTECTED:
-                bad.append(f"{path}: area {area!r} is not a protected area: {summary}")
-            if not origin:
-                bad.append(f"{path}: empty origin (write `none found`): {summary}")
-    assert not bad, "\n".join(bad)
+    problems = entry_problems(ledger)
+    assert not problems, "\n".join(problems)
 
 
-def test_the_parser_rejects_a_malformed_entry():
-    sections, problems = parse_ledger("## a.md\n- security | x\n")
+# --- the checks themselves, on bad input ---------------------------------------------------------
+
+@pytest.mark.parametrize("line", [
+    "- keep | security | o | f",  # the old four-field form: `keep` is no area
+])
+def test_the_old_four_field_form_is_caught(line):
+    sections, problems = parse_ledger(f"## a.md\n{line}\n")
+    assert not problems
+    assert entry_problems(sections)
+
+
+@pytest.mark.parametrize("area", ["bogus", "none", "User’s files", "user’s files", "Honesty"])
+def test_an_unknown_area_is_reported(area):
+    sections, problems = parse_ledger(f"## a.md\n- {area} | #1 | a rule\n")
+    assert not problems
+    assert entry_problems(sections)
+
+
+@pytest.mark.parametrize("line", [
+    "- security | x",            # two fields
+    "- security |  | a rule",    # empty origin
+    "- security | #1 | ",        # empty summary
+    "- security | #1 |",         # no summary at all
+    "* security | #1 | a rule",  # wrong bullet
+    "  - security | #1 | a rule",  # indented
+    "-security | #1 | a rule",   # no space after the dash
+    "a bare line",
+    "### a.md",
+])
+def test_the_parser_rejects_a_malformed_line(line):
+    sections, problems = parse_ledger(f"## a.md\n{line}\n")
     assert problems and not sections["a.md"]
+
+
+def test_the_parser_rejects_an_entry_before_the_first_heading():
+    _, problems = parse_ledger("# Rule ledger\n\nprose\n- security | #1 | a rule\n## a.md\n")
+    assert problems
+
+
+def test_the_header_may_hold_prose_and_plain_bullets():
+    _, problems = parse_ledger("# Rule ledger\n\nprose\n- **area:** one of the areas\n## a.md\n"
+                               "- security | #1 | a rule\n")
+    assert not problems
 
 
 def test_the_summary_keeps_a_pipe_inside_it():
     sections, problems = parse_ledger("## a.md\n- security | #1 | run `a | b` once, never twice\n")
     assert not problems
     assert sections["a.md"][0] == ("security", "#1", "run `a | b` once, never twice")
+
+
+def test_an_empty_section_and_a_low_count_are_reported():
+    assert count_problems({"a.md": [("security", "#1", "x")], "b.md": []}, 1)
+    assert count_problems({"a.md": [("security", "#1", "x")]}, 2)
+    assert not count_problems({"a.md": [("security", "#1", "x")]}, 1)
+
+
+@pytest.fixture
+def plugin_root(tmp_path):
+    root = tmp_path / "plugin"
+    (root / "skills" / "x").mkdir(parents=True)
+    (root / "skills" / "x" / "SKILL.md").write_text("x", encoding="utf-8")
+    (tmp_path / "outside.md").write_text("x", encoding="utf-8")
+    return root
+
+
+def test_a_real_file_heading_passes(plugin_root):
+    assert not heading_problems({"skills/x/SKILL.md": []}, plugin_root)
+
+
+@pytest.mark.parametrize("heading", [
+    "skills/x/missing.md",   # no such file
+    "skills/x",              # a directory
+    "../outside.md",         # escapes the plugin root to a real file
+    "skills/../../outside.md",
+])
+def test_a_bad_heading_is_reported(plugin_root, heading):
+    assert heading_problems({heading: []}, plugin_root)
+
+
+def test_an_absolute_heading_is_reported(plugin_root):
+    absolute = (plugin_root / "skills" / "x" / "SKILL.md").resolve().as_posix()
+    assert heading_problems({absolute: []}, plugin_root)
+    assert heading_problems({"/skills/x/SKILL.md": []}, plugin_root)

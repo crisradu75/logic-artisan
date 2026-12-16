@@ -113,8 +113,8 @@ benchmark run: step 6 of `plugin-tests/benchmarks/mnemo/README.md` gives the com
 ## skills/new-worktree/SKILL.md
 - user's files | hooks/block-worktree-path-escape.py header, "Observed live": a worktree session wrote files into the primary clone by a hard-coded path (predates ee4034ad) | Inside a worktree, every file-writing call uses a worktree path, never a hardcoded primary-clone path
 - user's files | #19 2026-08-06, EnterWorktree path-casing refusal; a rename breaks sessions pinned to the path | The path-casing refusal is never worked around by renaming the repo directory
-- user's files | 4c88d123 2026-10-07, review findings on #307 | In the manual-worktree fallback, every path targets the worktree explicitly
-- user's files | e9c0e46a 2026-08-06, Plain-git fallback for the EnterWorktree path-casing refusal (#19) | The final report says the manual-worktree fallback was used
+- user's files | 4c88d123 2026-10-07, review findings on #307 | The final report says the manual-worktree fallback was used
+- user's files | e9c0e46a 2026-08-06, Plain-git fallback for the EnterWorktree path-casing refusal (#19) | In the manual-worktree fallback, every path targets the worktree explicitly
 
 ## skills/new-worktree/references/path-casing.md
 - honesty | #299 2026-10-07 (reworded from #19) | The final report says the manual-worktree mode was used, since it has no write redirection
@@ -146,8 +146,8 @@ benchmark run: step 6 of `plugin-tests/benchmarks/mnemo/README.md` gives the com
 
 ## skills/_shared/references/bash-discipline.md
 - user's files | carried in at repo extract ee4034ad 2026-07-23; covers the write-outside-checkout and staging shapes below; guard-bash-text enforces it for the `..` write and multi-line `--body`/heredoc-commit shapes | Skills never emit the Bash shapes that defeat allowlist matching or write where they must not
-- user's files | 934fb853 2026-09-23 review of PR 274; `..` holds the user's other projects; guard-bash-text enforces it (asks) | Temp files go only to an ignored folder inside the checkout, never elsewhere outside it
-- user's files | 934fb853 2026-09-23, docs: address review of PR 274 — portable junction removal, teardown... | Nothing is written to .., which in a consuming repo holds the user's other projects
+- user's files | 934fb853 2026-09-23 review of PR 274; `..` holds the user's other projects; guard-bash-text enforces it (asks) | Nothing is written to .., which in a consuming repo holds the user's other projects
+- user's files | 934fb853 2026-09-23, docs: address review of PR 274 — portable junction removal, teardown... | Temp files go only to an ignored folder inside the checkout, never elsewhere outside it
 - user's files | ee4034ad 2026-07-23 extract; incident in the line: an Archive `git add -A` swept a parallel session's cherry-pick files | Every staging call is path-scoped; git add -A can sweep in another session's files
 - user's files | 274cc19d 2026-10-13 (#353) worktree route for git_state and cwd-bound commands | From another worktree, the worktree route path stays under the same repo's .claude/worktrees/
 - user's files | 274cc19d 2026-10-13 (#353); a commit without `git -C` lands on the session's checkout | With --repo-root, every guarded staging and commit call uses git -C with the same path
