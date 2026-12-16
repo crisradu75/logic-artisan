@@ -1,29 +1,24 @@
-"""`docs/rule-ledger.md` covers every absolute rule in the shipped plugin's text.
+"""`docs/rule-ledger.md` is well formed: the owner's list of protected-area rules.
 
-Principle 6 of `cla.io/decisions/cla-foundation-2026-11-17.md`: each rule carries one line, its
-origin and the protected area it covers, and a rule with no protected area becomes guidance or goes
-on a removal list. The lines live in the ledger, not in the shipped text, so the text that loads in
-every session does not grow. This test is what keeps the ledger true: a prose limit with no check
-failed in every repo that had one (the same decision's evidence base).
+The ledger lists the shipped plugin's rules that guard a protected area, one line each, with the
+area and the rule's origin (principle 6 of `cla.io/decisions/cla-foundation-2026-11-17.md`, narrowed
+by the owner on 2026-12-16; `docs/evidence.md`, "The rule ledger lists protected-area rules only").
+The rule's reason lives in the shipped sentence itself, not here.
 
-What it checks:
-- every whole word `never`, `always`, `must` or `mustn't` in a shipped prose file sits inside the fragment of
-  one of that file's ledger entries, so a rule added to a line that already has an entry is caught
-  (one fragment may still span two words when they belong to one rule);
-- every fragment occurs in its file as many times as it has entries (once, unless the file repeats a
-  rule word for word), so a reworded or deleted rule makes its entry fail;
-- verdicts and areas agree: a `keep` names a protected area, `guidance` and `remove?` name `none`.
+What it checks, and only this:
+- every non-blank line after the header is a `## <file>` heading or a
+  `- <area> | <origin> | <summary>` entry, and no entry comes before the first heading;
+- the ledger holds at least `MIN_ENTRIES` entries, and every heading has at least one;
+- every heading is a relative path to a file inside `.claude/plugins/cla/`;
+- every area is one of the fixed protected areas, and every origin is non-empty.
 
-Prose files are the `.md` files and the `.json` files (whose `_comment` strings an agent reads). The
-code files (`.py`, `.sh`, `.ps1`, the git hook) are not scanned: a `never` in a comment or docstring
-there describes what the code below it does, and that code's own tests hold it, so a ledger line
-would add a second, weaker check of the same thing.
+It does not scan the shipped text for `never`, `always` or `must`, and it does not match the summary
+against the shipped line: the summary describes the rule, so rewording a rule fails nothing. Whether
+every protected rule has an entry is the owner's audit, not this test's.
 """
 from __future__ import annotations
 
-import re
-from collections import Counter
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 import pytest
 
@@ -31,19 +26,24 @@ _REPO = Path(__file__).resolve().parents[3]
 _PLUGIN = _REPO / ".claude" / "plugins" / "cla"
 _LEDGER = _REPO / "docs" / "rule-ledger.md"
 
-KEYWORD = re.compile(r"\b(never|always|must|mustn['\u2019]t)\b", re.IGNORECASE)
-PROSE_SUFFIXES = {".md", ".json"}
-VERDICTS = {"keep", "guidance", "remove?", "not-a-rule"}
 PROTECTED = {
     "money", "personal data", "accessibility", "user's files", "shipped to other repos",
     "security", "safe writes", "honesty",
 }
-MIN_FRAGMENT = 20
+# The ledger held 443 entries when it took its protected-only shape. A floor well below that
+# catches a parser that silently stops reading entries, without failing on an ordinary removal.
+MIN_ENTRIES = 400
+
+Sections = dict[str, list[tuple[str, str, str]]]
 
 
-def parse_ledger(text: str) -> tuple[dict[str, list[tuple[str, str, str, str]]], list[str]]:
-    """Return ({path: [(verdict, area, origin, fragment), ...]}, problems)."""
-    sections: dict[str, list[tuple[str, str, str, str]]] = {}
+def parse_ledger(text: str) -> tuple[Sections, list[str]]:
+    """Return ({path: [(area, origin, summary), ...]}, problems).
+
+    Lines before the first `## ` heading are the free-form header, except that a `- ` entry there
+    is a problem. After the first heading, every non-blank line must be a heading or an entry.
+    """
+    sections: Sections = {}
     problems: list[str] = []
     current: str | None = None
     for n, line in enumerate(text.splitlines(), 1):
@@ -53,18 +53,57 @@ def parse_ledger(text: str) -> tuple[dict[str, list[tuple[str, str, str, str]]],
                 problems.append(f"line {n}: duplicate section {current}")
             sections.setdefault(current, [])
             continue
-        if not line.startswith("- ") or current is None:
+        if current is None:
+            if line.startswith("- ") and line.count(" | ") >= 2:
+                problems.append(f"line {n}: entry before the first `## ` heading: {line}")
             continue
-        parts = line[2:].split(" | ", 3)
-        if len(parts) != 4:
-            problems.append(f"line {n}: not `- verdict | area | origin | fragment`: {line}")
+        if not line.strip():
             continue
-        sections[current].append(tuple(p if i == 3 else p.strip() for i, p in enumerate(parts)))
+        if not line.startswith("- "):
+            problems.append(f"line {n}: not a `## ` heading or a `- ` entry: {line}")
+            continue
+        parts = line[2:].split(" | ", 2)
+        if len(parts) != 3 or not all(p.strip() for p in parts):
+            problems.append(f"line {n}: not `- area | origin | summary`: {line}")
+            continue
+        area, origin, summary = (p.strip() for p in parts)
+        sections[current].append((area, origin, summary))
     return sections, problems
 
 
-def shipped_prose() -> list[Path]:
-    return sorted(p for p in _PLUGIN.rglob("*") if p.is_file() and p.suffix in PROSE_SUFFIXES)
+def count_problems(sections: Sections, floor: int) -> list[str]:
+    problems = []
+    total = sum(len(v) for v in sections.values())
+    if total < floor:
+        problems.append(f"{total} entries, fewer than the floor of {floor}")
+    problems += [f"section {p} has no entries" for p, entries in sections.items() if not entries]
+    return problems
+
+
+def heading_problems(sections: Sections, plugin_root: Path) -> list[str]:
+    problems = []
+    root = plugin_root.resolve()
+    for p in sections:
+        if PurePosixPath(p).is_absolute() or Path(p).is_absolute():
+            problems.append(f"section {p!r} is an absolute path")
+            continue
+        target = (root / p).resolve()
+        if not target.is_relative_to(root):
+            problems.append(f"section {p!r} resolves outside the plugin root")
+        elif not target.is_file():
+            problems.append(f"section {p!r} is not a file under the plugin root")
+    return problems
+
+
+def entry_problems(sections: Sections) -> list[str]:
+    problems = []
+    for path, entries in sections.items():
+        for area, origin, summary in entries:
+            if area not in PROTECTED:
+                problems.append(f"{path}: area {area!r} is not a protected area: {summary}")
+            if not origin:
+                problems.append(f"{path}: empty origin (write `none found`): {summary}")
+    return problems
 
 
 @pytest.fixture(scope="module")
@@ -74,129 +113,102 @@ def ledger():
     return sections
 
 
-def test_the_ledger_parses_and_is_not_empty(ledger):
-    assert sum(len(v) for v in ledger.values()) > 100
+def test_the_ledger_holds_entries_in_every_section(ledger):
+    problems = count_problems(ledger, MIN_ENTRIES)
+    assert not problems, "\n".join(problems)
 
 
 def test_every_section_names_a_shipped_file(ledger):
-    missing = [p for p in ledger if not (_PLUGIN / p).is_file()]
-    assert not missing, f"ledger sections with no such shipped file: {missing}"
+    problems = heading_problems(ledger, _PLUGIN)
+    assert not problems, "\n".join(problems)
 
 
-def test_every_entry_has_a_valid_verdict_and_a_matching_area(ledger):
-    bad = []
-    for path, entries in ledger.items():
-        for verdict, area, origin, fragment in entries:
-            if verdict not in VERDICTS:
-                bad.append(f"{path}: unknown verdict {verdict!r}: {fragment}")
-            elif verdict == "keep" and area not in PROTECTED:
-                bad.append(f"{path}: `keep` needs a protected area, got {area!r}: {fragment}")
-            elif verdict in ("guidance", "remove?") and area != "none":
-                bad.append(f"{path}: `{verdict}` guards no protected area, so area is `none`: {fragment}")
-            elif verdict == "not-a-rule" and area != "-":
-                bad.append(f"{path}: `not-a-rule` has area `-`: {fragment}")
-            if not origin:
-                bad.append(f"{path}: empty origin (write `none found` or `-`): {fragment}")
-    assert not bad, "\n".join(bad)
+def test_every_entry_names_a_protected_area_and_an_origin(ledger):
+    problems = entry_problems(ledger)
+    assert not problems, "\n".join(problems)
 
 
-def test_every_fragment_occurs_once_per_entry_in_its_file(ledger):
-    """A fragment occurs as many times as it has entries: once, unless the file repeats a rule
-    word for word (one copy per agent prompt), in which case each copy has its own entry."""
-    bad = []
-    for path, entries in ledger.items():
-        target = _PLUGIN / path
-        if not target.is_file():
-            continue
-        text = target.read_text(encoding="utf-8")
-        wanted = Counter(e[3] for e in entries)
-        for fragment, n in wanted.items():
-            if len(fragment) < MIN_FRAGMENT:
-                bad.append(f"{path}: fragment under {MIN_FRAGMENT} characters: {fragment!r}")
-            elif "\n" in fragment or fragment != fragment.strip():
-                bad.append(f"{path}: fragment must be one trimmed line: {fragment!r}")
-            elif (count := text.count(fragment)) != n:
-                bad.append(f"{path}: fragment occurs {count} times, {n} entries: {fragment!r}")
-    assert not bad, "\n".join(bad)
+# --- the checks themselves, on bad input ---------------------------------------------------------
+
+@pytest.mark.parametrize("line", [
+    "- keep | security | o | f",  # the old four-field form: `keep` is no area
+])
+def test_the_old_four_field_form_is_caught(line):
+    sections, problems = parse_ledger(f"## a.md\n{line}\n")
+    assert not problems
+    assert entry_problems(sections)
 
 
-def covered_keywords(line: str, fragments: list[str]) -> set[int]:
-    """The start offsets of the never/always/must occurrences in `line` that a fragment spans."""
-    spans = []
-    for f in fragments:
-        start = line.find(f)
-        while start != -1:
-            spans.append((start, start + len(f)))
-            start = line.find(f, start + 1)
-    return {m.start() for m in KEYWORD.finditer(line) if any(a <= m.start() and m.end() <= b for a, b in spans)}
+@pytest.mark.parametrize("area", ["bogus", "none", "User’s files", "user’s files", "Honesty"])
+def test_an_unknown_area_is_reported(area):
+    sections, problems = parse_ledger(f"## a.md\n- {area} | #1 | a rule\n")
+    assert not problems
+    assert entry_problems(sections)
 
 
-def uncovered_keywords(line: str, fragments: list[str]) -> list[str]:
-    """The never/always/must occurrences in `line` that no fragment found in `line` spans.
-
-    Per word, not per line: a second rule added to a line that already has an entry needs its own
-    entry, so one fragment cannot stand in for every rule on its line."""
-    spans = []
-    for f in fragments:
-        start = line.find(f)
-        while start != -1:
-            spans.append((start, start + len(f)))
-            start = line.find(f, start + 1)
-    return [m.group(0) for m in KEYWORD.finditer(line)
-            if not any(a <= m.start() and m.end() <= b for a, b in spans)]
-
-
-def test_every_absolute_rule_in_the_shipped_text_has_an_entry(ledger):
-    """A new never/always/must in a shipped prose file needs its ledger line in the same change."""
-    missing = []
-    for md in shipped_prose():
-        rel = md.relative_to(_PLUGIN).as_posix()
-        fragments = [e[3] for e in ledger.get(rel, [])]
-        for n, line in enumerate(md.read_text(encoding="utf-8").splitlines(), 1):
-            if words := uncovered_keywords(line, fragments):
-                missing.append(f"{rel}:{n}: {', '.join(words)} not inside a fragment: {line.strip()}")
-    assert not missing, (
-        "lines with never/always/must and no entry in docs/rule-ledger.md "
-        "(add `- verdict | area | origin | fragment` under the file's heading):\n" + "\n".join(missing)
-    )
-
-
-def test_no_not_a_rule_fragment_spans_a_real_rules_keyword(ledger):
-    """A `not-a-rule` fragment that also covers a rule's keyword would keep the test green if that
-    rule's own entry were deleted, so each keyword is covered by one kind of entry only."""
-    bad = []
-    for path, entries in ledger.items():
-        target = _PLUGIN / path
-        if not target.is_file():
-            continue
-        words = [e[3] for e in entries if e[0] == "not-a-rule"]
-        rules = [e[3] for e in entries if e[0] != "not-a-rule"]
-        for n, line in enumerate(target.read_text(encoding="utf-8").splitlines(), 1):
-            if covered_keywords(line, words) & covered_keywords(line, rules):
-                bad.append(f"{path}:{n}: a not-a-rule fragment spans a rule's keyword: {line.strip()}")
-    assert not bad, "\n".join(bad)
-
-
-def test_a_second_rule_on_an_entered_line_is_still_reported():
-    line = "Never push to main, and the check must run first."
-    assert uncovered_keywords(line, ["Never push to main"]) == ["must"]
-    assert uncovered_keywords(line, ["Never push to main", "the check must run first"]) == []
-
-
-def test_the_keyword_catches_mustnt_in_both_apostrophes():
-    assert [m.group(0) for m in KEYWORD.finditer("You mustn't push; you mustn\u2019t merge.")] == ["mustn't", "mustn\u2019t"]
-
-
-def test_a_json_file_is_scanned():
-    assert any(p.suffix == ".json" for p in shipped_prose())
-
-
-def test_the_parser_rejects_a_malformed_entry():
-    sections, problems = parse_ledger("## a.md\n- keep | security | x\n")
+@pytest.mark.parametrize("line", [
+    "- security | x",            # two fields
+    "- security |  | a rule",    # empty origin
+    "- security | #1 | ",        # empty summary
+    "- security | #1 |",         # no summary at all
+    "* security | #1 | a rule",  # wrong bullet
+    "  - security | #1 | a rule",  # indented
+    "-security | #1 | a rule",   # no space after the dash
+    "a bare line",
+    "### a.md",
+])
+def test_the_parser_rejects_a_malformed_line(line):
+    sections, problems = parse_ledger(f"## a.md\n{line}\n")
     assert problems and not sections["a.md"]
 
 
-def test_the_fragment_keeps_a_pipe_inside_it():
-    sections, problems = parse_ledger("## a.md\n- keep | security | #1 | run `a | b` never twice here\n")
+def test_the_parser_rejects_an_entry_before_the_first_heading():
+    _, problems = parse_ledger("# Rule ledger\n\nprose\n- security | #1 | a rule\n## a.md\n")
+    assert problems
+
+
+def test_the_header_may_hold_prose_and_plain_bullets():
+    _, problems = parse_ledger("# Rule ledger\n\nprose\n- **area:** one of the areas\n## a.md\n"
+                               "- security | #1 | a rule\n")
     assert not problems
-    assert sections["a.md"][0][3] == "run `a | b` never twice here"
+
+
+def test_the_summary_keeps_a_pipe_inside_it():
+    sections, problems = parse_ledger("## a.md\n- security | #1 | run `a | b` once, never twice\n")
+    assert not problems
+    assert sections["a.md"][0] == ("security", "#1", "run `a | b` once, never twice")
+
+
+def test_an_empty_section_and_a_low_count_are_reported():
+    assert count_problems({"a.md": [("security", "#1", "x")], "b.md": []}, 1)
+    assert count_problems({"a.md": [("security", "#1", "x")]}, 2)
+    assert not count_problems({"a.md": [("security", "#1", "x")]}, 1)
+
+
+@pytest.fixture
+def plugin_root(tmp_path):
+    root = tmp_path / "plugin"
+    (root / "skills" / "x").mkdir(parents=True)
+    (root / "skills" / "x" / "SKILL.md").write_text("x", encoding="utf-8")
+    (tmp_path / "outside.md").write_text("x", encoding="utf-8")
+    return root
+
+
+def test_a_real_file_heading_passes(plugin_root):
+    assert not heading_problems({"skills/x/SKILL.md": []}, plugin_root)
+
+
+@pytest.mark.parametrize("heading", [
+    "skills/x/missing.md",   # no such file
+    "skills/x",              # a directory
+    "../outside.md",         # escapes the plugin root to a real file
+    "skills/../../outside.md",
+])
+def test_a_bad_heading_is_reported(plugin_root, heading):
+    assert heading_problems({heading: []}, plugin_root)
+
+
+def test_an_absolute_heading_is_reported(plugin_root):
+    absolute = (plugin_root / "skills" / "x" / "SKILL.md").resolve().as_posix()
+    assert heading_problems({absolute: []}, plugin_root)
+    assert heading_problems({"/skills/x/SKILL.md": []}, plugin_root)

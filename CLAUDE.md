@@ -57,8 +57,8 @@ pytest plugin-tests/sweep                        # the docs sweep: occasional, n
 ```
 
 - **The docs sweep is not part of the gate** (owner decision 2026-12-10). It holds the tests that
-  only check the docs agree with each other, and the rule-ledger check. Run it before a release or
-  after a large docs change; a failure there blocks no PR.
+  only check the docs agree with each other, and the rule ledger's shape check. Run it before a
+  release or after a large docs change; a failure there blocks no PR.
 - **`check_spec_proof.py` checks the specs of the current directory, not of its own tree.** Run a
   worktree's copy with that worktree as cwd (PowerShell `Push-Location`); `block-cd-in-bash`
   blocks `cd` in Bash. Or pass `--root <worktree>`, which checks that worktree from any cwd.
@@ -113,10 +113,12 @@ pytest plugin-tests/sweep                        # the docs sweep: occasional, n
 - **Quote a token cost from `plugin-tests/scripts/meter.py`, never from a word count.**
   `plugin-tests/scripts/measure_load.py` counts words; `meter.py` totals the billed tokens a
   transcript records, by model.
-- **A shipped line with `never`, `always` or `must` gets a line in `docs/rule-ledger.md`**: its
-  verdict, the protected area it guards and where it came from. The gate does not check this;
-  `test_rule_ledger.py` in the docs sweep does. A rule that guards no protected area is written as
-  guidance, not as an absolute.
+- **An absolute rule in shipped text states its scope and its reason in the same sentence**
+  ("never X, because Y"): the model reads a bare `never` as absolute everywhere. A rule that guards
+  a protected area also gets a line in `docs/rule-ledger.md`: the area and where the rule came from.
+  A rule that guards none is written as guidance, not as an absolute, and gets no ledger line. The
+  gate does not check the ledger; `test_rule_ledger.py` in the docs sweep checks its shape. Why:
+  `docs/evidence.md`, "The rule ledger lists protected-area rules only".
 - **Do not copy the checkers' lists of file types into any doc.** Read them in the code. A new kind
   of shipped file stays unchecked until someone adds it to a checker.
 

@@ -51,8 +51,8 @@ one place to look one up.
 - **The gate**: the two commands run locally before a merge. There is no CI (§11 and `CLAUDE.md`).
 - **Spec-proof**: `check_spec_proof.py`, which checks that each requirement a branch adds is tied
   to a test or a written reason (§11).
-- **Rule ledger**: `docs/rule-ledger.md`, one entry per shipped line that says `never`, `always`
-  or `must`, with the protected area it guards (§11).
+- **Rule ledger**: `docs/rule-ledger.md`, the owner's list of shipped rules that guard a protected
+  area, one entry each, with the area and the rule's origin (§11).
 - **Mutation batch**: a list of small deliberate bugs planted in a guard to prove a test catches
   them; run only on request or when a guard hook is rewritten (§11).
 
@@ -844,10 +844,11 @@ behind each rule is kept in full, under a heading naming the rule, in
 **[docs/evidence.md](docs/evidence.md)**. The background to how CLA is released and distributed
 (the catalog pin, the never-moved tag, the retired sync engine and launcher, the Copilot CLI port)
 is in **[docs/history.md](docs/history.md)**. Neither is needed to use CLA; read them before you
-question or change a rule. The absolute rules in the shipped plugin's own text (each `never`,
-`always` and `must`) are listed one per line in **[docs/rule-ledger.md](docs/rule-ledger.md)**, with
-the protected area each guards and its origin; a test in the docs sweep (`pytest plugin-tests/sweep`,
-not part of the gate) reports what the list lacks.
+question or change a rule. The shipped plugin's rules that guard a protected area are listed one
+per line in **[docs/rule-ledger.md](docs/rule-ledger.md)**, with the area each guards and its
+origin; each rule's reason is in the shipped sentence itself. A test in the docs sweep (`pytest
+plugin-tests/sweep`, not part of the gate) checks the list's shape: real files, protected areas,
+an origin on every line.
 
 ## Cheat sheet: "I want to…" → which skill
 

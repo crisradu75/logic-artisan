@@ -436,3 +436,37 @@ the lesson; the numbers they carried, for anyone who needs the tracker entry:
 - Still cited in the guard hooks, to be rewritten there: issues 123, 184, 218, 220, 221, 236, 398,
   PR 64, PR 231 and the regex-cost fix 526.
 
+### The rule ledger lists protected-area rules only
+
+**What it was.** From 2026-11-18, `docs/rule-ledger.md` held one entry for every whole-word `never`,
+`always`, `must` or `mustn't` in the shipped prose. Each entry carried a verdict (`keep`, `guidance`,
+`remove?`, `not-a-rule`) and an exact fragment of the shipped line. `test_rule_ledger.py` failed when
+a keyword sat outside every fragment, or when a fragment no longer occurred exactly once in its file.
+
+**The guidance that changed it.** Anthropic's prompting guide for its newest models
+(platform.claude.com, "Prompting Claude Fable 5.2", read again 2026-12-16) says, under "Keep caution
+from piling up": "The model treats an instruction that contains 'never' as absolute." It advises
+writing the exception and the responsibility into the rule ("ask for approval before deleting files"
+rather than "never delete files"). Under "Review prompts and harnesses designed for earlier models"
+it says: "delete cautions whose reason no longer holds, and rewrite absolute rules with their scope
+and reason."
+
+**The audit finding, 2026-12-16** (`cla.io/decisions/prompt-diet-2026-12-16.md`, item
+`ledger-rework`). The ledger held 682 entries: 457 `keep`, 64 `guidance` and 161 `not-a-rule`.
+Almost a quarter of it recorded words that were not instructions at all ("a check that has never
+been seen to fail proves nothing"). The keyword scan also pushed the wrong way. Rewording a rule from
+"never X" to "do X only when Y, because Z", which is what the guidance asks for, meant editing or
+deleting a ledger entry whose fragment was an exact quote. Keeping the bare keyword cost nothing.
+So the check rewarded keeping an absolute over giving it its scope and reason.
+
+**The owner decision, 2026-12-16.** The ledger lists only rules that guard a protected area: one
+line each, with the area and the origin. The rule's reason lives in the shipped sentence itself.
+The summary describes the rule rather than quoting it, so a rewording breaks nothing. The test checks
+only the shape: real files, protected areas, an origin on every line. The 161 `not-a-rule` and 64
+`guidance` entries were removed. The 27 `keep` entries whose origin says `none found` (in full or in
+part) were reviewed, and all guard a protected area, so all stayed. Where one rule had been split
+across several fragments, or the same rule was copied into several prompts of one file, the entries
+were merged: 457 `keep` entries became 443 lines, under 78 file headings instead of 90. Counted
+by splitting each `- ` line under a `## ` heading on ` | ` and tallying the first field, over the
+ledger before the change (commit 43ec5fa6) and after it.
+
