@@ -102,12 +102,13 @@ Skip the question on a round entered on an empty `PREV_FIX_SHA` or diff (the ful
 
 1. **Aggregate** Critical / Important / Suggestion counts (round 1: the merged list; round ≥2: across the `Agent` returns).
 
-   **On a round ≥2, check each return's enumeration first,** because the agent's word is not the evidence: re-run the `searched:` command it cites and compare the hits with its list.
-   - **Cited and consistent** → take it; each confirmed sibling instance is a finding, triaged like any other.
+   **On a round ≥2 that asked the enumeration question (not one the skip rule above exempts), check each return's enumeration first,** because the agent's word is not the evidence: re-run the `searched:` command it cites and compare the hits with its list.
+   - **Cited and consistent** (the re-run succeeds, covers the named resource, and finds nothing the list left out) → take it; each confirmed sibling instance is a finding, triaged like any other.
    - **Cited but inconsistent** (the search finds hits the list left out) → check each omitted hit yourself before triaging.
+   - **Cited but unusable** (the re-run fails, or its pattern or paths are too narrow for the named resource) → not consistent: search for that resource yourself, or, if you cannot, record Handoff Issue `round N enumeration unverified`.
    - **No citation** → correct that agent as "Correcting a reply" in `subagent-brief.md` says, naming the resource; uncited again → Handoff Issue `round N enumeration uncited`.
 
-   The comparison changes no counts. A re-dispatch it triggers is an ordinary dispatch: its findings enter this round's counts and triage.
+   An omitted hit you confirm is a new finding: it enters this round's counts and triage. A re-dispatch the check triggers is an ordinary dispatch: its findings do too.
 
    **SEV-MAX:** the same underlying finding rated differently by two agents is triaged at the **higher** severity, always. A `Workflow` merge does this when both key it to the same `(file, line)`; apply it by hand when they describe one issue at different lines or with none.
 

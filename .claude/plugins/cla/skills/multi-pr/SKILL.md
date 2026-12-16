@@ -30,7 +30,7 @@ If neither works, say so and stop. Detail: `${CLAUDE_PLUGIN_ROOT}/skills/_shared
 
 - **`<base-branch>` means THIS repo's default branch, resolved — never assumed**, per `${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/base-branch-resolution.md`.
 - **Get every blocking question answered before the chain starts** (Phase 1's gate), because a question three changes in stalls an unattended run. Then run start to finish with no "ready to continue?" pauses.
-- **Never end a turn with nothing in flight, or the chain stops silently:** put status text and the next tool call in the same message. After the Phase 1b gate a question to the user is only an item of the closed list in `references/change-loop.md`, "Mid-chain blockers"; everything else becomes a labelled GitHub issue and the chain continues. Full rule and the watchdog: `${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/turn-liveness.md`.
+- **Never end a turn with nothing in flight, or the chain stops silently:** put status text and the next tool call in the same message. After the Phase 1b gate a question to the user is only an item of the closed list in `references/change-loop.md`, "Mid-chain blockers"; everything else becomes a labelled GitHub issue and the chain continues. Full rule and the watchdog: `${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/turn-liveness.md`. The one exception to filing an issue: an open rejected remedy, which is held for the final report (change-loop step 3).
 - **"No unresolved blocking issue" is the default policy, stricter than `/cla:spec-to-pr`'s own** (which accepts a Deferred-Known-Issue as done), because no one returns mid-run to triage a leftover list. A deferred blocking finding (`${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/blocking-findings.md`) is fixed unless the user's Phase 1 answer picks spec-to-pr's own triage; Suggestions are recorded in `TODO.md`, and fixed only under the **full-severity** policy.
 - **Stage named paths** in every git command `multi-pr` itself runs, as `/cla:spec-to-pr` does (`${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/bash-discipline.md`).
 - **No force or history-rewriting git mid-chain** (`git branch -D`, `git push --force`, `git reset --hard`), because `ask-destructive-git.py` prompts on each and an unattended prompt stalls the chain until a human returns. Never set `ALLOW_DESTRUCTIVE_GIT=1` to get past it either, because it works only from the environment, so it holds for the whole session, and it disarms every destructive-git check (force-push, `reset --hard`, `branch -D`), not just the one in the way. Branches a plain `-d` refuses go into the final report as one `git branch -D …` line for the user (`references/cleanup.md` step 3).
@@ -83,7 +83,7 @@ The running notes hold one row per change under `## Changes`, `change | branch |
 
 ## Resume behavior
 
-A fresh session always re-asks the Phase 1 gate, because the merge authorization it gave was scoped to the earlier run. Re-invoking `/cla:multi-pr` after an interruption picks up where it stopped: `references/change-loop.md`, "Resume behavior".
+A fresh session always re-asks the Phase 1 gate, because the user's earlier gate answers, merge authorization included, covered only the earlier run. Re-invoking `/cla:multi-pr` after an interruption picks up where it stopped: `references/change-loop.md`, "Resume behavior".
 
 ## What this skill deliberately does not do
 

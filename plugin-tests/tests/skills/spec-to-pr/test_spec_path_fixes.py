@@ -31,11 +31,26 @@ def test_round_n_reruns_each_cited_search_instead_of_trusting_the_agent() -> Non
     re-runs the cited command, so the agent's word is not the evidence."""
     revise = _flat(_SKILLS / "spec-to-pr" / "references" / "revise.md")
     step_1 = revise.split("## For each round", 1)[1].split("1b. **Filter", 1)[0]
-    for wanted in ("because the agent's word is not the evidence",
+    for wanted in ("On a round ≥2 that asked the enumeration question (not one the skip rule above exempts)",
+                   "because the agent's word is not the evidence",
                    "re-run the `searched:` command it cites and compare the hits with its list",
+                   "the re-run succeeds, covers the named resource, and finds nothing the list left out",
                    "check each omitted hit yourself before triaging",
-                   "uncited again → Handoff Issue `round N enumeration uncited`"):
+                   "**Cited but unusable** (the re-run fails, or its pattern or paths are too narrow for the named resource)",
+                   "record Handoff Issue `round N enumeration unverified`",
+                   "uncited again → Handoff Issue `round N enumeration uncited`",
+                   "An omitted hit you confirm is a new finding: it enters this round's counts and triage."):
         assert wanted in step_1, f"Round N's enumeration check lost {wanted!r}"
+    assert "The comparison changes no counts" not in step_1
+
+
+# requirement: run-ledgers / The spec-to-pr run record rides its pull request
+def test_handoff_prints_one_line_for_a_skipped_or_failed_closing_commit() -> None:
+    text = _flat(_HANDOFF)
+    step_6 = text.split("## 6. Commit the run-log line", 1)[1]
+    assert ("After the report, print one more line naming every commit or push of this phase that was "
+            "skipped or failed:** §3's `docs: TODO.md` commit or push, §5's append, or this step's commit or push.") in step_6
+    assert "say so in the report" not in step_6
 
 
 # requirement: change-workflow / A protected change records its rejected alternatives

@@ -86,4 +86,4 @@ The append leaves `cla.io/retro/spec-to-pr-runs.jsonl` modified. Commit it onto 
   git push
   ```
 - It is the LAST commit of the run, after the archive and optional `docs: TODO.md` commits, and is not re-reviewed.
-- **If step 5 or 6 was skipped, or its commit or push failed, say so in the report,** because a run-log line missing or left uncommitted is a loose end the user should see now.
+- **After the report, print one more line naming every commit or push of this phase that was skipped or failed:** §3's `docs: TODO.md` commit or push, §5's append, or this step's commit or push. The report has already printed, and a loose end left uncommitted is one the user should see now. Print nothing when all of them ran.

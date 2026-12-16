@@ -354,7 +354,7 @@ benchmark run: step 6 of `plugin-tests/benchmarks/mnemo/README.md` gives the com
 - user's files | 0c8e10ff 2026-10-12, feat: reviewer-agents (#344) | The round-2 diff file goes outside the tree
 - honesty | none found (text since 9cd5f32f 2026-10-08); an empty diff reviewed would read as clean | An empty fix diff gets a full PR review; an empty diff is never called clean
 - honesty | #152 (d6c99eec, 2026-08-25); design-tradeoffs "Round 2 asks its own question" | An empty enumeration is a stated result, never a skipped step
-- honesty | #152 (d6c99eec, 2026-08-25); restored after the PR #604 review, 2026-12-16 prompt diet | A round-N enumeration is checked by re-running its cited search, never taken on the agent's word
+- honesty | #152 (d6c99eec, 2026-08-25); restored after the PR #604 review, 2026-12-16 prompt diet | A round-N enumeration is checked by re-running its cited search, never taken on the agent's word; a failed or too-narrow re-run is never read as consistent
 - honesty | #485 (0781b607, 2026-11-10); a lower rating could drop a finding below the bar | One finding rated differently by two agents is triaged at the higher severity
 - honesty | predates extraction (ee4034ad, 2026-07-23); INT-CAP / INT-SYC; the two statements merged into one, with its reason, 2026-12-16 prompt diet | A blocking finding never exits unaddressed or silently evaporates; it exits applied, deferred, rejected with a reason, or as captured residue
 - honesty | design-tradeoffs "The three-status rejection"; text since 9cd5f32f 2026-10-08 | A finding closed by disproof is never recorded as Applied
@@ -416,7 +416,7 @@ benchmark run: step 6 of `plugin-tests/benchmarks/mnemo/README.md` gives the com
 - user's files | a43ed1fb 2026-10-04, Reconcile autonomy modes with the blocker list and permission ask | Mid-chain, a closed-list blocker is surfaced, never guessed past
 - safe writes | #361 (issue #272), a second --fix run moves cites again | The cite recheck runs once per change, since a second --fix run moves cites again
 - user's files | 6df50092 2026-10-08, head-commit guards adopted | A head the change's review and full gate did not cover is never merged
-- user's files | ee4034ad 2026-07-23 (extraction); none found earlier; reason stated in line since 2026-12-16 prompt diet (merge authorization was scoped to the earlier run) | A fresh session always re-asks the start gate
+- user's files | ee4034ad 2026-07-23 (extraction); none found earlier; reason stated in line since 2026-12-16 prompt diet (the earlier gate answers, merge authorization included, covered only the earlier run) | A fresh session always re-asks the start gate
 
 ## skills/multi-pr/references/change-loop.md
 - user's files | add-chain-check-script review round 2, 2026-11-18: a glob over every dated notes file read an old chain's merged PR for a reused change name as this one's | Every chain check takes this chain's notes file, never another chain's
@@ -434,7 +434,8 @@ benchmark run: step 6 of `plugin-tests/benchmarks/mnemo/README.md` gives the com
 - safe writes | #361 (issue #272) | Inherit entries come from the recorded cite-recheck rows, never a new script run
 - user's files | 45ee062e 2026-10-08, run notes stay local and untracked | Running notes are gitignored and never added or committed
 - honesty | ee4034ad 2026-07-23 (extraction); none found earlier; moved from SKILL.md's Phase 3 stub 2026-12-16 prompt diet (step 4) | A change never counts done while a Deferred-Known-Issue remains for it
-- user's files | PR #604 review, 2026-12-16 prompt diet: the condensed resume table counted a closed-unmerged PR as Done | A resume counts a change Done only when archived with its PR merged, or open, enforced and needed by nothing later; a closed-unmerged PR a later change needs is a Tier A halt
+- user's files | PR #604 review, 2026-12-16 prompt diet: the condensed resume table counted a closed-unmerged PR as Done | A resume counts an archived change Done only on the chain check at the recorded head_sha: merged, or open, enforced and needed by nothing later; any other result a later change needs is a Tier A halt, and an archived change never goes back to step 2
+- user's files | PR #604 review round 2, 2026-12-16 prompt diet: a held rejected remedy had no row status, so a resume could read it as Done | An open rejected remedy is recorded as `open — rejected remedy held`, never read as Done on a resume nor asked mid-chain unless a later change needs it
 
 ## skills/multi-pr/references/cleanup.md
 - user's files | #485 (0781b607 2026-11-10), teardown refuses to delete unrecoverable files | Worktree teardown deletes only listed or byte-identical files, never comparing a clone with itself
