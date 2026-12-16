@@ -86,8 +86,10 @@ edited, any branch is made or anything is pushed, and end the message there. It 
 - the `CHANGELOG.md` section that will move under the new version heading (the `[Unreleased]`
   entries, or the entry Step 3 will write from that log when `[Unreleased]` is empty).
 
-Choosing a version approves the release at that version. "Don't release", or any other answer,
-stops: nothing is edited,
+Only the user's own reply that names a version (`patch`, `minor`, `major` or the number) approves
+the release at that version; a bare "yes" or "ok" is not one, so ask again, because a release
+cannot be taken back. Run as a delegated agent, return the question to the user rather than
+answering it. "Don't release", or any other answer, stops: nothing is edited,
 branched, pushed, merged or tagged. Once a version is chosen, Step 3 and Step 4 run without another
 question. One more prompt can still come, from a guard: `ask-destructive-git` asks the user
 before Step 4's `gh pr merge` unless `ALLOW_PR_MERGE=1` prefixes it (a `/cla:multi-*` chain sets it).

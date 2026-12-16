@@ -75,8 +75,13 @@ pytest plugin-tests/sweep                        # the docs sweep: occasional, n
   Some test folders skip themselves entirely, so the only sign one didn't run is a higher skip
   count. Re-check whenever you change which tests the command runs.
 - `pytest-xdist` is the one test-only dependency. Without it, use the serial form.
-- The rules for running a mutation batch, including why `-n` stays out of pytest's `addopts`, are
-  in DEVELOPER-GUIDE §11, "Running a mutation batch".
+- **Speed flags such as `-n` go on the command line, never in pytest's `addopts`,** because every
+  run picks `addopts` up, `mutate.py`'s included, and it must stay serial.
+- **When a mutation batch is run, never run `mutate.py` while a review agent reads the same tree.**
+  It edits real files and puts them back afterwards; an agent reading mid-run sees a broken file
+  while `git status` shows nothing. Run one after the other, or run `mutate.py` in a copy.
+- The other rules for running a mutation batch are in DEVELOPER-GUIDE §11, "Running a mutation
+  batch".
 
 ## Where things go
 

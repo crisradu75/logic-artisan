@@ -776,9 +776,8 @@ fix. When one runs, these rules hold. The story behind each is in
 - **When a mutation batch is run, `mutate.py` stays serial.** It reads pytest's exit code to tell
   whether a planted bug was caught. Put speed flags like `-n` on the command line, never in
   pytest's `addopts` setting, which every run picks up, `mutate.py`'s included.
-- **When a mutation batch is run, never run `mutate.py` while a review agent reads the same tree.**
-  It edits real files and puts them back afterwards; an agent reading mid-run sees a broken file
-  while `git status` shows nothing. Run one after the other, or run `mutate.py` in a copy.
+- Never run `mutate.py` while a review agent reads the same tree: `CLAUDE.md`, "The parallel
+  gate", holds that rule, because it matters whenever agents are dispatched.
 - **When a batch is run, a clean mutation run (every planted bug caught) is not a reason to stop.**
   Plant bugs in every guard or checker line the PR changed, not only the line a fix meant to fix.
 - **When a batch is run, a KILLED mutant is not a pass until you read the test that killed it.** A

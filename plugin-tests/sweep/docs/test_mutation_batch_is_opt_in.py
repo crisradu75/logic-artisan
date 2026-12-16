@@ -156,7 +156,6 @@ def test_the_table_row_does_not_require_a_batch() -> None:
     "rule",
     [
         "`mutate.py` stays serial",
-        "never run `mutate.py` while a review agent reads the same tree",
         "a clean mutation run",
         "a KILLED mutant is not a pass",
         "a SURVIVOR is not automatically a finding",
@@ -175,6 +174,15 @@ def test_batch_rules_apply_only_when_a_batch_is_run(rule: str) -> None:
         ), f"{rule!r} is not worded as applying only when a batch is run"
     # One copy: CLAUDE.md points at the guide rather than restating the rule.
     assert rule not in _BODY, f"CLAUDE.md restates {rule!r}; keep it in DEVELOPER-GUIDE.md only"
+
+
+def test_the_review_agent_rule_stays_in_claude_md() -> None:
+    """Every session loads CLAUDE.md; the guide is read on demand. This rule matters whenever an
+    orchestrator dispatches reviewers, so its one copy lives in CLAUDE.md, worded as conditional."""
+    rule = "When a mutation batch is run, never run `mutate.py` while a review agent reads the same tree"
+    assert rule in _BODY
+    assert rule not in _GUIDE_BODY
+    assert "never in pytest's `addopts`" in _BODY
 
 
 def test_claude_md_points_at_the_batch_rules() -> None:
