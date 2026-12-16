@@ -61,7 +61,7 @@ thing that stops a git command or an edit.
 | Review Step-2 fact-gathering offload (large changes) | haiku | inherited | `${CLAUDE_PLUGIN_ROOT}/agents/fact-gatherer.md` |
 | Cross-PR / `.claude/`-meta doc-staleness sweep | haiku | inherited | `${CLAUDE_PLUGIN_ROOT}/agents/doc-sweeper.md` |
 | Revise R1 — `code-reviewer`, `silent-failure-hunter` | per "Review sizing by risk" below (opus on a high-risk diff; `model:` is passed on every dispatch) | inherited (medium only on the opted-in `Workflow` path) | `Agent`; the set "Which reviewers" above gives (`Workflow` `agent()` only if opted in) |
-| Revise R1 — `pr-test-analyzer`, `type-design-analyzer`, `plugin-dev:skill-reviewer` | sonnet; `plugin-dev:skill-reviewer` on a prose-dominant diff per "Review sizing by risk" below | inherited (medium only on the opted-in `Workflow` path) | `Agent` (`Workflow` `agent()` only if opted in) |
+| Revise R1 — `pr-test-analyzer`, `type-design-analyzer`, `plugin-dev:skill-reviewer` | sonnet; `plugin-dev:skill-reviewer` on a high-risk prose-dominant diff per "Review sizing by risk" below | inherited (medium only on the opted-in `Workflow` path) | `Agent` (`Workflow` `agent()` only if opted in) |
 | Revise R1 — `comment-analyzer` | sonnet | inherited (medium only on the opted-in `Workflow` path) | `Agent`; the set "Which reviewers" above gives (`Workflow` `agent()` only if opted in) |
 | Implement big-mechanical delegate (sized trigger — see SKILL.md Implement), the Revise fix-delegate, and any other agent that implements | per "The implementer's model" in "Review sizing by risk" below, by the work's risk | inherited | `Agent(model:)` |
 | `multi-spec` Phase 3 per-change proposal authoring | opus: authoring sets the premise every later phase builds on, the same tier as Propose authoring's escalate-up | inherited | `Agent(subagent_type: "claude", model:)`, one call per change |
@@ -82,16 +82,19 @@ read a per-repo list. A diff is high risk when it shows any of these signals:
 - auth or secrets
 - guard hooks and checkers
 - concurrency
-- changes to agent instructions (skills, prompts and agent definitions)
+- agent definitions
+- prose (a skill, prompt or instruction file) that adds, removes, weakens or rewords a rule guarding
+  a protected area; the protected areas are the ones the round-2 paragraph below lists. A change
+  touches "anything shipped to other repos" only when breaking it makes what ships misbehave in a
+  repo it was not written in, not merely because the changed text ships
 
-**Unsure means high.** A prose-dominant diff is high risk, because prose that steers an agent ships
-like code. It also puts the skill reviewer (`plugin-dev:skill-reviewer`, where installed) on Opus,
-alongside the two bug-hunters.
+**Unsure means high.** A missed defect in a high-risk diff ships, so doubt goes to the stronger
+review.
 
-**Prose-dominant** means more changed lines in files that steer an agent (skill, prompt and
-agent-definition files, such as `.md` files under `skills/`) than in every other file, counted by
-changed lines per file. Files that steer an agent count wherever they live; a README or
-docs-tree diff outside `skills/` is not prose-dominant.
+**Other prose is low risk.** A diff to skill or prompt prose that adds, removes, weakens or rewords
+no rule guarding a protected area, changes no guard hook, checker or agent definition, and shows no
+other signal above (such as a new write, delete, merge or force-push step), takes the low-risk docs
+row.
 
 **The PR-body line.** The pull-request body carries one line: `Risk: <level> — <reason>; reviewers: <list>.`
 It stays on one line, so a grep over PR bodies can audit the call. The first review pass reads this
@@ -106,11 +109,14 @@ diff as high risk. Say so in your report.
 | Low risk, code | `code-reviewer` | Sonnet |
 | High risk | `code-reviewer` + `silent-failure-hunter` | Opus |
 
-On a prose-dominant diff, add the skill reviewer (`plugin-dev:skill-reviewer`, where installed) on
-Opus to the high-risk reviewers.
+On a high-risk diff that is **prose-dominant** (more changed lines in files that steer an agent
+than in all other files combined, counted by changed lines per file; files that steer an agent are
+skill, prompt and agent-definition files, inside `skills/` or not, while a README or docs-tree file
+outside `skills/` is not one), add the skill reviewer (`plugin-dev:skill-reviewer`, where
+installed) on Opus to the high-risk reviewers.
 
 **A second review pass** (round 2) runs only after round 1 applied a protected-area fix
-(a fix touching a protected area: what the Stakes section of `cla.io/project-facts.md` names, or with no such section money, personal data, accessibility, the user's own files or anything shipped to other repos, and always security, safe writes to a user's files or honesty claims; or a guard hook; or a re-entry for still-open
+(a fix touching a protected area: what the Stakes section of `cla.io/project-facts.md` names, or with no such section money, personal data, accessibility, the user's own files or anything shipped to other repos, and always security, safe writes to a user's files or honesty claims, with "anything shipped to other repos" read as the prose signal above limits it; or a guard hook; or a re-entry for still-open
 findings), and only while the repo's limit on review passes allows it. Round 2 reviews the
 fix diff with the same reviewers, at round 1's final level, never lower (judged after any raise or missing-line default).
 
@@ -126,26 +132,9 @@ final level. This is the one implementer table; other files point here.
 | High risk | Opus |
 <!-- economy-rules-file:review-sizing:end -->
 
-### Artifact-class override — a prose-dominant diff promotes the prose reviewer
-
-The routing table tiers by **reviewer archetype**: bug-hunters get opus on high-risk diffs because a missed bug ships,
-rubric-appliers get sonnet because the rubric carries the judgment. That split silently assumes the
-artifact under review is *code*.
-
-In a repo whose behaviour lives in markdown, it isn't. A `SKILL.md` edit ships like code and
-nothing compiles it: no typechecker, no test that executes the prose, and a wrong instruction
-reaches every consuming repo on the next release. For that diff `plugin-dev:skill-reviewer`
-occupies the position `code-reviewer` holds for a Python diff. A prose-dominant diff is high risk.
-
-Decide it mechanically: `git diff --numstat origin/<pr-base>...HEAD`, summing the changed lines of
-the files that steer an agent against everything else. The definition (files that steer an agent,
-wherever they live) is the one in "Review sizing by risk" above. Keep this recipe in step with the
-prose-dominant row of `spec-to-pr` Revise.
-
-All six Revise agents are dispatched by their full registered `subagent_type`: the five reviewer
-roles with the prefix "Which reviewers" above gives, and `plugin-dev:skill-reviewer`. The run-log
-ledger key stays the **bare** name for the first five (see
-`${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/run-log-schema.md`) since `plugin-dev:skill-reviewer` has no bare form.
+The mechanical prose-dominant count is in `spec-to-pr` Revise's prose-dominant row; Revise
+dispatches every agent by its full `subagent_type`, and the run-log key stays the bare name for the
+five reviewer roles (`${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/run-log-schema.md`).
 
 ## Review-agent dispatch (shared: spec-to-pr Review + review-change + project-review)
 
@@ -219,7 +208,7 @@ bug-hunter get eaten by that triage overhead, and a missed bug there is costly.
 
 A low-risk diff accepts a Sonnet reviewer. A miss there is cheap, so the weaker reviewer is the
 right trade. Rubric checks (`pr-test-analyzer`, `type-design-analyzer`, `plugin-dev:skill-reviewer`) and comment nits (`comment-analyzer`) run on sonnet, except as noted next. The skill reviewer's model
-on a prose-dominant diff comes from "Review sizing by risk" above. The
+on a high-risk prose-dominant diff comes from "Review sizing by risk" above. The
 `routing.revise_findings_by_tier` telemetry (found vs phantom **per agent**, see `${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/run-log-schema.md`)
 is the standing check on this bet; `/cla:spec-to-pr-retro` flags a phantom rate concentrated on any one
 agent, including the sonnet-routed ones, relative to the opus bug-hunters.

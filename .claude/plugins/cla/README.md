@@ -41,7 +41,7 @@ that needs it cannot run, which reads as CLA being broken.
 | **OpenSpec** — the `opsx:*` / `openspec-*` skills **and** the `openspec` CLI | `spec-to-pr`, `multi-spec`, `multi-pr`, `review-change` | **Required** for the spec path (protected or shipped-behaviour changes). The CLI is called directly — `validate`, `archive`, `status`. (`lite-pr` calls `openspec validate` once and documents skipping it in a repo not using OpenSpec, so it degrades rather than failing.) |
 | **`pr-review-toolkit`** — `code-reviewer`, `silent-failure-hunter`, `comment-analyzer`, `pr-test-analyzer`, `type-design-analyzer` | every review of a change that touches a protected area, or that might: `spec-to-pr`, `lite-pr` (and `multi-pr`/`multi-lite`/`autopilot`, which chain them) | **Required.** These reviewers hold Bash and Edit, so each dispatch passes `model:` and a prompt that forbids git commands and file edits; that prompt is the only safeguard. |
 | **`commit-commands`** | `lite-pr`'s commit/push/PR step, and `multi-lite`, which chains it | **Required for the lightweight path.** The spec path commits directly and does not need it. |
-| **`plugin-dev`** — `skill-reviewer` | two rows of the Revise agent-selection table, plus `lite-pr`'s own agent picking | **Conditional.** Fires on a changed `SKILL.md` **frontmatter**, a new skill, a new command under `.claude/commands/`, or a prose-dominant diff — not on a body-only prose edit that is not prose-dominant. On a prose-dominant diff its model follows "Review sizing by risk" in `model-routing.md`; the frontmatter and new-skill cases are not in that table, so they run on Sonnet as `lite-pr`'s Review and `spec-to-pr/references/revise.md` say. |
+| **`plugin-dev`** — `skill-reviewer` | two rows of the Revise agent-selection table, plus `lite-pr`'s own agent picking | **Conditional.** Fires on a changed `SKILL.md` **frontmatter**, a new skill, a new command under `.claude/commands/`, or a high-risk prose-dominant diff — not on a body-only prose edit that is not both. On a high-risk prose-dominant diff its model follows "Review sizing by risk" in `model-routing.md`; the frontmatter and new-skill cases are not in that table, so they run on Sonnet as `lite-pr`'s Review and `spec-to-pr/references/revise.md` say. |
 
 There is no `openspec apply` CLI subcommand — apply is a skill. See `spec-to-pr/SKILL.md` for the
 full list of subcommands the CLI actually ships.
@@ -244,8 +244,8 @@ belongs to your repo goes in `cla.io/`.
 
 ### The CLA output style (opt-in)
 
-The plugin ships an output style, `cla:CLA`: short plain sentences, bullets over paragraphs, answer
-first, a three-line recap when work finishes, and a `[y/n]` that names its item. Installing or
+The plugin ships an output style, `cla:CLA`: plain, direct prose, answer first, a short recap when
+work finishes by default, and a `[y/n]` that names its item only when a decision is pending. Installing or
 enabling the plugin does not turn it on. Skills run the same without it.
 
 - **In one repo, for you:** run `/output-style cla:CLA`. It saves the choice to that repo's

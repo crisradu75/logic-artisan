@@ -207,10 +207,31 @@ MUTANTS = [
         TARGETS,
     ),
     (
-        "the sizing section stops defining prose-dominant",
+        "the sizing section makes every prose-dominant diff high risk again",
         ROUTING,
-        "docs-tree diff outside `skills/` is not prose-dominant.",
+        "**Unsure means high.**",
+        "**Unsure means high.** A prose-dominant diff is high risk.",
+        TARGETS,
+    ),
+    (
+        "the sizing section stops sending other prose to the low-risk row",
+        ROUTING,
+        "takes the low-risk docs",
+        "takes the high-risk",
+        TARGETS,
+    ),
+    (
+        "the sizing section drops the agent-definitions signal",
+        ROUTING,
+        "- agent definitions\n",
         "",
+        TARGETS,
+    ),
+    (
+        "the skill reviewer joins every prose-dominant diff, not only a high-risk one",
+        ROUTING,
+        "On a high-risk diff that is **prose-dominant**",
+        "On a diff that is **prose-dominant**",
         TARGETS,
     ),
     (

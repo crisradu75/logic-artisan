@@ -18,6 +18,7 @@ _ECONOMY = _SKILLS / "_shared" / "references" / "orchestration-economy.md"
 _ECONOMY_RULES_FILE = _SKILLS / "_shared" / "references" / "economy-rules-file.md"
 _REVISE = _SKILLS / "spec-to-pr" / "references" / "revise.md"
 _SHIP = _SKILLS / "_shared" / "references" / "ship.md"
+_BLOCKING = _SKILLS / "_shared" / "references" / "blocking-findings.md"
 _S2P = _SKILLS / "spec-to-pr" / "SKILL.md"
 _LITE_PR = _SKILLS / "lite-pr" / "SKILL.md"
 _HANDOFF = _SKILLS / "spec-to-pr" / "references" / "handoff.md"
@@ -177,7 +178,35 @@ def test_model_routing_holds_the_one_sizing_table() -> None:
     assert (
         "only after round 1 applied a protected-area fix"
     ) in " ".join(section.split())
-    assert "Prose-dominant" in section and "outside `skills/` is not prose-dominant" in " ".join(section.split())
+
+def test_prose_is_high_risk_only_when_it_touches_a_protected_rule() -> None:
+    """Owner decision 2026-12-16: a prose diff is high risk only when it adds, removes, weakens or
+    rewords a rule guarding a protected area, or changes a guard hook, a checker or an agent
+    definition. Other skill prose takes the low-risk docs row, and the old "prose-dominant means
+    high" rule is gone from the table and from the two skills that restated it."""
+    section = _read(_ROUTING).split(f"## {_SECTION}", 1)[1].split("\n## ", 1)[0]
+    flat = " ".join(section.split())
+    assert "- agent definitions" in section
+    assert "prose (a skill, prompt or instruction file) that adds, removes, weakens or rewords a rule guarding a protected area" in flat
+    narrow = ('touches "anything shipped to other repos" only when breaking it makes what ships misbehave '
+              "in a repo it was not written in, not merely because the changed text ships")
+    assert narrow in flat
+    assert "- guard hooks and checkers" in section
+    assert ("adds, removes, weakens or rewords no rule guarding a protected area, changes no guard hook, "
+            "checker or agent definition, and shows no other signal above") in flat
+    assert "takes the low-risk docs row" in flat
+    assert "changes to agent instructions" not in flat
+    assert "On a high-risk diff that is **prose-dominant**" in flat
+    # The definition keeps its two clarifiers, so a README diff never counts as prose-dominant.
+    assert "than in all other files combined, counted by changed lines per file" in flat
+    assert "while a README or docs-tree file outside `skills/` is not one" in flat
+    # Round 2 and the protected-area definition read "shipped" the same narrow way.
+    round_2 = flat.split("**A second review pass**", 1)[1]
+    assert 'with "anything shipped to other repos" read as the prose signal above limits it' in round_2
+    assert narrow in " ".join(_read(_BLOCKING).split())
+    for name, path in {"model-routing.md": _ROUTING, "revise.md": _REVISE, "lite-pr/SKILL.md": _LITE_PR}.items():
+        assert "prose-dominant diff is high risk" not in " ".join(_read(path).split()), (
+            f"{name} still makes every prose-dominant diff high risk")
 
 
 def test_other_skills_cite_the_table_and_carry_no_row() -> None:
@@ -226,6 +255,15 @@ def test_the_orchestration_rules_live_once_and_all_three_chains_cite_them() -> N
     economy = _read(_ECONOMY)
     assert "git status --porcelain --ignored --untracked-files=all" in economy
     assert "explicit `model:`" in economy
+    # One debris snapshot around the last run on the final commit. An empty `gh pr checks` is
+    # queried once more before it reads as "no CI", and an error never reads as green.
+    assert "**Check for debris around the last test run on the final commit.**" in economy
+    rule_12 = " ".join(economy[economy.index("12. **Check GitHub for PR state.**"):economy.index("13. **Plan for an agent")].split())
+    assert "`gh pr view`" in rule_12 and "`gh pr checks` for green" in rule_12
+    assert '"No checks reported" may mean none have registered yet, just after a push: wait once and query again.' in rule_12
+    assert "Still none means the repo runs no CI for this PR." in rule_12
+    assert "Any other error means the state is unknown, so do not treat the PR as green." in rule_12
+    assert "means it runs none" not in rule_12
     for name, path in _CHAINS.items():
         text = _read(path)
         assert _ECONOMY_POINTER in text, f"{name}/SKILL.md does not cite {_ECONOMY_POINTER}"
