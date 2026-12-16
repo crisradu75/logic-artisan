@@ -15,7 +15,7 @@ files.
 
 > **Grading:** Assign exactly one grade: **A**, **B**, **C**, or **D**. No plus/minus, no fractions. Use the grade definitions and calibration examples in the criteria as anchors.
 >
-> **Attribution:** Where the repo has several apps or packages, every finding should name the app/package it applies to, and its evidence should cite a specific path + line or grep result, so the orchestrator can merge and check findings without re-reading the repo. A dimension whose quality differs sharply across components should say so in its summary rather than averaging it into one bland grade.
+> **Attribution:** Where the repo has several apps or packages, every finding must name the app/package it applies to, and its evidence must cite a specific path + line or grep result, because step 3 does not re-check findings against the code, so an uncited finding would reach the report as evidence. A dimension whose quality differs sharply across components should say so in its summary rather than averaging it into one bland grade.
 >
 > **Not applicable:** A criterion whose subject does not exist in this repo (no engine, gateway, i18n layer, datastore or tenant model) is reported N/A with one line of why, not graded down for absence.
 >

@@ -68,7 +68,7 @@ Stop asking when every axis is Clear by the rule above.
 
 ## Cold check
 
-Before the summary, test the decisions cold: "Assume this failed in six months: why?" and "What simpler option exists?" For each, show one line citing what you examined; a citation is a file this run read or an answer by question number. A real finding becomes one more question; one the user declines to answer becomes a Noted line.
+Before the summary, test the decisions cold: "Assume this failed in six months: why?" and "What simpler option exists?" For each, show one line citing what you examined; a citation is a file this run read or an answer by question number. Dismissing an option needs a reason that points at a citable fact; a dismissal without one is a finding. A real finding becomes one more question. If the answer contradicts an earlier decision, raise that before writing anything. A finding the answer leaves unsettled, or one the user declines to answer, becomes a Noted line in the decision file, one sentence.
 
 ## Decision Summary
 

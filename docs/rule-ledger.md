@@ -493,7 +493,7 @@ benchmark run: step 6 of `plugin-tests/benchmarks/mnemo/README.md` gives the com
 
 ## skills/autopilot/SKILL.md
 - shipped to other repos | the autopilot skill; same turn-liveness rule as the chains (#130) | An unattended run never ends a turn with nothing in flight
-- user's files | the autopilot skill, owner decision: no release or deploy in an unattended run; reason stated in line 2026-12-17 prompt diet | No release or deploy in an unattended run: both need a separate yes, so they are listed for the user
+- user's files | the autopilot skill, owner decision: no release or deploy in an unattended run; reason stated in line 2026-12-17 prompt diet | An unattended run never releases or deploys, even with an opening-gate approval, since nobody is watching; both are listed for the user
 - user's files | the autopilot skill, owner decision: direct edits go through a PR | A trivial edit never goes straight to <base-branch>; it gets a PR
 - user's files | the autopilot skill, owner decision: the run merges unattended; reason stated in line 2026-12-17 prompt diet | A PR with an unfixed blocking finding is never merged, since the defect would ship with nobody having accepted it
 
@@ -610,8 +610,8 @@ benchmark run: step 6 of `plugin-tests/benchmarks/mnemo/README.md` gives the com
 - honesty | pre-extract (ee4034ad); agents are told the baseline is pre-verified | Build, lint and test complete before any review agent is dispatched
 
 ## skills/project-review/references/review-agents.md
-- honesty | pre-extract (ee4034ad); evidence-grounded findings; softened to "should" with its reason 2026-12-17 prompt diet | Every finding names the app or package it applies to, so the orchestrator can merge and check findings
-- honesty | text since ee4034ad 2026-07-23 (extraction); softened to "should" with its reason 2026-12-17 prompt diet | Every finding's evidence cites a path and line or a grep result
+- honesty | pre-extract (ee4034ad); evidence-grounded findings; reason stated in line 2026-12-17 prompt diet | Every finding names the app or package it applies to, since step 3 does not re-check findings against the code
+- honesty | text since ee4034ad 2026-07-23 (extraction); reason stated in line 2026-12-17 prompt diet | Every finding's evidence cites a path and line or a grep result, so an uncited finding cannot reach the report as evidence
 
 ## skills/annotate/SKILL.md
 - user's files | #127 (annotate); editing moves text out from under the reader's anchors; pinned by a test hashing the file across a cycle; the two statements merged into one, with its reason, 2026-12-17 prompt diet | The document being annotated is never written to while annotations are collected

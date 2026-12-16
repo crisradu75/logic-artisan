@@ -680,8 +680,9 @@ and checkpoint's two "not" lists. What left the shipped text, and why:
   an interrupted run; the hook asks before a commit) is a maintainer's concern, so it moved to
   DEVELOPER-GUIDE §11. The skill keeps the rule and the three homes in one line.
 - **shape-decision's model signal, quote ceremony and second cold check.** The signal asked the user
-  to switch model mid-run; the escalate-up rule in `model-routing.md` already routes judgment up.
-  The evidence rule stays one sentence (a quoted fragment, or the axis is Partial); the rules on
+  to switch model mid-run. It was cut as low-value prose, and the trade-off is accepted:
+  shape-decision now runs at the session's model, since the escalate-up rule in `model-routing.md`
+  does not cover it. The evidence rule stays one sentence (a quoted fragment, or the axis is Partial); the rules on
   ranges, bare question numbers and multi-axis Noted lines, and the cold check's second pass, went.
 - **new-worktree's history.** The "verified live" story of `$CLAUDE_PROJECT_DIR` and
   `--show-toplevel` became the conclusion it supports (use `--git-common-dir`), and the

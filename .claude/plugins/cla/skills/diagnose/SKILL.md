@@ -49,7 +49,8 @@ same command exits zero against a known-good state (an earlier commit, a
 reverted file, a different input). Write the command down. It is the loop.
 
 **With no buildable loop, edit nothing: report what you tried and hand back**, because a
-hypothesis cannot be tested without one and guessing is what this skill replaces.
+hypothesis cannot be tested without one and guessing is what this skill replaces. The report says
+"no buildable loop" in those words, since a caller routes on that outcome.
 
 ## Phase 2 — reproduce, and confirm it is the reported bug
 

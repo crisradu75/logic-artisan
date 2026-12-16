@@ -45,6 +45,9 @@ def test_baseline_checks_finish_before_dispatch_and_reach_every_reviewer():
 def test_five_reviewers_start_together_with_the_two_premise_dimensions_on_the_strongest_model():
     text = _flat(_SKILL)
     assert "Dispatch all five agents in one message" in text
+    agents = _flat(_DIR / "references" / "review-agents.md")
+    assert "every finding must name the app/package it applies to, and its evidence must cite" in agents
+    assert "because step 3 does not re-check findings against the code" in agents
     assert "Agent 1 (Vision & Clarity) and Agent 4 (Architecture & Design) → `model: \"opus\"`" in text
     assert "Agents 2, 3, 5 (Structure, Requirements & Specs, Validation & QA) → `model: \"sonnet\"`" in text
     routing = _flat(_ROUTING)

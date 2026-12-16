@@ -104,7 +104,8 @@ N fixes proposed. Apply which? (y = all / n = none / indices, e.g. 1,3)
 
 - Indices apply those and mark the rest REJECTED; `y` applies all; `n` rejects all.
 - **Empty input is not consent.** Ask once more; a second empty answer is `n`.
-- A rejected fix is not proposed again.
+- A rejected fix is not proposed again in this run, because the user has already decided it; a
+  later run may still escalate it as a re-offense.
 - Nothing is written before this answer — memory included.
 - Apply exactly the shown text; if it changes, show it again.
 

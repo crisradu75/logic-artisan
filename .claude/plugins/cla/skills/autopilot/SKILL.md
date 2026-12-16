@@ -26,9 +26,10 @@ and this skill owns the questions up front, the routing, the merging, the resume
 - **A choice nobody covered:** when it is reversible, take the option you would recommend, write it
   under `## Decisions made` in the run notes, and go on. When it is irreversible or costs money
   (deleting data, spending, a force push), skip that item and its dependents and ask at the end,
-  unless the user approved that exact action at the opening gate.
-- **No release or deploy:** both need a separate yes from the user, which the opening gate's merge
-  authorization does not give, so list either one for the user instead.
+  unless the user approved that exact action at the opening gate. A release or a deploy is never
+  such an action.
+- **This run never releases or deploys, even with an opening-gate approval, because nobody is
+  watching when it would happen;** it lists either one for the user.
 - **Shared references, followed as written:** `<base-branch>` from `base-branch-resolution.md`,
   commands per `bash-discipline.md`, delegation, untrusted text and questions per `runtime-rules.md`, cost per
   `orchestration-economy.md`, all in `${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/`.
@@ -60,7 +61,8 @@ merging is authorized.
 - Every clarification, design choice and unconfirmed assumption an item depends on, each with a
   recommended option.
 - Every permission, credential or missing tool the run will need.
-- Every irreversible or costly step the scope calls for, one yes or no each.
+- Every irreversible or costly step the scope calls for, one yes or no each. A release or a deploy
+  is not asked here: the run never does either (Rules for the whole run).
 
 **Routes:**
 
@@ -104,19 +106,20 @@ found on GitHub have no recorded head, so they are left open.
      item that has not run yet, named in the description its skill gets, so that item's review
      covers it. Once a branch has been reviewed, nothing unrelated is added to it.
 4. Record `branch`, `pr_number` and `head_sha` ("Record the head").
-5. Settle the review as steps 6 and 7 of `candidate-loop.md` do: count the blocking findings
-   still open from the reviewers' own reports (for `spec-to-pr`, its open and rejected-remedy
-   findings too), record them in `deferred` and under `## Deferred findings`, fix blocking findings
-   only, each shown to work, then run `chain_check.py fix-pushed` ("Record the head" in
-   `chain-merge.md`). Minor findings go to `TODO.md`. A PR no sub-skill reviewed (`direct`, or one
-   this skill opened itself) first gets one review pass, sized by "Review sizing by risk" in
+5. Settle the review. A PR no sub-skill reviewed (`direct`, or one this skill opened itself) first
+   gets one review pass, sized by "Review sizing by risk" in
    `${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/model-routing.md`: `comment-analyzer` for a
-   docs-only diff, `code-reviewer` otherwise, `cla:` when the diff touches no protected area,
-   `pr-review-toolkit:` when it does or you are unsure. Write `review: clean` when no blocking
-   finding is left open, else `review: unresolved` with the reason; a resume depends on it. Where a
-   reviewer's `no diff reviewed` still stands after the retry, or a dispatched reviewer did not
-   return at all (a reviewer shortfall), here or in a sub-skill's report, the PR was not reviewed,
-   so write `review: unresolved`.
+   docs-only diff, `code-reviewer` otherwise, dispatched as `lite-pr`'s Review phase says: `cla:`
+   when the diff touches no protected area, `pr-review-toolkit:` when it does or you are unsure.
+   Then, as steps 6 and 7 of `candidate-loop.md` do: count the blocking findings still open from
+   the reviewers' own reports (for `spec-to-pr`, its open and rejected-remedy findings too), record
+   them in `deferred` and under `## Deferred findings`, fix blocking findings only, each shown to
+   work, then run `chain_check.py fix-pushed` ("Record the head" in `chain-merge.md`). Minor
+   findings go to `TODO.md`. Write `review: clean` when no blocking finding is left open, else
+   `review: unresolved` with the reason; a resume depends on it. A reviewer's `no diff reviewed` is
+   a failed dispatch, not a review with no findings. Where one still stands after the retry, or a
+   dispatched reviewer did not return at all (a reviewer shortfall), here or in a sub-skill's
+   report, the PR was not reviewed, so write `review: unresolved`.
 6. Merge it through "Pre-merge checks" to "If `gh pr merge` exits non-zero" in `chain-merge.md`,
    with one exception: the test gate below replaces its step 3. Every other check there applies as
    written.

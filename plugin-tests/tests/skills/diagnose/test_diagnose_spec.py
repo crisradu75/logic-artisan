@@ -31,6 +31,7 @@ def test_the_loop_is_built_and_confirmed_before_any_hypothesis_and_its_absence_s
     assert "one command reproduces the failure and exits non-zero" in text
     assert "exits zero against a known-good state" in text
     assert "With no buildable loop, edit nothing: report what you tried and hand back" in text
+    assert 'The report says "no buildable loop" in those words' in text
     assert "the loop's output matches the reported symptom in specifics" in text
     _order(text, "## Phase 1 — a deterministic pass/fail loop", "## Phase 2 — reproduce, and confirm",
            "## Phase 3 — rank falsifiable hypotheses, before touching anything")
