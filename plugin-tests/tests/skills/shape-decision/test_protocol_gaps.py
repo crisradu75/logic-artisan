@@ -70,8 +70,10 @@ def test_cold_check_cites_a_file_read_or_an_answer():
     assert "Assume this failed in six months" in cold
     assert "a file this run read or an answer by question number" in cold
     assert "Dismissing an option needs a reason that points at a citable fact" in cold
-    assert "becomes a Noted line in the decision file" in cold
     assert "contradicts an earlier decision, raise that before writing" in cold
+    assert "ask it once more; if it is still unsettled, it stays Partial" in cold
+    assert "marks contested any earlier decision it contradicts" in cold
+    assert "no cold-check finding (below) still has an asking left" in _section("Asking")
 
 
 def test_persisted_file_keeps_its_bullets_including_the_noted_lines():

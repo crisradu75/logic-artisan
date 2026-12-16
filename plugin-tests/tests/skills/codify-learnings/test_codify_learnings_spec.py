@@ -81,6 +81,8 @@ def test_one_prompt_and_nothing_written_before_the_answer():
     assert "Apply which? (y = all / n = none / indices, e.g. 1,3)" in text
     assert "**Empty input is not consent.** Ask once more; a second empty answer is `n`." in text
     assert "Nothing is written before this answer — memory included." in text
+    assert ("A rejected fix is not proposed again in this run, because the user already decided it; "
+            "a later run may propose it again if the failure recurs.") in text
 
 
 # requirement: session-learnings / One prompt before anything is written

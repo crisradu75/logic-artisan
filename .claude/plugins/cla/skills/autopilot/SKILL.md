@@ -62,7 +62,9 @@ merging is authorized.
   recommended option.
 - Every permission, credential or missing tool the run will need.
 - Every irreversible or costly step the scope calls for, one yes or no each. A release or a deploy
-  is not asked here: the run never does either (Rules for the whole run).
+  is not asked here: the run never does either (Rules for the whole run). For each one the scope
+  names, state "release/deploy <X> is excluded from this run and will be listed at the end", and
+  record it under `## Asked at the end`.
 
 **Routes:**
 
@@ -120,7 +122,8 @@ found on GitHub have no recorded head, so they are left open.
    a failed dispatch, not a review with no findings. Where one still stands after the retry, or a
    dispatched reviewer did not return at all (a reviewer shortfall), here or in a sub-skill's
    report, the PR was not reviewed, so write `review: unresolved`.
-6. Merge it through "Pre-merge checks" to "If `gh pr merge` exits non-zero" in `chain-merge.md`,
+6. Only a PR with `review: clean` goes on to merge; any other is left open (see the never-merge
+   rules below). Merge it through "Pre-merge checks" to "If `gh pr merge` exits non-zero" in `chain-merge.md`,
    with one exception: the test gate below replaces its step 3. Every other check there applies as
    written.
 
@@ -144,8 +147,9 @@ fix, run only the targeted tests.
 **Two fix rounds per item, at most**, counting review findings and a red gate together. Stop after
 the first if the same failure comes back. **A PR with an unfixed blocking finding is never merged,
 because this run merges unattended and the defect would ship with nobody having accepted it:** it stays open, with the
-reason in its row, and its dependents are skipped. A conflicting PR is left
-open too, not rebased.
+reason in its row, and its dependents are skipped. **A PR whose row says `review: unresolved` (a
+failed or missing reviewer) is never merged either, because nobody reviewed it:** it stays open the
+same way. A conflicting PR is left open too, not rebased.
 
 **Before marking any PR not merged**, whatever the reason, check what it really changes, as step 8a
 of `candidate-loop.md` does (`gh pr diff <pr> --name-only`), and record what the answer rests on. A
@@ -181,4 +185,6 @@ of section 4.
    everything the run did not create.
 4. Report: done or not done; each item as merged (with its PR) or not merged (with why); the final
    run's result; every decision taken without asking; deferred findings; left-over branches; and the
-   open questions, irreversible steps first. No release, no deploy.
+   open questions, irreversible steps first. No release, no deploy: each one the scope named is
+   listed as not done, from `## Asked at the end`, and a run whose scope named one never reports
+   plain "done" without naming it.

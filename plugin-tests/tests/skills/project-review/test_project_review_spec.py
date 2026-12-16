@@ -46,8 +46,9 @@ def test_five_reviewers_start_together_with_the_two_premise_dimensions_on_the_st
     text = _flat(_SKILL)
     assert "Dispatch all five agents in one message" in text
     agents = _flat(_DIR / "references" / "review-agents.md")
-    assert "every finding must name the app/package it applies to, and its evidence must cite" in agents
-    assert "because step 3 does not re-check findings against the code" in agents
+    assert "Every finding's evidence must cite a specific path + line or grep result, in every repo" in agents
+    assert "because the orchestrator's aggregation does not re-check findings against the code" in agents
+    assert "every finding must also name the app/package it applies to, so findings can be merged per component" in agents
     assert "Agent 1 (Vision & Clarity) and Agent 4 (Architecture & Design) → `model: \"opus\"`" in text
     assert "Agents 2, 3, 5 (Structure, Requirements & Specs, Validation & QA) → `model: \"sonnet\"`" in text
     routing = _flat(_ROUTING)

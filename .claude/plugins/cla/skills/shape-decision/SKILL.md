@@ -64,15 +64,15 @@ Ask one question at a time and wait for the answer. Pick the Partial or Missing 
 
 After each answer, show one line per axis whose level changed, with its evidence; an answer clears only the axes it settles. A new axis an answer raises enters at Missing. When an answer changes the chosen option, or the user revises an earlier answer, re-check every Clear axis and Noted line; one whose reason no longer holds goes back to Partial.
 
-Stop asking when every axis is Clear by the rule above.
+Stop asking when every axis is Clear by the rule above and no cold-check finding (below) still has an asking left.
 
 ## Cold check
 
-Before the summary, test the decisions cold: "Assume this failed in six months: why?" and "What simpler option exists?" For each, show one line citing what you examined; a citation is a file this run read or an answer by question number. Dismissing an option needs a reason that points at a citable fact; a dismissal without one is a finding. A real finding becomes one more question. If the answer contradicts an earlier decision, raise that before writing anything. A finding the answer leaves unsettled, or one the user declines to answer, becomes a Noted line in the decision file, one sentence.
+Before the summary, test the decisions cold: "Assume this failed in six months: why?" and "What simpler option exists?" For each, show one line citing what you examined; a citation is a file this run read or an answer by question number. Dismissing an option needs a reason that points at a citable fact; a dismissal without one is a finding. A real finding enters the axis list at Partial and becomes one more question. If the answer contradicts an earlier decision, raise that before writing anything. If the answer leaves the finding unsettled, ask it once more; if it is still unsettled, it stays Partial, and the Decision Summary shows it as Partial and marks contested any earlier decision it contradicts. A finding the user declines to answer becomes a Noted line.
 
 ## Decision Summary
 
-Show a compact table: each question, the chosen option with any caveat the user attached, and its one-line rationale. Under it, list every Noted line, then the final axis list with each axis's level and evidence, so the user sees why the questions stopped.
+Show a compact table: each question, the chosen option with any caveat the user attached, and its one-line rationale; mark contested a decision an unsettled cold-check finding contradicts. Under it, list every Noted line, then the final axis list with each axis's level and evidence, so the user sees why the questions stopped.
 
 Then ask one plain y/n question, for example "Write this to `cla.io/decisions/<file>`? (y/n)". Write nothing without an explicit yes.
 

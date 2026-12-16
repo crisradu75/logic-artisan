@@ -610,8 +610,8 @@ benchmark run: step 6 of `plugin-tests/benchmarks/mnemo/README.md` gives the com
 - honesty | pre-extract (ee4034ad); agents are told the baseline is pre-verified | Build, lint and test complete before any review agent is dispatched
 
 ## skills/project-review/references/review-agents.md
-- honesty | pre-extract (ee4034ad); evidence-grounded findings; reason stated in line 2026-12-17 prompt diet | Every finding names the app or package it applies to, since step 3 does not re-check findings against the code
-- honesty | text since ee4034ad 2026-07-23 (extraction); reason stated in line 2026-12-17 prompt diet | Every finding's evidence cites a path and line or a grep result, so an uncited finding cannot reach the report as evidence
+- honesty | pre-extract (ee4034ad); evidence-grounded findings; scoped to multi-component repos 2026-12-17 prompt diet | Where the repo has several apps or packages, every finding names the one it applies to, so findings can be merged per component
+- honesty | text since ee4034ad 2026-07-23 (extraction); reason stated in line 2026-12-17 prompt diet | In every repo, every finding's evidence cites a path and line or a grep result, since the orchestrator's aggregation does not re-check findings against the code
 
 ## skills/annotate/SKILL.md
 - user's files | #127 (annotate); editing moves text out from under the reader's anchors; pinned by a test hashing the file across a cycle; the two statements merged into one, with its reason, 2026-12-17 prompt diet | The document being annotated is never written to while annotations are collected
