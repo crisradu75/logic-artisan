@@ -32,10 +32,8 @@ def _section(heading: str) -> str:
     return body.split("\n## ", 1)[0]
 
 
-def test_model_signal_has_three_plain_tests_and_grounds_in_instruction_files():
+def test_start_grounds_in_instruction_files():
     start = _section("Start")
-    for test in ("hard to reverse", "ship to other repos or users", "several independent constraints"):
-        assert test in start, f"the model signal lost the test {test!r}"
     assert "root `CLAUDE.md`" in start and "AGENTS.md" in start, "grounding lost the instruction files"
 
 
@@ -55,8 +53,8 @@ def test_axis_list_has_three_always_axes_and_the_outside_service_items():
     ):
         assert item in axes, f"the outside-service items lost {item!r}"
     assert "**Noted, not asked:**" in axes
-    assert "A range or a bare question number is not evidence" in axes
-    assert "if no fragment can be quoted, the axis is Partial" in axes
+    assert "If no fragment can be quoted, the axis is Partial" in axes
+    assert "Carry these earlier facts forward" in axes
 
 
 # requirement: session-records / A decision is shaped one question at a time until every axis is settled
@@ -71,6 +69,11 @@ def test_cold_check_cites_a_file_read_or_an_answer():
     cold = _section("Cold check")
     assert "Assume this failed in six months" in cold
     assert "a file this run read or an answer by question number" in cold
+    assert "Dismissing an option needs a reason that points at a citable fact" in cold
+    assert "contradicts an earlier decision, raise that before writing" in cold
+    assert "ask it once more; if it is still unsettled, it stays Partial" in cold
+    assert "marks contested any earlier decision it contradicts" in cold
+    assert "no cold-check finding (below) still has an asking left" in _section("Asking")
 
 
 def test_persisted_file_keeps_its_bullets_including_the_noted_lines():

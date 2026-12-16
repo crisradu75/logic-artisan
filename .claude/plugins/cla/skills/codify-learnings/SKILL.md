@@ -104,7 +104,8 @@ N fixes proposed. Apply which? (y = all / n = none / indices, e.g. 1,3)
 
 - Indices apply those and mark the rest REJECTED; `y` applies all; `n` rejects all.
 - **Empty input is not consent.** Ask once more; a second empty answer is `n`.
-- Rejection is an ordinary outcome. The user has decided: leave a rejected fix off the list.
+- A rejected fix is not proposed again in this run, because the user already decided it; a later
+  run may propose it again if the failure recurs.
 - Nothing is written before this answer — memory included.
 - Apply exactly the shown text; if it changes, show it again.
 
@@ -131,7 +132,8 @@ entries, whole and unedited, from the bottom to the top of the entries in
 `cla.io/lessons-learned/lessons-learned-archive.md` (create it with a `# Lessons learned — archive`
 title and a line saying it holds older entries moved from the live log, in log order), until the live
 log is under 6,000 words again. Keep one `---` line between entries in both files, none left at the
-end of the live log. Count `grep -c '^## '` over both files before and after; the total must match.
+end of the live log. The move must lose no entry, so count `grep -c '^## '` over both files before
+and after; the total must match.
 
 Close with one line: fixes proposed, applied and rejected, and each re-offense with the rung it
 went to.

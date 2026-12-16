@@ -1,10 +1,6 @@
 # Project Review — Agent Dispatch Prompts
 
-Full per-agent prompt text for Step 2's five-agent dispatch. **Mandatory read** before constructing
-any agent's prompt — `SKILL.md` keeps only the dispatch invariant (all five in parallel, the model
-routing) inline; this file is the actual prompt content.
-
-Each agent receives: (1) the Project Snapshot (Step 1, template in `references/aggregate-and-report.md`),
+The prompt text for Step 2's five-agent dispatch. Each agent receives: (1) the Project Snapshot (Step 1, template in `references/aggregate-and-report.md`),
 (2) the Baseline Facts table (Step 0, `references/baseline-checks.md`), (3) the relevant dimension
 criteria from `references/review-criteria.md`, (4) the standard instructions below.
 
@@ -19,13 +15,13 @@ files.
 
 > **Grading:** Assign exactly one grade: **A**, **B**, **C**, or **D**. No plus/minus, no fractions. Use the grade definitions and calibration examples in the criteria as anchors.
 >
-> **Attribution:** Where the repo has several apps or packages, every finding MUST name the app/package it applies to (e.g. one worked example per app/package this repo has), and its evidence MUST cite a specific path + line or grep result. A dimension whose quality differs sharply across components should say so in its summary rather than averaging it into one bland grade.
+> **Attribution:** Every finding's evidence must cite a specific path + line or grep result, in every repo, because the orchestrator's aggregation does not re-check findings against the code, so an uncited finding would reach the report as evidence. Where the repo has several apps or packages, every finding must also name the app/package it applies to, so findings can be merged per component. A dimension whose quality differs sharply across components should say so in its summary rather than averaging it into one bland grade.
 >
 > **Not applicable:** A criterion whose subject does not exist in this repo (no engine, gateway, i18n layer, datastore or tenant model) is reported N/A with one line of why, not graded down for absence.
 >
 > **Findings:** Report the strengths and gaps that would change a grade or a decision, most impactful first. The orchestrator reads five reports, so leave out what would not move one.
 >
-> **Pre-verified facts:** The Baseline Facts table already verified workspace build/lint/test, including any cross-file invariants this repo's own tests enforce. Do NOT re-check these — focus on qualitative judgment.
+> **Pre-verified facts:** The Baseline Facts table already verified workspace build/lint/test, including any cross-file invariants this repo's own tests enforce. You cannot run commands, so spend your reads on qualitative judgment rather than re-checking these.
 >
 > **Context:** <inject: this repo's own one-paragraph product/component summary + its test-surface summary (unit suites, smoke/e2e scripts, any DB-isolation suite)>.
 >

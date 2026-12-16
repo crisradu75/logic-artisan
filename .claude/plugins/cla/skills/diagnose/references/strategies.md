@@ -3,12 +3,9 @@
 Ranked cheapest first. Take the first one that can actually reproduce the
 failure; do not skip down the list for a more interesting instrument.
 
-**The order encodes cost, and cost here means the whole run.** A browser session
-that takes 40 seconds per cycle turns a ten-hypothesis diagnosis into seven
-minutes of waiting. A failing test that runs in 200ms turns the same diagnosis
-into a conversation. The common error is reaching for the powerful tool because
-the bug feels complicated — the bug's complexity has no bearing on which loop
-observes it.
+**The order encodes cost per cycle, multiplied over every hypothesis.** The
+common error is reaching for the powerful tool because the bug feels complicated;
+the bug's complexity has no bearing on which loop observes it.
 
 ## 1. A failing test
 
@@ -119,10 +116,6 @@ spends.
 
 ## When none of these is buildable
 
-**Stop and say so.** Name the strategies tried and why each failed, and hand the
-failure back.
-
-This is a real outcome, not a failure of effort. A diagnosis without a loop is a
-sequence of guesses with better formatting — the exact thing this skill exists
-to replace. Proceeding anyway spends the same budget and produces a fix nobody
-can verify.
+**Report and hand back:** name the strategies tried and why each failed. This is
+a real outcome, not a failure of effort: going on without a loop produces a fix
+nobody can verify.

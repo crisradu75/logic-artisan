@@ -10,18 +10,9 @@ allowed-tools: Read, Grep, Glob, Edit, Write, Bash, Agent
 > **Copilot CLI support: unsupported.** The full workflow requires Claude Code agent delegation
 > and structured question handling.
 
-Debugging is the one job every other skill in this harness refuses. `feedback`
-refuses it mechanically — no `Edit` and no `Bash` in its `allowed-tools`, so it
-cannot investigate even when it wants to. `lite-pr` and `spec-to-pr` both bound
-how *many* fixes a red gate gets, which limits volume and not reasoning. This
-skill holds the method, and the two Test phases cite it rather than restating it.
-
-The failure it exists to stop is the plausible edit: a change that makes the
-check pass without touching the defect. A gate cannot tell the difference, so
-nothing downstream catches it.
-
-`Edit` and `Bash` are in `allowed-tools` deliberately. They are what `feedback`
-withholds, and this is the skill that job hands off to.
+This skill holds the debugging method the two Test phases cite. It exists to stop
+the plausible edit: a change that makes the check pass without touching the
+defect, which no gate can tell apart from a fix.
 
 ## Mode: attended or unattended
 
@@ -57,9 +48,9 @@ reaching for a browser when a failing test would have done.
 same command exits zero against a known-good state (an earlier commit, a
 reverted file, a different input). Write the command down. It is the loop.
 
-**No buildable loop is a stop, not a licence to proceed.** Say so plainly, say
-what you tried, and hand back. Guessing without a loop is what this skill
-replaces; doing it faster is not an improvement.
+**With no buildable loop, edit nothing: report what you tried and hand back**, because a
+hypothesis cannot be tested without one and guessing is what this skill replaces. The report says
+"no buildable loop" in those words, since a caller routes on that outcome.
 
 ## Phase 2 — reproduce, and confirm it is the reported bug
 
@@ -91,8 +82,8 @@ interesting; it is the one that costs least to eliminate.
 - **Unattended** — proceed on the top hypothesis without asking. Write the full
   ranked list into the report regardless, so the reasoning survives the run.
 
-**Done when:** the list exists in writing, each entry names its falsifier, and
-one is selected. Not before an `Edit`. Not after.
+**Done when:** before the first `Edit`, the list exists in writing, each entry
+names its falsifier, and one is selected.
 
 ## Phase 4 — instrument one variable at a time
 
@@ -162,14 +153,10 @@ grep -rn "\[DEBUG-" <the paths this run touched>
 A non-zero hit count is a halt, not a warning. A leaked debug log ships noise
 into production output and reads as deliberate to the next person.
 
-**The tag pattern lives in three files, and a rename must touch all three.**
-This skill is one; `${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/ship.md` §2a
-is another, where the same grep runs at the commit choke point so a tag leaked
-by an *interrupted* run is still caught; the guard hook
-`${CLAUDE_PLUGIN_ROOT}/hooks/ask-staged-debug-tag.py` is the third, which asks
-before a commit that stages one. Changing the tag here without changing it there
-leaves the Ship scan and the hook searching for a string nothing writes — they
-pass, and they check nothing.
+**The tag pattern lives in three files, and a rename must touch all three:** this
+skill, `${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/ship.md` §2a and the guard
+hook `${CLAUDE_PLUGIN_ROOT}/hooks/ask-staged-debug-tag.py`, or the other two search
+for a string nothing writes.
 
 **The commit message states the confirmed hypothesis**, not the symptom and not
 the edit:

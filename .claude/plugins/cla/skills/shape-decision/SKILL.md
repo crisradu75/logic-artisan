@@ -17,8 +17,6 @@ Before the first question, read `references/question-form.md`. Every question fo
 
 ## Start
 
-**Model signal.** If the session model is below Opus, test the topic: is it hard to reverse? Does it ship to other repos or users? Does it have several independent constraints? If any answer is yes, say once that a stronger model or higher effort would help. Name the switch: `/model` for the model; you usually cannot see the effort setting, so tell the user to raise it if their session allows. Wait for the reply, then proceed either way; when unattended, skip this step and proceed. On Opus, or when all three are no, say nothing.
-
 **Ground in this repo.** Unless the topic is purely abstract or a personal preference, read before the first question, and say what you read:
 
 - Always: the repo's instruction files, the root `CLAUDE.md` and `AGENTS.md` (read both when both exist) and `cla.io/project-facts.md` if present, including for a topic about the repo's own tooling or workflow.
@@ -46,15 +44,15 @@ Before the first question, list the axes this decision turns on, starting from t
 
 Leave off any other axis that plainly cannot apply.
 
-Add any axis specific to the topic, and one axis for each of the following. Each such axis enters at Partial: each rule in the instruction files that bears on an option, named with its source, and every concern that earlier research in this conversation (a file read, an agent's report) or your repo read surfaced. A fact already in hand must never silently drop out.
+Add any axis specific to the topic, and one axis for each of the following, entering at Partial: each rule in the instruction files that bears on an option, named with its source, and every concern that earlier research in this conversation (a file read, an agent's report) or your repo read surfaced. Carry these earlier facts forward, so a concern already settled is not asked again and a known one is not dropped.
 
 Each axis has one level:
 
-- **Clear**: it shows its evidence, either `Qn: "<the fragment of the user's answer that settles this axis>"`, or the text of its line `**Noted, not asked:** <concern> — <why no plausible answer could change the decision, or that the user declined to answer>` (a Noted line). A range or a bare question number is not evidence; if no fragment can be quoted, the axis is Partial. Accepting or deferring a risk is an answer; quote it.
+- **Clear**: it shows its evidence, either `Qn: "<the fragment of the user's answer that settles this axis>"`, or a line `**Noted, not asked:** <concern> — <why no plausible answer could change the decision, or that the user declined to answer>` (a Noted line). If no fragment can be quoted, the axis is Partial. Accepting or deferring a risk is an answer; quote it.
 - **Partial**: something is known, but a plausible answer could still change the decision.
 - **Missing**: nothing is known yet.
 
-A checklist axis that applies gets its own question or its own Noted line. One Noted line may cover several axes only if it names each with its own reason; a line that recites the checklist clears nothing.
+A checklist axis that applies gets its own question or its own Noted line.
 
 ## Opening
 
@@ -66,15 +64,15 @@ Ask one question at a time and wait for the answer. Pick the Partial or Missing 
 
 After each answer, show one line per axis whose level changed, with its evidence; an answer clears only the axes it settles. A new axis an answer raises enters at Missing. When an answer changes the chosen option, or the user revises an earlier answer, re-check every Clear axis and Noted line; one whose reason no longer holds goes back to Partial.
 
-Stop asking when every axis is Clear by the rule above.
+Stop asking when every axis is Clear by the rule above and no cold-check finding (below) still has an asking left.
 
 ## Cold check
 
-Before the summary, test the decisions cold: "Assume this failed in six months: why?" and "What simpler option exists?" For each, show one line citing what you examined; a citation is a file this run read or an answer by question number. Dismissing an option needs a reason that points at a citable fact; a dismissal without one is a finding. A real finding becomes one more question, then this check runs once more; a finding still open after the second run, or one the user declines to answer, becomes a Noted line.
+Before the summary, test the decisions cold: "Assume this failed in six months: why?" and "What simpler option exists?" For each, show one line citing what you examined; a citation is a file this run read or an answer by question number. Dismissing an option needs a reason that points at a citable fact; a dismissal without one is a finding. A real finding enters the axis list at Partial and becomes one more question. If the answer contradicts an earlier decision, raise that before writing anything. If the answer leaves the finding unsettled, ask it once more; if it is still unsettled, it stays Partial, and the Decision Summary shows it as Partial and marks contested any earlier decision it contradicts. A finding the user declines to answer becomes a Noted line.
 
 ## Decision Summary
 
-Show a compact table: each question, the chosen option with any caveat the user attached, and its one-line rationale. Under it, list every Noted line, then the final axis list with each axis's level and evidence, so the user sees why the questions stopped.
+Show a compact table: each question, the chosen option with any caveat the user attached, and its one-line rationale; mark contested a decision an unsettled cold-check finding contradicts. Under it, list every Noted line, then the final axis list with each axis's level and evidence, so the user sees why the questions stopped.
 
 Then ask one plain y/n question, for example "Write this to `cla.io/decisions/<file>`? (y/n)". Write nothing without an explicit yes.
 

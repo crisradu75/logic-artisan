@@ -10,13 +10,11 @@ allowed-tools: Bash, Read, Grep, Glob, Edit
 Put a document in front of the user to be read *and written on*, and bring what
 they wrote back into the session.
 
-**The user's attention is the scarce input this skill spends.** Everything below
-exists to spend it on the document rather than on the tool: the page opens
-without browser furniture, the annotations save themselves, and the report is
-short.
+The user's attention is what this skill spends, so it goes to the document, not
+the tool.
 
-**This skill runs its scripts and interprets what comes back. It does not
-reimplement them.** [scripts/render_doc.py](scripts/render_doc.py) builds a
+**This skill runs its scripts and interprets what comes back.**
+[scripts/render_doc.py](scripts/render_doc.py) builds a
 Markdown or plain-text document's page,
 [scripts/render_html.py](scripts/render_html.py) instruments an HTML one, [scripts/render_change.py](scripts/render_change.py) builds a
 whole change's, and [scripts/annotate_server.py](scripts/annotate_server.py)
@@ -24,11 +22,15 @@ serves either and records annotations. **The corpus's format — the kinds of li
 rule — is [scripts/annotations_store.py](scripts/annotations_store.py) and is
 read there, not restated here.**
 
-**The document is never written to.** Not by the render, not by the server, not
-by this skill while annotations are being collected. Annotating is a *read* of
-the source; a tool that edited the thing under review would move the text out
-from under the reader's next selection. Editing happens later, deliberately, in
-§4 — and only once the user has seen what is being changed.
+**The document being annotated is never written to while annotations are
+collected** — not by the render, not by the server, not by this skill, not to
+reformat it or fix a typo an annotation points at — because the open page is the
+reader's fixed reference, and an edit moves the text out from under the next
+selection and silently orphans anchors written minutes earlier. `render_doc.py`
+and `render_html.py` open the document read-only and `annotate_server.py` never
+opens it for writing; a test hashes the file across a full annotate-and-rebuild
+cycle. Edits happen in §4, after the reading pass, and are named to the user
+before they are made.
 
 ## Where things go, and why they go there
 
@@ -97,10 +99,9 @@ python3 "${CLAUDE_PLUGIN_ROOT}/skills/annotate/scripts/render_change.py" <change
 python3 "${CLAUDE_PLUGIN_ROOT}/skills/annotate/scripts/annotate_server.py" <change>
 ```
 
-**Always re-render before serving.** The page is a view of the document, so a
-stale page is worse than no page: it shows prose the document no longer contains,
-and an annotation written against it anchors to text that is already gone.
-Rendering is cheap.
+**Re-render before serving**, because the page is a view of the document: a stale
+page shows prose the document no longer contains, and an annotation written
+against it anchors to text that is already gone.
 
 **Run the server in the background**, or the turn blocks on a process that does
 not exit. It opens the page itself on start; pass `--no-open` only when a window
@@ -121,16 +122,9 @@ ones the user cannot see in place on the page.
 
 ## 3. Then stop
 
-**Say nothing about what the page can do.** No note that selecting text opens a
-comment box, no tour of the drawer, no list of the keyboard shortcuts. Explaining
-a page's buttons back to the person about to use it is noise sitting between them
-and the document.
-
-The report holds what was built (blocks and words), the URL, where annotations
-land, and how to stop the server, and nothing else. **Then stop talking and let
-them read.**
-
-An affordance that genuinely cannot be discovered belongs on the page, in
+Report what was built (blocks and words), the URL, where annotations land, and how
+to stop the server, then stop and let them read. Leave out a tour of the page's
+controls: an affordance that cannot be discovered belongs on the page, in
 `render_doc.py`, not in the reply.
 
 ## 4. Reading the annotations back, and acting on them
@@ -203,15 +197,6 @@ and keeps the window.
   only when exactly one block holds it; a coverage row that cannot be placed
   renders as plain text rather than as a link. A link that scrolls somewhere
   arbitrary is worse than no link, because it is believed.
-- **Never write to the document being annotated** — not to reformat it, not to
-  fix a typo an annotation points at, not "while we are in there". While a page
-  is open the file is the reader's fixed reference; changing it moves the text
-  out from under the next selection and silently orphans anchors written minutes
-  earlier. Edits happen in §4, after the reading pass, and are named before they
-  are made. `render_doc.py` and `render_html.py` open the document read-only and
-  `annotate_server.py` never opens it for writing at all; **that is the
-  guarantee, and it is pinned by a test that hashes the file across a full
-  annotate-and-rebuild cycle** — not a habit to be re-argued per change.
 - **Fix the renderer, not the page by hand.** A defect in the rendering is a defect in
   `render_doc.py`, and fixing it there is what makes the next document right too.
   The same holds for the server.

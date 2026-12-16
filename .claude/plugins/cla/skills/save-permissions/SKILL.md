@@ -25,11 +25,11 @@ Collect every tool permission the user granted during this conversation session 
    - `mcp__*` — save the full tool name
    - Any other tool — save as `ToolName` or `ToolName(scope)` as appropriate
 
-2. **Read** the current settings file at `.claude/settings.local.json` (just to extract the existing `allow` list — do NOT pull all 100+ entries into your reasoning context; you do not need to think about them individually). Scan it for dead entries: `Read(path:...)` and any `Glob(` or `Grep(` path rule.
+2. **Read** the current settings file at `.claude/settings.local.json` for its existing `allow` list. Scan it for dead entries: `Read(path:...)` and any `Glob(` or `Grep(` path rule.
 
 3. **Present the diff** to the user: list the NEW permissions (the ones not already in the file). If there are none, say so and stop. List each dead entry from step 2 apart from the new ones as "dead, cannot match; replace with Read(...)?"; remove one with `Edit` on its exact line only on the user's yes, and do not remove any silently.
 
-4. **Merge + write with the bundled script — NEVER rewrite the full file via Write.** From the project root, pass ONLY the new entries from step 3, each as its own single-quoted argument (or one per line on stdin, through a quoted heredoc, when an entry holds a single quote):
+4. **Merge and write with the bundled script; do not use the `Write` tool on `settings.local.json`, because re-emitting the whole allowlist by hand risks dropping or mangling an entry in the user's settings.** From the project root, pass ONLY the new entries from step 3, each as its own single-quoted argument (or one per line on stdin, through a quoted heredoc, when an entry holds a single quote):
 
    ```bash
    python3 "${CLAUDE_PLUGIN_ROOT}/skills/save-permissions/scripts/merge_permissions.py" 'Skill(...)' 'WebFetch(domain:...)'
@@ -37,8 +37,6 @@ Collect every tool permission the user granted during this conversation session 
 
    Exit 1 prints `stopped, nothing written: <why>` and leaves the file as it was (a symlinked `.claude/` or settings file is refused this way too): show the message to the user and fix the file with them rather than working around the check. Exit 2 means no usable entry reached the script (none given, one empty once trimmed, or stdin not UTF-8) and nothing was written: re-run it with the entries from step 3.
 
-   Do NOT pause for user confirmation before running the script — just run it. **This applies only to exact, non-wildcard entries** (a literal tool name, a literal skill name, an exact path scope actually exercised this session — nothing containing `*`). For **any** wildcard or broad pattern at all — `Bash(*)`, `Bash(rm *)`, `Bash(cp *)`, `Bash(docker *)`, `Bash(sed *)`, or any other `Bash(<command> *)`-shaped entry, regardless of whether the command "looks" destructive — present it as a question and get explicit confirmation before writing it, even if that exact command family was used and worked fine this session. **Do not self-classify a wildcard as "narrow enough to skip asking" — there is no such exemption.** Non-destructive-looking wildcards such as `Bash(grep *)`, `Bash(head *)`, `Bash(wc *)` and `Bash(find *)` are covered too: a wildcard grants every future command of that shape. The harness's auto-mode classifier will independently block broad grants regardless of this skill's instructions, and retrying different wildcard phrasings after a block is itself a bad pattern — ask instead of retrying.
+   Run the script without asking first for exact entries: a literal tool or skill name, or an exact path scope exercised this session. **This applies only to exact, non-wildcard entries.** A wildcard or broad pattern (`Bash(*)`, `Bash(rm *)`, `Bash(grep *)`, any `Bash(<command> *)` entry) grants every future command of that shape, harmless-looking or not, so present it as a question and get explicit confirmation before writing it, even when that command family worked this session. Do not self-classify a wildcard as "narrow enough to skip asking": there is no such exemption. When the auto-mode classifier blocks a grant, ask the user rather than retrying the wildcard in another phrasing.
 
-   Do NOT use the `Write` tool on `settings.local.json` — that pattern rewrites all untouched entries token-by-token and is wasteful. The merge script is the documented way.
-
-5. After the script writes, optionally tail the file to confirm the new entries landed (e.g. `tail -5 .claude/settings.local.json` in Bash, or `Get-Content .claude/settings.local.json -Tail 5` in PowerShell).
+5. After the script writes, read the file's last lines to confirm the new entries landed.

@@ -76,6 +76,8 @@ def test_a_reviewer_with_no_readable_diff_says_so(name: str, folder: str, suffix
     ("spec-to-pr/references/revise.md", "results.filter(r => r && !r.no_diff)"),
     ("lite-pr/SKILL.md", "A reply of `no diff reviewed` is a failed dispatch, not a clean review."),
     ("autopilot/SKILL.md", "the PR was not reviewed, so write `review: unresolved`"),
+    ("autopilot/SKILL.md", "A reviewer's `no diff reviewed` is a failed dispatch, not a review with no findings"),
+    ("autopilot/SKILL.md", "dispatched as `lite-pr`'s Review phase says"),
 ])
 def test_every_dispatcher_treats_no_diff_as_a_failed_dispatch(path: str, phrase: str) -> None:
     assert phrase in _flat((_SKILLS / path).read_text(encoding="utf-8"))
@@ -95,6 +97,8 @@ def test_every_dispatcher_treats_no_diff_as_a_failed_dispatch(path: str, phrase:
     ("autopilot/SKILL.md", (
         "or a dispatched reviewer did not return at all (a reviewer shortfall)",
         "the PR was not reviewed, so write `review: unresolved`",
+        "Only a PR with `review: clean` goes on to merge",
+        "is never merged either, because nobody reviewed it",
     )),
 ])
 def test_every_unattended_merge_stops_on_a_reviewer_that_did_not_report(path: str, phrases: tuple) -> None:

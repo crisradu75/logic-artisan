@@ -306,7 +306,7 @@ def test_the_skill_carries_no_inline_merge_script():
 def test_the_skill_writes_only_the_local_settings_file_with_the_script_not_the_write_tool():
     text = _flat()
     assert "skills/save-permissions/scripts/merge_permissions.py" in text
-    assert "Do NOT use the `Write` tool on `settings.local.json`" in text
+    assert "do not use the `Write` tool on `settings.local.json`, because re-emitting the whole allowlist" in text
     source = _SCRIPT.read_text(encoding="utf-8")
     assert 'SETTINGS = Path(".claude") / "settings.local.json"' in source
     assert "argparse" not in source, "the script must take no option that names another file"
@@ -317,7 +317,7 @@ def test_a_wildcard_entry_is_confirmed_and_never_retried_in_another_phrasing():
     text = _flat()
     assert "present it as a question and get explicit confirmation before writing it" in text
     assert "Do not self-classify a wildcard as \"narrow enough to skip asking\"" in text
-    assert "retrying different wildcard phrasings after a block is itself a bad pattern" in text
+    assert "ask the user rather than retrying the wildcard in another phrasing" in text
     assert "This applies only to exact, non-wildcard entries" in text
 
 

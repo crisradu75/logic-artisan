@@ -12,7 +12,8 @@ portable core cannot fix it where it lives. Without a channel back, the observat
 with the session and every repo running the plugin rediagnoses the same defect
 independently, and none of those fixes reaches the others.
 
-This skill moves **prose, not code**. It opens an issue; a human upstream decides.
+This skill moves **prose, not code**. It does not fix anything, here or upstream, and does not
+track resolution: it opens an issue, and a human upstream decides.
 
 ## The admission test — apply it before anything else
 
@@ -36,11 +37,9 @@ The installed plugin's path is the plugin root. `${CLAUDE_PLUGIN_ROOT}` is subst
 `SKILL.md` but is not an environment variable in Bash; how to resolve it is in
 `${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/plugin-root.md`.
 
-**Read the actual core file** in the installed plugin and quote what is wrong. An issue
-whose claim cannot be checked against a line of source is not actionable.
-
-State a claim about the current core only if you verified it **this run**; an issue
-asserting "unfixed upstream" about a defect already fixed costs a maintainer's triage.
+**Read the actual core file** in the installed plugin, quote what is wrong, and state a claim
+about the current core only if you verified it **this run**, because a claim from memory, or
+about a defect already fixed, costs a maintainer's triage.
 
 Establish, in this order:
 
@@ -130,13 +129,3 @@ A comment on a matching open issue goes the same way: `gh issue comment <number>
 <owner/repo> --body-file <path>`.
 
 Report the issue URL as the last line of output, only if `gh` printed one. A failed `gh issue create` or `gh issue comment` shows its error and stops.
-
-## What this skill will not do
-
-Say these plainly rather than letting the user assume otherwise:
-
-- **It does not fix anything.** Not here, not upstream. The local repo keeps whatever
-  workaround it has; the issue is the deliverable.
-- **It does not track resolution.** Nothing polls the issue or notices when it is fixed.
-- **It cannot see a defect you have not read.** A report assembled from memory of a file
-  rather than from the file is how "already fixed upstream" issues get filed.

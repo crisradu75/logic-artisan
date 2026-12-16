@@ -34,8 +34,7 @@ def _rows(path: Path) -> list[tuple[str, str]]:
 # requirement: project-review / Baseline checks run before any reviewer
 def test_baseline_checks_finish_before_dispatch_and_reach_every_reviewer():
     text = _flat(_SKILL)
-    assert "This step MUST complete before Step 2's dispatch" in text
-    assert "every agent receives its output as pre-verified input" in text
+    assert "Complete this before Step 2, because every agent receives its output as pre-verified input" in text
     assert "Print any FAIL immediately" in text
     baseline = _flat(_DIR / "references" / "baseline-checks.md")
     assert "recorded as **SKIP**" in baseline
@@ -45,7 +44,11 @@ def test_baseline_checks_finish_before_dispatch_and_reach_every_reviewer():
 # requirement: project-review / Five dimension reviews run at once
 def test_five_reviewers_start_together_with_the_two_premise_dimensions_on_the_strongest_model():
     text = _flat(_SKILL)
-    assert "Dispatch all FIVE agents concurrently, in a single message" in text
+    assert "Dispatch all five agents in one message" in text
+    agents = _flat(_DIR / "references" / "review-agents.md")
+    assert "Every finding's evidence must cite a specific path + line or grep result, in every repo" in agents
+    assert "because the orchestrator's aggregation does not re-check findings against the code" in agents
+    assert "every finding must also name the app/package it applies to, so findings can be merged per component" in agents
     assert "Agent 1 (Vision & Clarity) and Agent 4 (Architecture & Design) → `model: \"opus\"`" in text
     assert "Agents 2, 3, 5 (Structure, Requirements & Specs, Validation & QA) → `model: \"sonnet\"`" in text
     routing = _flat(_ROUTING)

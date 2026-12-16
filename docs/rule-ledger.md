@@ -96,7 +96,7 @@ benchmark run: step 6 of `plugin-tests/benchmarks/mnemo/README.md` gives the com
 
 ## skills/checkpoint/SKILL.md
 - security | #78 2026-08-14, checkpoint skill added | A checkpoint points at commits and PRs and never copies secrets (skill description)
-- security | #78 2026-08-14, checkpoint skill added | A checkpoint never copies a token, key, connection string or .env contents; it names the file
+- security | #78 2026-08-14, checkpoint skill added; reason (the file may be committed) stated in line 2026-12-17 prompt diet | A checkpoint never copies a token, key, connection string or .env contents; it names the file
 
 ## skills/codify-learnings/SKILL.md
 - shipped to other repos | bb691f3c 2026-10-08, cla.io/decisions/retro-and-learning-loop-simplification-2026-10-08.md | Codify-learnings never proposes edits to openspec/** or a vendored framework directory
@@ -112,31 +112,31 @@ benchmark run: step 6 of `plugin-tests/benchmarks/mnemo/README.md` gives the com
 - honesty | none found (predates extraction ee4034ad) | A probable cause is labelled unverified, so it is never read as a confirmed diagnosis
 
 ## skills/new-worktree/SKILL.md
-- user's files | hooks/block-worktree-path-escape.py header, "Observed live": a worktree session wrote files into the primary clone by a hard-coded path (predates ee4034ad) | Inside a worktree, every file-writing call uses a worktree path, never a hardcoded primary-clone path
-- user's files | #19 2026-08-06, EnterWorktree path-casing refusal; a rename breaks sessions pinned to the path | The path-casing refusal is never worked around by renaming the repo directory
-- user's files | 4c88d123 2026-10-07, review findings on #307 | The final report says the manual-worktree fallback was used
-- user's files | e9c0e46a 2026-08-06, Plain-git fallback for the EnterWorktree path-casing refusal (#19) | In the manual-worktree fallback, every path targets the worktree explicitly
+- user's files | hooks/block-worktree-path-escape.py header, "Observed live": a worktree session wrote files into the primary clone by a hard-coded path (predates ee4034ad); reason stated in line since 2026-12-17 prompt diet | Inside a worktree, every file-writing call uses a worktree path, never a hardcoded primary-clone path
 
 ## skills/new-worktree/references/path-casing.md
-- honesty | #299 2026-10-07 (reworded from #19) | The final report says the manual-worktree mode was used, since it has no write redirection
-- user's files | #299 2026-10-07 (reworded from #19) | In a manual worktree every path targets the worktree explicitly; the path-escape hook is no backstop there
+- user's files | #19 2026-08-06, EnterWorktree path-casing refusal; a rename breaks sessions pinned to the path; SKILL.md's copy became a pointer here 2026-12-17 prompt diet | The path-casing refusal is never worked around by renaming the repo directory
+- honesty | #299 2026-10-07 (reworded from #19); 4c88d123 2026-10-07 review findings on #307; SKILL.md's copy became a pointer here 2026-12-17 prompt diet | The final report says the manual-worktree mode was used, since it has no write redirection
+- user's files | #299 2026-10-07 (reworded from #19); e9c0e46a 2026-08-06 plain-git fallback; SKILL.md's copy became a pointer here 2026-12-17 prompt diet | In a manual worktree every path targets the worktree explicitly; the path-escape hook is no backstop there
 
 ## skills/report-upstream/SKILL.md
 - shipped to other repos | b48283b3 2026-08-10, report-upstream added; project-token checker | The skill never hardcodes a target repository; with none in the manifest it asks
 - shipped to other repos | b48283b3 2026-08-10, report-upstream added; guard-bash-text enforces it (warns) | The issue is opened with a body file, never an inline multi-line string
+- honesty | none found; stated as one sentence with its reason 2026-12-17 prompt diet | A claim about the current core is stated only if verified against the file this run, since a claim from memory or about a fixed defect costs a maintainer's triage
 
 ## skills/save-permissions/SKILL.md
-- safe writes | none found (predates extraction ee4034ad); a hand re-emitted allowlist can drop or mangle an entry in the user's settings file (the file's stated reason is tokens) | New allowlist entries are merged by the bundled script; the settings file is never rewritten whole via Write
+- safe writes | none found (predates extraction ee4034ad); a hand re-emitted allowlist can drop or mangle an entry in the user's settings file; that reason replaced the token-cost one in line 2026-12-17 prompt diet | New allowlist entries are merged by the bundled script; the settings file is never rewritten whole via Write
+- security | none found (predates extraction ee4034ad); reworded with its reason 2026-12-17 prompt diet | A wildcard or broad permission is written only on the user's explicit yes, since it grants every future command of that shape, and a blocked grant is never retried in another phrasing
 
 ## skills/shape-decision/SKILL.md
 - shipped to other repos | #417 2026-10-25, a fixed question count missed reversibility and release consequences | Questioning stops on clarity, never on a fixed question count
 - shipped to other repos | #417 2026-10-25, the old skill missed repo rules | The repo's instruction files and project facts are always read before the first question
 - shipped to other repos | #417 2026-10-25, the old skill missed reversibility and release consequences | The first three axes (reversibility among them) are always listed
-- honesty | #417 2026-10-25, facts already surfaced were dropped (issue #273) | A fact already surfaced in the conversation never silently drops out of the decision
+- honesty | #417 2026-10-25, facts already surfaced were dropped (issue #273); reworded as guidance with its reason 2026-12-17 prompt diet | Facts already surfaced in the conversation are carried forward, so a known concern is not dropped or asked again
 - user's files | #417 2026-10-25 | An existing decision file is never overwritten; a numeric suffix is added
 
 ## skills/spec-to-pr-retro/SKILL.md
-- user's files | 25690c83 2026-10-08, slim spec-to-pr-retro | The retro never edits openspec/** or a script
+- user's files | 25690c83 2026-10-08, slim spec-to-pr-retro; reason stated in line 2026-12-17 prompt diet | The retro edits skill prose only, never openspec/** or a script, since those have proof checks the retro does not run
 
 ## skills/_shared/README.md
 - shipped to other repos | ae75f1c8 2026-08-14 move shared references to skills/_shared; a bare path resolves to nothing from another skill, held by test_skill_lint.py | A shared file is referenced by its plugin-root path, never a bare relative one
@@ -493,9 +493,9 @@ benchmark run: step 6 of `plugin-tests/benchmarks/mnemo/README.md` gives the com
 
 ## skills/autopilot/SKILL.md
 - shipped to other repos | the autopilot skill; same turn-liveness rule as the chains (#130) | An unattended run never ends a turn with nothing in flight
-- user's files | the autopilot skill, owner decision: no release or deploy in an unattended run | An unattended run never publishes a release or deploys; both are listed for the user
+- user's files | the autopilot skill, owner decision: no release or deploy in an unattended run; reason stated in line 2026-12-17 prompt diet | An unattended run never releases or deploys, even with an opening-gate approval, since nobody is watching; both are listed for the user
 - user's files | the autopilot skill, owner decision: direct edits go through a PR | A trivial edit never goes straight to <base-branch>; it gets a PR
-- user's files | the autopilot skill, owner decision: the run merges unattended | A PR with an unfixed blocking finding is never merged
+- user's files | the autopilot skill, owner decision: the run merges unattended; reason stated in line 2026-12-17 prompt diet | A PR with an unfixed blocking finding is never merged, since the defect would ship with nobody having accepted it
 
 ## skills/multi-spec/SKILL.md
 - shipped to other repos | a5d451d6 2026-08-10, stop assuming the plugin lives in the repo it runs in | <base-branch> is resolved, never assumed
@@ -534,13 +534,12 @@ benchmark run: step 6 of `plugin-tests/benchmarks/mnemo/README.md` gives the com
 
 ## skills/cla-setup/SKILL.md
 - shipped to other repos | 2.0.0 (016203d7), cla-setup replaces cla-init; plugin is a read-only cache | The installed plugin is a read-only cache that setup never touches
-- user's files | never-clobber from cla-init (pre-extract); restated in #498 | The never-clobber contract applies to every setup step
-- user's files | 2.0.0 (016203d7), cla-setup never-clobber contract | Seed files are written through a guarded idiom, never a bare redirect
-- user's files | 2.0.0 (016203d7), a bare redirect truncates an existing file | Every seed write is guarded by an existence check
+- user's files | never-clobber from cla-init (pre-extract); restated in #498; stated once with its reason 2026-12-17 prompt diet (the Non-goals list folded into it) | The never-clobber contract applies to every setup step
+- user's files | 2.0.0 (016203d7), cla-setup never-clobber contract: a bare redirect truncates an existing file; the two entries merged 2026-12-17 prompt diet | Every seed write is guarded by an existence check, never a bare redirect, since a bare redirect truncates an existing file
 - user's files | 2.0.0 (016203d7), never-clobber contract | An existing notes.md or history file is always skipped
 - user's files | 2.0.0 (016203d7), overlays become optional, nothing seeds one | Setup never creates an overlay
 - honesty | #388 (2.1.1), seed block run as a script; unchecked config must not read as current | An unchecked OpenSpec config is reported as unchecked, never called current
-- user's files | #326 (2.1.0), cla-economy-rules-file; repo instruction files stay the repo's | Setup never touches CLAUDE.md or AGENTS.md
+- user's files | #326 (2.1.0), cla-economy-rules-file; repo instruction files stay the repo's; stated once, in the contract, 2026-12-17 prompt diet | Setup never touches CLAUDE.md or AGENTS.md
 - user's files | 2.0.0 (016203d7), machine-read lists for guards and branch prefix | Machine-read *.local.md files are never reshaped by setup
 - user's files | #395 (spec-map), restated in #498 | The spec map is written only on a yes, never overwriting a file or under the plugin tree
 - shipped to other repos | 2.0.0 (016203d7), legacy overlays sit in the read-only plugin cache | A legacy-location overlay gets a migration recommendation, never an edit
@@ -611,17 +610,16 @@ benchmark run: step 6 of `plugin-tests/benchmarks/mnemo/README.md` gives the com
 - honesty | pre-extract (ee4034ad); agents are told the baseline is pre-verified | Build, lint and test complete before any review agent is dispatched
 
 ## skills/project-review/references/review-agents.md
-- honesty | pre-extract (ee4034ad); evidence-grounded findings | Every finding names the app or package it applies to
-- honesty | text since ee4034ad 2026-07-23 (extraction) | Every finding's evidence cites a path and line or a grep result
+- honesty | pre-extract (ee4034ad); evidence-grounded findings; scoped to multi-component repos 2026-12-17 prompt diet | Where the repo has several apps or packages, every finding names the one it applies to, so findings can be merged per component
+- honesty | text since ee4034ad 2026-07-23 (extraction); reason stated in line 2026-12-17 prompt diet | In every repo, every finding's evidence cites a path and line or a grep result, since the orchestrator's aggregation does not re-check findings against the code
 
 ## skills/annotate/SKILL.md
-- user's files | #127 (annotate); editing moves text out from under the reader's anchors | The annotated document is never written to
+- user's files | #127 (annotate); editing moves text out from under the reader's anchors; pinned by a test hashing the file across a cycle; the two statements merged into one, with its reason, 2026-12-17 prompt diet | The document being annotated is never written to while annotations are collected
 - user's files | #127 (annotate); writing into the tree needs a .gitignore entry in every consuming repo | The rendered page goes to a temp directory, never into the repo
 - honesty | 68dddad6 (2026-10-09), archived change shows "no base" | An archived requirement is never reported unmodified on the strength of the "no base" note
-- honesty | #127 (annotate); a stale page shows prose the document no longer has | The page is always re-rendered before serving
+- honesty | #127 (annotate); a stale page shows prose the document no longer has; softened with its reason 2026-12-17 prompt diet | The page is re-rendered before serving
 - honesty | #127 (annotate); the coverage view is what the detector found | The coverage view is a reading aid, never a verdict
 - honesty | #127 (annotate); a link that scrolls somewhere arbitrary is believed | A link is never a guess
-- user's files | #127 (annotate); pinned by a test hashing the file across a cycle | The document being annotated is never written to
 - security | #127 (annotate); the server has no authentication | The server binds only to 127.0.0.1, since it has no authentication
 - user's files | #127 (annotate); a rendered page is working state, not repo content | A rendered page is never committed
 - user's files | #127 (annotate); the file is the only copy of the evidence | An annotations file is never deleted, archived or rewritten

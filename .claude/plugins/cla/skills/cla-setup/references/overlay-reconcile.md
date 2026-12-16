@@ -1,4 +1,4 @@
-Detail for items 9 to 12 of `SKILL.md`. Moved verbatim from `SKILL.md`; the write-nothing-yet rule is repeated there.
+Detail for items 9 to 12 of `SKILL.md`. Nothing is written until item 13.
 
 ### 9. Read the existing state
 

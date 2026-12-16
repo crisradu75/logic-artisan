@@ -118,8 +118,8 @@ MUTANTS = [
     (
         "codify-learnings reads commands from the facts file or the overlay again",
         SKILLS / "codify-learnings" / "references" / "routing.md",
-        "(in\n  `cla.io/project-facts.md`), a typecheck",
-        "(`cla.io/project-facts.md`\n  or the overlay), a typecheck",
+        "commands in `cla.io/project-facts.md`)?",
+        "commands in `cla.io/project-facts.md`\n  or the overlay)?",
         TARGETS,
     ),
     (

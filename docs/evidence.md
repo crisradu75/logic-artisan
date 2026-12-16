@@ -664,6 +664,46 @@ hidden-claims check) from one definition each. What left the shipped text, and w
   two changes of one batch six times over: a rescoped change left a sibling's caveat describing the
   old model.
 
+### The fourteen smaller skills: rules stated once, stories moved here
+
+**The decision, 2026-12-16** (`cla.io/decisions/prompt-diet-2026-12-16.md`, item
+`small-skills-diet`), on the same guidance as the three items above. Each rule these skills stated in
+several places is now stated once, with its reason: cla-setup's never-clobber contract (its
+Non-goals list and item 7a's instruction-file line folded into it), annotate's
+document-never-written rule (the intro, with the hash test), feedback's ownership of `notes.md`,
+and checkpoint's two "not" lists. What left the shipped text, and why:
+
+- **diagnose's origin story.** The intro said why the skill exists (feedback withholds `Edit` and
+  `Bash`; the Test phases bound how many fixes a red gate gets, not how it reasons). That is
+  context, not a step; the skill keeps one sentence on the plausible edit it stops.
+- **The debug-tag lockstep.** Why the tag lives in three files (Ship's scan catches a tag leaked by
+  an interrupted run; the hook asks before a commit) is a maintainer's concern, so it moved to
+  DEVELOPER-GUIDE §11. The skill keeps the rule and the three homes in one line.
+- **shape-decision's model signal, quote ceremony and second cold check.** The signal asked the user
+  to switch model mid-run. It was cut as low-value prose, and the trade-off is accepted:
+  shape-decision now runs at the session's model, since the escalate-up rule in `model-routing.md`
+  does not cover it. The evidence rule stays one sentence (a quoted fragment, or the axis is Partial); the rules on
+  ranges, bare question numbers and multi-axis Noted lines, and the cold check's second pass, went.
+- **new-worktree's history.** The "verified live" story of `$CLAUDE_PROJECT_DIR` and
+  `--show-toplevel` became the conclusion it supports (use `--git-common-dir`), and the
+  `git reflog`/`git fsck` recovery tip went. The copy-before-delete line stays: it guards the
+  user's work.
+- **codify-learnings' failure prompts**, fifteen merged into eight: platform divergence and doc
+  drift into "Blast radius", wrong distribution into "Silent failure", guessing at a cause into
+  "Done without proof", asked or assumed wrongly into "Not asked for, or not asked", the unchecked
+  agent into "Secondary source first", friction into "Pushback and friction".
+- **report-upstream's "will not do" list** and **right-model's in-prompt reasoning keyword**: the
+  first repeated the intro and step 1; the second named a mechanism the skill cannot check, which
+  the docs change under it.
+- **autopilot's Copilot section** moved to `autopilot/references/copilot.md`; project-review's
+  model rationale and run-thin paragraph became pointers to `model-routing.md` and
+  `runtime-rules.md`.
+
+Kept against the decisions file, because each verifies a delegate's claim, widens a fix or confirms
+a write to a user's file: codify-learnings' consent lines and the heading count around a
+lessons-log archive move, save-permissions' read-back after the merge, and new-worktree's
+copy-before-delete.
+
 ### The turn-liveness rule is written once
 
 Each chain skill (`multi-pr`, `multi-lite`, `multi-spec`, `autopilot`, `spec-to-pr`) and each seam
@@ -682,7 +722,7 @@ an unattended run it stops the run until the user returns.
 
 Owner decision, 2026-12-16 (same decisions file): no skill uses `AskUserQuestion`. A question names
 the item, gives each option with its effect, and recommends one, one decision at a time. The reason
-is `shape-decision/references/question-form.md`, "Why not `AskUserQuestion`": the tool's four-option
+is `shape-decision/references/question-form.md`, "Asked in plain text": the tool's four-option
 cap and short label slots cannot carry the pros, cons and recommendation a decision needs. The shared
 rule is `runtime-rules.md` section 6; `precheck.md`, `turn-liveness.md` and `git_state.py`'s
 docstring converted in this item, and each skill converts its own files in its own item.

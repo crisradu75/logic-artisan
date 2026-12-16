@@ -384,7 +384,7 @@ def test_the_skill_snapshots_first_and_verifies_last() -> None:
     assert "whatever the exit" in cleanup and 'rm -f -- "<snapshot file>"' in cleanup, \
         "the snapshot is deleted after verify, on every exit"
     assert 'rmdir -- "$d"' in cleanup, "the mktemp -d folder is removed too"
-    report = text[text.index("## Report"):text.index("## Non-goals")]
+    report = text[text.index("## Report"):]
     assert "post-run check's first line with every line after it" in report
     head = text[text.index("## Snapshot the protected files"):text.index("## Never-clobber contract")]
     assert 'd="$(mktemp -d' in head and '--out "$d/snapshot.json"' in head, \

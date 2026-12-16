@@ -13,22 +13,19 @@ placeholder literally, and Bash does not expand it: an unset variable runs the c
 the absolute path of any plugin file you have read, cut at `.../plugins/cla`.
 If neither works, say so and stop. Detail: `${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/plugin-root.md`.
 
-**The dominant cost here is round-trips, not the install's own execution time.** What actually makes a rerun feel slower is extra tool calls layered on top (a separate `git worktree list` lookup, ad hoc verification checks, status checks) — each one is a full model round-trip regardless of how fast the command inside it runs. So run the steps below as written, and add a check only when a command's own output or exit code looks wrong; those already confirm each step.
+**Run the steps as written; investigate only when an output looks wrong.** Each extra tool call is a
+full model round-trip, and each step's own output and exit code already confirm it.
 
 ## Path discipline once inside a worktree
 
 Once `EnterWorktree` has run, every subsequent `Write`/`Edit`/`Read`/file-writing
 `Bash` call for the rest of the task must use a path relative to the worktree cwd (or
-its returned absolute path) — never a hardcoded primary-clone path. One guard hook
-backs this up — `block-worktree-path-escape.py` blocks any `Write`/`Edit` whose target
-escapes the worktree into the primary clone (escape hatch:
-`ALLOW_WORKTREE_PATH_ESCAPE=1`). It covers writes only: a stray
-`git checkout`/`switch`/`commit` is not intercepted, so use relative paths whatever the hook does. If work still ends up in the wrong (shared) location, don't delete it to
-fix the mistake until a verified copy exists elsewhere — copy first, confirm, then
-clean up. If a commit ever goes missing after a shared branch gets switched/deleted
-out from under it, check `git reflog` / `git fsck --unreachable` before assuming it's
-lost — worktrees share one object store, so `git checkout <sha> -- <path>` recovers
-files into a different worktree with no copy step needed.
+its returned absolute path) — never a hardcoded primary-clone path, because that writes
+into the primary clone, which may hold another session's work. The guard hook
+`block-worktree-path-escape.py` blocks a `Write`/`Edit` that escapes the worktree into the
+primary clone (escape hatch: `ALLOW_WORKTREE_PATH_ESCAPE=1`); it does not intercept a stray
+`git checkout`/`switch`/`commit`, so use relative paths whatever the hook does. If work still
+lands in the wrong location, copy it out and confirm the copy before deleting the original.
 
 ## Steps
 
@@ -37,55 +34,27 @@ files into a different worktree with no copy step needed.
 
    **If it refuses because the session is ALREADY inside a worktree, that is the
    setup-only case — skip to step 2 rather than stopping.** The worktree exists and
-   only needs its dependencies and env files. This is the normal state when a session
-   was started *inside* a pre-made worktree rather than migrating into one — a repo may
-   create the worktree with plain git before Claude starts. Do NOT try to create a second
-   worktree, and do not treat the refusal as an error to report and halt on.
+   only needs its dependencies and env files; a repo may create it with plain git before
+   Claude starts. Do NOT try to create a second worktree. The refusal is the signal, so
+   spend no tool call checking first; step 2 is safe to re-run (the install is
+   offline-preferring, the env copy a guarded `cp`). In this case say "worktree already
+   existed; ran setup only" in the step 3 report, so nobody reads it as a fresh
+   worktree on a fresh base.
 
-   Don't spend a tool call checking whether you are in a worktree first — the refusal
-   IS the signal, and a pre-check would cost a round-trip on every ordinary run for a
-   case that announces itself. Likewise don't check whether setup has already been
-   done: step 2 is idempotent (the install is offline-preferring and mostly hardlinks
-   on a rerun, the env copy is a guarded `cp`), so re-running it is cheaper than
-   detecting it.
+   A refusal naming two paths that look identical is the path-casing case below. Don't retry
+   `EnterWorktree`; it will refuse the same way.
 
-   In the setup-only case, say so in the step 3 report — "worktree already existed;
-   ran setup only" — so nobody reads it as a fresh worktree on a fresh base.
-
-   If it refuses for a *different* reason — a "refusing to use ... as an isolation
-   worktree" message naming two paths that look identical — that is NOT this case; see
-   **When `EnterWorktree` refuses over path casing** below. Don't retry it; it will
-   fail identically every time on that machine.
-
-   **Know which base you land on, and say so in the report.** A harness-created
-   worktree branches from the *remote's default branch*, not from whatever is checked
-   out right now. That is usually what you want — a new worktree starts clean rather
-   than inheriting half of an in-progress change — but it is the opposite of what
-   someone expects when they deliberately branch off current work. A `worktree.baseRef`
-   setting (value `"head"`) flips it repo-wide where the harness supports it. Don't set
-   it unprompted: it is a repo-level default with a real trade, and the failure it
-   prevents (unexpected clean base) is far cheaper than the one it introduces
-   (unexpectedly inheriting uncommitted context into an isolated worktree). Surface the
-   base branch in step 3 so the user can catch a mismatch immediately rather than after
-   the first confusing diff.
+   **Know which base you land on, and say so in the report.** A harness-created worktree
+   branches from the *remote's default branch*, not from whatever is checked out now. A
+   `worktree.baseRef` setting (value `"head"`) flips that repo-wide where the harness
+   supports it; do not set it unprompted, because it is a repo-level default with a real
+   trade-off. Surface the base branch in step 3 so the user can catch a mismatch at once.
 
 2. **Fire off two independent steps in parallel — both in the same message, as
-   separate tool calls (not chained with `&&`, not sequential turns). This is the
-   only other round-trip; do not precede it with a separate `git worktree list` call
-   to locate the main checkout — resolve it inline, in the copy command itself:**
+   separate tool calls (not chained with `&&`, not sequential turns), with no separate
+   `git worktree list` call before them:**
    - This repo's own dependency-install command (offline-preferring where the package manager supports it) at the new worktree's root, from `cla.io/project-facts.md` ("Dev / build / test commands"). Run only the root install the facts name — don't also run a separate install inside a sub-app whose own lockfile/install has been consolidated away (the "Workspace shape" section lists the members). If `cla.io/project-facts.md` lacks a fact this skill needs and this skill's overlay exists, the overlay may still hold it from before the move: tell the user "run /cla:cla-setup to move it".
-   - Copy this repo's own gitignored env file(s) (`cla.io/project-facts.md`, "Env files", for the exact path(s)) from the main checkout into the new worktree, resolving the main checkout path inline (don't spend a tool
-     call discovering it first — but don't use `git rev-parse --show-toplevel` or
-     `$CLAUDE_PROJECT_DIR` for this either: verified live, `CLAUDE_PROJECT_DIR` is
-     unset in the Bash tool's shell, and `--show-toplevel` run from inside the new
-     worktree resolves to the *worktree's own root*, not the main checkout —
-     worktrees each have their own toplevel, that's the whole mechanism. `git
-     rev-parse --git-common-dir` is the one that stays correct from inside a linked
-     worktree: it always resolves to the shared `.git`, which lives in the main
-     checkout, so its parent directory is the main checkout root regardless of which
-     worktree you're currently in). `--path-format=absolute` is needed because in the main
-     checkout the bare answer is the relative `.git`, whose `dirname` is `.`. The snippet is
-     Bash: run it in Git Bash on Windows.
+   - Copy this repo's own gitignored env file(s) (`cla.io/project-facts.md`, "Env files", for the exact path(s)) from the main checkout into the new worktree, resolving the main checkout inline. Use `git rev-parse --path-format=absolute --git-common-dir`: from any worktree it resolves to the shared `.git` in the main checkout, while `--show-toplevel` inside the new worktree gives the worktree itself and `$CLAUDE_PROJECT_DIR` is unset in the Bash tool's shell. The snippet is Bash: run it in Git Bash on Windows.
      ```bash
      MAIN="$(dirname "$(git -C <app-dir> rev-parse --path-format=absolute --git-common-dir)")"
      if [ -f "$MAIN/<env-file-path>" ]; then
@@ -98,31 +67,20 @@ files into a different worktree with no copy step needed.
 
 3. **Report back** using each step's own output — worktree path, branch name, and
    whether the install and the `.env` copy succeeded (or what was skipped and why).
-   Do not add extra tool calls (`test -d node_modules`, `git status`, etc.) just to
-   double-check success; the install command's own exit and the `cp && echo` output already
-   confirm it. Only investigate further if an output actually looks wrong.
 
 ## When `EnterWorktree` refuses over path casing
 
 A refusal naming two paths that differ only in letter case: **read `references/path-casing.md`**
-and follow it. Don't retry `EnterWorktree`; it will refuse the same way. Never "fix" it by renaming
-the repo directory. The fallback is a manual worktree, which gets no write redirection: every
-path must target the worktree explicitly, and the final report must say this mode was used.
+and follow it.
 
 ## Non-goals
 
 - Doesn't touch `.claude/settings.local.json` or any permission state.
-- Doesn't run `ExitWorktree` — that's a separate, explicit user action later. (If a
-  later `ExitWorktree --remove` fails with a file lock, that's normal on Windows right
-  after an install — a process/AV scan may still hold a handle; leaving it "kept"
-  is fine, no action needed from this skill.) Before removing any worktree by hand or with
-  `ExitWorktree --remove`, list its untracked and gitignored files first, as in
+- Doesn't run `ExitWorktree` — that's a separate, explicit user action later. (On Windows a
+  later `ExitWorktree --remove` can fail on a file lock right after an install; leaving it
+  "kept" is fine.) Before removing any worktree by hand or with `ExitWorktree --remove`, list
+  its untracked and gitignored files first, as in
   `${CLAUDE_PLUGIN_ROOT}/skills/multi-pr/references/cleanup.md` step 2: removal deletes gitignored files silently.
-- Doesn't create a *second* worktree from inside one — `EnterWorktree` intentionally disallows
-  nesting. That refusal is not an error here: step 1 treats it as the setup-only signal and runs
-  step 2 against the worktree you are already in.
-- Doesn't set up any heavier local backend stack this repo may have (e.g. Docker
-  containers for a local database stack) — that's a heavier, explicit step the user
-  can run themselves per this repo's own docs (`cla.io/project-facts.md`, "Infrastructure")
-  if they need that part of the workspace functional in this worktree, not something
-  to do unprompted on every worktree creation.
+- Doesn't set up any heavier local backend stack this repo may have (a local database stack,
+  `cla.io/project-facts.md`, "Infrastructure"); the user runs that per the repo's own docs when
+  this worktree needs it.

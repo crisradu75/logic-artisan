@@ -16,13 +16,17 @@ instead of continuing it.
 This writes it down. It is a capture skill, like `feedback`: it records state and
 decides nothing.
 
-## What a checkpoint is NOT
+## What a checkpoint is not
 
 - **Not a summary of everything.** A transcript replay is as unusable as no notes.
 - **Not a copy of artifacts.** Point at the commit, the PR number, the decision
   doc. A checkpoint that duplicates them goes stale the moment they move.
-- **Not a place for secrets.** Never copy a token, key, connection string, or the
-  contents of a `.env`. Name the file, not its value.
+- **Not a place for secrets, because the file may be committed.** Never copy a
+  token, key, connection string, or the contents of a `.env`. Name the file, not its value.
+- **Not for a short session** (the transcript is the checkpoint), **not a status
+  report** (that is the terminal report of the skill that did the work), and **not
+  a substitute for landing work**: finish what is finishable, then checkpoint the
+  remainder.
 
 ## The argument
 
@@ -85,11 +89,3 @@ Read the checkpoint, then verify it against the tree before acting on it: a
 checkpoint records what was true when written, and `git status`/`gh pr list` are
 the current truth. Where they disagree, the tree wins and the checkpoint is
 stale — say so rather than quietly following it.
-
-## When NOT to use
-
-- On a short session — the transcript is the checkpoint.
-- As a status report for the user. That is the terminal report of whichever skill
-  did the work.
-- Instead of committing. A checkpoint is not a substitute for landing work; if
-  something is finishable, finish it first and checkpoint the remainder.
