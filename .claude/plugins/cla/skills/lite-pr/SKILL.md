@@ -37,7 +37,7 @@ Skip when the description is already concrete (a clear single change, known file
 
 ### Plan
 
-Post the plan in the conversation as plain text, then go to Implement after the duplicate search below: `EnterPlanMode`/`ExitPlanMode` would add an approval gate, and lite-pr runs continuously (Autonomy). Alongside the code files to change, the plan lists:
+Post the plan in the conversation as plain text, run the duplicate search below, then go to Implement; skip `EnterPlanMode`/`ExitPlanMode`, which would add an approval gate, because lite-pr runs continuously (Autonomy). Alongside the code files to change, the plan lists:
 
 - which `openspec/specs/<capability>/spec.md` file(s) need updating (or note "new capability — no existing spec" / "no outcome or interface change — no spec update needed").
 - if the change touches a formula or rule this repo keeps in lockstep with its docs and specs, whether every doc/spec in that lockstep set needs updating too — see the set of files `cla.io/project-facts.md` lists for it, under whatever heading; a change shipped without all of them is a silent spec violation, not just stale docs.
@@ -64,7 +64,7 @@ Edit with `Edit`/`Write`; the plan's list is the task list (there is no `tasks.m
    openspec validate <capability> --type spec --strict   # each spec you edited
    ```
 
-   `✗ spec/<cap>`, or a `very long` warning on a requirement you edited (`requirements[<n>]`, the n-th `### Requirement:` from 0), is a fix before committing; the same warning on one you did not touch is older text. A non-zero exit with no `✗` line (`command not found`, `unknown option`) is a tooling fault: say so rather than blaming this edit. `No items found to validate.` is **not** a pass: nothing was checked. In a repo that does not use OpenSpec, say so once and skip the step; in one that does, find why nothing was checked.
+   `✗ spec/<cap>`, or a `very long` warning on a requirement you edited (`requirements[<n>]`, the n-th `### Requirement:` from 0), is a fix before committing; the same warning on one you did not touch is older text. A non-zero exit with no `✗` line (`command not found`, `unknown option`) is a tooling fault: say so rather than blaming this edit. `No items found to validate.` is **not** a pass: nothing was checked. In a repo that does not use OpenSpec, say so once and skip the step; in one that does, find why nothing was checked and fix it, until the `Totals:` line of `openspec validate --specs` names at least one item. If you cannot, record `spec validation: nothing checked — <reason>` on the PR's `Checks:` line, so the PR never implies validation ran.
 3. Update the instruction-file section(s) (`CLAUDE.md` or `AGENTS.md`; see `${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/instruction-files.md`) and the docs the plan named (in the instruction file, most often the section that states the rule or convention the change touches).
 4. Add or update the test file(s) the plan named (a bug fix's regression test is already written by step 1).
 

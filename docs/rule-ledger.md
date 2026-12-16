@@ -380,6 +380,7 @@ benchmark run: step 6 of `plugin-tests/benchmarks/mnemo/README.md` gives the com
 ## skills/lite-pr/SKILL.md
 - honesty | predates extraction (ee4034ad, 2026-07-23); reason in file: a missed lockstep doc is a silent spec violation | The plan lists the specs and lockstep docs to update alongside the code files
 - user's files | predates extraction (ee4034ad, 2026-07-23); a delta would leave an unarchived change in the consumer repo; reason inline since prompt-diet 2026-12-17 | lite-pr writes no delta file and nothing under openspec/changes/
+- honesty | matches spec-to-pr archive.md; prompt-diet review 2026-12-17 | No items found to validate is never a pass in an OpenSpec repo; an unfixed cause goes on the Checks line
 - user's files | predates extraction (ee4034ad, 2026-07-23); same contract as spec-to-pr's git_state rule | A non-zero git_state exit halts and asks; it is never inferred to be fine
 - user's files | #426 (a43f5ca1, 2026-10-26) and #420 (775fa0b9): reviewers hold Bash and Edit in the user's checkout | Reviewers run no git command and write no file
 - honesty | 775fa0b9 2026-10-25, Reviewer agents: say which line number the line field means (#420) | A finding's line number is the changed file's line, never the diff file's
@@ -488,6 +489,7 @@ benchmark run: step 6 of `plugin-tests/benchmarks/mnemo/README.md` gives the com
 - user's files | 6df50092 2026-10-08, shared chain-merge reference | A conflicting PR is never rebased; it is left open and flagged
 - user's files | 1325ac6a 2026-09-16, merge-each-clean policy; ba21ee82 2026-09-16, fix: address second-round review findings | A resume never infers review clean and never merges a moved head
 - user's files | SKILL.md's resume section, moved to "Resuming" by prompt-diet 2026-12-17; the gate's answers cover one session | A fresh session re-confirms the gate, merge authorization included
+- user's files | prompt-diet review 2026-12-17: the primary clone's git state is every later candidate's base | lite-pr's git_state halt in Ship halts the whole run; no further candidate runs
 
 ## skills/autopilot/SKILL.md
 - shipped to other repos | the autopilot skill; same turn-liveness rule as the chains (#130) | An unattended run never ends a turn with nothing in flight

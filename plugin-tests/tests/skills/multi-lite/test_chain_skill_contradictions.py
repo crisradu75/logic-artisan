@@ -21,6 +21,18 @@ def test_multi_lite_sends_protected_changes_not_lite_ones_to_spec_to_pr():
     assert "such a change belongs on `spec-to-pr`" not in text
 
 
+def test_a_lite_pr_git_state_halt_halts_the_whole_chain():
+    """The primary clone's git state is every later candidate's base, so lite-pr's Ship halt on
+    git_state stops the run instead of quarantining one candidate."""
+    skill = _flat("multi-lite/SKILL.md")
+    loop = _flat("multi-lite/references/candidate-loop.md")
+    assert "Its `git_state.py` halt in Ship halts the whole run" in skill
+    assert "halts the candidate" not in skill
+    assert "record `failed — git_state exit <n>` in this candidate's ledger row" in loop
+    assert "every later candidate listed as not run" in loop
+    assert "one deliberate halt" not in loop
+
+
 def test_right_model_does_not_deny_the_dispatches_multi_pr_makes():
     right = _flat("right-model/SKILL.md")
     multi_pr = _flat("multi-pr/SKILL.md")

@@ -10,7 +10,7 @@ These reviewers stay pasted prompts, not fixed agents: each run fills repo conte
 
 Use the **Agent tool** to launch all three concurrently in a SINGLE message. Include the context brief and the full text of the artifacts (read them yourself and paste content into the prompt — don't make agents re-read files).
 
-**Model routing:** pass an explicit `model:` per the "Review-agent dispatch" rows of `${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/model-routing.md`, on both entry points: Agent 1 `opus`, Agents 2 and 3 `sonnet`. The one fallback: on an Opus session all three may run at the session's model, since routing Agent 1 up is then a no-op. A fallback still names the session's model in each dispatch's `model:` (`opus` on an Opus session): the Agent tool has no value meaning "the session model", and a dispatch with no `model:` draws a warning.
+**Model routing:** pass an explicit `model:` per the "Review-agent dispatch" rows of `${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/model-routing.md`, on both entry points: Agent 1 `opus`, Agents 2 and 3 `sonnet` on any session. The one fallback: a `sonnet` dispatch that fails may be re-run at the session's model. A fallback still names the session's model in each dispatch's `model:` (`opus` on an Opus session): the Agent tool has no value meaning "the session model", and a dispatch with no `model:` draws a warning.
 
 **Shared lines, pasted into every prompt where marked.** `<shared: complete text>` is: "You have been given the COMPLETE text of all change artifacts. Do NOT re-read these files — use only the content provided. You MAY read source files to verify claims." `<shared: open line>` is:
 
