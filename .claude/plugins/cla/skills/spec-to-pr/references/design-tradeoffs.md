@@ -1,6 +1,17 @@
 # Design trade-offs and rationale behind `/cla:spec-to-pr`
 
-Why the skill's rules are shaped as they are. **Not read during a run** — read it when revising the skill, and before deleting a rule that looks redundant. Dated, repo-specific incidents live in each repo's `cla.io/lessons-learned/`; the enforcement-tier vocabulary in `${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/past-offenses.md`.
+Why the skill's rules are shaped as they are. **Not read during a run** — read it when revising the skill, and before deleting a rule that looks redundant. Dated, repo-specific incidents live in each repo's `cla.io/lessons-learned/`, never in this shipped file, because they mean nothing in another repo.
+
+## Enforcement tiers
+
+spec-to-pr's guardrails sit at four tiers, weakest → strongest (the same ascent `codify-learnings`'s escalation ladder climbs):
+
+- **Instructional** — the prose rules in `SKILL.md` (e.g. autonomy-gate wording). Weakest; drifts over long contexts.
+- **Structural** — deterministic script contracts that make the wrong thing not *fit*: an exit-code contract a caller must honor, a two-sided scope assertion, a schema pin.
+- **Prompted** — a repo's advisory hooks: they flag on stderr but let the call through.
+- **Mechanical** — a repo's blocking hooks: they exit non-zero and stop the tool call.
+
+A guardrail that keeps being violated moves *up* a tier, rather than being restated louder.
 
 ## Shape of the skill
 

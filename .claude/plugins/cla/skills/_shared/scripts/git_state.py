@@ -35,8 +35,8 @@ Output: single-line JSON on stdout. Exit codes:
   2 = in-progress git operation detected
   3 = wrong branch (only when --expect-branch is passed)
 
-Orchestrator contract: any exit code != 0 halts /spec-to-pr and surfaces to
-the user via AskUserQuestion. Do NOT special-case "exit 1 is probably fine".
+Orchestrator contract: any exit code != 0 halts /spec-to-pr and asks the user
+in plain text. Do NOT special-case "exit 1 is probably fine".
 """
 
 from __future__ import annotations

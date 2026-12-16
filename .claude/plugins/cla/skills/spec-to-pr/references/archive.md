@@ -35,11 +35,11 @@ git diff --name-only --cached
 
 **`validate --specs`, not `--strict`:** archiving rewrites the live specs, which validating the change does not check; §1 already ran `--strict` on the change, and an older live requirement is rewritten only when a change touches it. Read the output, not only the exit code:
 
-- **`✗ spec/<cap>`** → the live set is broken. Halt and ask via `AskUserQuestion`; do not commit. Read the line before blaming this change — an earlier one may have left it.
+- **`✗ spec/<cap>`** → the live set is broken. Halt and ask the user in plain text; do not commit. Read the line before blaming this change — an earlier one may have left it.
 - **Non-zero with no `✗` line** (`command not found`, `unknown option`) → a tooling fault, not a spec fault. Say so.
 - **`No items found to validate.`** → nothing was checked; not a pass. Where the repo does not use OpenSpec, say so once and skip.
 
-**Stage the named path groups, NEVER a broad `git add openspec/`.** It stages untracked files too, so in a `multi-pr` chain it sweeps every sibling's still-untracked `openspec/changes/<sibling>/` into this commit. If a capability's materialization touched spec assets beyond `spec.md`, add those files by name.
+**Stage the named path groups, never a broad `git add openspec/`** (`${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/bash-discipline.md` says why). If a capability's materialization touched spec assets beyond `spec.md`, add those files by name.
 
 Every staged path in `git diff --name-only --cached` must match one of:
 - `openspec/changes/<change-name>/...` (deletions — the change dir moves out)
@@ -48,7 +48,7 @@ Every staged path in `git diff --name-only --cached` must match one of:
 - `openspec/specs/<cap>/` other files the materialization touched
 
 **Two-sided scope check:**
-- **Over-staged** — any staged path outside that set (another change's dir, anything outside `openspec/`) → halt and ask via `AskUserQuestion`.
+- **Over-staged** — any staged path outside that set (another change's dir, anything outside `openspec/`) → halt and ask the user in plain text.
 - **Under-staged** — every capability under the change's `specs/` must have its `openspec/specs/<cap>/spec.md` staged. A missing one archives the delta while its live spec is never materialized — silent drift a reject-outside-paths scan cannot see. Stage it and re-run the diff before committing.
 
 **Commit the validated staged set as it stands — do not re-stage.** `openspec archive` already moved the change dir, so a `git add` naming its old path fails with `did not match any files` and takes the commit with it:
@@ -58,7 +58,7 @@ git commit -m "chore: archive <change-name>"
 git push
 ```
 
-A path you missed is added alone (never `openspec/`, never `-A`), then the two-sided check runs again: a bare `openspec/` after the check re-sweeps the siblings it exists to catch.
+A path you missed is added alone, by name, then the two-sided check runs again: a bare `openspec/` after the check re-sweeps the siblings it exists to catch.
 
 **Push post-check (required).** A 0-exit push is not enough: a `pre-push` hook can skip the commit and exit 0, the run can drift onto another branch, a detached HEAD can push to a non-PR ref. Each as a separate Bash call:
 ```

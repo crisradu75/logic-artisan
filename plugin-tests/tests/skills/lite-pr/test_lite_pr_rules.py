@@ -58,9 +58,9 @@ def test_a_duplicate_match_shares_a_concrete_detail_and_is_confirmed_by_the_user
 
 
 def test_the_stop_lists_name_the_git_state_halt() -> None:
-    """Review of the skill found two stop lists that left out the `AskUserQuestion` halt Ship describes."""
+    """Review of the skill found two stop lists that left out the question halt Ship describes."""
     flat = _flat(_SKILL)
-    assert flat.count("`AskUserQuestion` halt") >= 2
+    assert flat.count("plain-text question halt") >= 2
 
 
 # requirement: change-workflow / The pull request description describes the branch as it is

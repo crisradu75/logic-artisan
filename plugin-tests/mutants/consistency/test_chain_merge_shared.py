@@ -36,8 +36,8 @@ MUTANTS = [
     (
         "the watchdog arm stops naming a still-pending check",
         SHARED,
-        "waiting: the reason is `checks still pending`.",
-        "waiting: the reason is `checks not readable`.",
+        "stop waiting; the reason is `checks still pending`.",
+        "stop waiting; the reason is `checks not readable`.",
         TARGETS,
     ),
     (

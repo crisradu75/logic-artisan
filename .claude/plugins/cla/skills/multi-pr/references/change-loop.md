@@ -117,7 +117,7 @@ For each change in the confirmed order:
 
    Otherwise run the pre-merge checks, the merge and its confirmation exactly as `${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/chain-merge.md` states, from "Pre-merge checks" through "If `gh pr merge` exits non-zero". The full gate there is this repo's own build/lint/test commands from `cla.io/project-facts.md`, plus its local-infra hard gate if the change touches what it covers. Every `chain_check.py` call there takes this chain's notes file as its `<run notes>`, never another chain's. That file's outcomes, for this skill:
    - **`MERGED` confirmed** → record `merge_commit` in the running notes; only then mark the task complete.
-   - **The reason is `conflicts`** → the base moved while this change was in flight. `git fetch origin <base-branch>`, then **merge** `origin/<base-branch>` into the feature branch (never a rebase or force-push), resolving per `${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/bash-discipline.md` "Conflict resolution discipline" (read the markers and name each side before resolving). Re-run step 4b's `openspec validate --specs` on the merged tree, commit, push, and make that commit the new `head_sha` by `chain_check.py fix-pushed`, the three commit checks in "Record the head". Record in the running notes that the base moved and which files conflicted. Then run the pre-merge checks again from the top; their full gate runs on the merged tree. The hand-resolved merge is gated but not re-reviewed, so write `conflicts resolved, not re-reviewed` in the row's notes; the final report names it.
+   - **The reason is `conflicts`** → the base moved while this change was in flight. `git fetch origin <base-branch>`, then **merge** `origin/<base-branch>` into the feature branch (never a rebase or force-push), resolving per `${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/conflict-resolution.md` (name each side from its table before resolving, and check each resolved file's staged diff, `git diff HEAD --cached -- <file>`, against that intent before the merge commit). Re-run step 4b's `openspec validate --specs` on the merged tree, commit, push, and make that commit the new `head_sha` by `chain_check.py fix-pushed`, the three commit checks in "Record the head". Record in the running notes that the base moved and which files conflicted. Then run the pre-merge checks again from the top; their full gate runs on the merged tree. The hand-resolved merge is gated but not re-reviewed, so write `conflicts resolved, not re-reviewed` in the row's notes; the final report names it.
    - **Any other reason, or a host refusal** → this change cannot merge, and a later change needs it merged. That is a **Tier A halt** (step 3): print step 3's status enumeration, naming the reason, and start no later change. Never retry a merge hoping for green.
 
 6. **Capture a real end timestamp** — `date -u +%Y-%m-%dT%H:%M:%SZ` via Bash — closing the window opened in step 2. This spans the change's full per-change loop (the `/cla:spec-to-pr` run, any step 4 fix round, and step 5's merge), i.e. genuine measured wall-clock for everything this change actually cost, not just its `/cla:spec-to-pr` sub-call. Record the delta in the per-run running-notes file next to the Phase 1c prediction for this change. Mark the change's `TaskCreate` entry `completed`.
@@ -128,23 +128,14 @@ For each change in the confirmed order:
 
 Move to the next change in the sequence — **in the same message as step 7's report.**
 
-This seam is where the chain stops. Step 7 produces a natural closing shape (a finished change, a
-wall-clock figure, a revised estimate), and a well-written status report reads as a legitimate place
-to stop even though nothing is blocked and nobody is waiting on input. It is not a pause: an idle
-turn has no pending event to re-invoke the session, so the chain stops until a human notices.
-
-The hoisted turn-liveness rule in `SKILL.md` binds here, and is restated because this is exactly the
-point at which that file has been closed and the orchestrator is running on the `SKILL.md` summary.
-Mechanically: step 7's report and the next change's step-1 resume check go **in the same message**.
-If there is no tool call to pair the report with, the change is not over. The test is whether a
-**pending event** will re-invoke this session, not whether you asked the user anything — announcing
-the next change **is not a mechanism**, while a backgrounded dispatch, the next
-`Skill(cla:spec-to-pr, …)` call itself, or a watchdog armed before the message ends all are.
+This seam is where a chain stops silently: step 7's report and the next change's step-1 resume check
+go in the same message (`${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/turn-liveness.md`).
 
 ## Mid-chain blockers
 
-After the Phase 1b gate, "a blocker" is this closed list and nothing else, and each is surfaced with
-an `AskUserQuestion`:
+After the Phase 1b gate, "a blocker" is this closed list and nothing else, and each is surfaced as a
+plain-text question (`${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/runtime-rules.md`, "Asking the
+user a question"):
 
 - (a) a dependency cycle;
 - (b) a prerequisite the chain cannot supply;
@@ -170,4 +161,4 @@ Re-invoking `/cla:multi-pr` (same arguments, or empty for auto-discover) after a
 - Phase 1's discovery naturally excludes already-archived changes (they're no longer under `openspec/changes/`).
 - Phase 3 step 1's resume check catches a change that's mid-flight (branch/PR exists, not yet archived), compares its head with any recorded `head_sha`, and hands it back to `/cla:spec-to-pr`, which has its own implicit-resume-via-probe behavior (see `/cla:spec-to-pr`'s "Resume / dry-run" section) — `multi-pr` doesn't need to duplicate that, just re-invoke `Skill(cla:spec-to-pr, args="<name> ...")` again and let it figure out where it left off. **Re-build `--inherits` from step 2's clause on every such re-invocation, including this one** — a resumed change is the case the obligations matter most in and the case the flag is most easily dropped from, since the invocation is being retyped from a summary rather than composed by step 2. Its cite entries come from the change's recorded `cite recheck:` rows, never from a new run of the script, whose `--fix` has already moved the cites. `/cla:spec-to-pr` answers the entries even when its probe skips Review (its "Resume / dry-run" section makes the checklist's Step 2b unconditional), so passing the flag on a resume is never wasted.
 - **The running notes are local working state:** gitignored, never added or committed. A resume without them (another machine, or the file deleted) falls back to GitHub state, step 1's archived-and-PR check, and finds no recorded `head_sha`, so it merges nothing. **It then stops before running any not-yet-shipped change that has an earlier change in the sequence** (an archived `depends_on` counts as one), since what an earlier change owes it is unknown. The stop prints step 3's status enumeration, says why, and names the two ways on: resume on the machine that holds the notes, or run the remaining changes one at a time with `/cla:spec-to-pr`.
-- Skip Phase 1's `AskUserQuestion` gate only if this is a genuine same-session resume (the user hasn't left and come back to a fresh session) — a fresh session re-asks, since a fresh session has no way to know what the previous one decided.
+- Skip Phase 1's question gate only if this is a genuine same-session resume (the user hasn't left and come back to a fresh session) — a fresh session re-asks, since a fresh session has no way to know what the previous one decided.

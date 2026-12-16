@@ -215,8 +215,8 @@ MUTANTS = [
     (
         "the routing reference leaves the rubric agents' model out again",
         ROUTING,
-        'naming it in their\n`model:` (`sonnet` on a Sonnet session): the Agent tool has no value meaning "the session model",\nand a dispatch with no `model:` draws a warning.',
-        'with no `model:`.',
+        'session), because the Agent tool has no value meaning "the session model", and a dispatch with no',
+        'session), because a dispatch with no',
         TARGETS,
     ),
     (

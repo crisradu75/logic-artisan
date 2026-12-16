@@ -780,6 +780,9 @@ frontmatter forbids model invocation, also add it to the one sentence naming tho
 table misses the skill or any of those three copies disagrees with the frontmatter; nothing checks
 the counts. A new skill's tests go in `plugin-tests/tests/skills/<name>/`, not beside the skill.
 
+How to split a skill between its `SKILL.md` and its `references/`, what must stay inline, and how
+each step says when it is done: [`docs/skill-authoring.md`](docs/skill-authoring.md).
+
 ### Adding a guard hook
 
 A guard is a script in `.claude/plugins/cla/hooks/` that a dispatcher runs. Each step below names

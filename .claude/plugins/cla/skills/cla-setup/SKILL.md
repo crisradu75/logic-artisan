@@ -2,7 +2,7 @@
 name: cla-setup
 description: "Set up or refresh a repo for the cla plugin: create whatever is missing of cla.io/ without overwriting anything there, seed OpenSpec authoring rules, write the economy rules file .claude/rules/cla-economy.md (replaced whole on every run), and populate or reconcile cla.io/project-facts.md from the repo's own manifests. Changes any other existing file only on the user's yes, apart from appending one line to .gitignore. Run with /cla:cla-setup."
 argument-hint: "(no args — sets up the current repo)"
-allowed-tools: Bash, Read, Write, Edit, Grep, Glob, AskUserQuestion
+allowed-tools: Bash, Read, Write, Edit, Grep, Glob
 # Slash-command only: run deliberately, at onboarding and when facts go stale. Keeps this
 # description out of the always-loaded skill listing; other skills tell the user to run it.
 disable-model-invocation: true
@@ -51,13 +51,11 @@ if [ ! -L "$dst" ] && sed -n 2p "$dst" | grep -q '^# CLA guard: refuse a push'; 
 The plugin itself (`SKILL.md` bodies, agents, hooks) arrives with the install and is never touched
 here: it is a read-only cache.
 
-**Resolving `${CLAUDE_PLUGIN_ROOT}`.** This `SKILL.md` arrives with the placeholder substituted, but a
-`references/` file opened with `Read` carries it literally, and it is not an environment variable in
-Bash — an unset variable silently runs the command against `/skills/...`. Before running a command
-that contains the literal text, replace it with the plugin root: the `Base directory for this skill`
-path with `/skills/<name>` removed, or the absolute path of any plugin file you have read, cut
-at `.../plugins/cla`. If neither works, say so and stop. Detail:
-`${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/plugin-root.md`.
+**Resolving `${CLAUDE_PLUGIN_ROOT}`.** A `references/` file opened with `Read` carries this
+placeholder literally, and Bash does not expand it: an unset variable runs the command against
+`/skills/...`. Replace it first with this skill's `Base directory` minus `/skills/<name>`, or with
+the absolute path of any plugin file you have read, cut at `.../plugins/cla`.
+If neither works, say so and stop. Detail: `${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/plugin-root.md`.
 
 **Step detail lives in `references/`.** Items 5, 6, 7, 7a, 9 to 12, "Where a fact goes" and "The spec
 map scaffold" are stubs here: each states what the step does and when it asks, and names the reference
@@ -277,7 +275,7 @@ Show the user, in order:
    the section and offer a change budget preset from the answers (detail in `references/facts-file.md`).
    Without an answer the seed offers `protected`.
 
-Ask for a yes (`AskUserQuestion` or a plain yes/no) before writing anything; on a request for
+Ask for a yes, in plain text, before writing anything; on a request for
 changes, revise and ask again rather than applying part of it. On yes, write each confirmed file
 with `Write`/`Edit` and delete each confirmed overlay with `rm --`. **Every target must be repo
 content** — `cla.io/**`, or the spec map path the user chose in "The spec map scaffold". A target that resolves inside the plugin tree is reported as a migration

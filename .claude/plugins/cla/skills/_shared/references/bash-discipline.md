@@ -9,7 +9,7 @@ These shapes defeat the project's Bash permission allowlist matching, or write w
 - ❌ **Multi-line `--body` argument:** `gh pr create --body "...\n## ..."`. Use `--body-file <path>` (via `gh pr edit --body-file <path>`) — not `Skill(commit-commands:commit-push-pr)`, which costs turns for no capability (see spec-to-pr's hoisted "No `Skill()` hops" rule and `${CLAUDE_PLUGIN_ROOT}/skills/spec-to-pr/references/design-tradeoffs.md`).
 - ❌ **Long `git add` file lists:** `git add file1 file2 ... file39`. Use a glob or directory: `git add openspec/changes/<name>/`.
 - ❌ **Writing outside the checkout:** `> ../run.log`, `cp <file> ../<file>.bak`. Write captured command output, logs and scratch copies to the session scratchpad. With no scratchpad, use an in-repo directory the repo gitignores, such as `temp/`. Nothing here makes `temp/` ignored, so run `git check-ignore -q temp/` first. If it is not ignored, write nothing there and report it. Never write them anywhere else outside the checkout. Never write to `..`, which in a consuming repo holds the user's other projects.
-- ❌ **`git add -A` (or `git add .`).** Always path-scope every staging call. Failure mode: an Archive-phase `git add -A` can sweep untracked files left by a parallel Claude session's in-progress cherry-pick into the archive commit, shipping unrelated content. Even when `git status --porcelain` shows nothing unrelated at the START of the run, an external session can mutate the working tree mid-flow; path-scoped staging makes this impossible.
+- ❌ **`git add -A` (or `git add .`).** Stage named paths on every staging call, because the tree can hold untracked files that are not this change's: an Archive-phase `git add -A` once swept a parallel session's in-progress cherry-pick into the archive commit, and the tree can change mid-run even when it started clean. A broad add over untracked files also prompts (`ask-broad-git-add`), which stalls an unattended chain. Every skill's staging rule points here.
 
 ## Working on a worktree you are not in
 
@@ -24,21 +24,12 @@ These shapes defeat the project's Bash permission allowlist matching, or write w
 - ✅ Single-line `git commit -m "<message>"` for trivial commits, or `git commit -F <message-file>` for a multi-paragraph one.
 - ✅ `--body-file <path>` for every PR body and PR edit.
 - ✅ Absolute paths everywhere — never rely on a prior `cd`.
-- ✅ Path-scoped staging: `git add openspec/changes/<name>/ <member>/src/ <other-member>/src/` (Ship — name the specific source paths the change touched, never a broader parent), `git add openspec/changes/<name>/ openspec/changes/archive/<YYYY-MM-DD>-<name>/ openspec/specs/<cap1>/ [openspec/specs/<cap2>/ ...]` (Archive — one specific path group per thing the archive actually produced; see `${CLAUDE_PLUGIN_ROOT}/skills/spec-to-pr/references/archive.md` for the full recipe). **NEVER a broad `git add openspec/` for Archive** — it stages *untracked* files too, so in a `multi-pr` chain, where every other not-yet-shipped change still sits as an untracked `openspec/changes/<sibling>/` directory in the same worktree, the broad form sweeps those siblings into this change's archive commit. Never `git add -A`. If you legitimately need to stage multiple top-level paths, enumerate them on the same `git add` line — never expand to `-A` or a bare `openspec/`.
+- ✅ Path-scoped staging: `git add openspec/changes/<name>/ <member>/src/ <other-member>/src/` (Ship — name the specific source paths the change touched, never a broader parent), `git add openspec/changes/<name>/ openspec/changes/archive/<YYYY-MM-DD>-<name>/ openspec/specs/<cap1>/ [openspec/specs/<cap2>/ ...]` (Archive — one path group per thing the archive produced; `${CLAUDE_PLUGIN_ROOT}/skills/spec-to-pr/references/archive.md` has the recipe). **Never a broad `git add openspec/` for Archive**, because it stages *untracked* files too: in a `multi-pr` chain every not-yet-shipped sibling change sits untracked under `openspec/changes/`, and the broad form sweeps them into this archive commit. Several top-level paths are enumerated on one `git add` line.
 
 ## Conflict resolution discipline (rebase + merge)
 
-**Full procedure: `${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/conflict-resolution.md`.** The rules below are the bash-shape half; that file carries side-identification, intent recovery, validation, and when aborting is right.
-
-Failure mode: running `git checkout --theirs <file>` during a rebase expecting it to take the base branch's version. In a rebase, `--theirs` means the commits BEING REBASED (the branch's side, opposite of merge context), so it silently commits the wrong content and requires a `git reset --hard HEAD~1` and redo.
-
-When resolving a conflict from `git rebase`, `git merge`, or `git cherry-pick`:
-
-1. **Read the conflict markers FIRST.** `cat <conflicted-file> | head -30` (or Read the file). Confirm which side is `<<<<<<< HEAD` and which is the merging branch — never trust positional intuition about which side is "ours".
-2. **Name the desired keep side in your own context** before issuing the resolve command. ("I want main's polished version, which is on the HEAD side of the conflict markers.")
-3. **Use file-write Edit (not `--ours`/`--theirs`)** when the resolved content is a custom mix or when you've identified the desired side from the markers. Direct edit is unambiguous.
-4. **If you do use `--ours`/`--theirs`, name the context explicitly.** In a `git merge`: `--ours` = the current branch (the one you ran `git merge` on); `--theirs` = the branch being merged in. In a `git rebase`: the semantics INVERT — `--ours` = the upstream you're rebasing ONTO (often main); `--theirs` = the commits being replayed (the branch's side). In a `git cherry-pick`: `--ours` = the current branch; `--theirs` = the commit being applied. Refer to the git man page when uncertain. Never assume.
-5. After staging the resolution, `git diff HEAD --cached -- <file>` and verify the diff matches your intent BEFORE `git rebase --continue` / `git merge --continue` / `git cherry-pick --continue`.
+Follow `${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/conflict-resolution.md`: read the markers
+before resolving, since `--theirs` in a rebase is your own branch's side.
 
 ## Why these patterns matter
 

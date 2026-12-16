@@ -13,7 +13,7 @@ Review an OpenSpec change before implementation. Scales from in-context analysis
 If a name is provided, use it. Otherwise:
 - Infer from conversation context if the user mentioned a change
 - Auto-select if only one active change exists
-- If ambiguous, run `openspec list --json` and use **AskUserQuestion** to let the user select
+- If ambiguous, run `openspec list --json` and ask the user in plain text to select
 
 Announce: "Reviewing change: **<name>**"
 

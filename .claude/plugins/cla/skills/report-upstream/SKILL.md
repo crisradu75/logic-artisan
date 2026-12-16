@@ -2,7 +2,7 @@
 name: report-upstream
 description: "File a defect in the cla plugin's own portable core (a skill, agent, hook or script the plugin ships, one that would be wrong in every repo) as an issue against the canonical source. Triggers: /cla:report-upstream, 'this hook is broken upstream', 'report this to the cla source'."
 argument-hint: "[what is wrong | (empty — infer from the conversation)]"
-allowed-tools: Bash, Read, Grep, Glob, Write, AskUserQuestion
+allowed-tools: Bash, Read, Grep, Glob, Write
 ---
 
 # /cla:report-upstream — send a core defect back to the canonical source
@@ -113,8 +113,8 @@ or a precise description. Say so plainly if you only have a diagnosis and no fix
 ```
 
 **Show the draft before anything is posted.** The issue is public and the body can carry detail of
-this session. Show the user the exact title and body (for a comment, the comment text) and ask with
-`AskUserQuestion` whether to post it. Post only on an explicit yes; on a no, revise or stop. This is
+this session. Show the user the exact title and body (for a comment, the comment text) and ask in
+plain text whether to post it. Post only on an explicit yes; on a no, revise or stop. This is
 a separate question from confirming a duplicate match in step 3, and it covers both `gh issue
 comment` and `gh issue create`. The text goes to a public repo: it carries no secret, env value,
 token, local absolute path or username, and it gives paths relative to the plugin root.

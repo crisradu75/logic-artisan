@@ -2,7 +2,7 @@
 name: right-model
 description: "Recommend the cheapest model and effort that can plausibly do a described task well, then offer to start it with those settings. Run with /cla:right-model."
 argument-hint: "[task description]"
-allowed-tools: Read, Agent, AskUserQuestion
+allowed-tools: Read, Agent
 # Slash-command only (consulted on request): keeps this description out of the
 # always-loaded skill listing. Nothing invokes it programmatically.
 disable-model-invocation: true
@@ -74,7 +74,7 @@ Check the real keyword in Claude Code's documentation before citing it; vague en
 
 ## Step 4: Offer to start the task with those settings
 
-Ask a short yes/no; use `AskUserQuestion` only when there is a real branch to choose. Then:
+Ask a short yes/no in plain text; when there is a real branch to choose, give each option with its effect and a recommendation. Then:
 
 - **Self-contained task** → launch it with `Agent`, `model` set to the recommendation. Pass the
   recommended effort too, as the `Agent` tool's per-call `effort` (this skill is the explicit ask

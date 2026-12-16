@@ -540,3 +540,125 @@ open or merged. Rule 7's debris snapshot said "when you run the tests", which re
 it now runs around the last test run on the final commit, and a re-run after a review fix takes
 its own snapshot. Owner decision 2026-12-16, same decisions file, narrowed
 in the review of PR #602.
+
+### Shared references: rules stated once, stories moved here
+
+**The decision, 2026-12-16** (`cla.io/decisions/prompt-diet-2026-12-16.md`, item
+`shared-references-diet`). Anthropic's prompting guidance for its newest models says instructions
+written for earlier models can raise cost or stop having an effect, that an absolute rule should
+carry its scope and reason, that a caution whose reason no longer holds should go, and that an
+instruction that only re-checks makes the model over-verify. The item cut `_shared/references` by
+measurement (`measure_load.py`'s `count_words`, before and after in the PR body) and moved each
+dated story behind a shared rule here, under a heading naming the rule. What moved where:
+
+- `skill-authoring.md` left the shipped plugin for `docs/skill-authoring.md`: no skill read it at
+  runtime, and its rules guide this repo's own authors. Its ledger lines went with it, since the
+  ledger lists shipped rules only.
+- `past-offenses.md` (the enforcement-tier vocabulary) merged into
+  `spec-to-pr/references/design-tradeoffs.md`, the one file read when revising a skill.
+- The `git add -A` rule is stated once, with both reasons, in `bash-discipline.md`; `ship.md`,
+  `conflict-resolution.md`, `spec-to-pr`, `multi-pr`, `multi-lite` and `multi-spec` point to it.
+- The read-only block for a dispatched agent is kept once, in `subagent-brief.md` slot 3.
+  `review-change`'s three agent prompts inject it. The diff-review sentence is the exception: it
+  stays verbatim in `lite-pr` Review and `spec-to-pr`'s `revise.md`, because for a reviewer that
+  holds Bash and Edit it is the only restraint, and a skill keeps its own load-bearing rule inline.
+  `test_reviewer_dispatch.py` holds each copy equal to the shared one.
+- `bash-discipline.md`'s conflict section moved into `conflict-resolution.md`, which already held the
+  side table and the marker reading. Two parts it held alone moved with it: the staged-diff check
+  before `--continue`, and the cherry-pick row (the old table lumped cherry-pick with rebase, but
+  in a cherry-pick `--ours` is the current branch). The bash-discipline section is now a pointer.
+- The `${CLAUDE_PLUGIN_ROOT}` short form in each skill was shortened; the full rule stays in
+  `plugin-root.md`, and the short form keeps its reason and both ways to find the root (the
+  skill's base directory, or any plugin file already read), because a skill needs it before it
+  opens any reference.
+
+### The turn-liveness rule is written once
+
+Each chain skill (`multi-pr`, `multi-lite`, `multi-spec`, `autopilot`, `spec-to-pr`) and each seam
+between two units restated the whole rule: the same-message line, the pending-event test, "announcing
+is not a mechanism", and the two legitimate turn ends. Issue #130 (a chain lost about 4.5 hours with
+4 of 6 changes unstarted, because a turn ended on a status line) is why the rule exists, and the
+seam is where it bites, because the reference holding the loop has been closed there. The diet keeps
+the same-message line and a pointer at every skill and seam, and the full rule once in
+`turn-liveness.md`; `test_orchestrators_state_turn_liveness.py` now pins that split. With questions
+asked in plain text (below), a question to the user is a legitimate turn end: the user's reply is the
+pending event that re-invokes the session. That made a question a second way to end a turn, so the
+shared file limits it: a question goes out only for a blocker the skill names as the user's, since in
+an unattended run it stops the run until the user returns.
+
+### Questions to the user are asked in plain text
+
+Owner decision, 2026-12-16 (same decisions file): no skill uses `AskUserQuestion`. A question names
+the item, gives each option with its effect, and recommends one, one decision at a time. The reason
+is `shape-decision/references/question-form.md`, "Why not `AskUserQuestion`": the tool's four-option
+cap and short label slots cannot carry the pros, cons and recommendation a decision needs. The shared
+rule is `runtime-rules.md` section 6; `precheck.md`, `turn-liveness.md` and `git_state.py`'s
+docstring converted in this item, and each skill converts its own files in its own item.
+
+### Escalate-up and the bug-hunters on Opus: the cost reasoning
+
+`model-routing.md` stated its session-model branches three times and carried this rationale inline;
+the rule is now one section ("Escalate-up rule (session below Opus)"). The reasoning it held: on a
+session below Opus, a normal `spec-to-pr` run pays an extra `opus` dispatch for Propose authoring and
+for each Agent-1-class review dispatch (plus a verdict second on RETHINK or a Critical-bearing FIX
+FIRST) on every run, not occasionally; the alternative is a design review at the cheaper tier. On a
+high-risk diff, `code-reviewer` and `silent-failure-hunter` run on `opus` because a cheaper model
+emits more phantom findings (plausible but wrong bugs): each costs a verification read at the session
+model and, if it slips triage, a misleading fix commit and a revert, which eats the saving, while a
+missed bug there is costly. A low-risk diff accepts a Sonnet reviewer because a miss there is cheap.
+The `routing.revise_findings_by_tier` telemetry is the standing check on that bet.
+
+### A delegate's long gate runs in the foreground: the stalls behind the rule
+
+`subagent-brief.md`, "A gate that outlives your turn". In one chain four delegates backgrounded a long
+gate and ended their turn; only one of the four ever returned again, and two returned a sentence
+saying they were standing by for a completion notification that could not reach them, because a
+dispatched agent's turn ending is its return. All four came from the same bait: when a long gate hits
+the tool's own timeout, the error text recommends re-running in the background. Nothing the
+orchestrator observes tells a gate run in the foreground from one backgrounded and summarised
+plausibly, so the enforcement is the evidence requirement (`done` needs the gate's real output), and
+the orchestrator classifies a return with no status token as `blocked`.
+
+### A dispatched agent changes no repository state: the two losses
+
+`subagent-brief.md` slot 3. The forbidden git verbs split two ways. Moving HEAD (`checkout`, `switch`,
+`branch`, `worktree add`) is recoverable: the orchestrator switches back. Overwriting or recording over
+tracked files (`checkout -- <path>`, `restore`, `reset`, `commit`, `push`, a direct edit or revert) is
+not: there is no reflog for content that was never committed, and the agent cannot see whether the
+file held an hour of someone's work. `stash` does both. A review agent once ran `git checkout --`
+over three files carrying about 344 uncommitted insertions and reported success; the work survived on
+timing alone. A process the agent did not start, and a build or cache directory it did not create, are
+a third kind: a resource the orchestrator is using.
+
+### Gate tests: the incidents behind test-quality-gates.md
+
+The rules in `test-quality-gates.md` each came from a case where a green run proved nothing. The
+cases, kept here when the file was cut to its rules:
+
+- **An alarm that cannot fire at its real volume.** Three shapes, measured in one six-change run in a
+  repo consuming this plugin: a rate floor that required 200 samples in a job seeing 113–190 a night;
+  a threshold derived from the share of items missing a *term* while the code it guarded counted
+  missing *records*; and an alarm over a combined counter that would not see three of four terms
+  retired (one category stops while the total stays in the thousands) and would also have fired on
+  about half of all two-item batches, because only 30% of real items carried what it counted.
+- **Planting decided three cases in one session**, each in about 60 seconds: a conformance gate that
+  had silently stopped running (a planted project token left the suite green), an allowlist that
+  accepted the shape it was written to reject (a planted dev asset scanned clean), and a non-vacuity
+  check whose assertion was tautological (it hard-coded the value it derived). None was found by
+  reading.
+- **A killed mutant that pinned the bug**, in a consuming repo, 2026-08-31: an accessor computed a
+  column offset conditionally, a mutant replaced it with the constant, and an assertion that two
+  derived values were equal killed it. That equality was the defect; the constant was correct. A
+  review agent reasoning from the type's stated invariant caught it later, not any gate.
+- **A mirror test over the guard's source.** Extracting the comparison as a pure function and feeding
+  it synthetic inputs immediately surfaced a real bug: a loop read a module-level constant instead of
+  its own parameter, so the function ignored its first argument.
+- **A guard copied from a sibling** printed `OK` with the forbidden import on line 2 of a file in the
+  very tree its scope had been widened to cover; the fix matched the import's path tail instead of a
+  prefix that held only for the original tree.
+- **Planting blind to the input space.** On this plugin's destructive-git hook every plant was caught,
+  and the hook matched three of the eight ways the operation can be spelled, because the plants came
+  from the existing regex; one line of the tool's manual named the other five.
+- **N rules × M constructs.** A guard whose rules were written per command went through three review
+  rounds finding 5, 5 and 4 real bypasses, each after the first the same displacement shape, and came
+  back clean of that class once a matrix replaced the case list.
