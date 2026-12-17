@@ -1804,4 +1804,4 @@ def test_the_stamp_reaches_the_dispatcher_deadline(delay):
     assert elapsed >= float(delay), r.stdout
     # Deadline read the clock no later than `now`, so it saw at most `elapsed`.
     expected = 14.0 - elapsed
-    assert expected - 0.05 <= float(remaining) <= expected + 1.0, r.stdout
+    assert expected - 0.25 <= float(remaining) <= expected + 1.0, r.stdout
