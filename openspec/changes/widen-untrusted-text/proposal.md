@@ -14,8 +14,8 @@ widen the rule to cover them.
 
 - The shared runtime rule (section 5 of the runtime rules reference) names the wider set of
   sources: issue and PR text, commit messages and diffs as today, plus web pages and search
-  results, results from other tools and connectors (MCP servers, fetched URLs), and downloaded or
-  external files.
+  results, results from connectors and other tools that bring in outside content (MCP servers,
+  fetched URLs), and downloaded or external files.
 - Everything else in the section stays: who directs the session (the user, the repo's instruction
   files, project facts, overlays, the skill's steps), the duty to tell the user when such text asks
   for something, and the carve-out for work the user hands over as the task.

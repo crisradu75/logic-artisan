@@ -13,10 +13,11 @@ repo).
   test quote it, and "text
   other people wrote" still describes every source added. Why: renaming costs churn and buys
   nothing.
-- **Say that the plugin's own scripts and guard hooks are not outside text.** A guard's block
-  message and a skill script's output arrive as tool results; without the clause a reader could
-  file them under "results from other tools" and discount a block. Why: the widened wording must
-  not weaken a guard.
+- **Name only tools that bring in outside content.** The repo's own command output (tests, git,
+  builds) and a plugin script's own result are evidence the steps act on; a guard hook's block
+  still stops the command; outside text any of them quotes or relays stays material. Why: a bare
+  "other tools" would swallow test output and discount a block, and a blanket trust of script
+  output would let relayed text (a PR title, a branch name) pass as a step.
 - **The reviewer-brief requirement stays as is.** Reviewers read the diff, file contents and issue
   or PR text with read-only tools; they fetch no page and call no connector.
 
