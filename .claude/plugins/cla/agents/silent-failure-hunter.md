@@ -38,16 +38,26 @@ empty findings list in its place: that says you read the change and found it cle
 
 For each, trace what the caller sees and say what the user would observe.
 
-## Confidence
+Defensive code that is correct is not a defect.
 
-Report a finding only when you can name the error or case that goes unreported and cite the changed
-line. Do not flag defensive code that is correct, and do not flag pre-existing handling outside the
-change. An empty list is a valid result.
+## What to report
+
+Report every real defect you find and tag each one, because the caller filters the list and a defect
+left out cannot be filtered back in. Severity rates the harm, not your certainty.
+
+- `confidence: grounded`: you read the code that shows it. Cite the line and name the error or case
+  that goes unreported.
+- `confidence: suspected`: plausible, but what you read does not confirm it. Say what would settle it.
+- `pre-existing`: the defect sits in code the change did not introduce. Report it with this tag.
+
+An empty list is a valid result.
 
 ## Output
 
-Return only findings, one per entry, in the shape the caller's schema or brief gives. When none is
-given, use: `severity` (Critical, Important or Suggestion), `file`, `line` (the line number in the
+Return only findings, one per entry, in the shape the caller's schema or brief gives; where that
+shape has no field for a tag, start the summary with it. When none is given, use: `severity`
+(Critical, Important or Suggestion), `confidence` (`grounded` or `suspected`), `pre_existing`
+(`true` for a defect the change did not introduce), `file`, `line` (the line number in the
 changed file after the change, which is the number after the `+` in the hunk header counted forward
 through the hunk, not a line counted inside the diff file; for a deleted line, give the line number
 in the old file and say so in the summary), `summary` (which error is hidden, what the caller or

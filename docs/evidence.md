@@ -796,3 +796,31 @@ cases, kept here when the file was cut to its rules:
 - **N rules × M constructs.** A guard whose rules were written per command went through three review
   rounds finding 5, 5 and 4 real bypasses, each after the first the same displacement shape, and came
   back clean of that class once a matrix replaced the case list.
+
+### Reviewers report every defect, tagged; the caller filters
+
+Owner decision, 2026-12-16 (`cla.io/decisions/prompt-diet-2026-12-16.md`, item
+`reviewer-agents-recall`). The five diff reviewers (`code-reviewer`, `silent-failure-hunter`,
+`comment-analyzer`, `pr-test-analyzer`, `type-design-analyzer`) were written precision-first: report
+a finding only when it can be grounded, say nothing about a plausible defect ("worse than a miss"),
+skip pre-existing problems, and in `comment-analyzer` "Critical is reserved", with most findings
+pushed down to Important or Suggestion. Anthropic's prompting guidance for its newest models says
+that telling a reviewer to report only high-severity or high-confidence findings makes it
+under-report, and that the better shape is to let it report and filter downstream. So each reviewer
+now reports every real defect it finds, each citing its line and tagged `confidence: grounded` (it
+read the code that shows it) or `confidence: suspected` (plausible, not confirmed), plus
+`pre-existing` for a problem the change did not introduce. The filter is stated once, in
+`_shared/references/blocking-findings.md`, "Grounded, suspected and pre-existing": only a grounded
+finding the change introduced can block a merge or count as blocking in a fix round; the rest go to
+the report or `TODO.md`. Two rules keep the protected areas whole. A suspected finding that names a
+protected area is read against the code it cites before it leaves, and blocks when confirmed. A
+finding with no tag counts as grounded, because a protected-area change is reviewed by the
+`pr-review-toolkit` agents, which do not use these tags, and dropping their findings as unconfirmed
+would open exactly the gap the filter guards. The before/after comparison on real PR diffs is the
+owner gate on this item and is recorded in its PR.
+
+The same item calmed `doc-sweeper` and `fact-gatherer`, whose contracts were written in capitals
+("MUST", "worthless", "this is your entire value"), and gave each rule its reason instead. The
+zero-files rule in `doc-sweeper` keeps its origin here: a sweep once reported zero hits over a
+surface it had not searched, because a supplied glob matched no file and was skipped in silence.
+That is why an unresolved path is named in the footer.

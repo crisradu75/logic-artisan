@@ -123,7 +123,7 @@ Before it opens the PR, make the risk call from the diff and put one line in the
 
 One pass, and a second only for a protected-area fix (step 4). Then:
 
-1. Filter, then triage. The reviewers report everything; keep only the findings that block a merge, as `${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/blocking-findings.md` defines them. Judge each yourself: lite-pr has one review pass and no filter agent. For each blocking finding, apply a fix via `Edit`/`Write`, or record a one-line deferred rationale if it's genuinely out of scope. After a fix that guards an input, grep the same file for every other place that reads that same input and fix those too: this widens the fix, it is not a re-check.
+1. Filter, then triage. The reviewers report everything; keep only the findings that block a merge, as `${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/blocking-findings.md` defines them (its "Grounded, suspected and pre-existing" says which reviewer tags can block). Judge each yourself: lite-pr has one review pass and no filter agent. For each blocking finding, apply a fix via `Edit`/`Write`, or record a one-line deferred rationale if it's genuinely out of scope. After a fix that guards an input, grep the same file for every other place that reads that same input and fix those too: this widens the fix, it is not a re-check.
 2. **Mutation gate (by hand, not an automated mutation batch; required before the commit in step 3).** When step 1 applied a fix of a blocking finding or rewrote a guard hook (`blocking-findings.md`),
    read `${CLAUDE_PLUGIN_ROOT}/skills/lite-pr/references/mutation-gate.md` before staging and follow it in full; that fix
    commit does not ship without it.

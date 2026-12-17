@@ -60,7 +60,15 @@ def test_the_reference_holds_the_floor_the_default_list_and_the_blocking_cases()
     assert "It leaves something unbuildable or unproven." in text
     assert "`openspec validate --strict`" in text
     # A protected-area finding is never filtered out.
-    assert "A finding that names a protected area is never non-blocking." in text
+    assert "A grounded finding the change introduced that names a protected area is never non-blocking." in text
+    # The reviewer tags: only a grounded finding the change introduced can block, and an untagged
+    # one (a reviewer outside the plugin) is never dropped as unconfirmed.
+    tags = text.split("## Grounded, suspected and pre-existing", 1)[1].split("## What is protected", 1)[0]
+    assert "Only a **grounded** finding the change introduced that meets a condition above blocks a merge" in tags
+    assert "`confidence: suspected`: plausible, not confirmed. It is non-blocking" in tags
+    assert "`pre-existing` (`pre_existing: true`): a problem the change did not introduce. It is non-blocking" in tags
+    assert "**A finding with no confidence tag counts as grounded**" in tags
+    assert "One that names a protected area is checked first" in tags
     # The default list, used with no Stakes section.
     default = text.split("The default list", 1)[1].split("The floor", 1)[0]
     for area in ("money", "personal data", "accessibility", "the user's own files", "anything shipped to other repos"):

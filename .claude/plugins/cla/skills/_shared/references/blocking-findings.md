@@ -8,9 +8,18 @@ A review reports everything it finds. Only a **blocking** finding is fixed in th
 - **It is a real correctness bug in what the change ships.** That is wrong behaviour a user would see, a break in something shipped to other repos, a requirement that is false or unprovable, or a failure of `openspec validate --strict`.
 - **It leaves something unbuildable or unproven.** A requirement cannot be built as written, or a check or test cannot catch what it claims to catch (it cannot fail when it should).
 
-A finding that names a protected area is never non-blocking. Whoever applies the filter re-reads every non-blocking row that mentions one.
+A grounded finding the change introduced that names a protected area is never non-blocking. Whoever applies the filter re-reads every non-blocking row that mentions one.
 
-**A brief to an agent that reads no files carries this file's text**, pasted at dispatch time and never copied by hand into the brief: the three conditions, "What is protected", and the repo's Stakes section (or, with none, the line "no Stakes section: the default list applies"). It never says "nothing is protected".
+**A brief to an agent that reads no files carries this file's text**, pasted at dispatch time and never copied by hand into the brief: the three conditions, "Grounded, suspected and pre-existing", "What is protected", and the repo's Stakes section (or, with none, the line "no Stakes section: the default list applies"). It never says "nothing is protected".
+
+## Grounded, suspected and pre-existing
+
+The plugin's reviewers report every real defect they find, each tagged, and leave the filtering to the caller, because a reviewer told to report only what it is sure of reports less. Only a **grounded** finding the change introduced that meets a condition above blocks a merge or counts as blocking in a fix round.
+
+- `confidence: grounded`: the reviewer read the code that shows the defect. It can block.
+- `confidence: suspected`: plausible, not confirmed. It is non-blocking: it goes to the report or `TODO.md` with its tag. One that names a protected area is checked first: read the code it cites, and a defect you confirm there is grounded and blocks.
+- `pre-existing` (`pre_existing: true`): a problem the change did not introduce. It is non-blocking, because fixing it is a separate change; it goes to the report or `TODO.md` with its tag.
+- **A finding with no confidence tag counts as grounded**, such as one from a `pr-review-toolkit` reviewer or a rubric agent, because dropping an untagged finding would let a real defect through.
 
 ## What is protected
 

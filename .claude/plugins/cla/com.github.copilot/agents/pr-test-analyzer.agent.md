@@ -33,15 +33,24 @@ Rank by what a regression would cost: data loss, security and silent wrong resul
 coverage for its own sake, trivial accessors, and a test that repeats coverage an existing test
 already gives.
 
-## Confidence
+## What to report
 
-Report a finding only when you can name the regression that would go uncaught and say where you
-searched for a test that catches it. An empty list is a valid result.
+Report every real gap you find and tag each one, because the caller filters the list and a gap left
+out cannot be filtered back in. Severity rates the harm, not your certainty.
+
+- `confidence: grounded`: you read the code that shows it. Name the regression that would go
+  uncaught and say where you searched for a test that catches it.
+- `confidence: suspected`: plausible, but what you read does not confirm it. Say what would settle it.
+- `pre-existing`: the gap sits in code the change did not introduce. Report it with this tag.
+
+An empty list is a valid result.
 
 ## Output
 
-Return only findings, one per entry, in the shape the caller's schema or brief gives. When none is
-given, use: `severity` (Critical, Important or Suggestion), `file`, `line` (the line number in the
+Return only findings, one per entry, in the shape the caller's schema or brief gives; where that
+shape has no field for a tag, start the summary with it. When none is given, use: `severity`
+(Critical, Important or Suggestion), `confidence` (`grounded` or `suspected`), `pre_existing`
+(`true` for a gap the change did not introduce), `file`, `line` (the line number in the
 changed file after the change, which is the number after the `+` in the hunk header counted forward
 through the hunk, not a line counted inside the diff file), `summary` (the untested or weakly tested
 behaviour, the regression it lets through, and the test to add). No preamble.

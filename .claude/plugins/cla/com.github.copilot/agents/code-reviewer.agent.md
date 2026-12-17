@@ -35,19 +35,26 @@ empty findings list in its place: that says you read the change and found it cle
 - Significant duplication, missing error handling on a path that matters, and new behaviour with no
   test.
 
-Skip style preferences (what a formatter or linter would settle) and pre-existing problems outside
-the change.
+Skip style preferences (what a formatter or linter would settle).
 
-## Confidence
+## What to report
 
-Report a finding only when you can cite the changed line and name the contradiction or failure it
-causes. A plausible-looking defect you cannot ground in the diff or the source is worse than a miss:
-say nothing about it. Do not pad: an empty list is a valid result.
+Report every real defect you find and tag each one, because the caller filters the list and a defect
+left out cannot be filtered back in. Severity rates the harm, not your certainty.
+
+- `confidence: grounded`: you read the code that shows it. Cite the line and name the contradiction
+  or failure it causes.
+- `confidence: suspected`: plausible, but what you read does not confirm it. Say what would settle it.
+- `pre-existing`: the defect sits in code the change did not introduce. Report it with this tag.
+
+An empty list is a valid result.
 
 ## Output
 
-Return only findings, one per entry, in the shape the caller's schema or brief gives. When none is
-given, use: `severity` (Critical, Important or Suggestion), `file`, `line` (the line number in the
+Return only findings, one per entry, in the shape the caller's schema or brief gives; where that
+shape has no field for a tag, start the summary with it. When none is given, use: `severity`
+(Critical, Important or Suggestion), `confidence` (`grounded` or `suspected`), `pre_existing`
+(`true` for a defect the change did not introduce), `file`, `line` (the line number in the
 changed file after the change, which is the number after the `+` in the hunk header counted forward
 through the hunk, not a line counted inside the diff file; for a deleted line, give the line number
 in the old file and say so in the summary), `summary` (what is wrong and why, in one or two

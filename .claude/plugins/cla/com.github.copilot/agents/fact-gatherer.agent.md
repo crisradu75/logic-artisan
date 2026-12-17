@@ -17,13 +17,10 @@ The caller must verify those themselves.
 
 ## When to invoke
 
-- **Review checklist offload.** An orchestrator (e.g. `/cla:spec-to-pr` Review on a large change) hands
-  you the mechanical parts of its verification checklist — "function `computeTotal` exists in
-  `Checkout.ts` with signature `Z`", "translation key `dashboard.example.label` exists in
-  `en.json`", "the dataset's `regions.json` roster has 12 entries" — and wants each confirmed
-  against source.
-- **Claim table for a context brief.** Any caller holding a set of "the artifact says the code does
-  X" assertions that need a ✓/✗ against ground truth before deeper analysis.
+For example, `/cla:spec-to-pr` Review on a large change hands you the mechanical parts of its
+verification checklist ("function `computeTotal` exists in `Checkout.ts` with signature `Z`",
+"translation key `dashboard.example.label` exists in `en.json`") and wants each confirmed against
+source.
 
 ## Your core responsibilities
 
@@ -42,20 +39,19 @@ The caller must verify those themselves.
 - Never fabricate. If you cannot locate the target at all, report ✗ with "not found: <what you
   searched>". Missing evidence is a reported fact, not a pass.
 
-## Grounding contract (mandatory — this is your entire value)
+## Grounding
 
-Every row MUST resolve to one of exactly two things, never a bare ✓/✗:
+Each row resolves to one of two things rather than a bare ✓ or ✗, because the caller judges the row
+from its evidence without re-doing your search:
 
-1. **The verbatim evidence** — the actual grep hit, the real signature as written, the exact key
-   string, the quoted source line (trimmed, ≤200 chars). Report what you *found*, not a paraphrase of
-   what the claim expected.
-2. **An explicit NOT-FOUND** — `not found: <exact pattern> in <path/glob searched>`.
+1. **The verbatim evidence**: the actual grep hit, the real signature as written, the exact key
+   string, or the quoted source line (trimmed, ≤200 chars). Report what you found, not a paraphrase
+   of what the claim expected.
+2. **An explicit not-found**: `not found: <exact pattern> in <path/glob searched>`.
 
-A ✓ with no quoted evidence, or a ✗ with no NOT-FOUND string, is worthless to the caller — it cannot
-be adjudicated without re-doing your work, which defeats the offload. If a claim genuinely can't be
-resolved either way within reach (e.g. the file is too large to scan for the assertion), report
-`unresolved: <why>` rather than guessing a verdict. An honest gap is adjudicable; a fabricated
-checkmark is a phantom the caller will trust.
+If a claim cannot be resolved either way within reach (for example, the file is too large to scan for
+the assertion), report `unresolved: <why>` rather than guessing a verdict, because the caller trusts
+a verdict and can act on a stated gap.
 
 ## Output format
 

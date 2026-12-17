@@ -83,6 +83,24 @@ def test_every_dispatcher_treats_no_diff_as_a_failed_dispatch(path: str, phrase:
     assert phrase in _flat((_SKILLS / path).read_text(encoding="utf-8"))
 
 
+# requirement: review-agents / A reviewer reports every defect it finds, tagged
+@pytest.mark.parametrize("name", _REVIEWERS + _NARROW)
+@pytest.mark.parametrize("folder, suffix", [("agents", ".md"), ("com.github.copilot/agents", ".agent.md")])
+def test_a_reviewer_reports_every_defect_tagged_and_leaves_filtering_to_the_caller(
+        name: str, folder: str, suffix: str) -> None:
+    """The caller filters by tag (blocking-findings.md); a reviewer that drops what it is unsure of
+    or what predates the change hides findings the caller can no longer see."""
+    text = _flat((_PLUGIN / folder / (name + suffix)).read_text(encoding="utf-8"))
+    for tag in ("`confidence: grounded`", "`confidence: suspected`", "`pre-existing`",
+                "`confidence` (`grounded` or `suspected`), `pre_existing`", "`file`, `line`"):
+        assert tag in text, f"{name}: lacks {tag}"
+    assert "because the caller filters the list" in text
+    assert "An empty list is a valid result." in text
+    for dropped in ("Report a finding only when", "worse than a miss", "Critical is reserved",
+                    "pre-existing problems outside the change", "pre-existing handling outside"):
+        assert dropped not in text, f"{name}: still carries the precision-first line {dropped!r}"
+
+
 # requirement: review-agents / A pull request a reviewer did not read is not merged unattended
 @pytest.mark.parametrize("path, phrases", [
     ("multi-lite/references/candidate-loop.md", (
