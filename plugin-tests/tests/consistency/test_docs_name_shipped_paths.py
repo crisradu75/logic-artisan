@@ -173,14 +173,14 @@ _MIN_PATHS_PER_DOC = {
 # whose block stops parsing simply vanished from the old aggregate — the shipped
 # README's diagram could go unguarded with the suite green, because the other two
 # still cleared a combined floor of 12. Measured at 6 / 8 / 7 (plugin README,
-# README, DEVELOPER-GUIDE) by the command above.
+# README, DEVELOPER-GUIDE) by the command above. The root `README.md` is absent too:
+# it links to DEVELOPER-GUIDE's layout tree instead of repeating it.
 #
 # `CLAUDE.md` is absent on purpose: its diagram moved to DEVELOPER-GUIDE §11
 # with the rest of its reference material (change `claude-md-rules-only`). If a
 # diagram is ever written there again, the naming check below still reads it.
 _DIAGRAM_FLOORS = {
     "plugin README.md": 4,
-    "README.md": 5,
     "DEVELOPER-GUIDE.md": 5,
 }
 

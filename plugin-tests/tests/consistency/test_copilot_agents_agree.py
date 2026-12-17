@@ -223,8 +223,10 @@ def test_the_install_docs_distinguish_copilot_guard_support_and_limits():
     # and documents model inheritance.
     readme = " ".join((repo / "README.md").read_text(encoding="utf-8").split())
     assert "cla:doc-sweeper" in readme and "cla:fact-gatherer" in readme
-    assert "inherit the Copilot CLI session model" in readme
-    assert "timeoutSec: 1" in readme and "COPILOT_TIMEOUT_PROBE" in readme
+    # The live-validation record (and the timeout probe command) moved to docs/history.md.
+    history = " ".join((repo / "docs" / "history.md").read_text(encoding="utf-8").split())
+    assert "inherit the Copilot CLI session model" in history
+    assert "timeoutSec: 1" in history and "COPILOT_TIMEOUT_PROBE" in history
 
 
 # requirement: copilot-cli / Documenting Copilot CLI validation status

@@ -132,7 +132,7 @@ them in one Python process each; `warn-wholesale-rewrite` runs on its own after 
 | **Block**: the call does not run | `block-cd-in-bash` | a `cd`, which persists and breaks later calls (the working directory is already the repo root). A subagent's Bash `cd` into a directory below (relative, no `..`) is allowed, since it does not persist, unless the same command runs git or a delete, or agent teams are enabled |
 | | `block-unsafe-recursive-delete` | a recursive, forced delete (`rm -rf`, `Remove-Item -Recurse -Force`) whose target is itself a symlink or junction, which would delete the real files behind it |
 | | `block-dishonest-commit` | a `git commit` whose message has a `Measured-by: none` trailer, or `--allow-empty` with a review-round subject (any other `--allow-empty` warns) |
-| | `block-worktree-path-escape` | a write that escapes the worktree boundary |
+| | `block-worktree-path-escape` | a Write or Edit outside the current worktree |
 | | `guard-bash-text` | three checks on a Bash or PowerShell command's text: it **blocks** a plugin-root path the shell would expand, **asks** before a write that lands outside the checkout, and **warns** on a multi-line commit message or PR body (details below the table) |
 | **Ask**: a permission prompt | `ask-destructive-git` | force-push, `reset --hard`, branch force-delete, PR merges, and other git commands that would destroy uncommitted work or rewrite pushed history (the full list is below the table) |
 | | `ask-plugin-cache-edit` | an Edit or Write inside an installed plugin copy, which the next update would discard (details below the table) |
@@ -200,7 +200,7 @@ target branch evades it. It refuses the remote's own default branch as well as `
 the emergency overrides `ALLOW_PUSH_TO_MAIN=1` and `ALLOW_TAG_REWRITE=1` each lift one refusal;
 `ask-destructive-git` asks before each. A `git push --mirror` deletion is not reported to the
 hook, so `ask-destructive-git` asks before any mirror push. A plugin cannot write to `.git/hooks`, so **every clone installs it
-once. `<plugin>` is this plugin's installed directory, a version-keyed copy under
+once**. `<plugin>` is this plugin's installed directory, a version-keyed copy under
 `~/.claude/plugins/cache/`; `find ~/.claude/plugins/cache -path '*hooks/git/pre-push'` prints the hook's path in each installed version:
 
 ```bash
@@ -440,20 +440,18 @@ hint naming where.
 
 ### Copilot CLI hook caveats
 
-The Copilot CLI marketplace install, one skill and both helper agents were smoke-tested against
-`cla--v2.2.3` with Copilot CLI 1.0.105. The agents fell back to `auto` because their declared
-models were unavailable; the current source omits profile model IDs so Copilot inherits the
+The Copilot CLI install, one skill and both helper agents were smoke-tested against
+`cla--v2.2.3` with Copilot CLI 1.0.105; the profiles omit model IDs, so Copilot inherits the
 session model. Release `cla--v2.3.0` adds separate Copilot `PreToolUse`/`PostToolUse`
-guard wiring without changing Claude's hooks. Live checks covered allow, block, warning, and
-destructive-git confirmation. In autopilot, confirmation is denied because Copilot cannot prompt.
+guard wiring without changing Claude's hooks. In autopilot, confirmation is denied because Copilot
+cannot prompt.
 Copilot documents hook timeouts as fail-open. Every Copilot Edit or Write whose payload has no
 `file_path`, or no `new_string` (Edit) or `content` (Write), is denied, because the guards could
 not check it. Edit/Write behavior is adapter-tested but not
 live-tested. The adapter handles shell and file tools only, so `warn-agent-dispatch` and
 `warn-agent-reply-format` do not run under Copilot CLI; Windows PowerShell wiring is untested. A live
-Copilot CLI timeout probe confirmed the hook is killed at its timeout while the tool call proceeds;
-the exact probe command and result are in the repository README. Hook timeout is 30 seconds and
-fail-open, so it is not a guaranteed block. Direct pushes to `main` remain protected by the
+timeout probe confirmed the hook is killed at its timeout while the tool call proceeds. Hook
+timeout is 30 seconds and fail-open, so it is not a guaranteed block. Direct pushes to `main` remain protected by the
 separately installed Git `pre-push` hook. Skills that require Claude-only agent delegation,
 skill chaining, model routing, or permission settings are marked unsupported in their `SKILL.md`
 files. `autopilot` is marked degraded instead: it follows the ship skills' instructions inline, one

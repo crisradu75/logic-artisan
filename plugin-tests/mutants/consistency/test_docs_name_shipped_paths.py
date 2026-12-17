@@ -8,17 +8,16 @@ set against the shipped tree and passes — which is the same silent-clean-repor
 shape as the defect it exists for (issue #264: a consumer gate that resolved
 nothing and passed).
 
-**Twelve mutants, in the order they run.** 1-4 reproduce the original defect in
+**Eleven mutants, in the order they run.** 1-4 reproduce the original defect in
 every spelling it really has: prefixed in the shipped README's invocation block,
 **bare in a guarded doc's prose** — the spelling it actually shipped in — and in
 each of the two published-tree diagrams. 5-6 kill the two halves of the
-extraction. 7 and 12 attack the two narrowing rules, which fail in the opposite
+extraction. 7 and 11 attack the two narrowing rules, which fail in the opposite
 direction: a guard that reports paths nobody claimed is a guard someone loosens
 until it checks nothing. 8 is a retired single-segment entry named with a prefix,
 the case a stripped-token separator test silently dropped. 9 removes the
 tag-derived retired-name set, without which the bare spelling is invisible.
-10 makes one document's diagram stop parsing — the silent-drop shape a combined
-floor could not see. 11 collapses the tag-less branch of the stale-exemption
+10 collapses the tag-less branch of the stale-exemption
 message, whose remedy is the opposite of the ordinary one.
 
 **Two edits are deliberately NOT in this list, because neither can be killed in
@@ -30,7 +29,7 @@ finding":
     which is where it discriminates.
   * *Zeroing the non-vacuity floors.* The floors bind only when an extraction
     has already broken, so removing them changes nothing on a clean tree. What
-    they are worth is shown instead by 5-6 and 10, which are killed BY them.
+    they are worth is shown instead by 5-6, which are killed BY them.
   * *Merging the fenced blocks back into one stream* (review finding 4). The
     parser would then inherit "inside the published tree" across a fence
     boundary — but no document today has an indented-two-spaces block after a
@@ -59,7 +58,7 @@ is the whole guard FILE, so every mutant runs all of its tests — which would b
 problem if a mutant failed several of them, because the kill would no longer show
 which assertion did the work, and these comments' claims ("killed only by the
 per-document floor", "by the staleness assertion") would be unbacked. Each of the
-12 fails EXACTLY ONE test, so the file-level target costs nothing here and
+11 fails EXACTLY ONE test, so the file-level target costs nothing here and
 `mutate.py`'s `path::test_name` node-id form (see its TARGETS docstring) is not
 needed. That is a property of today's tests, not a structural guarantee: if a
 mutant ever starts failing two, narrow ITS target rather than reading the kill as
@@ -67,7 +66,7 @@ proof about a particular assertion. Re-derive it — apply each mutant and recor
 the failing ids — rather than trusting this paragraph.
 
 Run: python3 plugin-tests/mutate.py plugin-tests/mutants/consistency/test_docs_name_shipped_paths.py
--> all 12 killed.
+-> all 11 killed.
 """
 
 from pathlib import Path
@@ -77,7 +76,7 @@ PLUGIN = DEV.parent / ".claude" / "plugins" / "cla"
 
 GUARD = DEV / "tests" / "consistency" / "test_docs_name_shipped_paths.py"
 PLUGIN_README = PLUGIN / "README.md"
-ROOT_README = DEV.parent / "README.md"
+DEV_GUIDE = DEV.parent / "DEVELOPER-GUIDE.md"
 CLAUDE_MD = DEV.parent / "CLAUDE.md"
 
 # Scoped to the ONE guard file: a target red for any other reason reports every
@@ -132,10 +131,10 @@ MUTANTS = [
         # README specifically, because the first version of this guard read only
         # the plugin README's block and a review verified a retired entry could be
         # inserted here with both tests still green.
-        "the root README's published-tree diagram lists a directory that does not ship",
-        ROOT_README,
-        "  output-styles/               the project's writing convention",
-        "  conformance-checks/          portable guards for the fact/procedure split\n  output-styles/               the project's writing convention",
+        "the guide's published-tree diagram lists a directory that does not ship",
+        DEV_GUIDE,
+        "  output-styles/               the project's writing convention (opt-in)",
+        "  conformance-checks/          portable guards for the fact/procedure split\n  output-styles/               the project's writing convention (opt-in)",
         TARGETS,
     ),
     (
@@ -217,21 +216,6 @@ MUTANTS = [
         GUARD,
         "        for name in top | _retired_top_level_names()",
         "        for name in top",
-        TARGETS,
-    ),
-    (
-        # REVIEW FINDING 3, the silent-drop shape. Indent the root README's
-        # `.claude/plugins/cla/` marker line and its whole diagram stops parsing:
-        # the parser never enters the published half, so that document
-        # contributes zero entries. Under the old single combined floor it simply
-        # DISAPPEARED from the sum and the other two diagrams carried the total
-        # past it — a guarded document going unguarded with the suite green.
-        # Killed only by `_DIAGRAM_FLOORS` being a per-document map whose keys
-        # must all be present.
-        "the root README's tree diagram stops parsing and vanishes from the check",
-        ROOT_README,
-        ".claude/plugins/cla/           everything below here IS published, and nothing else is",
-        "  .claude/plugins/cla/         everything below here IS published, and nothing else is",
         TARGETS,
     ),
     (

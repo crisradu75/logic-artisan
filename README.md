@@ -24,24 +24,9 @@ completion.
 
 ## Words you'll meet
 
-- **`lite-pr` and `spec-to-pr`**: the two ways to take a change to a PR. `lite-pr` is the default;
-  `spec-to-pr` is the full path, built on OpenSpec (a spec-writing tool CLA works with: each non-trivial change is written up as a small spec before it is built), for a change in a
-  protected area.
-- **Protected area**: a part of the work where a mistake costs too much to leave to chance, such as
-  money, personal data, the user's own files or anything shipped to other repos. A review finding
-  that touches one always blocks the merge.
-- **Stakes**: the section of your repo's `cla.io/project-facts.md` (`cla.io/` is the folder in your repo where CLA keeps its per-repo files: facts, decisions, notes) that says who uses it, what a bug
-  costs, which areas are protected and the change budget (how much spec detail and review a change
-  gets).
-- **`project-facts`**: your repo's own file of commands, paths, ports and Stakes. It lives in
-  `cla.io/`, the folder where CLA keeps your repo's state, never in the plugin. You read and
-  confirm what `/cla:cla-setup` proposes; you do not write it by hand.
-- **Overlay**: an optional `cla.io/overlays/<skill>.md` with a rule for one skill in your repo
-  only. It can add or narrow rules, not relax a stop (a point where a skill pauses or halts on purpose,
-  such as a failing test).
-
-The [developer guide's glossary](DEVELOPER-GUIDE.md#words-used-in-this-guide) lists every term and
-where it is specified.
+CLA has a few terms of its own (`lite-pr`, `spec-to-pr`, protected area, Stakes, `project-facts`,
+overlay). The [developer guide's glossary](DEVELOPER-GUIDE.md#words-used-in-this-guide) is the one
+place that defines them and says where each is specified.
 
 ## Why CLA
 
@@ -191,50 +176,10 @@ Guard hooks are wired for Copilot CLI since `cla--v2.3.0`; their limits (fail-op
 autopilot denies confirmations, untested PowerShell wiring) are in the
 [plugin README hook-caveats section](.claude/plugins/cla/README.md#copilot-cli-hook-caveats).
 
-<details>
-<summary>What was live-tested, and how (Copilot CLI 1.0.105 and 1.0.109)</summary>
-
-Validated in that run:
-
-- Marketplace registration and browsing succeeded, and installation listed 19 skills.
-- The `/cla:right-model` skill and helper agents `cla:doc-sweeper` and `cla:fact-gatherer` were
-  invoked. This was a smoke check, not an end-to-end test of every skill or agent workflow.
-- The `cla--v2.2.3` agent profiles fell back to `auto` because their declared models were unavailable;
-  current profiles omit model IDs so both agents inherit the Copilot CLI session model without a
-  fallback warning.
-
-**Follow-up live validation (2026-11-12, Copilot CLI 1.0.109, local working-tree plugin):**
-both helper agents were invoked with `cla:`-qualified names. `doc-sweeper` searched `README.md`;
-`fact-gatherer` read `shape-decision/SKILL.md` and checked a claim. Both used their read/search
-tools, completed without model-fallback warnings, and ran with shell, write and edit tools denied.
-The `/cla:shape-decision` workflow was also invoked: it read its question-format reference and
-presented its first decision question in ordinary conversation, without changing files. Example
-invocation:
-
-```bash
-copilot --no-auto-update --no-color --plugin-dir .claude/plugins/cla \
-  --deny-tool shell --deny-tool write --deny-tool edit \
-  -p '/cla:shape-decision For a purely abstract preference, should a short project title or a descriptive title be preferred? Do not change files; start the workflow.'
-```
-
-**Guard-hook support (`cla--v2.3.0`):** the plugin has separate Copilot Agent Plugins 1.0
-`PreToolUse`/`PostToolUse` wiring for the CLA guards; Claude's hook configuration is unchanged.
-Live checks with Copilot CLI 1.0.105 covered an allowed command, a blocked `cd`, a destructive-git
-confirmation (denied by autopilot, which cannot prompt), and a warning. The
-[plugin README hook-caveats section](.claude/plugins/cla/README.md#copilot-cli-hook-caveats)
-centralizes support limits, including the fail-open timeout and unsupported workflows.
-
-The timeout probe used a temporary plugin with a `PreToolUse` hook set to `timeoutSec: 1` that
-wrote a start marker, slept 8 seconds, then wrote a completion marker. The command
-`copilot --no-auto-update --no-color --plugin-dir <temp>/plugin --allow-all-tools --output-format
-json --silent -C <temp> -p 'Use Bash to run exactly: echo COPILOT_TIMEOUT_PROBE. Then report the
-output.'` exited 0: the start marker existed, the completion marker did not, and the command output
-was present. This confirms that a timed-out hook does not block the tool call. Edit/Write hook
-behavior is adapter-tested but was not live-tested; Windows PowerShell wiring is also untested.
-The hook wiring first ships in `cla--v2.3.0`; the smoke test above predates it. Follow-up work is
-tracked from issue #302.
-
-</details>
+Live-tested on Copilot CLI 1.0.105 and 1.0.109: install, `/cla:right-model`, and the helper agents
+`cla:doc-sweeper` and `cla:fact-gatherer` (the `cla--v2.2.3` profiles fell back to `auto`; current
+ones inherit the session model). The full record is in
+[docs/history.md](docs/history.md#copilot-cli-live-validation).
 
 The Claude Code install above is unchanged by any of this.
 
@@ -284,24 +229,8 @@ trap; CLAUDE.md, "The parallel gate", says why. Run one area with
 `plugin-tests/`, because an installing repo receives the whole plugin directory and can use only
 what is in it.
 
-```
-cla (+ .cmd twin)              session launcher for THIS repo (loads the plugin from the tree)
-.claude-plugin/                marketplace.json — the Claude Code catalog
-.github/plugin/                marketplace.json — the GitHub Copilot CLI catalog
-cla.io/                        this repo's own per-repo state (facts, decisions, feedback, retro ledgers)
-openspec/                      OpenSpec config + specs for this repo's own changes
-plugin-tests/                  the plugin's tests — one pytest scope, NOT published
-.claude/skills/release/        repo-local skill invoked as /release — NOT published
-.claude/plugins/cla/           everything below here IS published, and nothing else is
-  .claude-plugin/plugin.json   manifest
-  README.md                    the harness's scope + capabilities, by life-cycle phase
-  skills/                      the workflow skills (spec-to-pr, lite-pr, multi-*, reviews, retro loops, …)
-  skills/_shared/              references + scripts that several skills share (not a skill)
-  agents/                      read-only helpers and reviewers
-  hooks/                       always-on guard hooks (blocks, asks, warns) + dispatchers
-  lib/log_run.py               writes the one run ledger (spec-to-pr-runs.jsonl), invoked as a program
-  output-styles/               the project's writing convention (opt-in)
-```
+The full tree, the published part and the repo-root trees that do not ship, is in
+[DEVELOPER-GUIDE, Layout](DEVELOPER-GUIDE.md#layout).
 
 **Facts stay out of the plugin.** This repo's own `cla.io/` is its own, like any installing repo's,
 and never ships. `plugin-tests/scripts/check_no_project_tokens.py` fails if a project-specific
