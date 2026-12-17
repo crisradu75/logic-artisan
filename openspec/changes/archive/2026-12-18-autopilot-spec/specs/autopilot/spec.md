@@ -1,0 +1,174 @@
+## ADDED Requirements
+
+### Requirement: Every foreseeable question is asked before any work
+
+`/cla:autopilot` SHALL ask, in one opening message before any item starts, every question it can foresee: the plan with each item's route and dependencies, each clarification or unconfirmed assumption with a recommended option, each permission or tool the run needs, and a yes or no for each irreversible or costly step other than a release or deploy; after that message it SHALL stop only when going on could destroy or corrupt work.
+
+#### Scenario: A plan that leaves a design choice open
+
+- **WHEN** a user runs `/cla:autopilot` on a plan whose items leave a design choice open
+- **THEN** the choice is asked, with a recommended option, in the opening message before any item starts
+
+#### Scenario: A question that comes up mid-run
+
+- **WHEN** an item raises a question after the opening message and going on cannot destroy or corrupt work
+- **THEN** the run does not stop for it and the question is listed in the end report
+
+### Requirement: Merging needs a yes for this run
+
+`/cla:autopilot` SHALL merge pull requests only after the user says yes to merging at the opening gate of that run, a yes that covers that run only, and SHALL show the opening gate even when the invocation asks for no questions.
+
+#### Scenario: An invocation that says not to ask
+
+- **WHEN** a user starts `/cla:autopilot` saying not to ask anything
+- **THEN** the opening gate still runs and asks for the merge yes before any item starts
+
+### Requirement: A choice nobody covered is settled without stopping
+
+`/cla:autopilot` SHALL settle a reversible choice the opening gate did not cover with its recommended option and record it, and SHALL skip, with the items that depend on it, any irreversible or costly step the user did not approve at the opening gate, asking about it at the end.
+
+#### Scenario: A reversible choice
+
+- **WHEN** an item meets a reversible choice nobody covered
+- **THEN** the recommended option is taken and the end report lists it as a decision taken without asking
+
+#### Scenario: An unapproved irreversible step
+
+- **WHEN** an item needs a step that deletes data, spends money or force-pushes, and the opening gate did not approve that exact step
+- **THEN** the item and its dependents are skipped and the step is asked about in the end report
+
+### Requirement: Each item takes the route its risk calls for
+
+`/cla:autopilot` SHALL send an item that touches a protected area or behaviour shipped to other repos through `/cla:spec-to-pr`, a trivial edit such as a typo, a doc line or a version string through a direct edit on a branch and pull request, its own or that of a related item that has not run yet, and every other item through `/cla:lite-pr`, unless the user states a route.
+
+#### Scenario: A change to a protected area
+
+- **WHEN** an item changes a protected area of the repo
+- **THEN** it runs through `/cla:spec-to-pr`
+
+#### Scenario: A typo
+
+- **WHEN** an item only fixes a typo
+- **THEN** it is made on a branch and opened as a pull request, never pushed straight to the default branch
+
+#### Scenario: A route the user states
+
+- **WHEN** the user names a route for an item
+- **THEN** that route is used whatever the item touches
+
+### Requirement: A pull request with an open blocking finding or an unfinished review is never merged
+
+`/cla:autopilot` SHALL leave open, with its reason, every pull request whose review left a blocking finding unfixed, or which a reviewer that it or a sub-skill dispatched did not review, and SHALL review once before merging any pull request that no sub-skill reviewed.
+
+#### Scenario: A blocking finding still open after the fix rounds
+
+- **WHEN** a pull request's review leaves a blocking finding that its fix rounds did not fix
+- **THEN** the pull request stays open with the finding as its reason
+
+#### Scenario: A reviewer that did not review
+
+- **WHEN** a dispatched reviewer still returns without reviewing the diff after its retry, or does not return
+- **THEN** the pull request counts as unreviewed and stays open
+
+#### Scenario: A direct edit
+
+- **WHEN** a trivial edit's pull request was opened by `/cla:autopilot` itself
+- **THEN** it gets one review pass before it can merge
+
+### Requirement: A pull request that changes source merges only on a passing test gate
+
+`/cla:autopilot` SHALL never merge a pull request that changes source unless the test gate its diff calls for passed on the exact commit being merged with no uncommitted changes; a gate that is red, or that could not run because the repo names no test command, is not a pass.
+
+#### Scenario: A red gate
+
+- **WHEN** the test gate fails on a pull request's head
+- **THEN** the pull request is not merged
+
+#### Scenario: No test command for a source change
+
+- **WHEN** a pull request changes source and the repo names no test command
+- **THEN** it is left open as having no test gate, never merged as if it passed
+
+#### Scenario: A protected area
+
+- **WHEN** a pull request changes source in a protected area and the repo names its test commands
+- **THEN** its gate is a full test run, not only the tests that read the changed files
+
+### Requirement: A moved head is never merged
+
+`/cla:autopilot` SHALL merge a pull request only at the head commit its review and test gate covered, and SHALL leave open, with its reason, one whose head has moved since then or cannot be checked against that commit.
+
+#### Scenario: A commit pushed after review
+
+- **WHEN** someone pushes to a pull request's branch after its review and test gate
+- **THEN** the pull request is left open as moved since review and is not merged
+
+### Requirement: Dependents of an unmerged item are skipped
+
+`/cla:autopilot` SHALL skip every item that depends on an item that did not merge, and every later item once an unmerged pull request changes shared environment state such as a migration, shared seed data or a provisioning step, or its changes could not be checked, and SHALL still run the items that need neither.
+
+#### Scenario: A failed item
+
+- **WHEN** one item's pull request is not merged
+- **THEN** the items that depend on it are skipped with a reason and the independent items still run
+
+#### Scenario: An unmerged migration the plan did not mention
+
+- **WHEN** a pull request left open adds a migration though the plan said it moved no shared state
+- **THEN** every later item is skipped
+
+### Requirement: The run never releases or deploys
+
+`/cla:autopilot` SHALL never release or deploy, even when the user approved it at the opening gate, and SHALL list each release or deploy the scope names as not done in its end report.
+
+#### Scenario: A scope that ends with a release
+
+- **WHEN** the scope's last step is publishing a release
+- **THEN** the opening gate says the release is excluded from the run, and the end report lists it as not done instead of reporting plain done
+
+#### Scenario: A deploy approved at the gate
+
+- **WHEN** the user says yes to a deploy at the opening gate
+- **THEN** the run still does not deploy and lists the deploy for the user
+
+### Requirement: A stopped run resumes from its run notes
+
+`/cla:autopilot` SHALL keep local run notes as it goes and, when started again on an unfinished scope, SHALL show the recorded answers and confirm them once, continue at the first unfinished item, and leave open every pull request whose head it cannot match to a recorded head.
+
+#### Scenario: A run resumed in a new session
+
+- **WHEN** a stopped run is started again in a new session with its notes present
+- **THEN** its recorded answers are confirmed once and work continues at the first unfinished item, without redoing merged ones
+
+#### Scenario: Commits pushed while the run was stopped
+
+- **WHEN** a pull request's head differs from the head its notes recorded
+- **THEN** the pull request is left open as moved since review
+
+#### Scenario: Lost run notes
+
+- **WHEN** the notes file is lost and open pull requests from the run are found on the host
+- **THEN** they are left open, because no recorded head shows what was reviewed
+
+### Requirement: The run cleans up only what it created
+
+`/cla:autopilot` SHALL remove at the end only the worktrees and branches it created whose pull requests merged, and SHALL leave those of open pull requests and everything it did not create.
+
+#### Scenario: One merged and one open pull request
+
+- **WHEN** a run ends with one of its pull requests merged and another left open
+- **THEN** only the merged one's worktree and branch are removed, and branches the run did not create are untouched
+
+### Requirement: The end report says what is done and what is not
+
+`/cla:autopilot` SHALL end with a report that first says done or not done, then lists each item as merged with its pull request or not merged with why, the result of a final full test run on the updated default branch, every decision taken without asking, deferred findings, left-over branches, and the open questions with irreversible steps first.
+
+#### Scenario: A red final run
+
+- **WHEN** the final full test run stays red after its follow-up fix
+- **THEN** the report opens by saying the run is not done
+
+#### Scenario: No test command
+
+- **WHEN** the repo names no test command
+- **THEN** the report says no final run happened, never that it passed

@@ -1,6 +1,6 @@
 ---
 name: multi-lite
-description: "Chain several /cla:lite-pr runs extracted from a decisions doc: one plan confirmation up front, then each candidate in dependency order, merged per the confirmed policy, and a failed one quarantined with its dependents. For long unattended runs."
+description: "Chain several /cla:lite-pr runs extracted from a decisions doc: one plan confirmation up front, then each candidate in dependency order, merged per the confirmed policy, and a failed one quarantined with its dependents. For long unattended runs. Triggers: /cla:multi-lite, 'run lite-pr on every change in this doc', 'work through these small fixes', 'chain the lite changes from my decisions doc'."
 argument-hint: "[decision-shaped-doc-path | (empty = most recent under cla.io/decisions/)]"
 # Opens and merges pull requests unattended, so it must never self-trigger on a
 # description match — only an explicit `/cla:multi-lite` starts it. Safe to set:

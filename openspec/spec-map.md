@@ -46,6 +46,7 @@ is linked from no workflow step here, or a link points at a spec that does not e
 1. Propose, run in dependency order and stop on a failure: [change-chains](specs/change-chains/spec.md)
 2. Run a batch of small changes without specs: [small-change-chains](specs/small-change-chains/spec.md)
 3. Keep chain run notes local: [run-ledgers](specs/run-ledgers/spec.md)
+4. Take a whole plan to merged, asking every question first and never releasing: [autopilot](specs/autopilot/spec.md)
 
 ### Keep specs and docs true
 
@@ -80,7 +81,7 @@ Each shipped skill and the specs that cover it.
 | Skill | Specs |
 |---|---|
 | `/cla:annotate` | [annotate](specs/annotate/spec.md) |
-| `/cla:autopilot` | none |
+| `/cla:autopilot` | [autopilot](specs/autopilot/spec.md) |
 | `/cla:checkpoint` | [session-records](specs/session-records/spec.md) |
 | `/cla:cla-setup` | [cla-setup](specs/cla-setup/spec.md), [repo-context](specs/repo-context/spec.md), [spec-map](specs/spec-map/spec.md) |
 | `/cla:codify-learnings` | [session-learnings](specs/session-learnings/spec.md), [instruction-files](specs/instruction-files/spec.md), [run-ledgers](specs/run-ledgers/spec.md) |

@@ -12,6 +12,7 @@ def _flat() -> str:
     return " ".join(_SKILL.read_text(encoding="utf-8").split())
 
 
+# requirement: autopilot / The run never releases or deploys
 def test_a_release_or_deploy_is_never_run_and_never_silent():
     text = _flat()
     assert ("This run never releases or deploys, even with an opening-gate approval, because nobody is "

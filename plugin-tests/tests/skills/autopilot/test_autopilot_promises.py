@@ -1,0 +1,194 @@
+"""What `/cla:autopilot` promises, pinned to the shipped sentences that make each promise.
+
+The skill is prose a model follows, so each promise lives in a sentence of its SKILL.md (or of the
+shared merge steps it follows "as written"). Each test below fails when that sentence is dropped or
+weakened. The `autopilot` spec states the same promises at outcome level.
+"""
+
+from __future__ import annotations
+
+import re
+from pathlib import Path
+
+_SKILLS = Path(__file__).resolve().parents[4] / ".claude" / "plugins" / "cla" / "skills"
+_SKILL = _SKILLS / "autopilot" / "SKILL.md"
+_CHAIN_MERGE = _SKILLS / "_shared" / "references" / "chain-merge.md"
+
+
+def _flat(path: Path) -> str:
+    return " ".join(path.read_text(encoding="utf-8").split())
+
+
+def _section(title_start: str) -> str:
+    """The flattened body of the `## ` section whose title starts with `title_start`."""
+    text = _SKILL.read_text(encoding="utf-8")
+    parts = re.split(r"^## ", text, flags=re.MULTILINE)
+    found = [p for p in parts if p.startswith(title_start)]
+    assert len(found) == 1, f"expected one section starting {title_start!r}, found {len(found)}"
+    return " ".join(found[0].split())
+
+
+def _assert_all(text: str, phrases: list[str]) -> None:
+    missing = [p for p in phrases if p not in text]
+    assert not missing, f"autopilot no longer states: {missing}"
+
+
+# requirement: autopilot / Every foreseeable question is asked before any work
+def test_every_foreseeable_question_is_asked_at_the_opening_gate():
+    _assert_all(_flat(_SKILL), [
+        "Every question that can be foreseen is asked at the opening gate, before any work.",
+        "After it, stop only when going on could destroy or corrupt work",
+        "Other questions are saved for the end report.",
+    ])
+    gate = _section("2. Opening gate")
+    _assert_all(gate, [
+        "ask in one plain-text message (the opening gate), all before the first item starts",
+        "Each item: id, route, `depends_on`",
+        "Every clarification, design choice and unconfirmed assumption an item depends on, each with a "
+        "recommended option.",
+        "Every permission, credential or missing tool the run will need.",
+        "Every irreversible or costly step the scope calls for, one yes or no each.",
+    ])
+    # The gate comes before the per-item loop, so no item can start ahead of it.
+    text = _SKILL.read_text(encoding="utf-8")
+    assert text.index("## 2. Opening gate") < text.index("## 4. Each item")
+
+
+# requirement: autopilot / Merging needs a yes for this run
+def test_merging_needs_a_yes_that_covers_this_run_only():
+    gate = _section("2. Opening gate")
+    _assert_all(gate, [
+        "every pull request that passes validation is merged, protected areas included. This needs a yes, "
+        "and the yes covers this run only.",
+        "The gate runs even when the invocation says not to ask, because it is where merging is authorized.",
+    ])
+    # Only an explicit `/cla:autopilot` starts a run that merges.
+    frontmatter = _SKILL.read_text(encoding="utf-8").split("\n---", 1)[0]
+    assert "\ndisable-model-invocation: true" in frontmatter
+
+
+# requirement: autopilot / A choice nobody covered is settled without stopping
+def test_an_uncovered_choice_is_defaulted_if_reversible_and_skipped_if_not():
+    _assert_all(_flat(_SKILL), [
+        "when it is reversible, take the option you would recommend, write it under `## Decisions made`",
+        "When it is irreversible or costs money (deleting data, spending, a force push), skip that item and "
+        "its dependents and ask at the end, unless the user approved that exact action at the opening gate.",
+        "every decision taken without asking",
+    ])
+
+
+# requirement: autopilot / Each item takes the route its risk calls for
+def test_each_item_is_routed_by_what_it_touches():
+    rows = {}
+    for line in _SKILL.read_text(encoding="utf-8").splitlines():
+        m = re.match(r"^\| (.+?) \| `(spec-to-pr|lite-pr|direct)` \|$", line)
+        if m:
+            rows[m.group(2)] = m.group(1)
+    assert set(rows) == {"spec-to-pr", "lite-pr", "direct"}, rows
+    assert rows["spec-to-pr"].startswith("Touches a protected area")
+    assert rows["spec-to-pr"].endswith("or behaviour shipped to other repos")
+    assert rows["lite-pr"] == "Any other change"
+    assert rows["direct"] == "Trivial: a typo, a doc line, a version string"
+    _assert_all(_flat(_SKILL), [
+        "A route the user states wins.",
+        "A trivial edit never goes straight to `<base-branch>`.",
+        "`direct` → bundle trivial edits into one small branch and PR.",
+        "One may instead ride with a related item that has not run yet",
+    ])
+
+
+# requirement: autopilot / A pull request with an open blocking finding or an unfinished review is never merged
+def test_an_unfixed_blocking_finding_or_unresolved_review_is_never_merged():
+    _assert_all(_flat(_SKILL), [
+        "A PR no sub-skill reviewed (`direct`, or one this skill opened itself) first gets one review pass",
+        "Only a PR with `review: clean` goes on to merge; any other is left open",
+        "**A PR with an unfixed blocking finding is never merged, because this run merges unattended and "
+        "the defect would ship with nobody having accepted it:** it stays open, with the reason in its row, "
+        "and its dependents are skipped.",
+        "**A PR whose row says `review: unresolved` (a failed or missing reviewer) is never merged either, "
+        "because nobody reviewed it:**",
+        "A reviewer's `no diff reviewed` is a failed dispatch, not a review with no findings.",
+        "Where one still stands after the retry, or a dispatched reviewer did not return at all (a reviewer "
+        "shortfall), here or in a sub-skill's report, the PR was not reviewed, so write `review: unresolved`.",
+        "**Two fix rounds per item, at most**",
+    ])
+
+
+# requirement: autopilot / A pull request that changes source merges only on a passing test gate
+def test_a_merge_needs_a_green_gate_on_the_exact_head():
+    text = _flat(_SKILL)
+    _assert_all(text, [
+        "Run it on exactly `head_sha`, with the tree clean",
+        "Take the first line that matches the PR's whole diff:",
+        "A gate with nothing to run is not a pass.",
+        "| Changes source, and the repo names no test commands | nothing, and do not merge: "
+        "`full gate unavailable` |",
+        "| Touches a protected area | its own full run (smoke, then full) |",
+        "Red → do not merge.",
+        "the test gate below replaces its step 3. Every other check there applies as written.",
+    ])
+    # The protected-area row is matched before the targeted-tests row ("first line that matches").
+    assert text.index("| Touches a protected area |") < text.index("| Has targeted tests:")
+
+
+# requirement: autopilot / A moved head is never merged
+def test_a_moved_head_is_never_merged():
+    # autopilot merges through the shared merge steps, which hold the head checks.
+    _assert_all(_flat(_SKILL), [
+        "Merge it through \"Pre-merge checks\" to \"If `gh pr merge` exits non-zero\" in `chain-merge.md`",
+        "Record `branch`, `pr_number` and `head_sha` (\"Record the head\").",
+    ])
+    _assert_all(_flat(_CHAIN_MERGE), [
+        "`headRefOid` must equal `head_sha`; a different head means commits nobody tested or reviewed here, "
+        "so do not merge, and the reason is `head moved`.",
+        "The row records a `head_sha`. None → `head unverifiable (ledger lost)`.",
+        "--match-head-commit <head_sha>",
+    ])
+
+
+# requirement: autopilot / Dependents of an unmerged item are skipped
+def test_dependents_of_an_unmerged_item_are_skipped():
+    _assert_all(_flat(_SKILL), [
+        "## 4. Each item, one at a time, in dependency order",
+        "Skip it if anything it depends on did not merge, or if an unmerged change moves shared "
+        "environment state",
+        "**Before marking any PR not merged**, whatever the reason, check what it really changes",
+        "A migration, shared seed data or a provisioning script, or a failed command, means it moves shared "
+        "environment state whatever the plan said: every later item is skipped.",
+    ])
+
+
+# requirement: autopilot / A stopped run resumes from its run notes
+def test_a_stopped_run_resumes_from_its_run_notes():
+    _assert_all(_section("3. Run notes"), [
+        "Update the file as each thing happens, not at the end. It is local, ignored working state.",
+        "Before the opening gate, look for an unfinished notes file for this scope and reuse it.",
+        "A new session shows its recorded answers and asks once to confirm them",
+        "then picks up at the first unfinished item.",
+        "An item with a `pr_number` is checked with `chain_check.py resume` before anything else touches it",
+        "A lost notes file means PRs found on GitHub have no recorded head, so they are left open.",
+    ])
+    _assert_all(_flat(_CHAIN_MERGE), [
+        "**A resume never merges a moved head:** a PR whose head differs from its recorded `head_sha` is "
+        "left open as `head moved since review`",
+    ])
+
+
+# requirement: autopilot / The run cleans up only what it created
+def test_cleanup_removes_only_what_the_run_created_and_merged():
+    _assert_all(_section("5. Finish"), [
+        "Remove the worktrees and branches this run created and merged",
+        "Leave those of open PRs, and everything the run did not create.",
+    ])
+
+
+# requirement: autopilot / The end report says what is done and what is not
+def test_the_end_report_says_what_is_done_and_what_is_not():
+    _assert_all(_section("5. Finish"), [
+        "Run the full test gate once on the updated `<base-branch>`.",
+        "Still red → the run ends as **not done**, and the report says so first.",
+        "No test commands named → say that no final run happened; that is not green.",
+        "Report: done or not done; each item as merged (with its PR) or not merged (with why); the final "
+        "run's result; every decision taken without asking; deferred findings; left-over branches; and the "
+        "open questions, irreversible steps first.",
+    ])
