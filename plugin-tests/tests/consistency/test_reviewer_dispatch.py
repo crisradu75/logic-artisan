@@ -83,6 +83,42 @@ def test_every_dispatcher_treats_no_diff_as_a_failed_dispatch(path: str, phrase:
     assert phrase in _flat((_SKILLS / path).read_text(encoding="utf-8"))
 
 
+# requirement: review-agents / A reviewer reports every defect it finds, tagged
+@pytest.mark.parametrize("name", _REVIEWERS + _NARROW)
+@pytest.mark.parametrize("folder, suffix", [("agents", ".md"), ("com.github.copilot/agents", ".agent.md")])
+def test_a_reviewer_reports_every_defect_tagged_and_leaves_filtering_to_the_caller(
+        name: str, folder: str, suffix: str) -> None:
+    """The caller filters by tag (blocking-findings.md); a reviewer that drops what it is unsure of
+    or what predates the change hides findings the caller can no longer see."""
+    text = _flat((_PLUGIN / folder / (name + suffix)).read_text(encoding="utf-8"))
+    for tag in ("`confidence: grounded`", "`confidence: suspected`", "`pre-existing`",
+                "`confidence` (`grounded` or `suspected`), `pre_existing`", "`file`, `line`"):
+        assert tag in text, f"{name}: lacks {tag}"
+    assert "because the caller filters the list" in text
+    assert "An empty list is a valid result." in text
+    # Pre-existing is judged against the base revision, so a break the change causes in an untouched
+    # line still blocks.
+    assert "is present and reachable the same way on the base revision, without this change." in text
+    assert "One the change causes, exposes or makes worse, in any line, is not pre-existing." in text
+    # Grounded is a repeatable test, not a feeling.
+    # A weak test (present, but passing with the behaviour broken) is grounded too, not untaggable.
+    grounded = ("you searched the test folders and the test is absent, or you read it and name the "
+                "break it would still pass" if name == "pr-test-analyzer"
+                else "you cite the line and trace" if name != "comment-analyzer"
+                else "you quote the comment and cite the line of code you read")
+    assert grounded in text, f"{name}: lacks the grounded test {grounded!r}"
+    suspected = ("you could not read the source that would confirm or refute the claim"
+                 if name == "comment-analyzer" else "rests on code you did not read or on runtime")
+    assert suspected in text, f"{name}: lacks the suspected test {suspected!r}"
+    # A finding outside the diff has no line in the changed file.
+    assert "For a finding in a file the diff does not touch, leave `line` empty" in text
+    for dropped in ("Report a finding only when", "worse than a miss", "Critical is reserved",
+                    "pre-existing problems outside the change", "pre-existing handling outside",
+                    "the change did not introduce", "what you read does not confirm it",
+                    *(("a step of that trace",) if name == "comment-analyzer" else ())):
+        assert dropped not in text, f"{name}: still carries the dropped line {dropped!r}"
+
+
 # requirement: review-agents / A pull request a reviewer did not read is not merged unattended
 @pytest.mark.parametrize("path, phrases", [
     ("multi-lite/references/candidate-loop.md", (

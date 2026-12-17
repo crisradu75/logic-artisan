@@ -131,3 +131,22 @@ A review brief SHALL ask the reviewer to report a non-blocking style comment onl
 
 - **WHEN** a reviewer has a style comment it cannot attach a one-line fix to
 - **THEN** its brief tells it to leave the comment out
+
+### Requirement: A reviewer reports every defect it finds, tagged
+
+The plugin's pull-request reviewers SHALL report every real defect they find, each citing its file and line and tagged grounded or suspected, and pre-existing only when it is reachable the same way without the change, and only a grounded finding that is not pre-existing SHALL block a merge.
+
+#### Scenario: A defect the reviewer cannot confirm
+
+- **WHEN** a reviewer finds a plausible defect that the code it read does not confirm
+- **THEN** it reports the finding tagged suspected, and the finding blocks the merge only once the dispatching session confirms it in the code
+
+#### Scenario: A break the change causes in code it did not touch
+
+- **WHEN** a change breaks a caller in a file the change did not edit
+- **THEN** the reviewer does not tag that finding pre-existing, and it can block the merge
+
+#### Scenario: A finding with no tag
+
+- **WHEN** a reviewer outside the plugin returns a finding with no confidence tag
+- **THEN** the finding is judged as grounded

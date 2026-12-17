@@ -49,8 +49,8 @@ When there is ANY Deferred-Known-Issue, ANY rejected remedy still open, OR ANY S
 - [Important] <issue> — rationale: <one line>
 - ...
 
-**Suggestions** (low-priority PR-review residue, plus every finding the Stakes filter judged non-blocking; one line each):
-- [<original label: Critical, Important or Suggestion>] <issue>
+**Suggestions** (low-priority PR-review residue, plus every finding the Stakes filter judged non-blocking, suspected and pre-existing ones included; one line each, with its tags):
+- [<original label: Critical, Important or Suggestion>][ suspected][ pre-existing] <path:line> <issue>
 - ...
 ```
 

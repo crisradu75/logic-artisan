@@ -114,14 +114,17 @@ found on GitHub have no recorded head, so they are left open.
    docs-only diff, `code-reviewer` otherwise, dispatched as `lite-pr`'s Review phase says: `cla:`
    when the diff touches no protected area, `pr-review-toolkit:` when it does or you are unsure.
    Then, as steps 6 and 7 of `candidate-loop.md` do: count the blocking findings still open from
-   the reviewers' own reports (for `spec-to-pr`, its open and rejected-remedy findings too), record
-   them in `deferred` and under `## Deferred findings`, fix blocking findings only, each shown to
-   work, then run `chain_check.py fix-pushed` ("Record the head" in `chain-merge.md`). Minor
-   findings go to `TODO.md`. Write `review: clean` when no blocking finding is left open, else
-   `review: unresolved` with the reason; a resume depends on it. A reviewer's `no diff reviewed` is
-   a failed dispatch, not a review with no findings. Where one still stands after the retry, or a
-   dispatched reviewer did not return at all (a reviewer shortfall), here or in a sub-skill's
-   report, the PR was not reviewed, so write `review: unresolved`.
+   the reviewers' own reports (for `spec-to-pr`, its open and rejected-remedy findings too),
+   counting the verdicts after the orchestrator check in `blocking-findings.md`, so a suspected or
+   pre-existing row it relabelled blocking counts whatever tag the report carries; record them,
+   each relabel with what the check read, in `deferred` and under `## Deferred findings`, fix blocking findings only, each shown to
+   work, then run `chain_check.py fix-pushed` ("Record the head" in `chain-merge.md`). Every
+   non-blocking finding, at any severity and including suspected and pre-existing ones, goes to
+   `TODO.md`, one line with its severity and tags. Write `review: clean` when no blocking finding
+   is left open, else `review: unresolved` with the reason; a resume depends on it. A reviewer's
+   `no diff reviewed` is a failed dispatch, not a review with no findings. Where one still stands
+   after the retry, or a dispatched reviewer did not return at all (a reviewer shortfall), here or
+   in a sub-skill's report, the PR was not reviewed, so write `review: unresolved`.
 6. Only a PR with `review: clean` goes on to merge; any other is left open (see the never-merge
    rules below). Merge it through "Pre-merge checks" to "If `gh pr merge` exits non-zero" in `chain-merge.md`,
    with one exception: the test gate below replaces its step 3. Every other check there applies as

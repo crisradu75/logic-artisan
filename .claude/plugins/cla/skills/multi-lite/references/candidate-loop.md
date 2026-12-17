@@ -37,7 +37,7 @@ For each candidate in the confirmed order:
 
    **In the same write, record the deferred findings.** `/cla:lite-pr` keeps them only in context, so a resumed step 7 has nothing else to read them from.
 
-   **Count from the review agents' own reports, not from `/cla:lite-pr`'s summary.** `/cla:lite-pr` runs inline through `Skill`, so every finding its review agents returned is in this context. Its final report is not required to list them, so a finding it deferred can be absent from the summary entirely. Take each blocking finding the agents reported (`${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/blocking-findings.md`; the non-blocking ones `/cla:lite-pr` sent to `TODO.md` are not counted). It counts as settled only when both hold:
+   **Count from the review agents' own reports, not from `/cla:lite-pr`'s summary.** `/cla:lite-pr` runs inline through `Skill`, so every finding its review agents returned is in this context. Its final report is not required to list them, so a finding it deferred can be absent from the summary entirely. Take each blocking finding the agents reported (`${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/blocking-findings.md`; the non-blocking ones `/cla:lite-pr` sent to `TODO.md` are not counted). Count the verdicts after that file's orchestrator check, not the raw tags: a suspected or pre-existing row the check relabelled blocking counts as blocking, though the agent's report still carries its tag. It counts as settled only when both hold:
    - the combined fix diff (the first fix commit's parent to the PR head) contains a change that addresses it, which you can name by file and hunk, and
    - the report names no surviving mutant for that fix. A surviving mutant is a deliberately broken version of the fix that no test caught, so nobody has shown the fix works.
 
@@ -45,7 +45,7 @@ For each candidate in the confirmed order:
 
    **A review that did not happen has no count.** If a dispatched reviewer still replied `no diff reviewed` after its re-dispatch, or did not return at all (a reviewer shortfall), in either review pass, leave `deferred` empty whatever the other reviewers found, so step 7 writes `review: unresolved` and the PR is not merged.
 
-   Set `deferred` to that count (`0` when there are none). Copy each one verbatim — severity, file:line, the finding, and why it counts as deferred — under the ledger's `## Deferred findings` section, headed by this candidate's id. If the agents' reports are not in context (the context was compacted, or this is a resume), do not guess a count from the summary. Leave `deferred` empty, which step 7 treats as unresolved.
+   Set `deferred` to that count (`0` when there are none). Copy each one verbatim — severity, file:line, the finding, why it counts as deferred, and `relabelled blocking: <what the check read>` for a relabelled row, so a resume keeps the verdict — under the ledger's `## Deferred findings` section, headed by this candidate's id. If the agents' reports are not in context (the context was compacted, or this is a resume), do not guess a count from the summary. Leave `deferred` empty, which step 7 treats as unresolved.
 
    Every later step that needs to act on this PR (step 8's merge, a resume in step 2) keys off these recorded values.
 

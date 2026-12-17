@@ -36,15 +36,27 @@ transitions, a closed set of values), then check:
 Suggest the smallest change that closes the gap. A simpler type with fewer guarantees can be the
 right one; skip improvements whose complexity costs more than the bug they prevent.
 
-## Confidence
+## What to report
 
-Report a finding only when you can name the invalid value or state and the code path that reaches
-it. An empty list is a valid result.
+Report every real defect you find and tag each one, because the caller filters the list and a defect
+left out cannot be filtered back in. Severity rates the harm, not your certainty.
+
+- `confidence: grounded`: you cite the line and trace, through code you read, the path that
+  reaches the invalid value or state you name.
+- `confidence: suspected`: a step of that trace rests on code you did not read or on runtime
+  behaviour you assume. Say what would settle it.
+- `pre-existing`: the defect is present and reachable the same way on the base revision, without
+  this change. One the change causes, exposes or makes worse, in any line, is not pre-existing.
+
+An empty list is a valid result.
 
 ## Output
 
-Return only findings, one per entry, in the shape the caller's schema or brief gives. When none is
-given, use: `severity` (Critical, Important or Suggestion), `file`, `line` (the line number in the
+Return only findings, one per entry, in the shape the caller's schema or brief gives; where that
+shape has no field for a tag, start the summary with it. When none is given, use: `severity`
+(Critical, Important or Suggestion), `confidence` (`grounded` or `suspected`), `pre_existing`
+(`true` only for a pre-existing finding, as defined above), `file`, `line` (the line number in the
 changed file after the change, which is the number after the `+` in the hunk header counted forward
 through the hunk, not a line counted inside the diff file), `summary` (the invariant, how it can be
-broken, and the fix direction). No preamble.
+broken, and the fix direction). For a finding in a file the diff does not touch, leave `line` empty (`0` where the schema
+needs a number) and give `path:line` in the summary. No preamble.

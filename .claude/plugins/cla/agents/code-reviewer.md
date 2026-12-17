@@ -37,22 +37,32 @@ empty findings list in its place: that says you read the change and found it cle
 - Significant duplication, missing error handling on a path that matters, and new behaviour with no
   test.
 
-Skip style preferences (what a formatter or linter would settle) and pre-existing problems outside
-the change.
+Skip style preferences (what a formatter or linter would settle).
 
-## Confidence
+## What to report
 
-Report a finding only when you can cite the changed line and name the contradiction or failure it
-causes. A plausible-looking defect you cannot ground in the diff or the source is worse than a miss:
-say nothing about it. Do not pad: an empty list is a valid result.
+Report every real defect you find and tag each one, because the caller filters the list and a defect
+left out cannot be filtered back in. Severity rates the harm, not your certainty.
+
+- `confidence: grounded`: you cite the line and trace the failing input or path through code you
+  read, naming the contradiction or failure it causes.
+- `confidence: suspected`: a step of that trace rests on code you did not read or on runtime
+  behaviour you assume. Say what would settle it.
+- `pre-existing`: the defect is present and reachable the same way on the base revision, without
+  this change. One the change causes, exposes or makes worse, in any line, is not pre-existing.
+
+An empty list is a valid result.
 
 ## Output
 
-Return only findings, one per entry, in the shape the caller's schema or brief gives. When none is
-given, use: `severity` (Critical, Important or Suggestion), `file`, `line` (the line number in the
+Return only findings, one per entry, in the shape the caller's schema or brief gives; where that
+shape has no field for a tag, start the summary with it. When none is given, use: `severity`
+(Critical, Important or Suggestion), `confidence` (`grounded` or `suspected`), `pre_existing`
+(`true` only for a pre-existing finding, as defined above), `file`, `line` (the line number in the
 changed file after the change, which is the number after the `+` in the hunk header counted forward
 through the hunk, not a line counted inside the diff file; for a deleted line, give the line number
 in the old file and say so in the summary), `summary` (what is wrong and why, in one or two
 sentences, with the fix direction when it is clear). Critical means it ships a failure or loses
 data; Important means a real defect with a limited blast radius; Suggestion is a real but minor
-defect, not a style preference. No preamble.
+defect, not a style preference. For a finding in a file the diff does not touch, leave `line` empty (`0` where the schema
+needs a number) and give `path:line` in the summary. No preamble.
