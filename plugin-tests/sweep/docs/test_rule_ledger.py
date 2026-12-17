@@ -9,7 +9,10 @@ What it checks, and only this:
 - every non-blank line after the header is a `## <file>` heading or a
   `- <area> | <origin> | <summary>` entry, and no entry comes before the first heading;
 - the ledger holds at least `MIN_ENTRIES` entries, and every heading has at least one;
-- every heading is a relative path to a file inside `.claude/plugins/cla/`;
+- every heading is a relative path to a file inside `.claude/plugins/cla/`, spelled as the file is
+  named on disk (letter case, forward slashes), so a Windows run agrees with a Linux one;
+- no two headings name the same file once `.` and `..` segments are resolved, and no entry line
+  appears twice under one heading;
 - every area is one of the fixed protected areas, and every origin is non-empty.
 
 It does not scan the shipped text for `never`, `always` or `must`, and it does not match the summary
@@ -18,6 +21,7 @@ every protected rule has an entry is the owner's audit, not this test's.
 """
 from __future__ import annotations
 
+import posixpath
 from pathlib import Path, PurePosixPath
 
 import pytest
@@ -48,13 +52,16 @@ def parse_ledger(text: str) -> tuple[Sections, list[str]]:
     current: str | None = None
     for n, line in enumerate(text.splitlines(), 1):
         if line.startswith("## "):
-            current = line[3:].strip()
+            current = posixpath.normpath(line[3:].strip())
             if current in sections:
                 problems.append(f"line {n}: duplicate section {current}")
             sections.setdefault(current, [])
             continue
         if current is None:
-            if line.startswith("- ") and line.count(" | ") >= 2:
+            # Plain header bullets are allowed (the ledger's own header has them), so a header
+            # line counts as an entry when it has a ` | ` after a head with no markdown marks.
+            head = line.split(" | ", 1)[0]
+            if line.startswith("- ") and " | " in line and not set(head) & {"*", "`"}:
                 problems.append(f"line {n}: entry before the first `## ` heading: {line}")
             continue
         if not line.strip():
@@ -66,8 +73,11 @@ def parse_ledger(text: str) -> tuple[Sections, list[str]]:
         if len(parts) != 3 or not all(p.strip() for p in parts):
             problems.append(f"line {n}: not `- area | origin | summary`: {line}")
             continue
-        area, origin, summary = (p.strip() for p in parts)
-        sections[current].append((area, origin, summary))
+        entry = tuple(p.strip() for p in parts)
+        if entry in sections[current]:
+            problems.append(f"line {n}: duplicate entry under {current}: {line}")
+            continue
+        sections[current].append(entry)
     return sections, problems
 
 
@@ -78,6 +88,20 @@ def count_problems(sections: Sections, floor: int) -> list[str]:
         problems.append(f"{total} entries, fewer than the floor of {floor}")
     problems += [f"section {p} has no entries" for p, entries in sections.items() if not entries]
     return problems
+
+
+def _on_disk(root: Path, heading: str) -> bool:
+    """True when every segment of the heading, as written, matches a directory entry exactly.
+
+    `resolve()` rewrites case to the disk's on Windows and `is_file()` ignores it, so only the
+    heading's own text can be compared.
+    """
+    here = root
+    for part in heading.split("/"):
+        if part not in {c.name for c in here.iterdir()}:
+            return False
+        here = here / part
+    return True
 
 
 def heading_problems(sections: Sections, plugin_root: Path) -> list[str]:
@@ -92,17 +116,17 @@ def heading_problems(sections: Sections, plugin_root: Path) -> list[str]:
             problems.append(f"section {p!r} resolves outside the plugin root")
         elif not target.is_file():
             problems.append(f"section {p!r} is not a file under the plugin root")
+        elif "\\" in p or not _on_disk(root, posixpath.normpath(p)):
+            problems.append(f"section {p!r} is not spelled as the file is named on disk")
     return problems
 
 
 def entry_problems(sections: Sections) -> list[str]:
     problems = []
     for path, entries in sections.items():
-        for area, origin, summary in entries:
+        for area, _origin, summary in entries:
             if area not in PROTECTED:
                 problems.append(f"{path}: area {area!r} is not a protected area: {summary}")
-            if not origin:
-                problems.append(f"{path}: empty origin (write `none found`): {summary}")
     return problems
 
 
@@ -162,9 +186,27 @@ def test_the_parser_rejects_a_malformed_line(line):
     assert problems and not sections["a.md"]
 
 
+def test_a_dotted_heading_is_the_same_section_as_the_plain_one():
+    _, problems = parse_ledger("## skills/x/SKILL.md\n- security | #1 | a\n"
+                               "## skills/./x/SKILL.md\n- security | #1 | b\n")
+    assert any("duplicate section" in p for p in problems)
+
+
+def test_a_copied_entry_line_is_reported():
+    _, problems = parse_ledger("## a.md\n- security | #1 | a rule\n- security | #1 | a rule\n")
+    assert any("duplicate entry" in p for p in problems)
+    _, problems = parse_ledger("## a.md\n- security | #1 | a rule\n- security | #2 | a rule\n")
+    assert not problems
+
+
 def test_the_parser_rejects_an_entry_before_the_first_heading():
     _, problems = parse_ledger("# Rule ledger\n\nprose\n- security | #1 | a rule\n## a.md\n")
     assert problems
+
+
+def test_a_one_separator_entry_before_the_first_heading_is_reported():
+    _, problems = parse_ledger("# Rule ledger\n- security | #1\n## a.md\n- security | #1 | r\n")
+    assert any("before the first" in p for p in problems)
 
 
 def test_the_header_may_hold_prose_and_plain_bullets():
@@ -206,6 +248,16 @@ def test_a_real_file_heading_passes(plugin_root):
 ])
 def test_a_bad_heading_is_reported(plugin_root, heading):
     assert heading_problems({heading: []}, plugin_root)
+
+
+def test_a_heading_with_the_wrong_letter_case_is_reported(plugin_root):
+    # passes is_file() on a case-insensitive disk, so only an on-disk name compare catches it
+    assert heading_problems({"skills/X/SKILL.md": []}, plugin_root)
+    assert heading_problems({"skills/x/skill.md": []}, plugin_root)
+
+
+def test_a_heading_with_backslashes_is_reported(plugin_root):
+    assert heading_problems({"skills\\x\\SKILL.md": []}, plugin_root)
 
 
 def test_an_absolute_heading_is_reported(plugin_root):
