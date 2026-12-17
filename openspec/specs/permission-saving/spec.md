@@ -82,6 +82,11 @@ What the save-permissions skill writes to the project's local settings.
 - **WHEN** the new entries are one exact command and one path-scoped search rule
 - **THEN** neither is written, so no grant is saved partly without the user knowing
 
+#### Scenario: A rule for a whole compound command
+
+- **WHEN** a new command rule joins two commands with an unquoted `&&`
+- **THEN** nothing is written and the skill names one rule per command to use instead
+
 ### Requirement: Every save is checked against the saved file
 
 `/cla:save-permissions` SHALL, after every write, read the saved settings file back and confirm each new entry is in its allowlist, and SHALL report the write as failed, naming the missing entries, when one is not.
