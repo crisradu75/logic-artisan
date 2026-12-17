@@ -40,6 +40,7 @@ One skill's own procedure stays in that skill's `references/`, however long it i
 | `review-sweeps.md` | the doc-staleness sweeps and "Applying a round's fixes" (the rejected-alternatives check); `spec-to-pr` reads it in Review and `multi-spec`'s `review-gate.md` points at its fix-round rule |
 | `blocking-findings.md` | the one stakes filter (what blocks a merge, what goes to TODO.md) and what a protected-area fix buys (round 2, the by-hand mutation check); `spec-to-pr`, `lite-pr`, `review-change`, `multi-lite`, `multi-spec` and `autopilot` point at it |
 | `retiring-specs.md` | how to retire internal specs by folding their outcomes into product specs; `multi-spec` (authoring brief), `review-change` (checklist) and `spec-to-pr` (archive) all point at it |
+| `overlays.md` | what an optional `cla.io/overlays/<skill>.md` may add or narrow and what it may not relax; every skill that reads an overlay points at it |
 | `terminology-format.md` | the entry format for `cla.io/terminology.md`: `shape-decision` writes entries, `cla-setup` reconciles them |
 
 ## `scripts/`
