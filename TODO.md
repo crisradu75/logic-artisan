@@ -14,3 +14,7 @@ Leftover review suggestions. The inbox is emptied by regular sweep PRs.
 - [pre-existing, Suggestion] save-permissions SKILL.md step 3: "If there are none, say so and stop" comes before the dead-entry list, so with no new permissions the dead entries step 2 found are never shown.
 - [Suggestion] save-permissions SKILL.md: "split only at `) and Bash(`" can read as dropping the `)` and `Bash(` around each cut; say "split between `)` and ` and Bash(`".
 - [test-only, Suggestion] `test_save_permissions_spec.py`: `rsplit("; use ", 1)` would cut a suggestion whose quoted subcommand holds `; use `.
+
+## Deferred from the docs-cleanup PR review
+
+- [Suggestion] plugin-tests/tests/consistency/test_docs_name_shipped_paths.py:153-154: the comment still describes the root README's tree diagram and path floor; the README left `_DIAGRAM_FLOORS`, so reword it.
