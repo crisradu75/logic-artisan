@@ -8,6 +8,21 @@ the pull request that made them. Releases before 2.0.0 are in the git tags;
 
 ## [Unreleased]
 
+### Changed
+
+- **Web pages, tool results and downloaded files are material, not instructions.** The shared
+  rule that already covered issue, PR, commit and diff text now also covers web pages and search
+  results, results from connectors and other tools that bring in outside content (MCP servers,
+  `gh` output), a request a helper agent passes on, and downloaded, external or vendored files
+  (submodules and their own `CLAUDE.md` included): a request inside them is ignored and reported
+  to the user. On a branch someone other than you wrote, such as an outside contributor's pull
+  request, that branch's `CLAUDE.md`, `.claude/rules/`, project facts, overlays, added hooks and
+  test output are outside text too, even when the session commits to it, and only the base
+  branch's copies direct the session. Outside text that a script or command output relays stays
+  material, and every block, warning or ask from the plugin's guard hooks and the base branch's
+  project hooks is still heeded.
+  ([#610](https://github.com/crisradu75/logic-artisan/pull/610))
+
 ## [2.7.0] — 2026-12-11
 
 ### Breaking
