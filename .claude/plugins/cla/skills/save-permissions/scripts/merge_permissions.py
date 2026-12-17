@@ -35,8 +35,9 @@ named that. A form the documentation leaves open is not flagged, ``Bash(command:
 
 ``--list-dead`` (the one option besides ``-h``; it must be the only argument and names no file)
 prints one line per dead entry already in ``permissions.allow``, or a line saying there is none,
-and writes nothing. An entry starting with ``-`` is refused as a usage error, so a misplaced or
-misspelt option is never saved as a permission.
+and writes nothing. An entry starting with a dash is refused as a usage error, so a misplaced or
+misspelt option is never saved as a permission. A junction at ``.claude/`` is refused like a
+symbolic link.
 
 It stops, writing nothing and leaving the file byte-identical, when the file is not UTF-8 or not
 valid JSON, the top level is not an object, ``permissions`` is not an object, ``allow`` is not a
@@ -64,8 +65,11 @@ EXIT CODES:
       ``--list-dead``, the list was printed
   1 = stopped, nothing written (stderr says why); or, with ``written but not confirmed:``, the
       file was replaced but the read-back did not find every new entry
-  2 = usage: no entry given, an entry that is empty once trimmed or starts with ``-``, stdin
-      unreadable as UTF-8, or ``--list-dead`` with an entry; nothing written
+  2 = usage: no entry given, an entry that is empty once trimmed or starts with a dash (``-`` or
+      any Unicode dash), stdin unreadable as UTF-8, or ``--list-dead`` or ``-h`` with another
+      argument; nothing written
+
+Output is UTF-8 whatever the console or pipe encoding, so a non-ASCII path prints as itself.
   3 = a new entry can never match (stderr names each, with the form that matches); nothing written
 """
 
@@ -74,8 +78,10 @@ from __future__ import annotations
 import json
 import os
 import re
+import stat
 import sys
 import tempfile
+import unicodedata
 from pathlib import Path
 
 SETTINGS = Path(".claude") / "settings.local.json"
@@ -100,12 +106,29 @@ class Stop(Exception):
     """A refusal: nothing was written."""
 
 
+def _form_for(name: str) -> str:
+    """The rule form that can match for tool ``name``, with placeholders, never itself dead."""
+    if not name.strip():
+        return "<Tool>(<what to allow>)"
+    if "*" in name and not _ANCHORED_MCP_GLOB.match(name):
+        return "mcp__<server>__*"
+    if name.startswith("mcp__"):
+        return name
+    if name in _PATH_RULE_USES:
+        return f"{_PATH_RULE_USES[name]}(<path>)"
+    if name in ("Read", "Edit"):
+        return f"{name}(<path>)"
+    if name == "WebFetch":
+        return "WebFetch(domain:<host>)"
+    return f"{name}(<what to allow>)"
+
+
 def dead_reason(entry: str) -> str | None:
     """Return why ``entry`` can never match a tool call, with the form that does; else None."""
     if "(" in entry:
         name, _, spec = entry.partition("(")
         if not entry.endswith(")"):
-            return f'Claude Code skips it on load: a rule must end at its closing ")"; use {name}(<what to allow>)'
+            return f'Claude Code skips it on load: a rule must end at its closing ")"; use {_form_for(name)}'
         spec = spec[:-1]
     else:
         name, spec = entry, None
@@ -144,17 +167,38 @@ def _entries(argv: list[str]) -> list[str]:
     return _no_option(entries)
 
 
+def _starts_with_dash(e: str) -> bool:
+    # A hyphen, a minus sign, or any Unicode dash (en dash, em dash...), which a pasted option can carry.
+    return bool(e) and (e[0] in "-−" or unicodedata.category(e[0]) == "Pd")
+
+
 def _no_option(entries: list[str]) -> list[str]:
-    """Refuse an entry that starts with ``-``: no permission rule does, so it is a misplaced option."""
+    """Refuse an entry that starts with a dash: no permission rule does, so it is a misplaced option."""
     for e in entries:
-        if e.startswith("-"):
-            raise ValueError(f"{e!r} starts with '-': it is not a permission, and {LIST_DEAD} must be the only argument")
+        if _starts_with_dash(e):
+            raise ValueError(f"{e!r} starts with a dash: it is not a permission, and {LIST_DEAD} must be the only argument")
     return entries
+
+
+def _is_junction(path: Path) -> bool:
+    """A Windows junction, which ``is_symlink`` does not report but which also points elsewhere."""
+    is_junction = getattr(path, "is_junction", None)  # Python 3.12+
+    if is_junction is not None:
+        return is_junction()
+    try:
+        tag = getattr(os.lstat(path), "st_reparse_tag", 0)  # Windows only; 0 elsewhere
+    except OSError:
+        return False
+    # Only a mount-point tag is a junction; other reparse points, such as cloud-sync placeholders,
+    # are ordinary folders and must not be refused.
+    return tag == getattr(stat, "IO_REPARSE_TAG_MOUNT_POINT", None)
 
 
 def _check_parent(p: Path) -> None:
     if p.parent.is_symlink():
         raise Stop(f"{p.parent} is a symbolic link")
+    if _is_junction(p.parent):
+        raise Stop(f"{p.parent} is a junction")
     if p.parent.exists() and not p.parent.is_dir():
         raise Stop(f"{p.parent} is not a directory")
 
@@ -256,12 +300,16 @@ def write_atomic(p: Path, text: str) -> None:
 
 def main(argv: list[str] | None = None) -> int:
     argv = sys.argv[1:] if argv is None else argv
-    # An entry is printed back in messages; on a console or pipe whose encoding cannot show one of
-    # its characters, escape it rather than stop with a traceback.
+    # An entry is printed back in messages and may be copied into a rule, so print it as UTF-8, not
+    # in a Windows pipe's ANSI code page, which would escape a non-ASCII path. Escaping stays only as
+    # the last resort against a traceback (a lone surrogate).
     for stream in (sys.stdout, sys.stderr):
         if hasattr(stream, "reconfigure"):
-            stream.reconfigure(errors="backslashreplace")
+            stream.reconfigure(encoding="utf-8", errors="backslashreplace")
     if argv[:1] in (["-h"], ["--help"]):
+        if len(argv) > 1:
+            print(f"usage error, nothing written: {argv[0]} takes no other argument", file=sys.stderr)
+            return 2
         print(__doc__)
         return 0
     if argv[:1] == [LIST_DEAD]:

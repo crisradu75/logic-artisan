@@ -30,7 +30,8 @@ def _flat() -> str:
     return " ".join(_SKILL.read_text(encoding="utf-8").split())
 
 
-def _run(cwd: Path, entries: list[str], prelude: str = "", stdin: str | None = None) -> subprocess.CompletedProcess:
+def _run(cwd: Path, entries: list[str], prelude: str = "", stdin: str | None = None,
+         env: dict | None = None) -> subprocess.CompletedProcess:
     if prelude:
         code = prelude + f"import runpy, sys\nsys.argv = [{str(_SCRIPT)!r}, *{entries!r}]\nrunpy.run_path({str(_SCRIPT)!r}, run_name='__main__')\n"
         cmd = [sys.executable, "-c", code]
@@ -38,7 +39,7 @@ def _run(cwd: Path, entries: list[str], prelude: str = "", stdin: str | None = N
         cmd = [sys.executable, str(_SCRIPT), *entries]
     return subprocess.run(
         cmd, cwd=cwd, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30,
-        input=stdin if stdin is not None else "",
+        input=stdin if stdin is not None else "", env=env,
     )
 
 
@@ -371,7 +372,14 @@ _DEAD = {
     "mcp__*": "wildcard",
     "mcp__gi*__get": "wildcard",
     "Bash(ls) x": 'closing ")"',
-    "Bash(ls": 'closing ")"',
+    "Bash(ls": 'closing ")"; use Bash(<what to allow>)',
+    # A malformed rule's suggestion is routed by tool name, so it is never itself dead.
+    "mcp__s__t(x": "use mcp__s__t",
+    "Write(./x": "use Edit(<path>)",
+    "Glob(src": "use Read(<path>)",
+    "WebFetch(https://x": "use WebFetch(domain:<host>)",
+    "B*(x": "use mcp__<server>__*",
+    "(x": "use <Tool>(<what to allow>)",
     "Read(file_path:/x)": "use Read(<path>)",
     "Edit(file_path:/x)": "use Edit(<path>)",
     "Edit(path:./**)": "use Edit(<path>)",
@@ -389,10 +397,12 @@ _DEAD = {
 }
 
 # Live forms, and forms the docs leave open, which must never be flagged. `Bash(command:*)` is the
-# legacy prefix form for the `command` builtin on an allow list, not the ignored parameter form.
+# legacy trailing `:*` prefix form on an allow list, not the ignored parameter form. `Bash(command:rm *)`
+# is in neither list: the docs say it is ignored only as a deny or ask parameter rule, and say
+# nothing settled about it on an allow list.
 _LIVE = [
     "Bash", "Bash(*)", "Bash(ls *)", "Bash(cat:*)", "Bash(git commit -m \"fix (x)\")", "Bash(R=1; echo $R)",
-    "Bash(command:*)", "Bash(command:rm *)", "PowerShell(command:*)", "WebFetch( domain:example.com)",
+    "Bash(command:*)", "PowerShell(command:*)", "WebFetch( domain:example.com)",
     "PowerShell(Get-ChildItem *)", "Read", "Read(//c/x/**)", "Read(~/dir/**)", "Read(./Finance (2024)/**)",
     "Edit(./**)", "Edit(C:\\Users\\a\\**)", "Write", "Write(*)", "Glob", "Grep", "Grep(*)", "NotebookEdit",
     "mcp__s", "mcp__s__t", "mcp__s__get_*", "mcp__plugin_github_github__*", "WebFetch", "WebFetch(*)",
@@ -410,35 +420,92 @@ def test_dead_reason_flags_the_documented_dead_forms_and_no_live_one():
         assert reason and fragment in reason, (entry, reason)
     for entry in _LIVE:
         assert dead_reason(entry) is None, (entry, dead_reason(entry))
-    for entry in _DEAD:  # every reason names a form to use
-        assert "; use " in dead_reason(entry), (entry, dead_reason(entry))
+    # Every reason names a form to use, and every concrete form it names is itself live.
+    for entry in _DEAD:
+        reason = dead_reason(entry)
+        assert "; use " in reason, (entry, reason)
+        suggestion = reason.rsplit("; use ", 1)[1].split(", such as ")[0]
+        forms = [f for f in suggestion.split(" or ") if re.fullmatch(r"[^\s(]+(\(.*\))?", f)]
+        assert forms, (entry, reason)
+        for form in forms:
+            assert dead_reason(form) is None, (entry, form, dead_reason(form))
 
 
 # requirement: permission-saving / A permission that can never match is not saved
-def test_a_dead_entry_on_stdin_is_refused_and_a_non_ascii_one_is_named_not_a_traceback(tmp_path):
+def test_a_dead_entry_on_stdin_is_refused(tmp_path):
     path = _write_settings(tmp_path, '{"permissions": {"allow": ["Read"]}}')
     before = path.read_bytes()
     result = _run(tmp_path, [], stdin="  Grep(./**)  \n\nWebSearch\n")
     assert result.returncode == 3 and "Grep(./**) -- " in result.stderr, result.stderr
-    # A console or pipe encoding that cannot show an entry escapes it rather than crashing.
-    result = _run(tmp_path, ["Write(//c/日本/**)"], prelude="import sys\nsys.stderr.reconfigure(encoding='ascii')\n")
-    assert result.returncode == 3, result.stderr
-    assert "Traceback" not in result.stderr and "\\u65e5" in result.stderr, result.stderr
     assert path.read_bytes() == before
+
+
+# requirement: permission-saving / A permission that can never match is not saved
+def test_a_non_ascii_path_prints_as_itself_through_a_non_utf8_pipe(tmp_path):
+    # An escaped path copied into a rule would match nothing, so the script prints UTF-8 whatever
+    # the pipe's encoding; PYTHONIOENCODING stands in for a Windows pipe's ANSI code page.
+    env = {**os.environ, "PYTHONIOENCODING": "cp1252", "PYTHONUTF8": "0"}
+    _write_settings(tmp_path, json.dumps({"permissions": {"allow": ["Glob(//c/日本/**)"]}}))
+    result = _run(tmp_path, ["Write(//c/日本/**)"], env=env)
+    assert result.returncode == 3, result.stderr
+    assert "use Edit(//c/日本/**)" in result.stderr and "\\u65e5" not in result.stderr, result.stderr
+    result = _run(tmp_path, ["--list-dead"], env=env)
+    assert result.returncode == 0, result.stderr
+    assert "use Read(//c/日本/**)" in result.stdout and "\\u65e5" not in result.stdout, result.stdout
+
+
+# requirement: permission-saving / Saving keeps the rest of the settings file
+def test_help_with_another_argument_is_a_usage_error(tmp_path):
+    path = _write_settings(tmp_path, '{"permissions": {"allow": ["Read"]}}')
+    for argv in (["-h", "WebSearch"], ["--help", "--list-dead"]):
+        result = _run(tmp_path, argv)
+        assert result.returncode == 2 and "takes no other argument" in result.stderr, (argv, result.stderr)
+    assert _run(tmp_path, ["-h"]).returncode == 0
+    assert path.read_bytes() == b'{"permissions": {"allow": ["Read"]}}'
+
+
+# requirement: permission-saving / Saving keeps the rest of the settings file
+@pytest.mark.skipif(os.name != "nt", reason="a junction is a Windows folder link")
+def test_a_junction_at_the_claude_folder_is_refused(tmp_path):
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (outside / "settings.local.json").write_bytes(b'{"permissions": {"allow": ["Glob(./**)"]}}')
+    cwd = tmp_path / "project"
+    cwd.mkdir()
+    made = subprocess.run(["cmd", "/c", "mklink", "/J", str(cwd / ".claude"), str(outside)],
+                          capture_output=True, text=True, encoding="utf-8", errors="replace")
+    if made.returncode != 0:
+        pytest.skip(f"could not make a junction: {made.stderr.strip()}")
+    # The second prelude hides Path.is_junction (Python 3.12+) so the reparse-tag fallback runs.
+    no_is_junction = (
+        "import pathlib\n"
+        "for _cls in pathlib.Path.__mro__:\n"  # a base class may define it too (3.13: returns False)
+        "    if 'is_junction' in vars(_cls):\n"
+        "        delattr(_cls, 'is_junction')\n"
+        "assert not hasattr(pathlib.Path, 'is_junction')\n"
+    )
+    for argv, prelude in ((["WebSearch"], ""), (["--list-dead"], ""), (["WebSearch"], no_is_junction),
+                          (["--list-dead"], no_is_junction)):
+        result = _run(cwd, argv, prelude=prelude)
+        assert result.returncode == 1, (argv, result.stdout, result.stderr)
+        assert result.stderr.strip() == "stopped, nothing written: .claude is a junction", result.stderr
+    assert (outside / "settings.local.json").read_bytes() == b'{"permissions": {"allow": ["Glob(./**)"]}}'
+    assert sorted(p.name for p in outside.iterdir()) == ["settings.local.json"]
 
 
 # requirement: permission-saving / Saving keeps the rest of the settings file
 @pytest.mark.parametrize(
     "entries,stdin",
-    [(["WebSearch", "--list-dead"], None), (["--list-deads"], None), (["-x"], None), ([], "WebSearch\n--list-dead\n")],
-    ids=["list-dead-second", "misspelt", "short", "stdin"],
+    [(["WebSearch", "--list-dead"], None), (["--list-deads"], None), (["-x"], None), ([], "WebSearch\n--list-dead\n"),
+     (["—list-dead"], None), (["–x"], None), (["−x"], None)],
+    ids=["list-dead-second", "misspelt", "short", "stdin", "em-dash", "en-dash", "minus-sign"],
 )
 def test_an_option_shaped_entry_is_a_usage_error_never_saved(tmp_path, entries, stdin):
     path = _write_settings(tmp_path, '{"permissions": {"allow": ["Read"]}}')
     before = path.read_bytes()
     result = _run(tmp_path, entries, stdin=stdin)
     assert result.returncode == 2, result.stderr
-    assert "starts with '-'" in result.stderr and "nothing written" in result.stderr
+    assert "starts with a dash" in result.stderr and "nothing written" in result.stderr
     assert path.read_bytes() == before
 
 
