@@ -16,6 +16,7 @@ the pull request that made them. Releases before 2.0.0 are in the git tags;
   missing test gate or a moved head, dependents of an unmerged item skipped, no release or deploy,
   resume from run notes, cleanup of only what it created, and the end report. Behaviour is
   unchanged. `/cla:multi-lite`'s description also gains the `Triggers:` line `/cla:multi-pr`'s has.
+  ([#624](https://github.com/crisradu75/logic-artisan/pull/624))
 
 ### Changed
 
