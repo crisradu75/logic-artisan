@@ -9,13 +9,15 @@ Claude Code's docs settle.
 "A Bash rule matches the command text Claude writes, after Claude Code splits compound commands";
 "Compound commands": "The recognized command separators are `&&`, `||`, `;`, `|`, `|&`, `&`, and
 newlines. Every subcommand must be allowed". A split subcommand holds no unquoted separator, so a
-rule that needs one never matches. Why: the docs settle it, and Claude Code itself now saves one
-rule per subcommand.
+rule that needs one never matches. Why: the docs settle it, and they say approving a compound
+command "saves a separate rule for each subcommand ... rather than a single rule for the full
+compound string".
 
 **Judge only what a tiny tokenizer reads with certainty.** The spec is judged only when it holds
-none of `*`, `$`, a backtick, `(`, `)`, `{`, `}`, `<`, `>`, `#`, a backslash, a line break or
-`[[`, its quotes balance, every segment between separators is non-empty, and no segment starts
-with a shell keyword (`if`, `for`, `case`, `!` and the rest). Why: each of those can make Claude
+none of `*`, `$`, a backtick, `(`, `)`, `{`, `}`, `<`, `>`, `#`, a backslash or a line break, does
+not start with a `name:` parameter or legacy prefix form, its quotes balance, every segment
+between separators is non-empty, and no segment starts with `[[` or a shell keyword (`if`, `for`,
+`case`, `!` and the rest). Why: each of those can make Claude
 Code treat the line as unparseable (not split, so the rule's fate is undocumented), let a `*`
 absorb a quoted separator, or turn a separator into part of a redirect or construct. A false
 positive blocks a live grant; a miss only leaves a dead rule saved, as today.

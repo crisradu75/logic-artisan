@@ -429,6 +429,16 @@ _LIVE = [
     "Bash(if true; then echo; fi)", "Bash(for f in a; do echo; done)", "Bash([[ a || b ]])", "Bash(npm test &&)",
     "Bash(a;; b)", "Bash(echo \"a && b)", "Bash(echo a\\\nb && c)", "Bash(ls:* && x)", "Bash(cd /x && ls \\(y\\))",
     "PowerShell(Get-Item a; Get-Item b)",
+    # A quote left open after a separator: only the open-quote guard keeps these live.
+    "Bash(a && echo \"b)", "Bash(a && echo 'b)",
+    # Each excluded character on its own, beside an otherwise plain compound line.
+    "Bash(echo `a` && b)", "Bash(a < f && b)", "Bash(a > f && b)", "Bash(a\r&& b)", "Bash(a\n&& b)",
+    "Bash(echo $HOME && b)", "Bash(a && b {})", "Bash(a && b # c)",
+    # A leading parameter or legacy prefix form, whose allow-rule reading the docs leave open.
+    "Bash(command:a && b)",
+    # Each shell keyword leading a segment.
+    *(f"Bash({kw} a && b)" for kw in
+      "! [[ case coproc do done elif else esac fi for function if in select then time until while".split()),
 ]
 
 
@@ -448,6 +458,9 @@ def test_dead_reason_flags_the_documented_dead_forms_and_no_live_one():
         candidates = re.split(r" or | and ", suggestion)
         forms = [f for f in candidates if re.fullmatch(r"[^\s(]+(\([^()]*\))?", f)]
         assert forms, (entry, reason)
+        if "compound command" in reason:
+            # One rule per subcommand: every part of the suggestion is a rule, none skipped.
+            assert len(forms) == len(candidates) >= 2, (entry, reason)
         for form in forms:
             assert dead_reason(form) is None, (entry, form, dead_reason(form))
 
@@ -530,6 +543,18 @@ def test_the_escape_rule_is_stated_once_for_every_step_that_reads_the_output():
     assert "read in steps 2 to 5" in text[:steps]
     step3 = text[text.index("3. **Present the diff**"):text.index("4. **Merge and write")]
     assert "an escape in the script's output is never copied, as said above the steps" in step3
+    # The script prints only a surrogate escape, so a real `\x64` in a path is not taken for one.
+    assert "a `\\ud800` to `\\udfff` in it is an escape" in text and "\\xNN" not in text
+
+
+# requirement: permission-saving / A permission that can never match is not saved
+def test_a_compound_refusal_is_saved_as_one_entry_per_subcommand_never_the_joined_text():
+    text = _flat()
+    step3 = text[text.index("3. **Present the diff**"):text.index("4. **Merge and write")]
+    step4 = text[text.index("4. **Merge and write"):text.index("5. **Check the write")]
+    assert "offer each as its own entry, all of them, and never the joined text as one entry" in step3
+    assert "rather than cutting the line at ` -- `, which a command can itself hold" in step3
+    assert "one `Bash(...)` rule per subcommand joined by ` and `, each to be passed as its own argument, never the joined text as one" in step4
 
 
 # requirement: permission-saving / Saving keeps the rest of the settings file

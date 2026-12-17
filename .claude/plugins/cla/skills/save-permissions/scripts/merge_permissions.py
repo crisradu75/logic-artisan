@@ -38,7 +38,8 @@ which their gitignore syntax reads as a folder literally named that.
 A form the documentation leaves open is not flagged, because a wrong flag would block a valid
 grant, which is worse than a dead entry kept:
   * a compound ``Bash`` rule holding a wildcard, an expansion, a grouping, a redirect, a comment, a
-    backslash, a line break or a shell keyword, which Claude Code may read as one unsplit command;
+    backslash, a line break, a quote left open, a shell keyword or a leading ``name:``, whose
+    reading by Claude Code is undocumented or may differ from this script's small tokenizer;
   * a path rule with a drive letter or backslashes, such as ``Read(C:\\...)``: the docs say the
     path of a call is normalised to POSIX form (drive ``C:`` becomes ``/c``), not how such a rule
     is read, so the skill writes ``//c/...`` and this script leaves an old one alone;
@@ -156,7 +157,8 @@ def _compound_parts(spec: str) -> list[str] | None:
     ``|``, ``|&`` or ``&`` outside quotes counts; anything this cannot read with certainty is None,
     because a wrong answer would refuse a live rule.
     """
-    if _UNJUDGED_BASH.intersection(spec):
+    # A leading ``name:`` is the parameter or legacy prefix form, whose allow-rule reading is open.
+    if _UNJUDGED_BASH.intersection(spec) or _PARAM_SPEC.match(spec):
         return None
     parts: list[str] = []
     start = i = 0
