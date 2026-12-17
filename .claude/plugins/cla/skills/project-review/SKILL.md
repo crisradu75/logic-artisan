@@ -25,7 +25,7 @@ guidance doc and README for what the product is. `cla.io/overlays/project-review
 adds review rules specific to this repo (how an overlay is read:
 `${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/overlays.md`); dispatched agents never load it, so
 inject what it says. If `cla.io/project-facts.md` lacks a fact this skill needs and this skill's
-overlay exists, the overlay may still hold it from before the move: tell the user "run
+overlay exists, the overlay may still hold the fact from an older setup: tell the user "run
 /cla:cla-setup to move it".
 When naming a product or domain concept in the report, prefer this repo's term from
 `cla.io/terminology.md` if it covers the concept.

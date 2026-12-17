@@ -144,7 +144,7 @@ def test_no_shipped_text_makes_an_overlay_a_fallback_or_mandatory():
 # repo set up before overlays went rules-only: the fact may still sit in the overlay.
 _TRANSITIONAL = (
     'If `cla.io/project-facts.md` lacks a fact this skill needs and this skill\'s overlay exists, '
-    'the overlay may still hold it from before the move: tell the user "run /cla:cla-setup to move it".'
+    'the overlay may still hold the fact from an older setup: tell the user "run /cla:cla-setup to move it".'
 )
 # Skills that name the facts file without reading a fact from it in the session:
 # cla-setup writes it, report-upstream and shape-decision only route or suggest,
