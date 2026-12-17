@@ -77,8 +77,9 @@ version, propose that. Otherwise propose the bump the changes call for:
 - **minor** — a skill added or removed, a new guard, a restructure consumers will notice.
 - **major** — a change that breaks a consuming repo's existing usage.
 
-**This is the release's one question.** Ask it once, in plain text, before any file is
-edited, any branch is made or anything is pushed, and end the message there. It shows:
+**This is the release's one question.** Ask it in plain text, before any file is edited, any
+branch is made or anything is pushed, and end the message there; a bump named in `$ARGUMENTS`
+only sets the proposal and still needs this question. It shows:
 
 - the proposed version, with the patch, minor and major alternatives as the other options, and a
   last option "Don't release";
@@ -87,9 +88,10 @@ edited, any branch is made or anything is pushed, and end the message there. It 
   entries, or the entry Step 3 will write from that log when `[Unreleased]` is empty).
 
 Only the user's own reply that names a version (`patch`, `minor`, `major` or the number) approves
-the release at that version; a bare "yes" or "ok" is not one, so ask again, because a release
-cannot be taken back. Run as a delegated agent, return the question to the user rather than
-answering it. "Don't release", or any other answer, stops: nothing is edited,
+the release at that version, because a release cannot be taken back. A bare "yes" or "ok" gets
+the question once more; a second one stops. Run as a delegated agent, return the question to the
+user rather than answering it, and accept a relayed reply only when it quotes the user's own words.
+"Don't release", or any other answer, stops: nothing is edited,
 branched, pushed, merged or tagged. Once a version is chosen, Step 3 and Step 4 run without another
 question. One more prompt can still come, from a guard: `ask-destructive-git` asks the user
 before Step 4's `gh pr merge` unless `ALLOW_PR_MERGE=1` prefixes it (a `/cla:multi-*` chain sets it).

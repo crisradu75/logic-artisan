@@ -774,8 +774,8 @@ fix. When one runs, these rules hold. The story behind each is in
 [the evidence](docs/evidence.md), under the heading naming the rule.
 
 - **When a mutation batch is run, `mutate.py` stays serial.** It reads pytest's exit code to tell
-  whether a planted bug was caught. Put speed flags like `-n` on the command line, never in
-  pytest's `addopts` setting, which every run picks up, `mutate.py`'s included.
+  whether a planted bug was caught, which is why speed flags stay out of pytest's config
+  (`CLAUDE.md`, "The parallel gate").
 - Never run `mutate.py` while a review agent reads the same tree: `CLAUDE.md`, "The parallel
   gate", holds that rule, because it matters whenever agents are dispatched.
 - **When a batch is run, a clean mutation run (every planted bug caught) is not a reason to stop.**

@@ -7,8 +7,9 @@ wording it replaced ("also run a mutation batch", a table row requiring one) rea
 requirement to every agent that opened the file. Each test below fails if that wording
 comes back or if the opt-in wording is removed.
 
-The rules for running a batch live in DEVELOPER-GUIDE.md, "Running a mutation batch";
-CLAUDE.md points there and keeps no copy.
+The rules for running a batch live in DEVELOPER-GUIDE.md, "Running a mutation batch", and
+CLAUDE.md points there without copying them. Two rules live only in CLAUDE.md, because they
+matter whenever agents are dispatched: never beside a review agent, and never `-n` in `addopts`.
 """
 
 from __future__ import annotations
@@ -183,6 +184,7 @@ def test_the_review_agent_rule_stays_in_claude_md() -> None:
     assert rule in _BODY
     assert rule not in _GUIDE_BODY
     assert "never in pytest's `addopts`" in _BODY
+    assert "`addopts`" not in _GUIDE_BODY
 
 
 def test_claude_md_points_at_the_batch_rules() -> None:
