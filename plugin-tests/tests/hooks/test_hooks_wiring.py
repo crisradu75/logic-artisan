@@ -1774,17 +1774,34 @@ def test_the_probe_exports_a_fresh_start_stamp_or_an_empty_one(shell):
 
 
 @pytest.mark.skipif(_BASH is None, reason="no POSIX shell available")
-def test_the_stamp_reaches_the_dispatcher_deadline():
-    """End to end: under bash the dispatcher's Deadline is a measured one."""
+@pytest.mark.parametrize("delay", ["0", "4.5"], ids=["quiet", "loaded"])
+def test_the_stamp_reaches_the_dispatcher_deadline(delay):
+    """End to end: under bash the dispatcher's Deadline is a measured one.
+
+    The budget is `15 - (time since the stamp) - 1`, and how long bash and python
+    take to start is the machine's business: under a loaded parallel run it was
+    8.5s remaining, so a fixed floor on `remaining` failed a correct stamp. This
+    asserts the relation instead: `remaining` equals 14 minus the wall time that
+    really passed between the stamp the shell exported and the moment the child
+    looked, whatever that was. An unmeasured Deadline (no stamp reached it) is a
+    constant 12.0 and fails this unless the elapsed time happened to be exactly 2s.
+    The `loaded` case sleeps 4.5s after the stamp, past the 4s the old floor
+    tolerated.
+    """
     script = (
-        '; "$PYEXE" -c \'import sys; sys.path.insert(0, sys.argv[1]); import _dispatch_lib as l; '
-        'd = l.Deadline(); sys.stdout.write(str(d.measured) + " " + str(d.remaining()))\' '
+        f'; sleep {delay}; "$PYEXE" -c \'import os, sys, time; sys.path.insert(0, sys.argv[1]); '
+        'import _dispatch_lib as l; d = l.Deadline(); rem = d.remaining(); now = time.time(); '
+        'sys.stdout.write(" ".join(map(str, [d.measured, rem, now, os.environ.get("CLA_HOOK_T0", "")])))\' '
         '"$CLAUDE_PLUGIN_ROOT/hooks"'
     )
     r = _sp.run([_BASH, "-c", _probe_prefix() + script],
                 capture_output=True, text=True, encoding="utf-8", errors="replace",
                 env=_inherited_env())
     assert r.returncode == 0, r.stderr
-    measured, remaining = r.stdout.split()
+    measured, remaining, now, t0 = r.stdout.split()
     assert measured == "True", r.stdout
-    assert 10.0 < float(remaining) <= 14.0, r.stdout
+    elapsed = float(now) - float(t0.replace(",", "."))
+    assert elapsed >= float(delay), r.stdout
+    # Deadline read the clock no later than `now`, so it saw at most `elapsed`.
+    expected = 14.0 - elapsed
+    assert expected - 0.05 <= float(remaining) <= expected + 1.0, r.stdout
