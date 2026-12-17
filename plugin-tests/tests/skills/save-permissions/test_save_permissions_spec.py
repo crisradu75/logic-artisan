@@ -394,12 +394,27 @@ _DEAD = {
     "Grep(pattern:foo)": "use Read(<path>)",
     # A drive letter is a path, not a parameter name, so it is carried over as written.
     "Glob(C:\\x\\**)": "use Read(C:\\x\\**)",
+    # The tools reference: "A bare `WebSearch` entry in `allow` or `deny` is the only form."
+    "WebSearch(x)": "use WebSearch",
+    "WebSearch(domain:example.com)": "use WebSearch",
+    "WebSearch(x": "use WebSearch",
+    # Claude Code splits a command at each separator and matches every subcommand on its own.
+    "Bash(git add . && git commit -m x)": "use Bash(git add .) and Bash(git commit -m x)",
+    "Bash(npm ci||npm i)": "use Bash(npm ci) and Bash(npm i)",
+    "Bash(cd app; npm test)": "use Bash(cd app) and Bash(npm test)",
+    "Bash(git log | head -5)": "use Bash(git log) and Bash(head -5)",
+    "Bash(make |& tee log)": "use Bash(make) and Bash(tee log)",
+    "Bash(sleep 1 & echo hi)": "use Bash(sleep 1) and Bash(echo hi)",
+    "Bash(grep \"a|b\" x && echo 'c;d')": "use Bash(grep \"a|b\" x) and Bash(echo 'c;d')",
+    # A quoted ` and ` inside a subcommand stays in that subcommand's rule.
+    "Bash(git commit -m \"add x and y\" && git push)": "use Bash(git commit -m \"add x and y\") and Bash(git push)",
 }
 
 # Live forms, and forms the docs leave open, which must never be flagged. `Bash(command:*)` is the
 # legacy trailing `:*` prefix form on an allow list, not the ignored parameter form. `Bash(command:rm *)`
 # is in neither list: the docs say it is ignored only as a deny or ask parameter rule, and say
-# nothing settled about it on an allow list.
+# nothing settled about it on an allow list. A drive-letter path rule and a tool name in another
+# case are left open too: the docs settle neither.
 _LIVE = [
     "Bash", "Bash(*)", "Bash(ls *)", "Bash(cat:*)", "Bash(git commit -m \"fix (x)\")", "Bash(R=1; echo $R)",
     "Bash(command:*)", "PowerShell(command:*)", "WebFetch( domain:example.com)",
@@ -407,8 +422,25 @@ _LIVE = [
     "Edit(./**)", "Edit(C:\\Users\\a\\**)", "Write", "Write(*)", "Glob", "Grep", "Grep(*)", "NotebookEdit",
     "mcp__s", "mcp__s__t", "mcp__s__get_*", "mcp__plugin_github_github__*", "WebFetch", "WebFetch(*)",
     "WebFetch(domain:example.com)", "WebFetch(domain:*.example.com)", "WebFetch(domain:*)", "WebSearch",
-    "WebSearch(x)", "Skill", "Skill(cla:lite-pr)", "Skill(review-pr *)", "Agent", "Agent(Explore)",
-    "AskUserQuestion", "TaskCreate",
+    "WebSearch(*)", "Skill", "Skill(cla:lite-pr)", "Skill(review-pr *)", "Agent", "Agent(Explore)",
+    "AskUserQuestion", "TaskCreate", "Read(C:\\Users\\a\\**)", "bash(ls)", "read(./x)",
+    # Separators the tokenizer cannot judge with certainty: quoted, escaped, beside a wildcard, an
+    # expansion, a grouping, a redirect or a comment, or inside a shell construct; a trailing one.
+    "Bash(grep \"a|b\" x)", "Bash(echo 'a && b')", "Bash(find . -exec rm {} \\;)", "Bash(git add * && git commit *)",
+    "Bash(echo $(a && b))", "Bash(a 2>&1)", "Bash((cd x && ls))", "Bash({ a; b; })", "Bash(a && b # c)",
+    "Bash(if true; then echo; fi)", "Bash(for f in a; do echo; done)", "Bash([[ a || b ]])", "Bash(npm test &&)",
+    "Bash(a;; b)", "Bash(echo \"a && b)", "Bash(echo a\\\nb && c)", "Bash(ls:* && x)", "Bash(cd /x && ls \\(y\\))",
+    "PowerShell(Get-Item a; Get-Item b)",
+    # A quote left open after a separator: only the open-quote guard keeps these live.
+    "Bash(a && echo \"b)", "Bash(a && echo 'b)",
+    # Each excluded character on its own, beside an otherwise plain compound line.
+    "Bash(echo `a` && b)", "Bash(a < f && b)", "Bash(a > f && b)", "Bash(a\r&& b)", "Bash(a\n&& b)",
+    "Bash(echo $HOME && b)", "Bash(a && b (c)", "Bash(a && b c))", "Bash(a && b {c)", "Bash(a && b c})",
+    # A colon in the first word: a parameter or legacy prefix form, whose allow-rule reading is open.
+    "Bash(command:a && b)", "Bash(git-lfs:x && y)", "Bash(Cmd:x && y)",
+    # Each shell keyword leading a segment.
+    *(f"Bash({kw} a && b)" for kw in
+      "! [[ case coproc do done elif else esac fi for function if in select then time until while".split()),
 ]
 
 
@@ -425,8 +457,15 @@ def test_dead_reason_flags_the_documented_dead_forms_and_no_live_one():
         reason = dead_reason(entry)
         assert "; use " in reason, (entry, reason)
         suggestion = reason.rsplit("; use ", 1)[1].split(", such as ")[0]
-        forms = [f for f in suggestion.split(" or ") if re.fullmatch(r"[^\s(]+(\(.*\))?", f)]
+        compound = "compound command" in reason
+        # A compound suggestion is split where the skill splits it, at `) and Bash(`: a subcommand
+        # holds no parenthesis, but may hold a quoted ` and `.
+        candidates = re.split(r"(?<=\)) and (?=Bash\()" if compound else r" or | and ", suggestion)
+        forms = [f for f in candidates if re.fullmatch(r"[^\s(]+(\([^()]*\))?", f)]
         assert forms, (entry, reason)
+        if compound:
+            # One rule per subcommand: every part of the suggestion is a rule, none skipped.
+            assert len(forms) == len(candidates) >= 2, (entry, reason)
         for form in forms:
             assert dead_reason(form) is None, (entry, form, dead_reason(form))
 
@@ -452,6 +491,78 @@ def test_a_non_ascii_path_prints_as_itself_through_a_non_utf8_pipe(tmp_path):
     result = _run(tmp_path, ["--list-dead"], env=env)
     assert result.returncode == 0, result.stderr
     assert "use Read(//c/日本/**)" in result.stdout and "\\u65e5" not in result.stdout, result.stdout
+
+
+# requirement: permission-saving / A permission that can never match is not saved
+def test_a_compound_command_rule_is_refused_with_one_rule_per_command(tmp_path):
+    path = _write_settings(tmp_path, '{"permissions": {"allow": ["Read"]}}')
+    before = path.read_bytes()
+    result = _run(tmp_path, ["Bash(git add . && git commit -m x)", "Bash(npm test)"])
+    assert result.returncode == 3, result.stderr
+    assert "Bash(git add . && git commit -m x) -- " in result.stderr, result.stderr
+    assert "use Bash(git add .) and Bash(git commit -m x)" in result.stderr, result.stderr
+    assert "Bash(npm test) --" not in result.stderr, result.stderr
+    assert path.read_bytes() == before
+    # A quoted separator is one command, so the rule is saved.
+    result = _run(tmp_path, ['Bash(grep "a|b" x)'])
+    assert result.returncode == 0, result.stderr
+    assert json.loads(path.read_text(encoding="utf-8"))["permissions"]["allow"] == ["Bash(grep \"a|b\" x)", "Read"]
+
+
+# requirement: permission-saving / A permission that can never match is not saved
+def test_a_character_utf8_cannot_encode_prints_escaped_without_a_traceback(tmp_path):
+    # A lone surrogate is the one thing the UTF-8 output cannot encode; backslashreplace is the
+    # last resort, so both streams print it as an escape and the script exits as documented.
+    _write_settings(tmp_path, '{"permissions": {"allow": ["Glob(./\\ud800)"]}}')
+    result = _run(tmp_path, ["Write(./\ud800)"], prelude="# lone surrogate\n")
+    assert result.returncode == 3, result.stderr
+    assert "Write(./\\ud800) -- " in result.stderr and "use Edit(./\\ud800)" in result.stderr, result.stderr
+    assert "Traceback" not in result.stderr, result.stderr
+    result = _run(tmp_path, ["--list-dead"])
+    assert result.returncode == 0, result.stderr
+    assert "dead: Glob(./\\ud800) -- " in result.stdout and "use Read(./\\ud800)" in result.stdout, result.stdout
+    assert "Traceback" not in result.stderr, result.stderr
+
+
+# requirement: permission-saving / A permission that can never match is not saved
+def test_help_lists_every_exit_code_together_and_in_order(tmp_path):
+    result = _run(tmp_path, ["-h"])
+    assert result.returncode == 0, result.stderr
+    block = result.stdout.split("EXIT CODES:", 1)[1]
+    codes = re.findall(r"^\s*(\d) = ", block, re.M)
+    assert codes == ["0", "1", "2", "3"], codes
+    # Nothing but exit-code lines and their indented continuations sits between 0 and 3.
+    lines = block.strip("\n").splitlines()
+    last = next(i for i, line in enumerate(lines) if line.lstrip().startswith("3 = "))
+    assert all(line.startswith("  ") for line in lines[:last + 1]), lines[:last + 1]
+
+
+# requirement: permission-saving / A permission that can never match is not saved
+def test_the_escape_rule_is_stated_once_for_every_step_that_reads_the_output():
+    text = _flat()
+    rule = "is never copied into a rule, a replacement or a new entry, because the escaped text matches no real path"
+    assert text.count("is never copied into a rule") == 1, "the escape rule is stated once"
+    assert rule in text
+    steps = text.index("## Steps")
+    assert text.index(rule) < steps, "the rule sits above the steps, where steps 2 to 5 all read it"
+    assert "read in steps 2 to 5" in text[:steps]
+    step3 = text[text.index("3. **Present the diff**"):text.index("4. **Merge and write")]
+    assert "an escape in the script's output is never copied, as said above the steps" in step3
+    # The script prints only a surrogate escape, so a real `\x64` in a path is not taken for one.
+    assert "a `\\ud800` to `\\udfff` in it is an escape" in text and "\\xNN" not in text
+
+
+# requirement: permission-saving / A permission that can never match is not saved
+def test_a_compound_refusal_is_saved_as_one_entry_per_subcommand_never_the_joined_text():
+    text = _flat()
+    step3 = text[text.index("3. **Present the diff**"):text.index("4. **Merge and write")]
+    step4 = text[text.index("4. **Merge and write"):text.index("5. **Check the write")]
+    assert "Offer each as its own entry, all of them, and never the joined text as one entry" in step3
+    assert "split only at `) and Bash(`, never at a bare ` and `, which a quoted subcommand can hold" in step3
+    assert "from the allowlist read in step 2, as JSON decodes it, rather than cutting the line at ` -- `" in step3
+    assert "A replacement the user accepts joins the new entries step 4 saves" in step3
+    assert ("one `Bash(...)` rule per subcommand joined by ` and `, split only at `) and Bash(` as step 3 says, "
+            "each to be passed as its own argument, never the joined text as one") in step4
 
 
 # requirement: permission-saving / Saving keeps the rest of the settings file

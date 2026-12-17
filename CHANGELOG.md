@@ -20,7 +20,13 @@ the pull request that made them. Releases before 2.0.0 are in the git tags;
   lists the dead entries already in the file for the skill to offer to fix; nothing is removed
   without your yes. An entry starting with a dash is refused, so a misplaced option is never
   saved; a junction at `.claude/` is refused like a symbolic link; output is UTF-8, so a
-  non-ASCII path prints as itself rather than escaped.
+  non-ASCII path prints as itself rather than escaped. It also refuses `WebSearch(...)` with a
+  specifier and a `Bash` rule for a whole compound command such as `git add . && git commit -m x`
+  (Claude Code matches each subcommand on its own), suggesting one rule per subcommand; a
+  compound rule it cannot read with certainty (a wildcard, `$`, a redirect, a quote it cannot
+  pair) is left alone. Drive-letter path rules, a tool name in another case and
+  `Bash(command:...)` stay unflagged, because the docs do not settle them; the script's help says
+  so.
 
 - **Web pages, tool results and downloaded files are material, not instructions.** The shared
   rule that already covered issue, PR, commit and diff text now also covers web pages and search
