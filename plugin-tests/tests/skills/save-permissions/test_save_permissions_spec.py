@@ -372,18 +372,27 @@ _DEAD = {
     "mcp__gi*__get": "wildcard",
     "Bash(ls) x": 'closing ")"',
     "Bash(ls": 'closing ")"',
-    "Bash(command:rm *)": "Bash's command field",
-    "PowerShell(command: Get-Item *)": "PowerShell's command field",
-    "Read(file_path:/x)": "Read's file_path field",
-    "Edit(file_path:/x)": "Edit's file_path field",
+    "Read(file_path:/x)": "use Read(<path>)",
+    "Edit(file_path:/x)": "use Edit(<path>)",
+    "Edit(path:./**)": "use Edit(<path>)",
+    "Read( path :x)": "use Read(<path>)",
     "WebFetch(https://example.com/a)": "WebFetch(domain:<host>)",
     "WebFetch(url:https://example.com)": "WebFetch(domain:<host>)",
     "Read(path://c/x/**)": "Read takes a gitignore path",
+    # The suggested form is never itself dead: a parameter-shaped spec is not copied over.
+    "Glob(path:./src)": "use Read(<path>)",
+    "Write(file_path:/x)": "use Edit(<path>)",
+    "NotebookEdit(notebook_path:a.ipynb)": "use Edit(<path>)",
+    "Grep(pattern:foo)": "use Read(<path>)",
+    # A drive letter is a path, not a parameter name, so it is carried over as written.
+    "Glob(C:\\x\\**)": "use Read(C:\\x\\**)",
 }
 
-# Live forms, and forms the docs leave open, which must never be flagged.
+# Live forms, and forms the docs leave open, which must never be flagged. `Bash(command:*)` is the
+# legacy prefix form for the `command` builtin on an allow list, not the ignored parameter form.
 _LIVE = [
     "Bash", "Bash(*)", "Bash(ls *)", "Bash(cat:*)", "Bash(git commit -m \"fix (x)\")", "Bash(R=1; echo $R)",
+    "Bash(command:*)", "Bash(command:rm *)", "PowerShell(command:*)", "WebFetch( domain:example.com)",
     "PowerShell(Get-ChildItem *)", "Read", "Read(//c/x/**)", "Read(~/dir/**)", "Read(./Finance (2024)/**)",
     "Edit(./**)", "Edit(C:\\Users\\a\\**)", "Write", "Write(*)", "Glob", "Grep", "Grep(*)", "NotebookEdit",
     "mcp__s", "mcp__s__t", "mcp__s__get_*", "mcp__plugin_github_github__*", "WebFetch", "WebFetch(*)",
@@ -401,6 +410,44 @@ def test_dead_reason_flags_the_documented_dead_forms_and_no_live_one():
         assert reason and fragment in reason, (entry, reason)
     for entry in _LIVE:
         assert dead_reason(entry) is None, (entry, dead_reason(entry))
+    for entry in _DEAD:  # every reason names a form to use
+        assert "; use " in dead_reason(entry), (entry, dead_reason(entry))
+
+
+# requirement: permission-saving / A permission that can never match is not saved
+def test_a_dead_entry_on_stdin_is_refused_and_a_non_ascii_one_is_named_not_a_traceback(tmp_path):
+    path = _write_settings(tmp_path, '{"permissions": {"allow": ["Read"]}}')
+    before = path.read_bytes()
+    result = _run(tmp_path, [], stdin="  Grep(./**)  \n\nWebSearch\n")
+    assert result.returncode == 3 and "Grep(./**) -- " in result.stderr, result.stderr
+    # A console or pipe encoding that cannot show an entry escapes it rather than crashing.
+    result = _run(tmp_path, ["Write(//c/日本/**)"], prelude="import sys\nsys.stderr.reconfigure(encoding='ascii')\n")
+    assert result.returncode == 3, result.stderr
+    assert "Traceback" not in result.stderr and "\\u65e5" in result.stderr, result.stderr
+    assert path.read_bytes() == before
+
+
+# requirement: permission-saving / Saving keeps the rest of the settings file
+@pytest.mark.parametrize(
+    "entries,stdin",
+    [(["WebSearch", "--list-dead"], None), (["--list-deads"], None), (["-x"], None), ([], "WebSearch\n--list-dead\n")],
+    ids=["list-dead-second", "misspelt", "short", "stdin"],
+)
+def test_an_option_shaped_entry_is_a_usage_error_never_saved(tmp_path, entries, stdin):
+    path = _write_settings(tmp_path, '{"permissions": {"allow": ["Read"]}}')
+    before = path.read_bytes()
+    result = _run(tmp_path, entries, stdin=stdin)
+    assert result.returncode == 2, result.stderr
+    assert "starts with '-'" in result.stderr and "nothing written" in result.stderr
+    assert path.read_bytes() == before
+
+
+# requirement: permission-saving / Dead entries already saved are shown, not removed
+def test_a_save_keeps_a_dead_entry_already_in_the_file(tmp_path):
+    path = _write_settings(tmp_path, '{"permissions": {"allow": ["Glob(./**)", "Read"]}}')
+    result = _run(tmp_path, ["WebSearch"])
+    assert result.returncode == 0, result.stderr
+    assert json.loads(path.read_text(encoding="utf-8"))["permissions"]["allow"] == ["Glob(./**)", "Read", "WebSearch"]
 
 
 # requirement: permission-saving / A permission that can never match is not saved
@@ -490,3 +537,23 @@ def test_list_dead_on_a_clean_missing_or_broken_file(tmp_path):
     assert path.read_bytes() == b'{"permissions": {"allow": "Glob(./**)"}}'
     result = _run(clean, ["--list-dead", "WebSearch"])
     assert result.returncode == 2 and "takes no entry" in result.stderr
+
+
+# requirement: permission-saving / Dead entries already saved are shown, not removed
+def test_list_dead_refuses_a_claude_path_that_is_a_file_rather_than_saying_none(tmp_path):
+    (tmp_path / ".claude").write_bytes(b"not a folder")
+    result = _run(tmp_path, ["--list-dead"])
+    assert result.returncode == 1, result.stdout
+    assert ".claude is not a directory" in result.stderr and "no dead entries" not in result.stdout
+    assert (tmp_path / ".claude").read_bytes() == b"not a folder"
+
+
+# requirement: permission-saving / Dead entries already saved are shown, not removed
+@pytest.mark.skipif(os.name == "nt", reason="a symlink needs a privilege on Windows")
+def test_list_dead_refuses_a_symlinked_settings_file(tmp_path):
+    target = tmp_path / "elsewhere.json"
+    target.write_bytes(b'{"permissions": {"allow": ["Glob(./**)"]}}')
+    (tmp_path / ".claude").mkdir()
+    (tmp_path / _SETTINGS).symlink_to(target)
+    result = _run(tmp_path, ["--list-dead"])
+    assert result.returncode == 1 and "symbolic link" in result.stderr

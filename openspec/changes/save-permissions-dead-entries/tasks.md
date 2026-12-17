@@ -23,7 +23,7 @@ requirement: permission-saving / Dead entries already saved are shown, not remov
 
 - [x] 3.1 `--list-dead` and a merge run read-only on copies of real settings files in `scratchpad/save-permissions-verify/`; every flagged entry is checked by hand against `design.md`, and no live entry is flagged.
 
-measured: 30 copied settings files; 10 entries flagged (9 `Glob`/`Grep`/`Write` path rules, 1 `Bash(command:*)`), each a documented-dead form; every one-entry merge exited 0 and kept every old entry.
+measured: 30 copied settings files; 9 entries flagged, all `Glob`/`Grep`/`Write` path rules, each a documented-dead form; every one-entry merge exited 0 and kept every old entry. (Before review round 1 a `Bash(command:*)` was flagged too; the review showed it is the live legacy prefix form, and it is no longer flagged.)
 
 ## 4. Docs
 

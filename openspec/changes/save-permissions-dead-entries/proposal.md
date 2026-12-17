@@ -27,9 +27,10 @@ The skill's step 2 scan for dead entries already in the file names only `Read(pa
 - The dead forms are only those the docs state: path rules on `Write`, `NotebookEdit`,
   `MultiEdit`, `Glob` and `Grep` (other than `*`); any `mcp__` rule with parentheses; a tool-name
   glob not anchored at `mcp__<server>__`; a rule that does not end at its closing parenthesis; a
-  `WebFetch` rule without `domain:`; a rule on a tool's content field (`Bash(command:...)`,
-  `Read(file_path:...)`), plus the skill's existing `Read(path:...)`.
-  Forms the docs leave open are not flagged (see `design.md`).
+  `WebFetch` rule without `domain:`; plus `Read` or `Edit` with `path:` or `file_path:`, as the
+  skill already treated `Read(path:...)`. Forms the docs leave open are not flagged (see
+  `design.md`).
+- An entry starting with `-` is a usage error, so a misplaced option is never saved.
 
 ## Impact
 
