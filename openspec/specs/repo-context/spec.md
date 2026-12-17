@@ -68,3 +68,8 @@ A skill SHALL apply its overlay `cla.io/overlays/<skill>.md` only to add rules o
 
 - **WHEN** an overlay changes the order or wording of a report in a way no other skill reads
 - **THEN** the skill applies it
+
+#### Scenario: An overlay changes a report field another skill reads
+
+- **WHEN** an overlay line renames, drops or reorders a report field another skill reads, such as the `Risk:` line of a pull request body
+- **THEN** the skill keeps the field as its own rule words it and names the overlay line it did not apply

@@ -21,11 +21,13 @@ _REFERENCES = sorted(p.name for p in (_LITE_PR / "references").glob("*.md"))
 
 
 def test_the_reference_glob_is_not_vacuous() -> None:
+    # The floor is the count today. It should trip when a reference file is removed, so lower it
+    # only on purpose, together with the SKILL.md trigger that named the removed file.
     assert len(_REFERENCES) >= 7, _REFERENCES
 
 
 @pytest.mark.parametrize("name", _REFERENCES)
-def test_skill_md_names_each_moved_reference_by_full_path(name: str) -> None:
+def test_skill_md_names_each_reference_by_full_path(name: str) -> None:
     skill = (_LITE_PR / "SKILL.md").read_text(encoding="utf-8")
     assert _PREFIX + name in skill, f"lite-pr/SKILL.md lost its trigger to read references/{name}"
     assert (_LITE_PR / "references" / name).is_file(), f"references/{name} is missing"
