@@ -55,7 +55,6 @@ shape has no field for a tag, start the summary with it. When none is given, use
 (Critical, Important or Suggestion), `confidence` (`grounded` or `suspected`), `pre_existing`
 (`true` only for a pre-existing finding, as defined above), `file`, `line` (the line number in the
 changed file after the change, which is the number after the `+` in the hunk header counted forward
-through the hunk, not a line counted inside the diff file;
-for a finding in a file the diff does not touch, leave `line` empty (`0` where the schema needs a
-number) and give `path:line` in the summary), `summary` (the invariant, how it can be
-broken, and the fix direction). No preamble.
+through the hunk, not a line counted inside the diff file), `summary` (the invariant, how it can be
+broken, and the fix direction). For a finding in a file the diff does not touch, leave `line` empty (`0` where the schema
+needs a number) and give `path:line` in the summary. No preamble.

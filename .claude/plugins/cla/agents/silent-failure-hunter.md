@@ -62,8 +62,7 @@ shape has no field for a tag, start the summary with it. When none is given, use
 (`true` only for a pre-existing finding, as defined above), `file`, `line` (the line number in the
 changed file after the change, which is the number after the `+` in the hunk header counted forward
 through the hunk, not a line counted inside the diff file; for a deleted line, give the line number
-in the old file and say so in the summary;
-for a finding in a file the diff does not touch, leave `line` empty (`0` where the schema needs a
-number) and give `path:line` in the summary), `summary` (which error is hidden, what the caller or
+in the old file and say so in the summary), `summary` (which error is hidden, what the caller or
 user then sees, and the fix direction). Critical means a failure is reported as success or data is
-lost silently. No preamble.
+lost silently. For a finding in a file the diff does not touch, leave `line` empty (`0` where the schema
+needs a number) and give `path:line` in the summary. No preamble.

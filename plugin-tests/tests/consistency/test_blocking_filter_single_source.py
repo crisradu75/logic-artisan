@@ -81,6 +81,10 @@ def test_the_reference_holds_the_floor_the_default_list_and_the_blocking_cases()
     assert ("every suspected or pre-existing finding that names a protected area, and every suspected "
             "Critical. It opens the code the finding cites") in tags
     assert "a pre-existing one the change makes reachable or worse is not pre-existing" in tags
+    # A row the read cannot settle fails safe: it blocks, carrying the step that would settle it.
+    assert "One the read refutes stays non-blocking." in tags
+    assert ("One the read can neither confirm nor refute (it depends on runtime behaviour, say) blocks, "
+            "carrying the reviewer's \"what would settle it\" step") in tags
     # Nothing non-blocking is dropped.
     assert "**Every non-blocking finding is recorded with its tags**" in tags
     # The default list, used with no Stakes section.
@@ -112,6 +116,21 @@ def test_revise_carries_the_tags_through_the_merge_and_checks_cited_code_itself(
     assert ("for each suspected or pre-existing row that names a protected area, and each suspected "
             "Critical, open the code it cites with `Read`") in step
     assert "is relabelled `blocks`" in step
+    assert ("and so is one the read can neither confirm nor refute, carrying the reviewer's \"what would "
+            "settle it\" step; only a row the read refutes stays `non-blocking`") in step
+
+
+def test_an_unattended_count_takes_the_orchestrators_relabels_not_the_raw_tags() -> None:
+    """A row the orchestrator confirmed still says `suspected` in the agent's report; a re-count by
+    tag would drop it, write `deferred: 0` and let an unattended run merge it."""
+    loop = _flat(_SKILLS / "multi-lite" / "references" / "candidate-loop.md")
+    assert ("Count the verdicts after that file's orchestrator check, not the raw tags: a suspected or "
+            "pre-existing row the check relabelled blocking counts as blocking") in loop
+    assert "`relabelled blocking: <what the check read>` for a relabelled row, so a resume keeps the verdict" in loop
+    autopilot = _flat(_SKILLS / "autopilot" / "SKILL.md")
+    assert ("counting the verdicts after the orchestrator check in `blocking-findings.md`, so a suspected or "
+            "pre-existing row it relabelled blocking counts whatever tag the report carries") in autopilot
+    assert "each relabel with what the check read, in `deferred` and under `## Deferred findings`" in autopilot
 
 
 def test_every_site_that_writes_non_blocking_findings_keeps_their_tags() -> None:

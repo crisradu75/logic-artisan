@@ -114,8 +114,10 @@ found on GitHub have no recorded head, so they are left open.
    docs-only diff, `code-reviewer` otherwise, dispatched as `lite-pr`'s Review phase says: `cla:`
    when the diff touches no protected area, `pr-review-toolkit:` when it does or you are unsure.
    Then, as steps 6 and 7 of `candidate-loop.md` do: count the blocking findings still open from
-   the reviewers' own reports (for `spec-to-pr`, its open and rejected-remedy findings too), record
-   them in `deferred` and under `## Deferred findings`, fix blocking findings only, each shown to
+   the reviewers' own reports (for `spec-to-pr`, its open and rejected-remedy findings too),
+   counting the verdicts after the orchestrator check in `blocking-findings.md`, so a suspected or
+   pre-existing row it relabelled blocking counts whatever tag the report carries; record them,
+   each relabel with what the check read, in `deferred` and under `## Deferred findings`, fix blocking findings only, each shown to
    work, then run `chain_check.py fix-pushed` ("Record the head" in `chain-merge.md`). Every
    non-blocking finding, at any severity and including suspected and pre-existing ones, goes to
    `TODO.md`, one line with its severity and tags. Write `review: clean` when no blocking finding

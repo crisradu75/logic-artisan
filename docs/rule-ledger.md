@@ -161,7 +161,7 @@ benchmark run: step 6 of `plugin-tests/benchmarks/mnemo/README.md` gives the com
 ## skills/_shared/references/blocking-findings.md
 - honesty | dec3edcb 2026-11-17 (#511) principle 5, cla-foundation-2026-11-17.md | A reviewer's severity label is an input to the blocking filter, never the answer
 - honesty | dec3edcb 2026-11-17 (#511) principle 5; narrowed to grounded findings that are not pre-existing, 2026-12-16 reviewer-agents-recall owner decision | A grounded, not pre-existing finding that names a protected area is always blocking
-- honesty | 2026-12-16 reviewer-agents-recall owner decision; review round 1 of that PR: a filter agent that reads no files cannot check code | The orchestrator itself opens the cited code for each suspected or pre-existing protected-area finding and each suspected Critical, and a confirmed one blocks
+- honesty | 2026-12-16 reviewer-agents-recall owner decision; review round 1 of that PR: a filter agent that reads no files cannot check code | The orchestrator itself opens the cited code for each suspected or pre-existing protected-area finding and each suspected Critical; a confirmed one, or one the read can neither confirm nor refute (round 2), blocks
 - honesty | review round 1 of the reviewer-agents-recall PR: a location-based definition let a break the change caused in untouched code stop blocking | A finding is pre-existing only when it is reachable the same way on the base revision; one the change causes, exposes or makes worse is not
 - honesty | 2026-12-16 reviewer-agents-recall owner decision; pr-review-toolkit reviewers, used on protected-area changes, do not tag | A finding with no confidence tag, or any value other than suspected, counts as grounded, never dropped as unconfirmed
 - honesty | review round 1 of the reviewer-agents-recall PR: a non-blocking Critical was written nowhere | Every non-blocking finding is recorded in the report or TODO.md with its severity and tags
@@ -494,9 +494,11 @@ benchmark run: step 6 of `plugin-tests/benchmarks/mnemo/README.md` gives the com
 - user's files | 1325ac6a 2026-09-16, merge-each-clean policy; ba21ee82 2026-09-16, fix: address second-round review findings | A resume never infers review clean and never merges a moved head
 - user's files | SKILL.md's resume section, moved to "Resuming" by prompt-diet 2026-12-17; the gate's answers cover one session | A fresh session re-confirms the gate, merge authorization included
 - user's files | prompt-diet review 2026-12-17: the primary clone's git state is every later candidate's base | lite-pr's git_state halt in Ship halts the whole run; no further candidate runs
+- user's files | review round 2 of the reviewer-agents-recall PR: a re-count by raw tag drops a confirmed row and merges it | The deferred count takes the orchestrator's relabels, not the reviewers' raw tags, and records each relabel for a resume
 
 ## skills/autopilot/SKILL.md
 - shipped to other repos | the autopilot skill; same turn-liveness rule as the chains (#130) | An unattended run never ends a turn with nothing in flight
+- user's files | review round 2 of the reviewer-agents-recall PR: a re-count by raw tag drops a confirmed row and merges it | The open blocking count takes the orchestrator's relabels, not the reviewers' raw tags, and records each relabel
 - user's files | the autopilot skill, owner decision: no release or deploy in an unattended run; reason stated in line 2026-12-17 prompt diet | An unattended run never releases or deploys, even with an opening-gate approval, since nobody is watching; both are listed for the user
 - user's files | the autopilot skill, owner decision: direct edits go through a PR | A trivial edit never goes straight to <base-branch>; it gets a PR
 - user's files | the autopilot skill, owner decision: the run merges unattended; reason stated in line 2026-12-17 prompt diet | A PR with an unfixed blocking finding is never merged, since the defect would ship with nobody having accepted it

@@ -40,8 +40,9 @@ already gives.
 Report every real gap you find and tag each one, because the caller filters the list and a gap left
 out cannot be filtered back in. Severity rates the harm, not your certainty.
 
-- `confidence: grounded`: you searched the test folders and the test is absent. Name the
-  regression that would go uncaught and the folders and patterns you searched.
+- `confidence: grounded`: you searched the test folders and the test is absent, or you read it and
+  name the break it would still pass. Name the regression that would go uncaught and the folders
+  and patterns you searched.
 - `confidence: suspected`: you could not search every place such a test could live, or the
   regression rests on code you did not read or on runtime behaviour you assume. Say what would
   settle it.
@@ -57,7 +58,6 @@ shape has no field for a tag, start the summary with it. When none is given, use
 (Critical, Important or Suggestion), `confidence` (`grounded` or `suspected`), `pre_existing`
 (`true` only for a pre-existing finding, as defined above), `file`, `line` (the line number in the
 changed file after the change, which is the number after the `+` in the hunk header counted forward
-through the hunk, not a line counted inside the diff file;
-for a finding in a file the diff does not touch, leave `line` empty (`0` where the schema needs a
-number) and give `path:line` in the summary), `summary` (the untested or weakly tested
-behaviour, the regression it lets through, and the test to add). No preamble.
+through the hunk, not a line counted inside the diff file), `summary` (the untested or weakly tested
+behaviour, the regression it lets through, and the test to add). For a finding in a file the diff does not touch, leave `line` empty (`0` where the schema
+needs a number) and give `path:line` in the summary. No preamble.

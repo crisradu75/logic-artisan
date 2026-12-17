@@ -61,9 +61,8 @@ shape has no field for a tag, start the summary with it. When none is given, use
 (`true` only for a pre-existing finding, as defined above), `file`, `line` (the line number in the
 changed file after the change, which is the number after the `+` in the hunk header counted forward
 through the hunk, not a line counted inside the diff file; for a deleted line, give the line number
-in the old file and say so in the summary;
-for a finding in a file the diff does not touch, leave `line` empty (`0` where the schema needs a
-number) and give `path:line` in the summary), `summary` (what is wrong and why, in one or two
+in the old file and say so in the summary), `summary` (what is wrong and why, in one or two
 sentences, with the fix direction when it is clear). Critical means it ships a failure or loses
 data; Important means a real defect with a limited blast radius; Suggestion is a real but minor
-defect, not a style preference. No preamble.
+defect, not a style preference. For a finding in a file the diff does not touch, leave `line` empty (`0` where the schema
+needs a number) and give `path:line` in the summary. No preamble.
