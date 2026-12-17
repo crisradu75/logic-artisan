@@ -60,6 +60,7 @@ GUARD = DEV / "sweep" / "docs" / "test_check_labels_agree.py"
 CHECKLIST = PLUGIN / "skills" / "review-change" / "references" / "checklist.md"
 REVIEW_GATE = PLUGIN / "skills" / "multi-spec" / "references" / "review-gate.md"
 RC_SKILL = PLUGIN / "skills" / "review-change" / "SKILL.md"
+INTEGRITY = PLUGIN / "skills" / "_shared" / "references" / "review-integrity.md"
 
 # Scoped to the ONE guard file: a target red for any other reason reports every
 # mutant "killed" and proves nothing.
@@ -131,7 +132,7 @@ MUTANTS = [
         # unwatched. The floor is what turns that into a failure rather than a
         # silently smaller rule.
         "a marked line loses its marker in a reword",
-        CHECKLIST,
+        INTEGRITY,
         "never on the change's self-description. <!-- enumerates-checks -->",
         "never on the change's self-description.",
         TARGETS,

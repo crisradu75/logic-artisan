@@ -23,7 +23,7 @@ other repo-wide fact you find):
 - **Stakes** (a repo with `openspec/` only) — ask the owner three short questions and write the
   answers as bullets under a `## Stakes` heading: `- Users:` (who uses the repo), `- A bug costs:`
   (what a bug costs them), `- Protected areas:` (any of money, personal data, accessibility, the user's
-  own files, anything shipped to other repos; or `none`). Then offer the change budget the answers point to:
+  own files, and anything shipped to other repos; or `none`). Then offer the change budget the answers point to:
   `protected` when any protected area is named or the repo ships to other repos (at most 25
   requirements and 6,000 words per change), else `lean` (at most 12 requirements and 3,000 words).
   The owner confirms or edits it; write the choice as exactly one line, `- Change budget: lean` or

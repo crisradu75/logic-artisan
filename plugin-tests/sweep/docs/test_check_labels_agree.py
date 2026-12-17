@@ -84,6 +84,8 @@ _ENUMERATION_MARKER = "<!-- enumerates-checks -->"
 # Files that enumerate the checklist's checks. A file qualifies because it tells
 # a reader which checks to run; a file that merely mentions one does not.
 _REVIEW_GATE = _PLUGIN_ROOT / "skills" / "multi-spec" / "references" / "review-gate.md"
+# INT-SYC names the checks an asserted premise is verified with; it lives here, not in the checklist.
+_INTEGRITY = _PLUGIN_ROOT / "skills" / "_shared" / "references" / "review-integrity.md"
 
 # DISCOVERED, not hand-listed. The list used to be four literal paths, and
 # nothing detected a fifth enumerating file appearing — a file could carry a
@@ -321,7 +323,7 @@ _REQUIRED_MARKED_LINES: tuple[tuple[Path, str, str], ...] = (
      "tells the orchestrator which checks to run in the parallel batch"),
     (_CHECKLIST, "All checks above",
      "the line an orchestrator reads to decide what it runs itself"),
-    (_CHECKLIST, "INT-SYC (no sycophancy)",
+    (_INTEGRITY, "INT-SYC (no sycophancy)",
      "names the checks that exist to refute an asserted premise"),
     (_REVIEW_GATE, "The verification work (checks",
      "the batch gate's own statement of what it batches"),
@@ -508,20 +510,21 @@ def test_the_discovery_finds_the_marked_files() -> None:
     """Discovery must not be silently empty, or every parametrized test vanishes.
 
     A `rglob` that matches nothing yields zero parametrize cases, and pytest
-    reports zero cases as a pass. The floor tracks the real population — two
-    files carry markers today, measured with
-    `grep -rl 'enumerates-checks' .claude/plugins/cla/` -> 2. The identity pin
+    reports zero cases as a pass. The floor tracks the real population — three
+    files carry markers today (the checklist, review-gate.md and
+    review-integrity.md), measured with
+    `grep -rl 'enumerates-checks' .claude/plugins/cla/` -> 3. The identity pin
     below is strictly stronger; the floor is kept because it is what goes stale
-    visibly when a third marked file lands, whereas the pin would silently keep
-    passing while naming only two.
+    visibly when a fourth marked file lands, whereas the pin would silently keep
+    passing while naming only three.
     """
     discovered = _discovered_enumerating_files()
-    assert len(discovered) >= 2, (
-        f"marker discovery found {len(discovered)} file(s), expected at least 2. "
+    assert len(discovered) >= 3, (
+        f"marker discovery found {len(discovered)} file(s), expected at least 3. "
         f"Either the marker {_ENUMERATION_MARKER!r} was reworded — update it here "
         f"in the same commit — or the marked enumerations were deleted."
     )
-    assert _CHECKLIST in discovered and _REVIEW_GATE in discovered, (
+    assert {_CHECKLIST, _REVIEW_GATE, _INTEGRITY} <= set(discovered), (
         f"discovery missed a file known to carry markers: {sorted(discovered)}"
     )
 

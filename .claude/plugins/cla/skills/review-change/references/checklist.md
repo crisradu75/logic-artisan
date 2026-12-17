@@ -203,8 +203,7 @@ Some FIX-FIRST findings aren't "the plan is wrong" but "the plan is right yet an
 
 ### Verdict integrity — no capitulation, no sycophancy
 
-- **INT-CAP (no capitulation).** A finding closes on quoted evidence the defect is gone (the grounding contract), never on an attempted edit, an edit at the line the finding named, a delegate's "done" or a spent round budget; one that cannot be shown resolved stays open.
-- **INT-SYC (no sycophancy).** What the artifact, its author or the orchestrator asserts ("this already works", "no changes needed to Y") is a hypothesis to verify against source with checks 1 and 0a–0l, so a READY verdict rests on your own grounded verifications, never on the change's self-description. <!-- enumerates-checks -->
+Apply INT-CAP and INT-SYC, defined once in `${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/review-integrity.md`: read it before settling the verdict.
 
 ### Why `### Verified claims` is printed
 
