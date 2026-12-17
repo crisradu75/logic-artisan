@@ -807,17 +807,30 @@ skip pre-existing problems, and in `comment-analyzer` "Critical is reserved", wi
 pushed down to Important or Suggestion. Anthropic's prompting guidance for its newest models says
 that telling a reviewer to report only high-severity or high-confidence findings makes it
 under-report, and that the better shape is to let it report and filter downstream. So each reviewer
-now reports every real defect it finds, each citing its line and tagged `confidence: grounded` (it
-read the code that shows it) or `confidence: suspected` (plausible, not confirmed), plus
-`pre-existing` for a problem the change did not introduce. The filter is stated once, in
+now reports every real defect it finds, each citing its line and tagged `confidence: grounded` or
+`confidence: suspected`, plus `pre-existing` for one the change did not cause (definitions below).
+The filter is stated once, in
 `_shared/references/blocking-findings.md`, "Grounded, suspected and pre-existing": only a grounded
-finding the change introduced can block a merge or count as blocking in a fix round; the rest go to
-the report or `TODO.md`. Two rules keep the protected areas whole. A suspected finding that names a
-protected area is read against the code it cites before it leaves, and blocks when confirmed. A
-finding with no tag counts as grounded, because a protected-area change is reviewed by the
-`pr-review-toolkit` agents, which do not use these tags, and dropping their findings as unconfirmed
-would open exactly the gap the filter guards. The before/after comparison on real PR diffs is the
-owner gate on this item and is recorded in its PR.
+finding that is not pre-existing can block a merge or count as blocking in a fix round; the rest go
+to the report or `TODO.md` with their tags. Two rules keep the protected areas whole. The
+orchestrator itself (never the filter agent, which reads no files) opens the cited code for each
+suspected or pre-existing finding that names a protected area, and each suspected Critical, and a
+confirmed one blocks. A finding with no tag, or an unknown tag value, counts as grounded, because a
+protected-area change is reviewed by the `pr-review-toolkit` agents, which do not use these tags,
+and dropping their findings as unconfirmed would open exactly the gap the filter guards.
+
+Round 1 of the item's own review sharpened two definitions. The first draft called a defect
+pre-existing when it "sits in code the change did not introduce": a location test. But the reviewers'
+checklists ask for exactly the breaks a change causes elsewhere (a caller now broken, code relying on
+a loosened check, a comment left stale), and those sit in untouched lines, so they would have been
+tagged pre-existing and stopped blocking. Pre-existing now means reachable the same way on the base
+revision; a defect the change causes, exposes or makes worse is not, in any line. And "grounded"
+meant "you read the code that shows it", which two reviewers could apply differently; it now means
+the reviewer cited the line and traced the failing input or path through code it read, and any
+assumption about unread code or runtime behaviour makes the finding suspected. The same round
+added the fail-safe for an unknown tag value and the rule that every non-blocking finding is
+recorded with its tags, since a suspected Critical had been written nowhere. The before/after
+comparison on real PR diffs is the owner gate on this item and is recorded in its PR.
 
 The same item calmed `doc-sweeper` and `fact-gatherer`, whose contracts were written in capitals
 ("MUST", "worthless", "this is your entire value"), and gave each rule its reason instead. The

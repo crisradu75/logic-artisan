@@ -160,9 +160,11 @@ benchmark run: step 6 of `plugin-tests/benchmarks/mnemo/README.md` gives the com
 
 ## skills/_shared/references/blocking-findings.md
 - honesty | dec3edcb 2026-11-17 (#511) principle 5, cla-foundation-2026-11-17.md | A reviewer's severity label is an input to the blocking filter, never the answer
-- honesty | dec3edcb 2026-11-17 (#511) principle 5; narrowed to grounded findings the change introduced, 2026-12-16 reviewer-agents-recall owner decision | A grounded finding the change introduced that names a protected area is always blocking
-- honesty | 2026-12-16 reviewer-agents-recall owner decision: reviewers tag findings and the caller filters | A suspected finding that names a protected area is checked against the code it cites before it leaves, and blocks when confirmed
-- honesty | 2026-12-16 reviewer-agents-recall owner decision; pr-review-toolkit reviewers, used on protected-area changes, do not tag | A finding with no confidence tag counts as grounded, never dropped as unconfirmed
+- honesty | dec3edcb 2026-11-17 (#511) principle 5; narrowed to grounded findings that are not pre-existing, 2026-12-16 reviewer-agents-recall owner decision | A grounded, not pre-existing finding that names a protected area is always blocking
+- honesty | 2026-12-16 reviewer-agents-recall owner decision; review round 1 of that PR: a filter agent that reads no files cannot check code | The orchestrator itself opens the cited code for each suspected or pre-existing protected-area finding and each suspected Critical, and a confirmed one blocks
+- honesty | review round 1 of the reviewer-agents-recall PR: a location-based definition let a break the change caused in untouched code stop blocking | A finding is pre-existing only when it is reachable the same way on the base revision; one the change causes, exposes or makes worse is not
+- honesty | 2026-12-16 reviewer-agents-recall owner decision; pr-review-toolkit reviewers, used on protected-area changes, do not tag | A finding with no confidence tag, or any value other than suspected, counts as grounded, never dropped as unconfirmed
+- honesty | review round 1 of the reviewer-agents-recall PR: a non-blocking Critical was written nowhere | Every non-blocking finding is recorded in the report or TODO.md with its severity and tags
 - honesty | bebb4a7e 2026-11-17 (#512) protected areas from each repo's Stakes | A brief never says "nothing is protected"
 - honesty | bebb4a7e 2026-11-17, refactor: protected areas come from each repo's Stakes, with one... | The blocking-findings text is pasted into a no-read brief at dispatch, never copied by hand
 - security | dec3edcb 2026-11-17 (#511); the floor a test holds the copies to | Security, safe writes and honesty are protected whatever the repo's Stakes list says

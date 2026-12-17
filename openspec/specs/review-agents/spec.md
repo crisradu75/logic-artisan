@@ -134,17 +134,17 @@ A review brief SHALL ask the reviewer to report a non-blocking style comment onl
 
 ### Requirement: A reviewer reports every defect it finds, tagged
 
-The plugin's pull-request reviewers SHALL report every real defect they find, each citing its file and line and tagged grounded or suspected, and pre-existing when the change did not introduce it, and only a grounded finding the change introduced SHALL block a merge.
+The plugin's pull-request reviewers SHALL report every real defect they find, each citing its file and line and tagged grounded or suspected, and pre-existing only when it is reachable the same way without the change, and only a grounded finding that is not pre-existing SHALL block a merge.
 
 #### Scenario: A defect the reviewer cannot confirm
 
 - **WHEN** a reviewer finds a plausible defect that the code it read does not confirm
-- **THEN** it reports the finding tagged suspected, and the finding is recorded without blocking the merge
+- **THEN** it reports the finding tagged suspected, and the finding blocks the merge only once the dispatching session confirms it in the code
 
-#### Scenario: A defect the change did not introduce
+#### Scenario: A break the change causes in code it did not touch
 
-- **WHEN** a reviewer finds a defect in code the change did not introduce
-- **THEN** it reports the finding tagged pre-existing, and the finding is recorded without blocking the merge
+- **WHEN** a change breaks a caller in a file the change did not edit
+- **THEN** the reviewer does not tag that finding pre-existing, and it can block the merge
 
 #### Scenario: A finding with no tag
 

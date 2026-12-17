@@ -96,9 +96,22 @@ def test_a_reviewer_reports_every_defect_tagged_and_leaves_filtering_to_the_call
         assert tag in text, f"{name}: lacks {tag}"
     assert "because the caller filters the list" in text
     assert "An empty list is a valid result." in text
+    # Pre-existing is judged against the base revision, so a break the change causes in an untouched
+    # line still blocks.
+    assert "is present and reachable the same way on the base revision, without this change." in text
+    assert "One the change causes, exposes or makes worse, in any line, is not pre-existing." in text
+    # Grounded is a repeatable test, not a feeling.
+    grounded = ("you searched the test folders and the test is absent" if name == "pr-test-analyzer"
+                else "you cite the line and trace" if name != "comment-analyzer"
+                else "you quote the comment and cite the line of code you read")
+    assert grounded in text, f"{name}: lacks the grounded test {grounded!r}"
+    assert "rests on code you did not read or on runtime" in text
+    # A finding outside the diff has no line in the changed file.
+    assert "for a finding in a file the diff does not touch, leave `line` empty" in text
     for dropped in ("Report a finding only when", "worse than a miss", "Critical is reserved",
-                    "pre-existing problems outside the change", "pre-existing handling outside"):
-        assert dropped not in text, f"{name}: still carries the precision-first line {dropped!r}"
+                    "pre-existing problems outside the change", "pre-existing handling outside",
+                    "the change did not introduce", "what you read does not confirm it"):
+        assert dropped not in text, f"{name}: still carries the dropped line {dropped!r}"
 
 
 # requirement: review-agents / A pull request a reviewer did not read is not merged unattended

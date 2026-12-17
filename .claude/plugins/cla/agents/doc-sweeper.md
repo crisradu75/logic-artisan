@@ -61,7 +61,7 @@ If there are zero hits across all symbols, return exactly:
 No stale references found.
 ```
 
-**Then, ALWAYS, one accounting footer line — hits or not — followed by one line per supplied symbol:**
+**Then, hits or not, one accounting footer line followed by one line per supplied symbol:**
 
 ```
 Scanned: <N> files from <M> supplied paths/globs. Unresolved: <the supplied entries that matched zero files, or "none">.
