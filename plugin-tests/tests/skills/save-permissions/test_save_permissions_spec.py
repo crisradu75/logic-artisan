@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import runpy
 import shutil
 import stat
 import subprocess
@@ -336,8 +337,8 @@ def test_windows_paths_edit_not_write_dead_entries_and_wildcard_or_compound_bash
     assert "`Read(//c/Users/a/**)`" in text and "`C:\\Users\\a` becomes `/c/Users/a`" in text
     assert "ask the user for that rule" in text
     assert "a `Write(<path>)` rule does not match; save `Edit(<path>)` instead" in text
-    assert "Scan it for dead entries: `Read(path:...)`" in text
-    assert "dead, cannot match; replace with Read(...)?" in text
+    assert "merge_permissions.py\" --list-dead`" in text
+    assert "dead, cannot match; replace with <the form the script names>?" in text
     assert "only on the user's yes, and do not remove any silently" in text
     assert "one containing `*` is a wildcard and needs the user's confirmation" in text
     assert "one entry per subcommand" in text
@@ -349,3 +350,143 @@ def test_the_scan_covers_only_calls_approved_at_a_prompt_and_bash_is_saved_exact
     assert "approved at a permission prompt" in text
     assert "save the exact command" in text
     assert "save as `Bash(*)`" not in text
+
+
+def _dead_reason():
+    return runpy.run_path(str(_SCRIPT))["dead_reason"]
+
+
+# Each dead form is one the Claude Code permissions page says never matches or is skipped on load,
+# with a fragment of the reason or the replacement the script must name.
+_DEAD = {
+    "Write(docs/**)": "use Edit(docs/**)",
+    "NotebookEdit(./**)": "use Edit(./**)",
+    "MultiEdit(x.py)": "use Edit(x.py)",
+    "Glob(./**)": "use Read(./**)",
+    "Grep(//c/x/**)": "use Read(//c/x/**)",
+    "mcp__github__get_issue(owner:x)": "use mcp__github__get_issue",
+    "mcp__github(x)": "use mcp__github",
+    "*": "wildcard",
+    "B*": "wildcard",
+    "mcp__*": "wildcard",
+    "mcp__gi*__get": "wildcard",
+    "Bash(ls) x": 'closing ")"',
+    "Bash(ls": 'closing ")"',
+    "Bash(command:rm *)": "Bash's command field",
+    "PowerShell(command: Get-Item *)": "PowerShell's command field",
+    "Read(file_path:/x)": "Read's file_path field",
+    "Edit(file_path:/x)": "Edit's file_path field",
+    "WebFetch(https://example.com/a)": "WebFetch(domain:<host>)",
+    "WebFetch(url:https://example.com)": "WebFetch(domain:<host>)",
+    "Read(path://c/x/**)": "Read takes a gitignore path",
+}
+
+# Live forms, and forms the docs leave open, which must never be flagged.
+_LIVE = [
+    "Bash", "Bash(*)", "Bash(ls *)", "Bash(cat:*)", "Bash(git commit -m \"fix (x)\")", "Bash(R=1; echo $R)",
+    "PowerShell(Get-ChildItem *)", "Read", "Read(//c/x/**)", "Read(~/dir/**)", "Read(./Finance (2024)/**)",
+    "Edit(./**)", "Edit(C:\\Users\\a\\**)", "Write", "Write(*)", "Glob", "Grep", "Grep(*)", "NotebookEdit",
+    "mcp__s", "mcp__s__t", "mcp__s__get_*", "mcp__plugin_github_github__*", "WebFetch", "WebFetch(*)",
+    "WebFetch(domain:example.com)", "WebFetch(domain:*.example.com)", "WebFetch(domain:*)", "WebSearch",
+    "WebSearch(x)", "Skill", "Skill(cla:lite-pr)", "Skill(review-pr *)", "Agent", "Agent(Explore)",
+    "AskUserQuestion", "TaskCreate",
+]
+
+
+# requirement: permission-saving / A permission that can never match is not saved
+def test_dead_reason_flags_the_documented_dead_forms_and_no_live_one():
+    dead_reason = _dead_reason()
+    for entry, fragment in _DEAD.items():
+        reason = dead_reason(entry)
+        assert reason and fragment in reason, (entry, reason)
+    for entry in _LIVE:
+        assert dead_reason(entry) is None, (entry, dead_reason(entry))
+
+
+# requirement: permission-saving / A permission that can never match is not saved
+def test_a_dead_new_entry_is_refused_and_nothing_is_written(tmp_path):
+    path = _write_settings(tmp_path, '{"permissions": {"allow": ["Read"]}}')
+    before = path.read_bytes()
+    result = _run(tmp_path, ["Bash(ls)", "Grep(./**)", "Write(docs/**)", "Grep(./**)"])
+    assert result.returncode == 3, result.stderr
+    assert result.stderr.startswith("stopped, nothing written: 2 new entries can never match:")
+    assert "Grep(./**) -- a Grep(path) rule never matches; use Read(./**)" in result.stderr
+    assert "Write(docs/**) -- a Write(path) rule never matches; use Edit(docs/**)" in result.stderr
+    assert "Bash(ls) --" not in result.stderr and result.stdout == ""
+    assert path.read_bytes() == before
+    assert _left(path) == ["settings.local.json"]
+    fresh = tmp_path / "fresh"
+    fresh.mkdir()
+    assert _run(fresh, ["mcp__*"]).returncode == 3
+    assert not (fresh / ".claude").exists()
+
+
+# requirement: permission-saving / Every save is checked against the saved file
+@pytest.mark.parametrize(
+    "written,said",
+    [
+        ('{"permissions": {"allow": ["Read"]}}', "settings.local.json lacks WebSearch, Skill(x)"),
+        ('{"permissions": {"allow": [', "the file no longer reads"),
+    ],
+    ids=["entry-lost", "unreadable"],
+)
+def test_a_write_that_loses_an_entry_is_reported(tmp_path, written, said):
+    path = _write_settings(tmp_path, '{"permissions": {"allow": ["Read"]}}')
+    # The replace lands, then something else rewrites the file before the read-back.
+    prelude = (
+        "import os\n"
+        "_real = os.replace\n"
+        "def _then_clobber(src, dst):\n"
+        "    _real(src, dst)\n"
+        f"    open(dst, 'w', encoding='utf-8').write({written!r})\n"
+        "os.replace = _then_clobber\n"
+    )
+    result = _run(tmp_path, ["WebSearch", "Read", "Skill(x)"], prelude=prelude)
+    assert result.returncode == 1, result.stderr
+    assert result.stderr.startswith("written but not confirmed:"), result.stderr
+    assert said in result.stderr, result.stderr
+    assert "nothing written" not in result.stderr and "added" not in result.stdout
+
+
+# requirement: permission-saving / Every save is checked against the saved file
+def test_the_skill_checks_the_write_from_the_script_result_and_never_saves_a_dead_form():
+    text = _flat()
+    assert "read the file's last lines" not in text
+    assert "The script reads the saved file back before it reports" in text
+    assert "An exit 1 starting `written but not confirmed:`" in text
+    assert "Exit 3 means a new entry can never match a tool call and nothing was written" in text
+    assert "never save the dead form another way, because" in text
+
+
+# requirement: permission-saving / Dead entries already saved are shown, not removed
+def test_list_dead_names_saved_dead_entries_and_writes_nothing(tmp_path):
+    content = json.dumps({"permissions": {"allow": ["Read(./**)", "Glob(./**)", "Bash(ls *)", "Write(//**)"]},
+                          "hooks": {}})
+    path = _write_settings(tmp_path, content)
+    result = _run(tmp_path, ["--list-dead"])
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.splitlines() == [
+        "dead: Glob(./**) -- a Glob(path) rule never matches; use Read(./**)",
+        "dead: Write(//**) -- a Write(path) rule never matches; use Edit(//**)",
+    ]
+    assert path.read_text(encoding="utf-8") == content
+    assert _left(path) == ["settings.local.json"]
+
+
+# requirement: permission-saving / Dead entries already saved are shown, not removed
+def test_list_dead_on_a_clean_missing_or_broken_file(tmp_path):
+    clean = tmp_path / "clean"
+    _write_settings(clean, '{"permissions": {"allow": ["Read(./**)"]}}')
+    result = _run(clean, ["--list-dead"])
+    assert result.returncode == 0 and result.stdout.strip() == "no dead entries in .claude/settings.local.json".replace("/", os.sep)
+    missing = tmp_path / "missing"
+    missing.mkdir()
+    assert _run(missing, ["--list-dead"]).returncode == 0
+    assert not (missing / ".claude").exists()
+    broken = tmp_path / "broken"
+    path = _write_settings(broken, '{"permissions": {"allow": "Glob(./**)"}}')
+    result = _run(broken, ["--list-dead"])
+    assert result.returncode == 1 and "stopped, nothing written" in result.stderr
+    assert path.read_bytes() == b'{"permissions": {"allow": "Glob(./**)"}}'
+    result = _run(clean, ["--list-dead", "WebSearch"])
+    assert result.returncode == 2 and "takes no entry" in result.stderr

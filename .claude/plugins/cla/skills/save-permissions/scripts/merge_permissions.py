@@ -3,6 +3,7 @@
 
     python3 "${CLAUDE_PLUGIN_ROOT}/skills/save-permissions/scripts/merge_permissions.py" '<entry>' ['<entry>' ...]
     python3 "${CLAUDE_PLUGIN_ROOT}/skills/save-permissions/scripts/merge_permissions.py" < entries.txt
+    python3 "${CLAUDE_PLUGIN_ROOT}/skills/save-permissions/scripts/merge_permissions.py" --list-dead
 
 Run from the project root: the file is ``.claude/settings.local.json`` under the working
 directory, and no other path can be named. The entries are the arguments, or, with no argument,
@@ -10,13 +11,28 @@ one entry per line on stdin; either way surrounding whitespace is trimmed from e
 blank stdin lines are dropped.
 
 WHAT IT DOES, in this order:
-  1. Load the file. A missing file counts as ``{}``; a UTF-8 byte order mark is accepted.
-  2. Create a missing ``permissions`` object and a missing ``allow`` list.
-  3. Set-union ``allow`` with the new entries and sort by code point.
-  4. Write the JSON (2-space indent, ASCII escapes, one trailing newline) to a new temporary file
+  1. Refuse every new entry of a form that can never match a tool call (``dead_reason``), naming
+     each with the form that matches; nothing is written then (exit 3).
+  2. Load the file. A missing file counts as ``{}``; a UTF-8 byte order mark is accepted.
+  3. Create a missing ``permissions`` object and a missing ``allow`` list.
+  4. Set-union ``allow`` with the new entries and sort by code point.
+  5. Write the JSON (2-space indent, ASCII escapes, one trailing newline) to a new temporary file
      beside the original, then replace the original with it in one step (``os.replace``). The
      temporary file is removed if anything fails, so the original is either whole or replaced.
      A replaced file keeps the original's permission bits.
+  6. Read the file back and check every new entry is in its ``permissions.allow``. A miss, or a
+     file that no longer reads, exits 1 with a message starting ``written but not confirmed:``.
+
+DEAD ENTRIES. ``dead_reason`` flags only the forms Claude Code's permissions documentation says
+never match or are skipped on load: a path rule on ``Write``, ``NotebookEdit``, ``MultiEdit``,
+``Glob`` or ``Grep`` other than ``*``; an ``mcp__`` rule with parentheses; a tool-name wildcard not
+anchored at ``mcp__<server>__``; a rule that does not end at its closing parenthesis; a rule on a
+tool's primary content field (``Bash(command:...)``); a ``WebFetch`` rule without ``domain:``; and
+``Read(path:...)``, whose ``path:`` is read as part of a gitignore path. A form the documentation
+leaves open is not flagged, because a wrong flag would block a valid grant.
+
+``--list-dead`` (the only option, and it names no file) prints one line per dead entry already in
+``permissions.allow``, or a line saying there is none, and writes nothing.
 
 It stops, writing nothing and leaving the file byte-identical, when the file is not UTF-8 or not
 valid JSON, the top level is not an object, ``permissions`` is not an object, ``allow`` is not a
@@ -40,26 +56,66 @@ This replaced two inline merge snippets (a Python one and a PowerShell one) that
 the agent to copy; prose that must be copied exactly is fragile, and the guards lived twice.
 
 EXIT CODES:
-  0 = written (stdout: how many entries were new, and the allowlist's size)
-  1 = stopped, nothing written (stderr says why)
-  2 = usage: no entry given, an entry that is empty once trimmed, or stdin unreadable as UTF-8;
-      nothing written
+  0 = written and read back (stdout: how many entries were new, and the allowlist's size); with
+      ``--list-dead``, the list was printed
+  1 = stopped, nothing written (stderr says why); or, with ``written but not confirmed:``, the
+      file was replaced but the read-back did not find every new entry
+  2 = usage: no entry given, an entry that is empty once trimmed, stdin unreadable as UTF-8, or
+      ``--list-dead`` with an entry; nothing written
+  3 = a new entry can never match (stderr names each, with the form that matches); nothing written
 """
 
 from __future__ import annotations
 
 import json
 import os
+import re
 import sys
 import tempfile
 from pathlib import Path
 
 SETTINGS = Path(".claude") / "settings.local.json"
 STOPPED = "stopped, nothing written"
+UNCONFIRMED = "written but not confirmed"
+LIST_DEAD = "--list-dead"
+
+# A path rule on these tools is accepted but never matched; the value is the tool whose rule does.
+_PATH_RULE_USES = {"Write": "Edit", "NotebookEdit": "Edit", "MultiEdit": "Edit", "Glob": "Read", "Grep": "Read"}
+# A rule on a tool's primary content field is ignored (Write, Glob, Grep and WebFetch are caught above or below).
+_CONTENT_FIELD = {"Bash": "command", "PowerShell": "command", "Read": "file_path", "Edit": "file_path"}
+# An allow rule may glob a tool name only after a literal, glob-free ``mcp__<server>__``.
+_ANCHORED_MCP_GLOB = re.compile(r"mcp__[^*]+__")
 
 
 class Stop(Exception):
     """A refusal: nothing was written."""
+
+
+def dead_reason(entry: str) -> str | None:
+    """Return why ``entry`` can never match a tool call, with the form that does; else None."""
+    if "(" in entry:
+        name, _, spec = entry.partition("(")
+        if not entry.endswith(")"):
+            return 'Claude Code skips it on load: a rule must end at its closing ")"'
+        spec = spec[:-1]
+    else:
+        name, spec = entry, None
+    if "*" in name and not _ANCHORED_MCP_GLOB.match(name):
+        return "a tool-name wildcard is skipped unless it starts with mcp__<server>__; name the tool or the server"
+    if name.startswith("mcp__") and spec is not None:
+        return f"Claude Code skips an mcp__ rule with parentheses; use {name}"
+    if spec is None:
+        return None
+    if name in _PATH_RULE_USES and spec.strip() != "*":
+        return f"a {name}(path) rule never matches; use {_PATH_RULE_USES[name]}({spec})"
+    if name == "Read" and re.match(r"\s*path\s*:", spec):
+        return "Read takes a gitignore path, not path:; use Read(<path>), such as Read(//abs/path/**)"
+    field = _CONTENT_FIELD.get(name)
+    if field and re.match(rf"\s*{field}\s*:", spec):
+        return f"Claude Code ignores a rule on {name}'s {field} field; write {name}(<pattern>)"
+    if name == "WebFetch" and spec.strip() != "*" and not re.match(r"\s*domain\s*:", spec):
+        return "a WebFetch rule matches only domain:<host>; use WebFetch(domain:<host>)"
+    return None
 
 
 def _entries(argv: list[str]) -> list[str]:
@@ -101,19 +157,53 @@ def _load(p: Path) -> dict:
     return data
 
 
-def merge(data: dict, new: list[str], p: Path) -> tuple[list[str], int]:
-    """Return (the merged allowlist, how many entries were new). Mutates ``data``."""
-    perms = data.setdefault("permissions", {})
+def _allow(data: dict, p: Path) -> list[str]:
+    """Return ``permissions.allow`` (empty when absent), refusing a shape other than the expected one."""
+    perms = data.get("permissions", {})
     if not isinstance(perms, dict):
         raise Stop(f"permissions in {p} is not an object")
-    allow = perms.setdefault("allow", [])
+    allow = perms.get("allow", [])
     if not isinstance(allow, list):
         raise Stop(f"permissions.allow in {p} is not a list")
     if not all(isinstance(e, str) for e in allow):
         raise Stop(f"permissions.allow in {p} holds an entry that is not a string")
+    return allow
+
+
+def merge(data: dict, new: list[str], p: Path) -> tuple[list[str], int]:
+    """Return (the merged allowlist, how many entries were new). Mutates ``data``."""
+    allow = _allow(data, p)
     merged = sorted(set(allow) | set(new))
-    perms["allow"] = merged
+    data.setdefault("permissions", {})["allow"] = merged
     return merged, len(set(new) - set(allow))
+
+
+def _list_dead(p: Path) -> int:
+    try:
+        if p.parent.is_symlink():
+            raise Stop(f"{p.parent} is a symbolic link")
+        allow = _allow(_load(p), p)
+    except (OSError, Stop) as exc:
+        print(f"{STOPPED}: {exc}", file=sys.stderr)
+        return 1
+    dead = [(e, r) for e in allow for r in [dead_reason(e)] if r]
+    for entry, reason in dead:
+        print(f"dead: {entry} -- {reason}")
+    if not dead:
+        print(f"no dead entries in {p}")
+    return 0
+
+
+def _confirm(p: Path, new: list[str]) -> str | None:
+    """Read the written file back; return why it does not hold every new entry, else None."""
+    try:
+        saved = set(_allow(_load(p), p))
+    except (OSError, Stop) as exc:
+        return f"the file no longer reads ({exc})"
+    missing = [e for e in dict.fromkeys(new) if e not in saved]
+    if missing:
+        return f"{p} lacks {', '.join(missing)}"
+    return None
 
 
 def _mode_for(p: Path) -> int:
@@ -148,11 +238,22 @@ def main(argv: list[str] | None = None) -> int:
     if argv[:1] in (["-h"], ["--help"]):
         print(__doc__)
         return 0
+    if argv[:1] == [LIST_DEAD]:
+        if len(argv) > 1:
+            print(f"usage error, nothing written: {LIST_DEAD} takes no entry", file=sys.stderr)
+            return 2
+        return _list_dead(SETTINGS)
     try:
         new = _entries(argv)
     except ValueError as exc:
         print(f"usage error, nothing written: {exc}", file=sys.stderr)
         return 2
+    dead = [(e, r) for e in dict.fromkeys(new) for r in [dead_reason(e)] if r]
+    if dead:
+        lines = "".join(f"\n  {entry} -- {reason}" for entry, reason in dead)
+        print(f"{STOPPED}: {len(dead)} new entr{'y' if len(dead) == 1 else 'ies'} can never match:{lines}",
+              file=sys.stderr)
+        return 3
     p = SETTINGS
     try:
         if p.parent.is_symlink():
@@ -174,6 +275,10 @@ def main(argv: list[str] | None = None) -> int:
         return 1
     except Stop as exc:
         print(f"{STOPPED}: {exc}", file=sys.stderr)
+        return 1
+    problem = _confirm(p, new)
+    if problem:
+        print(f"{UNCONFIRMED}: {problem}", file=sys.stderr)
         return 1
     print(f"added {added} new permission(s); allowlist now has {len(merged)} entries")
     return 0
