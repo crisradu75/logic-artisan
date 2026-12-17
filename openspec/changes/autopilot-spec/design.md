@@ -13,8 +13,8 @@ so a reader looks for them under its own name.
 **Specify only what the skill text states today.** Where it is silent or reads two ways, the spec says
 nothing. One case: the test-gate table records a pull request that changes no source-affecting path
 as "gate skipped", while the next line says "a gate with nothing to run is not a pass"; whether such
-a pull request merges is left out (the requirement is worded as a ban, which holds under either
-reading), and the ambiguity is listed in `TODO.md` for whoever next edits the skill body.
+a pull request merges is left out (the requirement covers only a pull request that changes source,
+which holds under either reading), and the ambiguity is listed in `TODO.md` for whoever next edits the skill body.
 - Rejected: picking a reading and writing it as a requirement; that is a behaviour change made in a
   spec.
 

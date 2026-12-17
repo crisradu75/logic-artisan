@@ -39,7 +39,7 @@
 
 ### Requirement: Each item takes the route its risk calls for
 
-`/cla:autopilot` SHALL send an item that touches a protected area or behaviour shipped to other repos through `/cla:spec-to-pr`, a trivial edit such as a typo, a doc line or a version string through a direct edit on a branch and pull request, its own or a related item's, and every other item through `/cla:lite-pr`, unless the user states a route.
+`/cla:autopilot` SHALL send an item that touches a protected area or behaviour shipped to other repos through `/cla:spec-to-pr`, a trivial edit such as a typo, a doc line or a version string through a direct edit on a branch and pull request, its own or that of a related item that has not run yet, and every other item through `/cla:lite-pr`, unless the user states a route.
 
 #### Scenario: A change to a protected area
 
@@ -67,7 +67,7 @@
 
 #### Scenario: A reviewer that did not review
 
-- **WHEN** a dispatched reviewer returns without reviewing the diff, or does not return
+- **WHEN** a dispatched reviewer still returns without reviewing the diff after its retry, or does not return
 - **THEN** the pull request counts as unreviewed and stays open
 
 #### Scenario: A direct edit
@@ -75,9 +75,9 @@
 - **WHEN** a trivial edit's pull request was opened by `/cla:autopilot` itself
 - **THEN** it gets one review pass before it can merge
 
-### Requirement: A pull request merges only on a passing test gate
+### Requirement: A pull request that changes source merges only on a passing test gate
 
-`/cla:autopilot` SHALL run the test gate a pull request's diff calls for on the exact commit being merged with no uncommitted changes, and SHALL never merge a pull request whose gate is red, or that changes source when the repo names no test command.
+`/cla:autopilot` SHALL never merge a pull request that changes source unless the test gate its diff calls for passed on the exact commit being merged with no uncommitted changes; a gate that is red, or that could not run because the repo names no test command, is not a pass.
 
 #### Scenario: A red gate
 

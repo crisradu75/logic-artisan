@@ -114,7 +114,7 @@ def test_an_unfixed_blocking_finding_or_unresolved_review_is_never_merged():
     ])
 
 
-# requirement: autopilot / A pull request merges only on a passing test gate
+# requirement: autopilot / A pull request that changes source merges only on a passing test gate
 def test_a_merge_needs_a_green_gate_on_the_exact_head():
     text = _flat(_SKILL)
     _assert_all(text, [
