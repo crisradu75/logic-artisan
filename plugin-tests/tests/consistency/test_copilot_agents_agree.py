@@ -206,7 +206,8 @@ def test_the_install_docs_distinguish_copilot_guard_support_and_limits():
     assert "fail-open" in text, f"{doc} must disclose timeout behavior"
     assert "timeout probe confirmed" in text, f"{doc} must report live timeout validation"
     assert "pre-push" in text, f"{doc} must distinguish the Git push guard"
-    assert "first ships in `cla--v2.3.0`" in text, f"{doc} must say which release first carries the hooks"
+    assert "Release `cla--v2.3.0` adds separate Copilot" in text, f"{doc} must say which release first carries the hooks"
+    assert "smoke-tested against `cla--v2.2.3`" in text, f"{doc} must say which release the smoke test ran on"
     assert "After updating the plugin, refresh any copied CLA guidance" in text
     assert "does not provide those Claude-specific interfaces or expand that placeholder" in text
     # GitHub's slug for this heading is the anchor the other docs link to; the heading must be unique.
@@ -230,9 +231,12 @@ def test_the_install_docs_distinguish_copilot_guard_support_and_limits():
 def test_the_install_guide_names_claude_only_skill_tool_instructions():
     repo = _PLUGIN_ROOT.parents[2]
     readme = " ".join((repo / ".claude/plugins/cla/README.md").read_text(encoding="utf-8").split())
-    assert "AskUserQuestion" in readme
+    # Skills ask in plain text, so the README must not tell a Copilot user a skill needs
+    # `AskUserQuestion`; it still names the Claude-only interfaces skill text may carry.
+    assert "Skills ask their questions in plain text" in readme
+    assert "AskUserQuestion" not in readme
     assert "CLAUDE_PLUGIN_ROOT" in readme
-    assert "Agent" in readme
+    assert "Claude's `Agent` or `Skill` calls" in readme
 
 
 # requirement: copilot-cli / Helper agents in GitHub Copilot CLI

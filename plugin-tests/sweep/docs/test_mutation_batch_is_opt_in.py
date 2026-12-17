@@ -6,6 +6,10 @@ fix by hand, once, stays required. The rule is prose that nothing compiles, and 
 wording it replaced ("also run a mutation batch", a table row requiring one) read as a
 requirement to every agent that opened the file. Each test below fails if that wording
 comes back or if the opt-in wording is removed.
+
+The rules for running a batch live in DEVELOPER-GUIDE.md, "Running a mutation batch", and
+CLAUDE.md points there without copying them. Two rules live only in CLAUDE.md, because they
+matter whenever agents are dispatched: never beside a review agent, and never `-n` in `addopts`.
 """
 
 from __future__ import annotations
@@ -15,7 +19,9 @@ from pathlib import Path
 
 import pytest
 
-_CLAUDE_MD = (Path(__file__).resolve().parents[3] / "CLAUDE.md").read_text(encoding="utf-8")
+_REPO = Path(__file__).resolve().parents[3]
+_CLAUDE_MD = (_REPO / "CLAUDE.md").read_text(encoding="utf-8")
+_GUIDE = (_REPO / "DEVELOPER-GUIDE.md").read_text(encoding="utf-8")
 
 
 _MARK = "\x00"
@@ -51,6 +57,7 @@ def _flat(text: str) -> str:
 
 
 _BODY = _flat(_CLAUDE_MD)
+_GUIDE_BODY = _flat(_GUIDE)
 
 
 def _bullet_start(body: str, at: int) -> int:
@@ -150,7 +157,6 @@ def test_the_table_row_does_not_require_a_batch() -> None:
     "rule",
     [
         "`mutate.py` stays serial",
-        "never run `mutate.py` while a review agent reads the same tree",
         "a clean mutation run",
         "a KILLED mutant is not a pass",
         "a SURVIVOR is not automatically a finding",
@@ -158,12 +164,29 @@ def test_the_table_row_does_not_require_a_batch() -> None:
 )
 def test_batch_rules_apply_only_when_a_batch_is_run(rule: str) -> None:
     """Each batch-only rule is worded as conditional, so none reads as a required step."""
-    hits = [m.start() for m in re.finditer(re.escape(rule), _BODY)]
-    assert hits, f"CLAUDE.md no longer states {rule!r}; the rule was dropped"
+    hits = [m.start() for m in re.finditer(re.escape(rule), _GUIDE_BODY)]
+    assert hits, f"DEVELOPER-GUIDE.md no longer states {rule!r}; the rule was dropped"
     for at in hits:
         # Anchor on the nearest earlier bullet start, however long its lead-in; it must be bold.
-        bullet = _bullet_start(_BODY, at)
-        assert bullet >= 0 and _BODY.startswith("- **", bullet), f"{rule!r} is not inside a bold list bullet"
-        assert _BODY[bullet + 4 :].startswith(
+        bullet = _bullet_start(_GUIDE_BODY, at)
+        assert bullet >= 0 and _GUIDE_BODY.startswith("- **", bullet), f"{rule!r} is not inside a bold list bullet"
+        assert _GUIDE_BODY[bullet + 4 :].startswith(
             ("When a mutation batch is run", "When a batch is run")
         ), f"{rule!r} is not worded as applying only when a batch is run"
+    # One copy: CLAUDE.md points at the guide rather than restating the rule.
+    assert rule not in _BODY, f"CLAUDE.md restates {rule!r}; keep it in DEVELOPER-GUIDE.md only"
+
+
+def test_the_review_agent_rule_stays_in_claude_md() -> None:
+    """Every session loads CLAUDE.md; the guide is read on demand. This rule matters whenever an
+    orchestrator dispatches reviewers, so its one copy lives in CLAUDE.md, worded as conditional."""
+    rule = "When a mutation batch is run, never run `mutate.py` while a review agent reads the same tree"
+    assert rule in _BODY
+    assert rule not in _GUIDE_BODY
+    assert "never in pytest's `addopts`" in _BODY
+    assert "`addopts`" not in _GUIDE_BODY
+
+
+def test_claude_md_points_at_the_batch_rules() -> None:
+    assert '"Running a mutation batch"' in _BODY
+    assert "### Running a mutation batch" in _GUIDE
