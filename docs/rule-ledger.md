@@ -17,9 +17,17 @@ sentence leaves the entry valid. Deleting the rule deletes its entry; moving it 
 moves the entry.
 
 `plugin-tests/sweep/docs/test_rule_ledger.py` (in the occasional docs sweep, `pytest
-plugin-tests/sweep`, not in the gate) checks the shape only: every heading names a file under
-`.claude/plugins/cla/`, and every entry has a protected area, an origin and a summary. It cannot
-tell whether a protected rule lacks an entry; that is the owner's audit.
+plugin-tests/sweep`, not in the gate) checks the shape only:
+
+- after the first heading, every non-blank line is a `## <file>` heading or an entry, with no stray
+  line and no entry before the first heading;
+- the ledger holds at least the entry floor, and every heading has at least one entry;
+- every heading names a file under `.claude/plugins/cla/`, spelled as it is on disk (letter case,
+  forward slashes), and no two headings name the same file;
+- every entry has a protected area, an origin and a summary, and no entry line appears twice under
+  one heading.
+
+It cannot tell whether a protected rule lacks an entry; that is the owner's audit.
 
 Each entry: `- <area> | <origin> | <summary>`.
 
