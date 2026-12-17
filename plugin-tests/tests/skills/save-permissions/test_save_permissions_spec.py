@@ -406,6 +406,8 @@ _DEAD = {
     "Bash(make |& tee log)": "use Bash(make) and Bash(tee log)",
     "Bash(sleep 1 & echo hi)": "use Bash(sleep 1) and Bash(echo hi)",
     "Bash(grep \"a|b\" x && echo 'c;d')": "use Bash(grep \"a|b\" x) and Bash(echo 'c;d')",
+    # A quoted ` and ` inside a subcommand stays in that subcommand's rule.
+    "Bash(git commit -m \"add x and y\" && git push)": "use Bash(git commit -m \"add x and y\") and Bash(git push)",
 }
 
 # Live forms, and forms the docs leave open, which must never be flagged. `Bash(command:*)` is the
@@ -433,9 +435,9 @@ _LIVE = [
     "Bash(a && echo \"b)", "Bash(a && echo 'b)",
     # Each excluded character on its own, beside an otherwise plain compound line.
     "Bash(echo `a` && b)", "Bash(a < f && b)", "Bash(a > f && b)", "Bash(a\r&& b)", "Bash(a\n&& b)",
-    "Bash(echo $HOME && b)", "Bash(a && b {})", "Bash(a && b # c)",
-    # A leading parameter or legacy prefix form, whose allow-rule reading the docs leave open.
-    "Bash(command:a && b)",
+    "Bash(echo $HOME && b)", "Bash(a && b (c)", "Bash(a && b c))", "Bash(a && b {c)", "Bash(a && b c})",
+    # A colon in the first word: a parameter or legacy prefix form, whose allow-rule reading is open.
+    "Bash(command:a && b)", "Bash(git-lfs:x && y)", "Bash(Cmd:x && y)",
     # Each shell keyword leading a segment.
     *(f"Bash({kw} a && b)" for kw in
       "! [[ case coproc do done elif else esac fi for function if in select then time until while".split()),
@@ -455,10 +457,13 @@ def test_dead_reason_flags_the_documented_dead_forms_and_no_live_one():
         reason = dead_reason(entry)
         assert "; use " in reason, (entry, reason)
         suggestion = reason.rsplit("; use ", 1)[1].split(", such as ")[0]
-        candidates = re.split(r" or | and ", suggestion)
+        compound = "compound command" in reason
+        # A compound suggestion is split where the skill splits it, at `) and Bash(`: a subcommand
+        # holds no parenthesis, but may hold a quoted ` and `.
+        candidates = re.split(r"(?<=\)) and (?=Bash\()" if compound else r" or | and ", suggestion)
         forms = [f for f in candidates if re.fullmatch(r"[^\s(]+(\([^()]*\))?", f)]
         assert forms, (entry, reason)
-        if "compound command" in reason:
+        if compound:
             # One rule per subcommand: every part of the suggestion is a rule, none skipped.
             assert len(forms) == len(candidates) >= 2, (entry, reason)
         for form in forms:
@@ -552,9 +557,12 @@ def test_a_compound_refusal_is_saved_as_one_entry_per_subcommand_never_the_joine
     text = _flat()
     step3 = text[text.index("3. **Present the diff**"):text.index("4. **Merge and write")]
     step4 = text[text.index("4. **Merge and write"):text.index("5. **Check the write")]
-    assert "offer each as its own entry, all of them, and never the joined text as one entry" in step3
-    assert "rather than cutting the line at ` -- `, which a command can itself hold" in step3
-    assert "one `Bash(...)` rule per subcommand joined by ` and `, each to be passed as its own argument, never the joined text as one" in step4
+    assert "Offer each as its own entry, all of them, and never the joined text as one entry" in step3
+    assert "split only at `) and Bash(`, never at a bare ` and `, which a quoted subcommand can hold" in step3
+    assert "from the allowlist read in step 2, as JSON decodes it, rather than cutting the line at ` -- `" in step3
+    assert "A replacement the user accepts joins the new entries step 4 saves" in step3
+    assert ("one `Bash(...)` rule per subcommand joined by ` and `, split only at `) and Bash(` as step 3 says, "
+            "each to be passed as its own argument, never the joined text as one") in step4
 
 
 # requirement: permission-saving / Saving keeps the rest of the settings file

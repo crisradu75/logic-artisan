@@ -12,7 +12,7 @@ blank stdin lines are dropped.
 
 WHAT IT DOES, in this order:
   1. Refuse every new entry of a form that can never match a tool call (``dead_reason``), naming
-     each with the form that matches; nothing is written then (exit 3).
+     each with the form or forms that match; nothing is written then (exit 3).
   2. Load the file. A missing file counts as ``{}``; a UTF-8 byte order mark is accepted.
   3. Create a missing ``permissions`` object and a missing ``allow`` list.
   4. Set-union ``allow`` with the new entries and sort by code point.
@@ -38,7 +38,7 @@ which their gitignore syntax reads as a folder literally named that.
 A form the documentation leaves open is not flagged, because a wrong flag would block a valid
 grant, which is worse than a dead entry kept:
   * a compound ``Bash`` rule holding a wildcard, an expansion, a grouping, a redirect, a comment, a
-    backslash, a line break, a quote left open, a shell keyword or a leading ``name:``, whose
+    backslash, a line break, a quote left open, a shell keyword or a colon in its first word, whose
     reading by Claude Code is undocumented or may differ from this script's small tokenizer;
   * a path rule with a drive letter or backslashes, such as ``Read(C:\\...)``: the docs say the
     path of a call is normalised to POSIX form (drive ``C:`` becomes ``/c``), not how such a rule
@@ -84,7 +84,8 @@ EXIT CODES:
   2 = usage: no entry given, an entry that is empty once trimmed or starts with a dash (``-`` or
       any Unicode dash), stdin unreadable as UTF-8, or ``--list-dead`` or ``-h`` with another
       argument; nothing written
-  3 = a new entry can never match (stderr names each, with the form that matches); nothing written
+  3 = a new entry can never match (stderr names each, with the form or forms that match); nothing
+      written
 
 Output is UTF-8 whatever the console or pipe encoding, so a non-ASCII path prints as itself. A
 character UTF-8 cannot encode, such as a lone surrogate, prints as a backslash escape such as
@@ -157,8 +158,9 @@ def _compound_parts(spec: str) -> list[str] | None:
     ``|``, ``|&`` or ``&`` outside quotes counts; anything this cannot read with certainty is None,
     because a wrong answer would refuse a live rule.
     """
-    # A leading ``name:`` is the parameter or legacy prefix form, whose allow-rule reading is open.
-    if _UNJUDGED_BASH.intersection(spec) or _PARAM_SPEC.match(spec):
+    # A first word holding a colon may be the parameter or legacy prefix form (``command:x``,
+    # ``git-lfs:x``), whose allow-rule reading is open.
+    if _UNJUDGED_BASH.intersection(spec) or re.match(r"\s*[^\s:]+:", spec):
         return None
     parts: list[str] = []
     start = i = 0
