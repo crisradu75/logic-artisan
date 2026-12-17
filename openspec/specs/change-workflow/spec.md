@@ -248,7 +248,7 @@ While planning, `/cla:lite-pr` SHALL search the repo's pull requests in every st
 
 ### Requirement: The pull request says what was checked
 
-`/cla:lite-pr` SHALL put one `Checks:` line next to the `Risk:` line in the pull request body, naming the checks that ran, each check skipped with its reason, and any known-failing, suspected-flake or likely-duplicate note.
+`/cla:lite-pr` SHALL put one `Checks:` line next to the `Risk:` line in the pull request body, naming the checks that ran, each check skipped with its reason, and any known-failing, suspected-flake, likely-duplicate or no-seam note.
 
 #### Scenario: A docs-only change
 
@@ -425,6 +425,7 @@ After a review fix round, `/cla:lite-pr` SHALL rewrite the pull request descript
 - **WHEN** the review fix round has been pushed
 - **THEN** the description describes the branch as it is now and holds no account of the review
 - **AND** the `Risk:` line is still one line in its original format
+- **AND** the `Checks:` line is still in its format, with its notes kept
 
 ### Requirement: A duplicate match shares a concrete detail
 

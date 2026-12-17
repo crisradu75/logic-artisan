@@ -17,7 +17,14 @@ _LITE_PR = Path(__file__).resolve().parents[3] / ".claude" / "plugins" / "cla" /
 _PREFIX = "${CLAUDE_PLUGIN_ROOT}/skills/lite-pr/references/"
 
 
-@pytest.mark.parametrize("name", ["measured-by.md", "mutation-gate.md", "diagnose-escalation.md", "state-the-cause.md", "regression-test-first.md", "review-dispatch.md"])
+_REFERENCES = sorted(p.name for p in (_LITE_PR / "references").glob("*.md"))
+
+
+def test_the_reference_glob_is_not_vacuous() -> None:
+    assert len(_REFERENCES) >= 7, _REFERENCES
+
+
+@pytest.mark.parametrize("name", _REFERENCES)
 def test_skill_md_names_each_moved_reference_by_full_path(name: str) -> None:
     skill = (_LITE_PR / "SKILL.md").read_text(encoding="utf-8")
     assert _PREFIX + name in skill, f"lite-pr/SKILL.md lost its trigger to read references/{name}"
