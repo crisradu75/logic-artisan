@@ -137,6 +137,7 @@ benchmark run: step 6 of `plugin-tests/benchmarks/mnemo/README.md` gives the com
 - security | none found (predates extraction ee4034ad); reworded with its reason 2026-12-17 prompt diet | A wildcard or broad permission is written only on the user's explicit yes, since it grants every future command of that shape, and a blocked grant is never retried in another phrasing
 - safe writes | TODO.md item 2026-12-17, change save-permissions-dead-entries: the old read-back was optional and could not see a dead entry | A new entry Claude Code's docs say can never match is refused and never saved in another phrasing, since the user would believe a grant saved that still prompts; every write is read back by the script
 - user's files | TODO.md item 2026-12-17, change save-permissions-dead-entries; the yes-only removal predates it | A dead entry already in the settings file is listed and removed only on the user's yes, never silently
+- safe writes | review re-check of change save-permissions-dead-entries (step 3 also builds rules from the script's output); stated once above the steps by change save-permissions-more-dead-forms | An escape in the script's output is never copied into a rule, replacement or new entry, since the escaped text matches no real path
 
 ## skills/shape-decision/SKILL.md
 - shipped to other repos | #417 2026-10-25, a fixed question count missed reversibility and release consequences | Questioning stops on clarity, never on a fixed question count

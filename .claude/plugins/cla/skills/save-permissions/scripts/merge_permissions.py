@@ -27,11 +27,26 @@ WHAT IT DOES, in this order:
 DEAD ENTRIES. ``dead_reason`` flags only the forms Claude Code's permissions documentation says
 never match or are skipped on load: a path rule on ``Write``, ``NotebookEdit``, ``MultiEdit``,
 ``Glob`` or ``Grep`` other than ``*``; an ``mcp__`` rule with parentheses; a tool-name wildcard not
-anchored at ``mcp__<server>__``; a rule that does not end at its closing parenthesis; and a
-``WebFetch`` rule without ``domain:`` (``WebFetch(*)`` excepted). It also flags ``Read`` or
-``Edit`` with ``path:`` or ``file_path:``, which their gitignore syntax reads as a folder literally
-named that. A form the documentation leaves open is not flagged, ``Bash(command:*)`` and
-``Read(C:\\...)`` among them, because a wrong flag would block a valid grant.
+anchored at ``mcp__<server>__``; a rule that does not end at its closing parenthesis; a
+``WebFetch`` rule without ``domain:`` (``WebFetch(*)`` excepted); a ``WebSearch`` rule with a
+specifier other than ``*`` (the tools reference names a bare ``WebSearch`` as the only form); and a
+``Bash`` rule for a whole compound command, such as ``Bash(git add . && git commit -m x)``,
+because Claude Code splits a command at ``&&``, ``||``, ``;``, ``|``, ``|&`` and ``&`` and matches
+each subcommand on its own. It also flags ``Read`` or ``Edit`` with ``path:`` or ``file_path:``,
+which their gitignore syntax reads as a folder literally named that.
+
+A form the documentation leaves open is not flagged, because a wrong flag would block a valid
+grant, which is worse than a dead entry kept:
+  * a compound ``Bash`` rule holding a wildcard, an expansion, a grouping, a redirect, a comment, a
+    backslash, a line break or a shell keyword, which Claude Code may read as one unsplit command;
+  * a path rule with a drive letter or backslashes, such as ``Read(C:\\...)``: the docs say the
+    path of a call is normalised to POSIX form (drive ``C:`` becomes ``/c``), not how such a rule
+    is read, so the skill writes ``//c/...`` and this script leaves an old one alone;
+  * a tool name in another case, such as ``bash(ls)``: the docs ask for the exact names but do
+    not say a name in another case never matches;
+  * a rule on a tool's content field, such as ``Bash(command:rm *)``: the docs say Claude Code
+    ignores it in a passage on deny and ask rules, and say allow rules keep each tool's own
+    syntax, under which ``Bash(command:*)`` is the legacy prefix form.
 
 ``--list-dead`` (the one option besides ``-h``; it must be the only argument and names no file)
 prints one line per dead entry already in ``permissions.allow``, or a line saying there is none,
@@ -68,9 +83,11 @@ EXIT CODES:
   2 = usage: no entry given, an entry that is empty once trimmed or starts with a dash (``-`` or
       any Unicode dash), stdin unreadable as UTF-8, or ``--list-dead`` or ``-h`` with another
       argument; nothing written
-
-Output is UTF-8 whatever the console or pipe encoding, so a non-ASCII path prints as itself.
   3 = a new entry can never match (stderr names each, with the form that matches); nothing written
+
+Output is UTF-8 whatever the console or pipe encoding, so a non-ASCII path prints as itself. A
+character UTF-8 cannot encode, such as a lone surrogate, prints as a backslash escape such as
+``\\ud800``; the escaped text matches no real path, so it is never copied into a rule.
 """
 
 from __future__ import annotations
@@ -100,6 +117,13 @@ _PARAM_SPEC = re.compile(r"\s*[a-z_]{2,}\s*:")
 _PATH_PARAM = re.compile(r"\s*(file_path|path)\s*:")
 # An allow rule may glob a tool name only after a literal, glob-free ``mcp__<server>__``.
 _ANCHORED_MCP_GLOB = re.compile(r"mcp__[^*]+__")
+# A Bash spec holding any of these is not judged as a compound command: a wildcard could absorb a
+# quoted separator, and an expansion, grouping, redirect (``2>&1``), comment, escape or line break
+# could make Claude Code read the line differently from this small tokenizer, or not split it.
+_UNJUDGED_BASH = frozenset("*$`(){}<>#\\\n\r")
+# A segment starting with one of these is part of a shell construct, not a simple command.
+_SHELL_KEYWORDS = frozenset(
+    "! [[ case coproc do done elif else esac fi for function if in select then time until while".split())
 
 
 class Stop(Exception):
@@ -120,7 +144,44 @@ def _form_for(name: str) -> str:
         return f"{name}(<path>)"
     if name == "WebFetch":
         return "WebFetch(domain:<host>)"
+    if name == "WebSearch":
+        return "WebSearch"
     return f"{name}(<what to allow>)"
+
+
+def _compound_parts(spec: str) -> list[str] | None:
+    """The subcommands of a Bash spec that is surely a compound command, else None.
+
+    Only a plain list of two or more non-empty simple commands joined by ``&&``, ``||``, ``;``,
+    ``|``, ``|&`` or ``&`` outside quotes counts; anything this cannot read with certainty is None,
+    because a wrong answer would refuse a live rule.
+    """
+    if _UNJUDGED_BASH.intersection(spec):
+        return None
+    parts: list[str] = []
+    start = i = 0
+    quote = ""
+    while i < len(spec):
+        ch = spec[i]
+        if quote:
+            if ch == quote:
+                quote = ""
+        elif ch in "'\"":
+            quote = ch
+        elif ch in ";&|":
+            parts.append(spec[start:i])
+            # A two-character separator: &&, || or |&.
+            i += 2 if spec[i:i + 2] in ("&&", "||", "|&") else 1
+            start = i
+            continue
+        i += 1
+    if quote:
+        return None
+    parts.append(spec[start:])
+    parts = [p.strip() for p in parts]
+    if len(parts) < 2 or not all(parts) or any(p.split()[0] in _SHELL_KEYWORDS for p in parts):
+        return None
+    return parts
 
 
 def dead_reason(entry: str) -> str | None:
@@ -145,6 +206,13 @@ def dead_reason(entry: str) -> str | None:
         return f"{name} takes a gitignore path, not a parameter name; use {name}(<path>), such as {name}(//abs/path/**)"
     if name == "WebFetch" and spec.strip() != "*" and not re.match(r"\s*domain\s*:", spec):
         return "a WebFetch rule matches only domain:<host>; use WebFetch(domain:<host>)"
+    if name == "WebSearch" and spec.strip() != "*":
+        return "a WebSearch rule takes no specifier; use WebSearch"
+    if name == "Bash":
+        parts = _compound_parts(spec)
+        if parts:
+            rules = " and ".join(f"Bash({p})" for p in parts)
+            return f"Claude Code matches each subcommand of a compound command on its own, so a rule for the whole line never matches; use {rules}"
     return None
 
 
