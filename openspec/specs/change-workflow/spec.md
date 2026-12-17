@@ -260,6 +260,11 @@ While planning, `/cla:lite-pr` SHALL search the repo's pull requests in every st
 - **WHEN** a run reran a suspected flake and found a likely duplicate
 - **THEN** the `Checks:` line names both notes, and the `Risk:` line still appears next to it, unchanged
 
+#### Scenario: A bug fix with no correct test seam
+
+- **WHEN** a bug fix has no correct place for a regression test
+- **THEN** the `Checks:` line carries the no-seam note `no regression test: no correct seam for <cause>`
+
 ### Requirement: Task count alone does not buy the full review
 
 `/cla:review-change` SHALL NOT give a change its multi-agent review for its number of tasks alone, unless the value of the proposal's `Budget:` line is exactly `protected`, whatever else the budget checker prints about that line, and its report SHALL say whether that line was read.

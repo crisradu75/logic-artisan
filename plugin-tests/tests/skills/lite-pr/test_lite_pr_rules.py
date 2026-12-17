@@ -53,6 +53,14 @@ def test_the_fix_round_rewrites_the_pr_description_and_keeps_the_risk_and_checks
     assert "no-seam (`no regression test: no correct seam for <cause>`) note" in ship
 
 
+# requirement: change-workflow / The pull request says what was checked
+def test_the_ship_checks_line_names_the_no_seam_note_next_to_the_risk_line() -> None:
+    ship = _flat(_line("Before it opens the PR, make the risk call"))
+    assert "`Risk: <level> — <reason>; reviewers: <list>.`" in ship
+    assert "one `Checks:` line" in ship
+    assert "no-seam (`no regression test: no correct seam for <cause>`) note" in ship
+
+
 # requirement: change-workflow / A duplicate match shares a concrete detail
 def test_a_duplicate_match_shares_a_concrete_detail_and_is_confirmed_by_the_user() -> None:
     plan = _flat(_SKILL)
