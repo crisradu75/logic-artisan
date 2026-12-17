@@ -58,7 +58,10 @@ def parse_ledger(text: str) -> tuple[Sections, list[str]]:
             sections.setdefault(current, [])
             continue
         if current is None:
-            if line.startswith("- ") and line.count(" | ") >= 2:
+            # Plain header bullets are allowed (the ledger's own header has them), so a header
+            # line counts as an entry when it has a ` | ` after a head with no markdown marks.
+            head = line.split(" | ", 1)[0]
+            if line.startswith("- ") and " | " in line and not set(head) & {"*", "`"}:
                 problems.append(f"line {n}: entry before the first `## ` heading: {line}")
             continue
         if not line.strip():
@@ -199,6 +202,11 @@ def test_a_copied_entry_line_is_reported():
 def test_the_parser_rejects_an_entry_before_the_first_heading():
     _, problems = parse_ledger("# Rule ledger\n\nprose\n- security | #1 | a rule\n## a.md\n")
     assert problems
+
+
+def test_a_one_separator_entry_before_the_first_heading_is_reported():
+    _, problems = parse_ledger("# Rule ledger\n- security | #1\n## a.md\n- security | #1 | r\n")
+    assert any("before the first" in p for p in problems)
 
 
 def test_the_header_may_hold_prose_and_plain_bullets():
