@@ -39,7 +39,7 @@
 
 ### Requirement: Each item takes the route its risk calls for
 
-`/cla:autopilot` SHALL send an item that touches a protected area or behaviour shipped to other repos through `/cla:spec-to-pr`, a trivial edit such as a typo, a doc line or a version string through a direct edit on a branch and pull request, and every other item through `/cla:lite-pr`, unless the user states a route.
+`/cla:autopilot` SHALL send an item that touches a protected area or behaviour shipped to other repos through `/cla:spec-to-pr`, a trivial edit such as a typo, a doc line or a version string through a direct edit on a branch and pull request, its own or a related item's, and every other item through `/cla:lite-pr`, unless the user states a route.
 
 #### Scenario: A change to a protected area
 
@@ -58,7 +58,7 @@
 
 ### Requirement: A pull request with an open blocking finding or an unfinished review is never merged
 
-`/cla:autopilot` SHALL leave open, with its reason, every pull request whose review left a blocking finding unfixed, or which a reviewer it dispatched did not review, and SHALL review once before merging any pull request that no sub-skill reviewed.
+`/cla:autopilot` SHALL leave open, with its reason, every pull request whose review left a blocking finding unfixed, or which a reviewer that it or a sub-skill dispatched did not review, and SHALL review once before merging any pull request that no sub-skill reviewed.
 
 #### Scenario: A blocking finding still open after the fix rounds
 
@@ -77,7 +77,7 @@
 
 ### Requirement: A pull request merges only on a passing test gate
 
-`/cla:autopilot` SHALL merge a pull request only when the test gate its diff calls for passed on the exact commit being merged with no uncommitted changes, and SHALL leave it open when that gate is red, or when it changes source and the repo names no test command.
+`/cla:autopilot` SHALL run the test gate a pull request's diff calls for on the exact commit being merged with no uncommitted changes, and SHALL never merge a pull request whose gate is red, or that changes source when the repo names no test command.
 
 #### Scenario: A red gate
 
@@ -91,7 +91,7 @@
 
 #### Scenario: A protected area
 
-- **WHEN** a pull request touches a protected area
+- **WHEN** a pull request changes source in a protected area and the repo names its test commands
 - **THEN** its gate is a full test run, not only the tests that read the changed files
 
 ### Requirement: A moved head is never merged
@@ -105,7 +105,7 @@
 
 ### Requirement: Dependents of an unmerged item are skipped
 
-`/cla:autopilot` SHALL skip every item that depends on an item that did not merge, and every later item once an unmerged pull request changes shared environment state such as a migration, shared seed data or a provisioning step, and SHALL still run the items that need neither.
+`/cla:autopilot` SHALL skip every item that depends on an item that did not merge, and every later item once an unmerged pull request changes shared environment state such as a migration, shared seed data or a provisioning step, or its changes could not be checked, and SHALL still run the items that need neither.
 
 #### Scenario: A failed item
 

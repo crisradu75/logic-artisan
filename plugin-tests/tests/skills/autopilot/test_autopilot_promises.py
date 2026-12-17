@@ -93,6 +93,7 @@ def test_each_item_is_routed_by_what_it_touches():
         "A route the user states wins.",
         "A trivial edit never goes straight to `<base-branch>`.",
         "`direct` → bundle trivial edits into one small branch and PR.",
+        "One may instead ride with a related item that has not run yet",
     ])
 
 
@@ -106,8 +107,9 @@ def test_an_unfixed_blocking_finding_or_unresolved_review_is_never_merged():
         "and its dependents are skipped.",
         "**A PR whose row says `review: unresolved` (a failed or missing reviewer) is never merged either, "
         "because nobody reviewed it:**",
-        "a dispatched reviewer did not return at all (a reviewer shortfall), here or in a sub-skill's report, "
-        "the PR was not reviewed, so write `review: unresolved`.",
+        "A reviewer's `no diff reviewed` is a failed dispatch, not a review with no findings.",
+        "Where one still stands after the retry, or a dispatched reviewer did not return at all (a reviewer "
+        "shortfall), here or in a sub-skill's report, the PR was not reviewed, so write `review: unresolved`.",
         "**Two fix rounds per item, at most**",
     ])
 
@@ -117,6 +119,8 @@ def test_a_merge_needs_a_green_gate_on_the_exact_head():
     text = _flat(_SKILL)
     _assert_all(text, [
         "Run it on exactly `head_sha`, with the tree clean",
+        "Take the first line that matches the PR's whole diff:",
+        "A gate with nothing to run is not a pass.",
         "| Changes source, and the repo names no test commands | nothing, and do not merge: "
         "`full gate unavailable` |",
         "| Touches a protected area | its own full run (smoke, then full) |",
@@ -145,11 +149,12 @@ def test_a_moved_head_is_never_merged():
 # requirement: autopilot / Dependents of an unmerged item are skipped
 def test_dependents_of_an_unmerged_item_are_skipped():
     _assert_all(_flat(_SKILL), [
+        "## 4. Each item, one at a time, in dependency order",
         "Skip it if anything it depends on did not merge, or if an unmerged change moves shared "
         "environment state",
+        "**Before marking any PR not merged**, whatever the reason, check what it really changes",
         "A migration, shared seed data or a provisioning script, or a failed command, means it moves shared "
         "environment state whatever the plan said: every later item is skipped.",
-        "each item as merged (with its PR) or not merged (with why)",
     ])
 
 
