@@ -8,6 +8,15 @@ the pull request that made them. Releases before 2.0.0 are in the git tags;
 
 ## [Unreleased]
 
+### Added
+
+- **`/cla:autopilot` has a spec.** The new `autopilot` spec states what the skill already promises:
+  every foreseeable question asked before any work, merging only with a yes for that run, each item
+  routed by what it touches, no merge with an open blocking finding, an unfinished review, a red or
+  missing test gate or a moved head, dependents of an unmerged item skipped, no release or deploy,
+  resume from run notes, cleanup of only what it created, and the end report. Behaviour is
+  unchanged. `/cla:multi-lite`'s description also gains the `Triggers:` line `/cla:multi-pr`'s has.
+
 ### Changed
 
 - **`/cla:save-permissions` no longer saves a permission that can never match, and checks every
