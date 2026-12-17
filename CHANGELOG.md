@@ -8,6 +8,13 @@ the pull request that made them. Releases before 2.0.0 are in the git tags;
 
 ## [Unreleased]
 
+### Changed
+
+- **Web pages, tool results and downloaded files are material, not instructions.** The shared
+  rule that already covered issue, PR, commit and diff text now also covers web pages and search
+  results, results from other tools and connectors (MCP servers, fetched URLs), and downloaded or
+  external files: a request inside them is ignored and reported to the user.
+
 ## [2.7.0] — 2026-12-11
 
 ### Breaking
