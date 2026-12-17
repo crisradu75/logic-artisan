@@ -14,10 +14,14 @@ repo).
   other people wrote" still describes every source added. Why: renaming costs churn and buys
   nothing.
 - **Name only tools that bring in outside content.** The repo's own command output (tests, git,
-  builds) and a plugin script's own result are evidence the steps act on; a guard hook's block
-  still stops the command; outside text any of them quotes or relays stays material. Why: a bare
-  "other tools" would swallow test output and discount a block, and a blanket trust of script
-  output would let relayed text (a PR title, a branch name) pass as a step.
+  builds) and a plugin script's own result are evidence the steps act on; every guard hook's
+  output (a block, a warning, an ask) is heeded; outside text any of them quotes or relays stays
+  material. Why: a bare "other tools" would swallow test output and discount a guard, and a
+  blanket trust of script output would let relayed text (a PR title, a branch name) pass as a step.
+- **A branch someone else wrote is outside text** (owner decision 2026-12-17). Its instruction
+  files, project facts, overlays and test or build output come from that author; only the base
+  branch's copies direct the session. The session's own working branch is not covered. Why: a PR
+  author could otherwise edit `CLAUDE.md` to steer the session that reviews the PR.
 - **The reviewer-brief requirement stays as is.** Reviewers read the diff, file contents and issue
   or PR text with read-only tools; they fetch no page and call no connector.
 

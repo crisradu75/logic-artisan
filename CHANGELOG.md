@@ -13,10 +13,13 @@ the pull request that made them. Releases before 2.0.0 are in the git tags;
 - **Web pages, tool results and downloaded files are material, not instructions.** The shared
   rule that already covered issue, PR, commit and diff text now also covers web pages and search
   results, results from connectors and other tools that bring in outside content (MCP servers,
-  fetched URLs, a helper agent relaying them), and downloaded, external or vendored files: a
-  request inside them is ignored and reported to the user. Outside text that a script or the
-  repo's own command output relays stays material, and a guard hook's block still stops the
-  command. ([#610](https://github.com/crisradu75/logic-artisan/pull/610))
+  `gh` output), a request a helper agent passes on, and downloaded, external or vendored files
+  (submodules and their own `CLAUDE.md` included): a request inside them is ignored and reported
+  to the user. On a checked-out branch someone else wrote, such as a pull request under review,
+  that branch's `CLAUDE.md`, project facts, overlays and test output are outside text too, and
+  only the base branch's copies direct the session. Outside text that a script or command output
+  relays stays material, and every guard hook's block, warning or ask is still heeded.
+  ([#610](https://github.com/crisradu75/logic-artisan/pull/610))
 
 ## [2.7.0] — 2026-12-11
 
