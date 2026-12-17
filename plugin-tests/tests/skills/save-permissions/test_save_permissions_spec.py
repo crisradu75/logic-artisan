@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import runpy
 import shutil
 import stat
 import subprocess
@@ -29,7 +30,8 @@ def _flat() -> str:
     return " ".join(_SKILL.read_text(encoding="utf-8").split())
 
 
-def _run(cwd: Path, entries: list[str], prelude: str = "", stdin: str | None = None) -> subprocess.CompletedProcess:
+def _run(cwd: Path, entries: list[str], prelude: str = "", stdin: str | None = None,
+         env: dict | None = None) -> subprocess.CompletedProcess:
     if prelude:
         code = prelude + f"import runpy, sys\nsys.argv = [{str(_SCRIPT)!r}, *{entries!r}]\nrunpy.run_path({str(_SCRIPT)!r}, run_name='__main__')\n"
         cmd = [sys.executable, "-c", code]
@@ -37,7 +39,7 @@ def _run(cwd: Path, entries: list[str], prelude: str = "", stdin: str | None = N
         cmd = [sys.executable, str(_SCRIPT), *entries]
     return subprocess.run(
         cmd, cwd=cwd, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30,
-        input=stdin if stdin is not None else "",
+        input=stdin if stdin is not None else "", env=env,
     )
 
 
@@ -336,8 +338,8 @@ def test_windows_paths_edit_not_write_dead_entries_and_wildcard_or_compound_bash
     assert "`Read(//c/Users/a/**)`" in text and "`C:\\Users\\a` becomes `/c/Users/a`" in text
     assert "ask the user for that rule" in text
     assert "a `Write(<path>)` rule does not match; save `Edit(<path>)` instead" in text
-    assert "Scan it for dead entries: `Read(path:...)`" in text
-    assert "dead, cannot match; replace with Read(...)?" in text
+    assert "merge_permissions.py\" --list-dead`" in text
+    assert "dead, cannot match; replace with <the form the script names>?" in text
     assert "only on the user's yes, and do not remove any silently" in text
     assert "one containing `*` is a wildcard and needs the user's confirmation" in text
     assert "one entry per subcommand" in text
@@ -349,3 +351,276 @@ def test_the_scan_covers_only_calls_approved_at_a_prompt_and_bash_is_saved_exact
     assert "approved at a permission prompt" in text
     assert "save the exact command" in text
     assert "save as `Bash(*)`" not in text
+
+
+def _dead_reason():
+    return runpy.run_path(str(_SCRIPT))["dead_reason"]
+
+
+# Each dead form is one the Claude Code permissions page says never matches or is skipped on load,
+# with a fragment of the reason or the replacement the script must name.
+_DEAD = {
+    "Write(docs/**)": "use Edit(docs/**)",
+    "NotebookEdit(./**)": "use Edit(./**)",
+    "MultiEdit(x.py)": "use Edit(x.py)",
+    "Glob(./**)": "use Read(./**)",
+    "Grep(//c/x/**)": "use Read(//c/x/**)",
+    "mcp__github__get_issue(owner:x)": "use mcp__github__get_issue",
+    "mcp__github(x)": "use mcp__github",
+    "*": "wildcard",
+    "B*": "wildcard",
+    "mcp__*": "wildcard",
+    "mcp__gi*__get": "wildcard",
+    "Bash(ls) x": 'closing ")"',
+    "Bash(ls": 'closing ")"; use Bash(<what to allow>)',
+    # A malformed rule's suggestion is routed by tool name, so it is never itself dead.
+    "mcp__s__t(x": "use mcp__s__t",
+    "Write(./x": "use Edit(<path>)",
+    "Glob(src": "use Read(<path>)",
+    "WebFetch(https://x": "use WebFetch(domain:<host>)",
+    "B*(x": "use mcp__<server>__*",
+    "(x": "use <Tool>(<what to allow>)",
+    "Read(file_path:/x)": "use Read(<path>)",
+    "Edit(file_path:/x)": "use Edit(<path>)",
+    "Edit(path:./**)": "use Edit(<path>)",
+    "Read( path :x)": "use Read(<path>)",
+    "WebFetch(https://example.com/a)": "WebFetch(domain:<host>)",
+    "WebFetch(url:https://example.com)": "WebFetch(domain:<host>)",
+    "Read(path://c/x/**)": "Read takes a gitignore path",
+    # The suggested form is never itself dead: a parameter-shaped spec is not copied over.
+    "Glob(path:./src)": "use Read(<path>)",
+    "Write(file_path:/x)": "use Edit(<path>)",
+    "NotebookEdit(notebook_path:a.ipynb)": "use Edit(<path>)",
+    "Grep(pattern:foo)": "use Read(<path>)",
+    # A drive letter is a path, not a parameter name, so it is carried over as written.
+    "Glob(C:\\x\\**)": "use Read(C:\\x\\**)",
+}
+
+# Live forms, and forms the docs leave open, which must never be flagged. `Bash(command:*)` is the
+# legacy trailing `:*` prefix form on an allow list, not the ignored parameter form. `Bash(command:rm *)`
+# is in neither list: the docs say it is ignored only as a deny or ask parameter rule, and say
+# nothing settled about it on an allow list.
+_LIVE = [
+    "Bash", "Bash(*)", "Bash(ls *)", "Bash(cat:*)", "Bash(git commit -m \"fix (x)\")", "Bash(R=1; echo $R)",
+    "Bash(command:*)", "PowerShell(command:*)", "WebFetch( domain:example.com)",
+    "PowerShell(Get-ChildItem *)", "Read", "Read(//c/x/**)", "Read(~/dir/**)", "Read(./Finance (2024)/**)",
+    "Edit(./**)", "Edit(C:\\Users\\a\\**)", "Write", "Write(*)", "Glob", "Grep", "Grep(*)", "NotebookEdit",
+    "mcp__s", "mcp__s__t", "mcp__s__get_*", "mcp__plugin_github_github__*", "WebFetch", "WebFetch(*)",
+    "WebFetch(domain:example.com)", "WebFetch(domain:*.example.com)", "WebFetch(domain:*)", "WebSearch",
+    "WebSearch(x)", "Skill", "Skill(cla:lite-pr)", "Skill(review-pr *)", "Agent", "Agent(Explore)",
+    "AskUserQuestion", "TaskCreate",
+]
+
+
+# requirement: permission-saving / A permission that can never match is not saved
+def test_dead_reason_flags_the_documented_dead_forms_and_no_live_one():
+    dead_reason = _dead_reason()
+    for entry, fragment in _DEAD.items():
+        reason = dead_reason(entry)
+        assert reason and fragment in reason, (entry, reason)
+    for entry in _LIVE:
+        assert dead_reason(entry) is None, (entry, dead_reason(entry))
+    # Every reason names a form to use, and every concrete form it names is itself live.
+    for entry in _DEAD:
+        reason = dead_reason(entry)
+        assert "; use " in reason, (entry, reason)
+        suggestion = reason.rsplit("; use ", 1)[1].split(", such as ")[0]
+        forms = [f for f in suggestion.split(" or ") if re.fullmatch(r"[^\s(]+(\(.*\))?", f)]
+        assert forms, (entry, reason)
+        for form in forms:
+            assert dead_reason(form) is None, (entry, form, dead_reason(form))
+
+
+# requirement: permission-saving / A permission that can never match is not saved
+def test_a_dead_entry_on_stdin_is_refused(tmp_path):
+    path = _write_settings(tmp_path, '{"permissions": {"allow": ["Read"]}}')
+    before = path.read_bytes()
+    result = _run(tmp_path, [], stdin="  Grep(./**)  \n\nWebSearch\n")
+    assert result.returncode == 3 and "Grep(./**) -- " in result.stderr, result.stderr
+    assert path.read_bytes() == before
+
+
+# requirement: permission-saving / A permission that can never match is not saved
+def test_a_non_ascii_path_prints_as_itself_through_a_non_utf8_pipe(tmp_path):
+    # An escaped path copied into a rule would match nothing, so the script prints UTF-8 whatever
+    # the pipe's encoding; PYTHONIOENCODING stands in for a Windows pipe's ANSI code page.
+    env = {**os.environ, "PYTHONIOENCODING": "cp1252", "PYTHONUTF8": "0"}
+    _write_settings(tmp_path, json.dumps({"permissions": {"allow": ["Glob(//c/日本/**)"]}}))
+    result = _run(tmp_path, ["Write(//c/日本/**)"], env=env)
+    assert result.returncode == 3, result.stderr
+    assert "use Edit(//c/日本/**)" in result.stderr and "\\u65e5" not in result.stderr, result.stderr
+    result = _run(tmp_path, ["--list-dead"], env=env)
+    assert result.returncode == 0, result.stderr
+    assert "use Read(//c/日本/**)" in result.stdout and "\\u65e5" not in result.stdout, result.stdout
+
+
+# requirement: permission-saving / Saving keeps the rest of the settings file
+def test_help_with_another_argument_is_a_usage_error(tmp_path):
+    path = _write_settings(tmp_path, '{"permissions": {"allow": ["Read"]}}')
+    for argv in (["-h", "WebSearch"], ["--help", "--list-dead"]):
+        result = _run(tmp_path, argv)
+        assert result.returncode == 2 and "takes no other argument" in result.stderr, (argv, result.stderr)
+    assert _run(tmp_path, ["-h"]).returncode == 0
+    assert path.read_bytes() == b'{"permissions": {"allow": ["Read"]}}'
+
+
+# requirement: permission-saving / Saving keeps the rest of the settings file
+@pytest.mark.skipif(os.name != "nt", reason="a junction is a Windows folder link")
+def test_a_junction_at_the_claude_folder_is_refused(tmp_path):
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (outside / "settings.local.json").write_bytes(b'{"permissions": {"allow": ["Glob(./**)"]}}')
+    cwd = tmp_path / "project"
+    cwd.mkdir()
+    made = subprocess.run(["cmd", "/c", "mklink", "/J", str(cwd / ".claude"), str(outside)],
+                          capture_output=True, text=True, encoding="utf-8", errors="replace")
+    if made.returncode != 0:
+        pytest.skip(f"could not make a junction: {made.stderr.strip()}")
+    # The second prelude hides Path.is_junction (Python 3.12+) so the reparse-tag fallback runs.
+    no_is_junction = (
+        "import pathlib\n"
+        "for _cls in pathlib.Path.__mro__:\n"  # a base class may define it too (3.13: returns False)
+        "    if 'is_junction' in vars(_cls):\n"
+        "        delattr(_cls, 'is_junction')\n"
+        "assert not hasattr(pathlib.Path, 'is_junction')\n"
+    )
+    for argv, prelude in ((["WebSearch"], ""), (["--list-dead"], ""), (["WebSearch"], no_is_junction),
+                          (["--list-dead"], no_is_junction)):
+        result = _run(cwd, argv, prelude=prelude)
+        assert result.returncode == 1, (argv, result.stdout, result.stderr)
+        assert result.stderr.strip() == "stopped, nothing written: .claude is a junction", result.stderr
+    assert (outside / "settings.local.json").read_bytes() == b'{"permissions": {"allow": ["Glob(./**)"]}}'
+    assert sorted(p.name for p in outside.iterdir()) == ["settings.local.json"]
+
+
+# requirement: permission-saving / Saving keeps the rest of the settings file
+@pytest.mark.parametrize(
+    "entries,stdin",
+    [(["WebSearch", "--list-dead"], None), (["--list-deads"], None), (["-x"], None), ([], "WebSearch\n--list-dead\n"),
+     (["—list-dead"], None), (["–x"], None), (["−x"], None)],
+    ids=["list-dead-second", "misspelt", "short", "stdin", "em-dash", "en-dash", "minus-sign"],
+)
+def test_an_option_shaped_entry_is_a_usage_error_never_saved(tmp_path, entries, stdin):
+    path = _write_settings(tmp_path, '{"permissions": {"allow": ["Read"]}}')
+    before = path.read_bytes()
+    result = _run(tmp_path, entries, stdin=stdin)
+    assert result.returncode == 2, result.stderr
+    assert "starts with a dash" in result.stderr and "nothing written" in result.stderr
+    assert path.read_bytes() == before
+
+
+# requirement: permission-saving / Dead entries already saved are shown, not removed
+def test_a_save_keeps_a_dead_entry_already_in_the_file(tmp_path):
+    path = _write_settings(tmp_path, '{"permissions": {"allow": ["Glob(./**)", "Read"]}}')
+    result = _run(tmp_path, ["WebSearch"])
+    assert result.returncode == 0, result.stderr
+    assert json.loads(path.read_text(encoding="utf-8"))["permissions"]["allow"] == ["Glob(./**)", "Read", "WebSearch"]
+
+
+# requirement: permission-saving / A permission that can never match is not saved
+def test_a_dead_new_entry_is_refused_and_nothing_is_written(tmp_path):
+    path = _write_settings(tmp_path, '{"permissions": {"allow": ["Read"]}}')
+    before = path.read_bytes()
+    result = _run(tmp_path, ["Bash(ls)", "Grep(./**)", "Write(docs/**)", "Grep(./**)"])
+    assert result.returncode == 3, result.stderr
+    assert result.stderr.startswith("stopped, nothing written: 2 new entries can never match:")
+    assert "Grep(./**) -- a Grep(path) rule never matches; use Read(./**)" in result.stderr
+    assert "Write(docs/**) -- a Write(path) rule never matches; use Edit(docs/**)" in result.stderr
+    assert "Bash(ls) --" not in result.stderr and result.stdout == ""
+    assert path.read_bytes() == before
+    assert _left(path) == ["settings.local.json"]
+    fresh = tmp_path / "fresh"
+    fresh.mkdir()
+    assert _run(fresh, ["mcp__*"]).returncode == 3
+    assert not (fresh / ".claude").exists()
+
+
+# requirement: permission-saving / Every save is checked against the saved file
+@pytest.mark.parametrize(
+    "written,said",
+    [
+        ('{"permissions": {"allow": ["Read"]}}', "settings.local.json lacks WebSearch, Skill(x)"),
+        ('{"permissions": {"allow": [', "the file no longer reads"),
+    ],
+    ids=["entry-lost", "unreadable"],
+)
+def test_a_write_that_loses_an_entry_is_reported(tmp_path, written, said):
+    path = _write_settings(tmp_path, '{"permissions": {"allow": ["Read"]}}')
+    # The replace lands, then something else rewrites the file before the read-back.
+    prelude = (
+        "import os\n"
+        "_real = os.replace\n"
+        "def _then_clobber(src, dst):\n"
+        "    _real(src, dst)\n"
+        f"    open(dst, 'w', encoding='utf-8').write({written!r})\n"
+        "os.replace = _then_clobber\n"
+    )
+    result = _run(tmp_path, ["WebSearch", "Read", "Skill(x)"], prelude=prelude)
+    assert result.returncode == 1, result.stderr
+    assert result.stderr.startswith("written but not confirmed:"), result.stderr
+    assert said in result.stderr, result.stderr
+    assert "nothing written" not in result.stderr and "added" not in result.stdout
+
+
+# requirement: permission-saving / Every save is checked against the saved file
+def test_the_skill_checks_the_write_from_the_script_result_and_never_saves_a_dead_form():
+    text = _flat()
+    assert "read the file's last lines" not in text
+    assert "The script reads the saved file back before it reports" in text
+    assert "An exit 1 starting `written but not confirmed:`" in text
+    assert "Exit 3 means a new entry can never match a tool call and nothing was written" in text
+    assert "never save the dead form another way, because" in text
+
+
+# requirement: permission-saving / Dead entries already saved are shown, not removed
+def test_list_dead_names_saved_dead_entries_and_writes_nothing(tmp_path):
+    content = json.dumps({"permissions": {"allow": ["Read(./**)", "Glob(./**)", "Bash(ls *)", "Write(//**)"]},
+                          "hooks": {}})
+    path = _write_settings(tmp_path, content)
+    result = _run(tmp_path, ["--list-dead"])
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.splitlines() == [
+        "dead: Glob(./**) -- a Glob(path) rule never matches; use Read(./**)",
+        "dead: Write(//**) -- a Write(path) rule never matches; use Edit(//**)",
+    ]
+    assert path.read_text(encoding="utf-8") == content
+    assert _left(path) == ["settings.local.json"]
+
+
+# requirement: permission-saving / Dead entries already saved are shown, not removed
+def test_list_dead_on_a_clean_missing_or_broken_file(tmp_path):
+    clean = tmp_path / "clean"
+    _write_settings(clean, '{"permissions": {"allow": ["Read(./**)"]}}')
+    result = _run(clean, ["--list-dead"])
+    assert result.returncode == 0 and result.stdout.strip() == "no dead entries in .claude/settings.local.json".replace("/", os.sep)
+    missing = tmp_path / "missing"
+    missing.mkdir()
+    assert _run(missing, ["--list-dead"]).returncode == 0
+    assert not (missing / ".claude").exists()
+    broken = tmp_path / "broken"
+    path = _write_settings(broken, '{"permissions": {"allow": "Glob(./**)"}}')
+    result = _run(broken, ["--list-dead"])
+    assert result.returncode == 1 and "stopped, nothing written" in result.stderr
+    assert path.read_bytes() == b'{"permissions": {"allow": "Glob(./**)"}}'
+    result = _run(clean, ["--list-dead", "WebSearch"])
+    assert result.returncode == 2 and "takes no entry" in result.stderr
+
+
+# requirement: permission-saving / Dead entries already saved are shown, not removed
+def test_list_dead_refuses_a_claude_path_that_is_a_file_rather_than_saying_none(tmp_path):
+    (tmp_path / ".claude").write_bytes(b"not a folder")
+    result = _run(tmp_path, ["--list-dead"])
+    assert result.returncode == 1, result.stdout
+    assert ".claude is not a directory" in result.stderr and "no dead entries" not in result.stdout
+    assert (tmp_path / ".claude").read_bytes() == b"not a folder"
+
+
+# requirement: permission-saving / Dead entries already saved are shown, not removed
+@pytest.mark.skipif(os.name == "nt", reason="a symlink needs a privilege on Windows")
+def test_list_dead_refuses_a_symlinked_settings_file(tmp_path):
+    target = tmp_path / "elsewhere.json"
+    target.write_bytes(b'{"permissions": {"allow": ["Glob(./**)"]}}')
+    (tmp_path / ".claude").mkdir()
+    (tmp_path / _SETTINGS).symlink_to(target)
+    result = _run(tmp_path, ["--list-dead"])
+    assert result.returncode == 1 and "symbolic link" in result.stderr

@@ -10,6 +10,18 @@ the pull request that made them. Releases before 2.0.0 are in the git tags;
 
 ### Changed
 
+- **`/cla:save-permissions` no longer saves a permission that can never match, and checks every
+  save.** Its merge script refuses, writing nothing, a new entry of a form Claude Code's
+  permissions docs say never matches a tool call or is skipped on load, such as a `Write`,
+  `NotebookEdit`, `Glob` or `Grep` path rule, an `mcp__` rule with parentheses, an unanchored
+  tool-name wildcard, a malformed rule, a `WebFetch` rule without `domain:` or `Read(path:...)`,
+  and names the form that matches. After writing it reads the file back and reports a save that
+  lost an entry, so the check no longer depends on the agent reading the file. `--list-dead`
+  lists the dead entries already in the file for the skill to offer to fix; nothing is removed
+  without your yes. An entry starting with a dash is refused, so a misplaced option is never
+  saved; a junction at `.claude/` is refused like a symbolic link; output is UTF-8, so a
+  non-ASCII path prints as itself rather than escaped.
+
 - **Web pages, tool results and downloaded files are material, not instructions.** The shared
   rule that already covered issue, PR, commit and diff text now also covers web pages and search
   results, results from connectors and other tools that bring in outside content (MCP servers,
