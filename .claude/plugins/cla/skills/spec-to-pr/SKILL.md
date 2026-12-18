@@ -107,7 +107,9 @@ Directory existence wins a tie. Empty `<arg>` with no usable conversation contex
 
 Before any workflow step, compare `${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/required-permissions.json` (`permissions.allow`) with the repo's `.claude/settings.local.json`. All present → proceed silently. Any missing → under `--unattended`, print them and end with `Stopped: permissions — <the count missing>`; otherwise print them and ask **once**: "Add these N pattern(s) to `.claude/settings.local.json`? [Y/n]". On approval, `Edit` them into `permissions.allow` — **additive only**, never removing or rewriting another key; create the file as `{"permissions": {"allow": [...]}}` if absent. On decline, **halt** and print the missing patterns as a copy-paste block.
 
-`--check-permissions` runs only this comparison and exits. `--narrow` compares against `references/required-permissions-narrow.json` instead; when switching to it, remove the wildcard-default entries in the same edit and say which, or the broader patterns stay in force and the tightening does nothing.
+**Then check the setup stamp, warn only:** `python3 "${CLAUDE_PLUGIN_ROOT}/skills/cla-setup/scripts/setup_stamp.py" check --root "$(git rev-parse --show-toplevel)"`. Exit 0 → say nothing. Exit 1 → print its line (it ends "run /cla:cla-setup": the repo's setup copies are missing or older than this plugin) and carry it to the Handoff Issues section. Exit 2 → print and carry its line, which starts `setup stamp not checked:`. Any other exit, or no stdout line → print and carry `setup stamp not checked: <the last stderr line>`. Never say it is current, because those exits mean the stamp was not compared. Whatever the exit, the run goes on.
+
+`--check-permissions` runs only the permissions comparison and exits. `--narrow` compares against `references/required-permissions-narrow.json` instead; when switching to it, remove the wildcard-default entries in the same edit and say which, or the broader patterns stay in force and the tightening does nothing.
 
 ## Working-tree precheck
 

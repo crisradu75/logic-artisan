@@ -45,7 +45,8 @@ pass `--root <worktree>`: the git checks look at that checkout, and the notes pa
 ## Bootstrap (once, before the chain starts)
 
 1. **Permissions.** Compare `${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/required-permissions.json`
-   with `.claude/settings.local.json`, as `/cla:spec-to-pr`'s "Bootstrap permissions" section does.
+   with `.claude/settings.local.json`, as `/cla:spec-to-pr`'s "Bootstrap permissions" section does
+   (the permissions comparison only; "Setup stamp, warn only" below is this run's stamp check).
    Missing patterns → show them and apply on approval. This is the one ask outside the plan gate.
 2. **Working tree.** Run `python3 ${CLAUDE_PLUGIN_ROOT}/skills/_shared/scripts/git_state.py`.
    An in-progress op (exit 2) → resolve it per
@@ -60,6 +61,14 @@ pass `--root <worktree>`: the git checks look at that checkout, and the notes pa
    branch that carries local commits unrelated to this run, leave that branch alone. Then
    `git checkout <base-branch>`, then `git pull`. A failed pull halts
    the run: every item would branch off a stale base.
+5. **Setup stamp, warn only.** Once per run, after the pull, run
+   `python3 "${CLAUDE_PLUGIN_ROOT}/skills/cla-setup/scripts/setup_stamp.py" check --root "$(git rev-parse --show-toplevel)"`.
+   Exit 0 → say nothing. Exit 1 → print its line once as a warning (it ends "run /cla:cla-setup":
+   the repo's setup copies are missing or older than this plugin) and list it again in the run's
+   final report. Exit 2 → print its line, which starts `setup stamp not checked:`. Any other exit,
+   or no stdout line → print `setup stamp not checked: <the last stderr line>`. Never say it is
+   current, because those exits mean the stamp was not compared. Whatever the exit, the run goes on: stale copies degrade guidance, they do not
+   break a run.
 
 **Primary clone by default.** A linked worktree cannot check out `<base-branch>`, because the
 primary clone holds it. If another live session contends for the primary clone, pivot to a

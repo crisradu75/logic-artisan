@@ -80,3 +80,13 @@ Leftover review suggestions. The inbox is emptied by regular sweep PRs.
 - [Suggestion][ pre-existing] .claude/plugins/cla/skills/multi-lite/references/candidate-loop.md "Classify the outcome": no bullet for a lite-pr run that ends with neither a PR nor a `Stopped:` line (a push or PR-create failure).
 - [Suggestion] .claude/plugins/cla/skills/multi-lite/references/bootstrap-and-tracking.md:15-21 and multi-lite/SKILL.md:45-47: the full quoted title plus `in candidate-loop.md` repeats several times per bullet; name the file once per paragraph.
 - [Suggestion] plugin-tests/tests/consistency/test_cross_file_pointers.py: a pointer whose file name does not resolve is skipped silently, so a misspelled target passes; report unresolved names, allowing an explicit list of external ones.
+
+## Deferred from PR #629 (version-stamp) — 2026-12-18
+
+**Suggestions** (low-priority PR-review residue, plus every finding the Stakes filter judged non-blocking):
+- [Suggestion] .claude/skills/release/: `/release` does not refresh this repo's `cla.io/setup-stamp.json`, so after each release the chains and `spec-to-pr` here warn "stale" until `/cla:cla-setup` (or `setup_stamp.py write`) runs; add the write to the release steps or accept the warning.
+- [Suggestion][ suspected] .claude/plugins/cla/skills/cla-setup/scripts/setup_stamp.py `_rules_file_is_current`: a sibling `render_economy_rules.py` that loads but lacks `LABEL`/`RULES`/`render`, or a `render()` error other than `NotWritten`, ends `write` in a traceback (exit 1, nothing written) instead of a `NOT written` line.
+- [Suggestion] .claude/plugins/cla/skills/_shared/references/chain-merge.md "Setup stamp, warn only" (same in spec-to-pr/SKILL.md "Bootstrap permissions"): state the "no stdout line" case first, so an exit-1 traceback is not read as a stale warning.
+- [Suggestion][ suspected] setup_stamp.py `write`: a microsecond gap between the symlink and junction checks and the replace; `render_economy_rules.py` has the same gap.
+- [Suggestion][ suspected][ pre-existing] setup_stamp.py `read_stamp`: on Python 3.13 `Path.exists`/`is_symlink` swallow a permission error, so an unstat-able stamp is reported "missing" (still warned, wrong reason).
+- [Suggestion][ pre-existing] .claude/plugins/cla/skills/cla-setup/scripts/render_economy_rules.py `write`: `is_symlink()` does not see a Windows junction at `.claude/` or `.claude/rules/`; `setup_stamp.py` now refuses one for `cla.io/`.

@@ -10,6 +10,13 @@ the pull request that made them. Releases before 2.0.0 are in the git tags;
 
 ### Added
 
+- **`/cla:cla-setup` records the plugin version it ran from.** A new item writes
+  `cla.io/setup-stamp.json`, read from the plugin's own manifest, once the economy rules file holds
+  that plugin's text; a re-run on the same version leaves it byte-identical. The chains' shared
+  Bootstrap (`multi-pr`, `multi-lite`, `autopilot`) and `spec-to-pr`'s start step warn, without
+  stopping, when the stamp is missing or older than the running plugin, so stale setup copies no
+  longer go unnoticed. A new script, `setup_stamp.py`, does the comparison.
+
 - **`/cla:autopilot` has a spec.** The new `autopilot` spec states what the skill already promises:
   every foreseeable question asked before any work, merging only with a yes for that run, each item
   routed by what it touches, no merge with an open blocking finding, an unfinished review, a red or
