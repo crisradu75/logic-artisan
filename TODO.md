@@ -29,3 +29,15 @@ Leftover review suggestions. The inbox is emptied by regular sweep PRs.
 ## Deferred from the docs-cleanup PR review
 
 - [Suggestion] plugin-tests/tests/consistency/test_docs_name_shipped_paths.py:153-154: the comment still describes the root README's tree diagram and path floor; the README left `_DIAGRAM_FLOORS`, so reword it.
+
+## Deferred from PR #625 (rule-duplicates) — 2026-12-18
+
+**Suggestions** (low-priority PR-review residue, plus every finding the Stakes filter judged non-blocking):
+- [Suggestion] .claude/plugins/cla/skills/lite-pr/SKILL.md:116 "From that set, run the roles…" follows the protected set and can read as applying to it only; say "From whichever set applies".
+- [Suggestion] lite-pr/SKILL.md:116: the model sentence (copied from model-routing.md) names three roles; the narrow agents' `sonnet` is reached only through review-dispatch.md. Any change goes in model-routing.md first.
+- [Minor][ pre-existing] lite-pr/SKILL.md:120,126: lite-pr's fix round closes a finding on the edit and never cites INT-CAP (review-integrity.md); a doc fix closes on the edit alone.
+- [Suggestion][ suspected] .claude/plugins/cla/skills/review-change/references/checklist.md:206: the pointer says to read review-integrity.md before the verdict; INT-SYC governs Step 2's verification, so read it before Step 2 too.
+- [Suggestion] plugin-tests/tests/consistency/test_review_integrity_single_source.py: the defining phrases are exact and case-sensitive (a lightly reworded definition slips past), and any bold span or "re-read of the corrected hunk" in a citation would false-fail.
+- [Suggestion][ pre-existing] plugin-tests/tests/consistency/test_reviewer_dispatch.py:182: Revise's model pin checks fragments; "`opus`" anywhere satisfies the high-risk half. Pin the sentence as lite-pr's is.
+- [Suggestion][ pre-existing] .claude/plugins/cla/README.md:14: the glossary example gives the default list but not the always-protected floor.
+- [Suggestion][ suspected] docs/rule-ledger.md review-integrity.md entries: the origin SHAs (9cd5f32f, ee4034ad) were carried from the old entries, not re-verified.
