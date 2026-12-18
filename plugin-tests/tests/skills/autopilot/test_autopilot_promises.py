@@ -120,7 +120,9 @@ def test_a_merge_needs_a_green_gate_on_the_exact_head():
     _assert_all(text, [
         "Run it on exactly `head_sha`, with the tree clean",
         "Take the first line that matches the PR's whole diff:",
-        "A gate with nothing to run is not a pass.",
+        "**A PR that changes source merges only on a green gate, because otherwise nothing tested the code "
+        "being merged:** when the repo names no test commands its gate has nothing to run, and that is not "
+        "a pass.",
         "| Changes source, and the repo names no test commands | nothing, and do not merge: "
         "`full gate unavailable` |",
         "| Touches a protected area | its own full run (smoke, then full) |",
@@ -130,6 +132,47 @@ def test_a_merge_needs_a_green_gate_on_the_exact_head():
     ])
     # The protected-area row is matched before the targeted-tests row ("first line that matches").
     assert text.index("| Touches a protected area |") < text.index("| Has targeted tests:")
+
+
+# requirement: autopilot / A pull request that changes no source is not held back by the test gate
+def test_a_pr_that_changes_no_source_merges_on_a_clean_review():
+    text = _flat(_SKILL)
+    no_source_row = (
+        "| Changes no source-affecting path (as that Test phase defines it) | nothing; record "
+        "`gate skipped: no source-affecting paths`. The gate does not hold its merge back |"
+    )
+    _assert_all(text, [
+        no_source_row,
+        "**A PR that changes no source-affecting path is not held back by the gate, because it changes "
+        "nothing a test gate covers:** it merges once step 6 lets it go on (`review: clean`, no `Stopped:` "
+        "line) and every other merge check passes; `gate skipped` is not a failure.",
+        # The skipped gate never stands in for the review: step 6 still holds every PR to `review: clean`.
+        "Only a PR with `review: clean`, from a run whose report carries no `Stopped:` line, goes on to merge; "
+        "any other is left open",
+    ])
+    # "Take the first line that matches": the no-source row is read before every row that runs a gate.
+    assert text.index(no_source_row) < text.index("| Changes source, and the repo names no test commands |")
+    # "Not a pass" is scoped to a PR that changes source, never stated bare.
+    assert "A gate with nothing to run is not a pass" not in text
+
+
+# requirement: autopilot / A pull request that conflicts with the base is left open, not rebased
+def test_a_conflicting_pr_is_left_open_not_rebased():
+    text = _flat(_SKILL)
+    sentence = (
+        "**A PR that conflicts with `<base-branch>` (the `conflicts` reason in the merge checks) is left open "
+        "too, not rebased, because a rebase changes the code that was reviewed and tested:** the reason goes "
+        "in its row, and its dependents are skipped."
+    )
+    _assert_all(text, [
+        sentence,
+        # Its dependents are skipped by the item loop, since the PR did not merge.
+        "Skip it if anything it depends on did not merge",
+    ])
+    # No other autopilot sentence tells the run to rebase.
+    assert text.replace(sentence, "").lower().count("rebas") == 0
+    # The shared merge checks give a conflicting PR the `conflicts` reason the sentence names.
+    _assert_all(_flat(_CHAIN_MERGE), ["`DIRTY` → the reason is `conflicts`."])
 
 
 # requirement: autopilot / A moved head is never merged

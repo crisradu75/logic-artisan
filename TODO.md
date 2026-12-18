@@ -11,11 +11,9 @@ Leftover review suggestions. The inbox is emptied by regular sweep PRs.
 ## Deferred from PR #624 (autopilot-spec) — 2026-12-18
 
 **Suggestions** (low-priority PR-review residue, plus every finding the Stakes filter judged non-blocking):
-- [Important][ pre-existing] .claude/plugins/cla/skills/autopilot/SKILL.md "The test gate before a merge": the table records a PR that changes no source-affecting path as `gate skipped`, then says "A gate with nothing to run is not a pass"; whether a docs-only PR merges is unclear. The `autopilot` spec leaves it open; settle it in the skill, then in the spec.
-- [Important][ pre-existing] openspec/specs/autopilot/spec.md: "A conflicting PR is left open too, not rebased" (autopilot SKILL.md, two-fix-rounds paragraph) is in neither the spec nor a test.
 - [Suggestion] openspec/specs/autopilot/spec.md: a queued or auto-merge PR counting as not merged (shared chain-merge steps) and "once a branch has been reviewed, nothing unrelated is added to it" are not stated.
 - [Suggestion][ pre-existing] autopilot SKILL.md stops not in the spec or pinned: run notes not ignored ("run /cla:cla-setup first"), a known-failing test failing the item, an Archive validation failure failing the item, a host refusal setting `merging stopped`.
-- [Suggestion] plugin-tests/tests/skills/autopilot/test_autopilot_promises.py: `test_a_merge_needs_a_green_gate_on_the_exact_head` pins "A gate with nothing to run is not a pass", which the reworded requirement does not rely on; the dependents test pins the section heading (ordering, not skipping); the review test pins "Two fix rounds per item", which the requirement does not state.
+- [Suggestion] plugin-tests/tests/skills/autopilot/test_autopilot_promises.py: the dependents test pins the section heading (ordering, not skipping); the review test pins "Two fix rounds per item", which the requirement does not state.
 - [Suggestion] test_autopilot_promises.py: the cleanup test pins autopilot's prose only, not the shared multi-pr cleanup steps it cites; the resume test does not pin "merged items are not redone".
 - [Suggestion][ suspected] .claude/plugins/cla/skills/multi-lite/SKILL.md description: the trigger 'work through these small fixes' is close to lite-pr's and multi-pr's phrasing; 'work through these small fixes from my decisions doc' would tie it to the doc.
 

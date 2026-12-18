@@ -530,6 +530,8 @@ benchmark run: step 6 of `plugin-tests/benchmarks/mnemo/README.md` gives the com
 - user's files | the autopilot skill, owner decision: no release or deploy in an unattended run; reason stated in line 2026-12-17 prompt diet | An unattended run never releases or deploys, even with an opening-gate approval, since nobody is watching; both are listed for the user
 - user's files | the autopilot skill, owner decision: direct edits go through a PR | A trivial edit never goes straight to <base-branch>; it gets a PR
 - user's files | the autopilot skill, owner decision: the run merges unattended; reason stated in line 2026-12-17 prompt diet | A PR with an unfixed blocking finding is never merged, since the defect would ship with nobody having accepted it
+- user's files | owner decision 2026-12-18 (autopilot-gate-and-conflict): a docs-only PR's merge was ambiguous | A PR that changes source merges only on a green test gate; one that changes no source-affecting path is not held back by the gate and merges on a clean review
+- user's files | owner decision 2026-12-18 (autopilot-gate-and-conflict), same rule as the shared chain-merge reference | A PR that conflicts with the base is left open, not rebased, with the reason in its row; its dependents are skipped
 
 ## skills/multi-spec/SKILL.md
 - shipped to other repos | a5d451d6 2026-08-10, stop assuming the plugin lives in the repo it runs in | <base-branch> is resolved, never assumed
