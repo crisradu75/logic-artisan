@@ -164,7 +164,7 @@ Suggestion-level and non-blocking findings, suspected and pre-existing ones incl
 
 ## Autonomy
 
-Continuous: no confirmation prompts between phases and no pre-push gate; every phase runs straight through from the posted plan. The run stops only at the points below; under `--unattended` each ends with the `Stopped:` line "Interface" names, which also adds `no description` and `needs shaping`:
+Continuous: no confirmation prompts between phases and no pre-push gate; every phase runs straight through from the posted plan. The run stops only at the points below; under `--unattended` each stop ends with the `Stopped:` line "Interface" names, except the duplicate wait, which leaves a note and goes on. "Interface" also adds the `no description` and `needs shaping` stops:
 
 - the Test-phase HALT on an unresolved failure (Test, "Halt on an unresolved failure");
 - the ask, or under `--unattended` the halt, for a labelled known-failing test (`red-gate.md`);

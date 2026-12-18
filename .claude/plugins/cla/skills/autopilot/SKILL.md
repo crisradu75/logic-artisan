@@ -103,14 +103,16 @@ found on GitHub have no recorded head, so they are left open.
 2. Update `<base-branch>` as "Ensure the right base" in `candidate-loop.md` does, including its dependency check.
 3. Run it:
    - `spec-to-pr` → `Skill(cla:spec-to-pr, args="<change name or description> --unattended")`
-   - `lite-pr` → `Skill(cla:lite-pr, args="--unattended <one concrete line>")`. **A report that carries a line
-     starting with `Stopped:` fails the item here**: write its row `failed` with that line as the
-     reason and skip steps 4 to 6 for it, leaving any PR it opened unmerged.
+   - `lite-pr` → `Skill(cla:lite-pr, args="--unattended <one concrete line>")`
    - `direct` → bundle trivial edits into one small branch and PR. Make the edit, run the
      quickest test that reads the file, run `git_state.py`, commit the named paths, push, open the
      PR. A trivial edit never goes straight to `<base-branch>`. One may instead ride with a related
      item that has not run yet, named in the description its skill gets, so that item's review
      covers it. Once a branch has been reviewed, nothing unrelated is added to it.
+
+   **A `spec-to-pr` or `lite-pr` report that carries a line starting with `Stopped:` fails the item
+   here**: write its row `failed` with that line as the reason, record any PR it opened as step 4
+   does, and skip steps 5 and 6 for it, leaving that PR unmerged.
 4. Record `branch`, `pr_number` and `head_sha` ("Record the head").
 5. Settle the review. A PR no sub-skill reviewed (`direct`, or one this skill opened itself) first
    gets one review pass, sized by "Review sizing by risk" in

@@ -176,12 +176,12 @@ def test_each_chain_treats_a_stopped_line_as_failed_and_never_merges_it():
             "reason, and its PR, if any, is not merged**") in autopilot
     # The rule also sits in the per-item steps, where the merge decision is taken.
     steps = autopilot.split("## 4. Each item", 1)[1].split("### The test gate", 1)[0]
-    assert "**A report that carries a line starting with `Stopped:` fails the item here**" in steps
+    assert "**A `spec-to-pr` or `lite-pr` report that carries a line starting with `Stopped:` fails the item here**" in steps
     assert "Only a PR with `review: clean`, from a run whose report carries no `Stopped:` line, goes on to merge" in steps
     for path in (_SKILLS / "spec-to-pr" / "SKILL.md", _SKILLS / "lite-pr" / "SKILL.md"):
         assert "a caller matches any" in _interface(path.parent.name), path.parent.name
     loop = _flat(_SKILLS / "multi-pr" / "references" / "change-loop.md")
-    assert "a `Stopped:` run gets `halted — <that line>` as its status, never `pr-open`" in loop
+    assert "A run with a `Stopped:` line never gets `pr-open`: if it opened a PR, still record its `branch`, `pr_number` and `head_sha`" in loop
     assert "**The report's `Stopped:` and `Scope finding:` lines**" in loop
     assert "`Stopped: scope` or `Stopped: investigation-first` → the change cannot be implemented as written: blocker (f)" in loop
     assert "Any other `Stopped:` line (`archive`, `git state`, `permissions`, `working tree`, `change`, `flags`) → Tier A" in loop
