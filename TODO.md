@@ -17,6 +17,9 @@ Leftover review suggestions. The inbox is emptied by regular sweep PRs.
 - [Suggestion][ pre-existing] .claude/plugins/cla/skills/autopilot/SKILL.md step 5 picks `comment-analyzer` "for a docs-only diff" without naming where the path list comes from (reviewer choice only, not the merge).
 - [Suggestion][ pre-existing] autopilot SKILL.md step 1 of "Each item" skips a dependent but does not say to record the reason in its row, which the spec's dependents scenarios expect.
 - [Suggestion] openspec/specs/autopilot/spec.md: the conflicting-PR requirement's dependents clause overlaps "Dependents of an unmerged item are skipped"; kept because the owner's decision names it.
+- [Suggestion] .claude/plugins/cla/skills/autopilot/SKILL.md "The test gate before a merge": "the path list `git fetch …`, then `git diff …`, print" reads as if the fetch prints paths; say "the paths `git diff …` prints after `git fetch origin <base-branch>`". (round-2 re-check)
+- [Suggestion] autopilot SKILL.md, same section: after a failed fetch the diff against the stale ref may still print a list, so the item takes the targeted-tests row on more files than it changed rather than the full run; still a green gate, but the old wording promised the full run. (round-2 re-check)
+- [Suggestion] openspec/changes/archive/2026-12-18-autopilot-gate-and-conflict/design.md: a stray blank line splits the "Rejected" bullets. (round-2 re-check)
 
 ## Deferred from PR #624 (autopilot-spec) — 2026-12-18
 
@@ -52,8 +55,8 @@ Leftover review suggestions. The inbox is emptied by regular sweep PRs.
 
 ## Deferred from PR #626 (one-dispatcher) — 2026-12-18
 
-**Deferred-Known-Issue** (out of scope: fixing it changes a decision, which this PR promised not to):
-- [Important][ pre-existing] .claude/plugins/cla/hooks/_dispatch_lib.py `run_dispatch`: the unread-wrapper-parts ask does not raise the returned `GUARD_NOT_RUN`, so on Copilot an unread wrapper body stays an ask while a misdeclared guard's skipped parts deny. Raise the flag for it, or name it beside the oversize ask as a deliberate exception in `copilot-pretooluse.py`.
+**Settled** (owner decision 2026-12-18, the raise-the-flag fix closed unmerged): on Copilot an unread wrapper body stays an ask, not a deny, because the guard did run and only could not see inside the wrapper, which is what Claude Code does too.
+- [Suggestion] .claude/plugins/cla/hooks/copilot-pretooluse.py: name the unread-wrapper ask beside the oversize ask as a deliberate exception to "a flagged call denies", so a later reader does not "fix" it into a deny.
 
 **Suggestions** (low-priority PR-review residue, plus every finding the Stakes filter judged non-blocking):
 - [Suggestion] _dispatch_lib.py `run_dispatch`: a misdeclared guard asks and raises the flag even with no wrapper parts (every Edit/Write call, an unwrapped Bash command), where nothing went unchecked and "ran on the command only, not on each wrapped part" misleads; gate the ask and flag on `part_inputs`, keep the context notice. Fails safe; the wiring tests stop a misdeclaration shipping. (round 2, both reviewers)
