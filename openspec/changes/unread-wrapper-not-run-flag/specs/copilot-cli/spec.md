@@ -2,7 +2,7 @@
 
 ### Requirement: Copilot hook failures have an explicit policy
 
-Copilot CLI guard hooks SHALL deny a matched tool call when a guard fails to run or the guards cannot read all of what a shell wrapper in the command hands to another shell, and documentation SHALL disclose that Copilot CLI hook timeouts fail open.
+Copilot CLI guard hooks SHALL deny a matched tool call when a guard fails to run or the guards cannot read all of what a shell wrapper in the command hands to another shell, except a command too long to scan at all, which asks, and documentation SHALL disclose that Copilot CLI hook timeouts fail open.
 
 #### Scenario: A guard hook exits with an error
 
