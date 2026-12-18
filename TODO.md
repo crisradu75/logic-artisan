@@ -97,3 +97,8 @@ Leftover review suggestions. The inbox is emptied by regular sweep PRs.
 - [test-gap, Suggestion] cla-setup `setup_stamp.py`: a deeply nested stamp now gives "unreadable", exit 1 (was "not checked", exit 2); no test pins it.
 - [test-gap, Suggestion] cla-setup `setup_stamp.py` `_replace`: the stderr note for a non-OSError with a leftover temp file is untested.
 - [pre-existing, Suggestion] cla-setup `setup_stamp.py` `_replace`: a KeyboardInterrupt right after a successful `os.replace` reports an interrupt although the stamp was updated.
+
+## Deferred from shared-layer-tidy review — 2026-12-18
+
+- [Important][ pre-existing][ suspected] .claude/plugins/cla/skills/_shared/references/subagent-brief-read-only.md "The read-only block": "Do NOT ... edit or revert a file directly" goes to every non-reviewer dispatch, builders and fix delegates included, whose task is to edit files; no grant covers editing. Owner decision: reword to "revert or discard a file's uncommitted content" and say slot 2's task grants edits within slot 1's scope.
+- [Suggestion] plugin-tests/tests/consistency/test_overlay_limits_and_untrusted_text.py `_FIELD_READERS`: the reader-folder check runs on the test's own table, and the `Stopped:` row matches any `Stopped:` in candidate-loop.md, not only inside "Classify the outcome".

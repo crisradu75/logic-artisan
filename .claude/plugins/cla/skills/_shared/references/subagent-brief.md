@@ -90,7 +90,8 @@ A dispatch using slot 2's fix-brief form uses the fix-brief terminal contract in
 
 **A brief that names a gate or asks for evidence also carries the wording in
 `${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/subagent-brief-returns.md`: read it before
-writing this slot,** because a delegate that backgrounds its gate returns a stall shaped like a
+writing this slot,** its "A gate that outlives your turn" and "When the evidence cannot honestly be
+produced" (the file's "Correcting a reply" is the orchestrator's own step, not brief text), because a delegate that backgrounds its gate returns a stall shaped like a
 finish, and one asked for evidence that does not exist may invent it.
 
 ---
