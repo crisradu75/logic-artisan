@@ -511,7 +511,8 @@ def test_an_allowed_command_prints_nothing_and_exits_zero(command):
     assert (result.errored, result.code, result.stdout, result.stderr) == (False, 0, "", "")
 
 
-def test_a_subagent_cd_into_a_subdirectory_prints_nothing_and_exits_zero():
+def test_a_subagent_cd_into_a_subdirectory_prints_nothing_and_exits_zero(monkeypatch):
+    monkeypatch.delenv("CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS", raising=False)
     result = _as_the_dispatcher_runs_it("cd sub && pytest", agent_id="af137411c37b9a1eb")
     assert (result.errored, result.code, result.stdout, result.stderr) == (False, 0, "", "")
 

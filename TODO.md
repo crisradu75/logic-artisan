@@ -109,3 +109,4 @@ Leftover review suggestions. The inbox is emptied by regular sweep PRs.
 ## Deferred from test-suite-split — 2026-12-18
 
 - [Suggestion] `.claude/plugins/cla/hooks/_dispatch_lib.py:188`, `dispatch-bash-pretooluse.py:202`, `dispatch-edit-write-pretooluse.py:59` and `_shared/scripts/check_spec_proof.py:137`: comments still name `test_hooks_wiring.py` / `test_check_spec_proof.py`, which are now `test_hooks_wiring_*.py` / `test_check_spec_proof_*.py` (the split was test-only, so shipped files were left alone).
+- [Suggestion] `plugin-tests/mutants/hooks/test_hooks_wiring.py:24,68` and `plugin-tests/mutants/hooks/test_ask_destructive_git.py:1,919`: docstrings and comments still name the pre-split `test_hooks_wiring.py` / `test_ask_destructive_git.py`.

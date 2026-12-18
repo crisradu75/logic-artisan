@@ -33,6 +33,7 @@ each backup and the `mv` that restores it, is the useful outcome.
 from __future__ import annotations
 
 import importlib.util
+import re
 import sys
 from pathlib import Path
 
@@ -145,8 +146,6 @@ _NODE_DEF = "^\\s*(?:async\\s+)?def\\s+{name}\\s*\\("
 
 def _missing_nodes(batch: Path, monkeypatch) -> list[str]:
     """Every `file::test` target of `batch` whose test is not defined in its file."""
-    import re
-
     monkeypatch.setattr(sys, "dont_write_bytecode", True)
     monkeypatch.syspath_prepend(str(_DEV))
     problems: list[str] = []
