@@ -854,7 +854,8 @@ what enforces it; read that code rather than a copy of it here.
    from the source when the guard fails to load):
    - `HOOK_CLASS`: `"block"`, `"ask"` or `"warn"`, the strongest thing it does to the call. A
      `warn` guard is skipped when the budget runs short, so budget pressure drops warnings before it
-     drops a block; a `block` or `ask` guard always runs, and its failure to run asks.
+     drops a block; a `block` or `ask` guard always runs, and its failure to run asks, unless it
+     declares `HOOK_BEST_EFFORT` (below).
    - `HOOK_WORST_CASE_SECONDS`: the seconds it can spend (git calls times their timeout; `0.0` for
      pure text inspection), with the arithmetic in a comment beside it.
      `test_enforcing_hooks_fit_inside_the_handler_budget` fails on a sum over the budget; it cannot
@@ -868,9 +869,9 @@ what enforces it; read that code rather than a copy of it here.
    - `HOOK_READS_COMMAND_ONLY = True`, optional, Bash only: run it on the command alone, never again
      on each wrapper part. An enforcing guard that runs per part must cost `0.0`.
 
-   A missing or wrong declaration runs the guard as enforcing, once per command, and tells the agent
-   so on every call; `test_every_dispatched_guard_declares_sane_values`,
-   `test_each_guard_class_agrees_with_its_name` and
+   A missing or wrong declaration runs the guard as enforcing, once per command, and makes every
+   call ask, since the wrapper parts it skipped went unchecked;
+   `test_every_dispatched_guard_declares_sane_values`, `test_each_guard_class_agrees_with_its_name` and
    `test_no_outcome_changing_hook_is_marked_advisory` in `test_hooks_wiring.py` fail first.
 4. **Wire a new dispatcher or event, if you added one.** A new hook inside an existing dispatcher
    needs no change to `hooks/hooks.json`. A new dispatcher or event needs a `hooks.json` entry in

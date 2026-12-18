@@ -1850,6 +1850,8 @@ def test_an_undeclared_guard_runs_as_enforcing_and_says_so(tmp_path):
     context = json.loads(r.stdout)["hookSpecificOutput"]["additionalContext"]
     assert "warn-heredoc-escape-mangling.py does not declare itself correctly" in context
     assert "HOOK_CLASS is missing" in context
+    reason = json.loads(r.stdout)["hookSpecificOutput"]["permissionDecisionReason"]
+    assert "warn-heredoc-escape-mangling.py" in reason and "not on each wrapped part" in reason
 
 
 def test_an_undeclared_guard_that_fails_to_load_asks(tmp_path):
@@ -2011,3 +2013,123 @@ def test_main_sets_guard_not_run_from_the_loop(monkeypatch):
     monkeypatch.setattr(mod, "run_dispatch", lambda *a, **k: (2, False))
     monkeypatch.setattr(sys, "stdin", io.StringIO("{}"))
     assert mod.main() == 2 and mod.GUARD_NOT_RUN is False
+
+
+def _main_output(monkeypatch, mod, tool_input: dict) -> tuple[int, str, str]:
+    monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps({"tool_input": tool_input})))
+    out, err = io.StringIO(), io.StringIO()
+    with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+        rc = mod.main()
+    return rc, out.getvalue(), err.getvalue()
+
+
+def _ask_json(reason: str) -> str:
+    return json.dumps({"hookSpecificOutput": {
+        "hookEventName": "PreToolUse", "permissionDecision": "ask", "permissionDecisionReason": reason,
+    }})
+
+
+# requirement: guard-hooks / A guard that could not run asks first
+def test_a_misdeclared_blocking_guard_runs_once_asks_and_raises_the_flag(monkeypatch):
+    """A blocking guard that loads but declares itself wrongly runs on the
+    command only, so a wrapped body goes unchecked by it: the call asks, and the
+    Copilot adapter's flag goes up."""
+    import _dispatch_lib as lib
+
+    mod = _load_dispatcher("dispatch-bash-pretooluse.py")
+    guard = "block-unsafe-recursive-delete.py"
+    real_load = lib.load_declared_hook
+    runs: list[int] = []
+
+    def load(filename):
+        hook = real_load(filename)
+        if filename == guard:
+            return hook._replace(declaration=lib.UNDECLARED, problems=["HOOK_CLASS is missing"])
+        return hook
+
+    real_each = lib.run_loaded_hook_each
+
+    def each(hook, texts):
+        if hook.filename == guard:
+            runs.append(len(texts))
+        return real_each(hook, texts)
+
+    _patch_loop(monkeypatch, mod, "load_declared_hook", load)
+    _patch_loop(monkeypatch, mod, "run_loaded_hook_each", each)
+    _patch_deadline(monkeypatch, mod, _ExpiredDeadline)
+    rc, out, _ = _main_output(monkeypatch, mod, {"command": "bash -c 'ls'"})
+    assert rc == 0
+    assert runs == [1], "never skipped for time, and run on the command only"
+    nested = json.loads(out)["hookSpecificOutput"]
+    assert nested["permissionDecision"] == "ask"
+    assert guard in nested["permissionDecisionReason"]
+    assert "not on each wrapped part" in nested["permissionDecisionReason"]
+    assert mod.GUARD_NOT_RUN is True
+
+
+def test_an_ask_matching_the_guards_own_warning_still_asks(monkeypatch):
+    """Repeats are dropped per channel: an ask whose reason is also the guard's
+    stderr text is not taken for a repeat of that warning."""
+    import _dispatch_lib as lib
+
+    mod = _load_dispatcher("dispatch-edit-write-pretooluse.py")
+    first = mod._HOOK_FILES[0]
+
+    def fake(filename, stdin_text):
+        if filename == first:
+            return lib.HookResult(0, _ask_json("planted same text"), "planted same text\n")
+        return lib.HookResult(0, "", "")
+
+    _patch_loop(monkeypatch, mod, "run_loaded_hook_each", _fake_runs(fake))
+    rc, out, _ = _main_output(monkeypatch, mod, {"file_path": "x.md"})
+    assert rc == 0
+    nested = json.loads(out)["hookSpecificOutput"]
+    assert nested["permissionDecision"] == "ask"
+    assert "planted same text" in nested["permissionDecisionReason"]
+
+
+@pytest.mark.parametrize("dispatcher", ["dispatch-bash-pretooluse.py", "dispatch-edit-write-pretooluse.py"])
+def test_a_flooded_call_fits_the_cap_and_keeps_the_ask_whole(monkeypatch, dispatcher):
+    """Through the shared loop: the printed answer fits Claude Code's hook output
+    limit, the ask reason survives whole, and the warnings are what shrink."""
+    import _dispatch_lib as lib
+
+    mod = _load_dispatcher(dispatcher)
+    first, last = mod._HOOK_FILES[0], mod._HOOK_FILES[-1]
+
+    def fake(filename, stdin_text):
+        if filename == first:
+            return lib.HookResult(0, _context_json("c" * 30_000), "w" * 30_000 + "\n")
+        if filename == last:
+            return lib.HookResult(0, _ask_json("planted ask reason"), "")
+        return lib.HookResult(0, "", "")
+
+    _patch_loop(monkeypatch, mod, "run_loaded_hook_each", _fake_runs(fake))
+    rc, out, _ = _main_output(monkeypatch, mod, {"command": "ls", "file_path": "x.md"})
+    assert rc == 0
+    assert len(out.rstrip("\n")) <= lib.HOOK_OUTPUT_CHAR_LIMIT
+    nested = json.loads(out)["hookSpecificOutput"]
+    assert nested["permissionDecision"] == "ask"
+    assert "planted ask reason" in nested["permissionDecisionReason"]
+    assert 0 < len(nested["additionalContext"]) < 60_000
+
+
+@pytest.mark.parametrize("dispatcher", ["dispatch-bash-pretooluse.py", "dispatch-edit-write-pretooluse.py"])
+def test_a_flooded_block_fits_the_cap_and_keeps_its_reason(monkeypatch, dispatcher):
+    import _dispatch_lib as lib
+
+    mod = _load_dispatcher(dispatcher)
+    first, last = mod._HOOK_FILES[0], mod._HOOK_FILES[-1]
+
+    def fake(filename, stdin_text):
+        if filename == first:
+            return lib.HookResult(0, _context_json("c" * 30_000), "w" * 30_000 + "\n")
+        if filename == last:
+            return lib.HookResult(2, "", "planted block reason\n")
+        return lib.HookResult(0, "", "")
+
+    _patch_loop(monkeypatch, mod, "run_loaded_hook_each", _fake_runs(fake))
+    rc, out, err = _main_output(monkeypatch, mod, {"command": "ls", "file_path": "x.md"})
+    assert rc == 2 and out == ""
+    assert len(err) <= lib.HOOK_OUTPUT_CHAR_LIMIT
+    assert "planted block reason" in err

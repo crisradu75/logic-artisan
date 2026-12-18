@@ -616,7 +616,7 @@ def test_no_outcome_changing_hook_is_marked_advisory(dispatcher):
     advisory = _named_collection(dispatcher_path, "_ADVISORY_HOOKS")
     hook_files = set(_hook_files_list(dispatcher_path))
 
-    assert advisory, f"{dispatcher} has an empty _ADVISORY_HOOKS"
+    assert advisory, f"{dispatcher} runs no guard declaring HOOK_CLASS = \"warn\""
     assert advisory <= hook_files, (
         f"{dispatcher} marks hooks advisory that it never runs: {advisory - hook_files}"
     )
@@ -633,9 +633,10 @@ def test_no_outcome_changing_hook_is_marked_advisory(dispatcher):
 
 @pytest.mark.parametrize("dispatcher", _DISPATCHERS)
 def test_best_effort_hooks_are_named_ask_hooks_the_dispatcher_runs(dispatcher):
-    """`_BEST_EFFORT_HOOKS` is the one way an outcome-changing hook becomes
-    skippable, so it stays narrow: each member is run by the dispatcher, is not
-    also advisory, really can escalate (or it belongs in `_ADVISORY_HOOKS`), and
+    """`HOOK_BEST_EFFORT` is the one way an outcome-changing hook becomes
+    skippable, so it stays narrow: each guard declaring it is run by the
+    dispatcher, is not also a `warn` guard, really can escalate (or it should
+    declare `HOOK_CLASS = "warn"`), and
     can never block, since a dropped block is the silent failure the budget
     logic exists to prevent."""
     dispatcher_path = _HOOKS_DIR / dispatcher
@@ -693,7 +694,7 @@ def test_the_bash_dispatcher_declares_the_git_probing_ask_hooks_best_effort():
     # Non-vacuity for the test above. These hooks were declared best-effort when
     # the enforcing hooks spent the whole budget. 6s is free since
     # `ask-destructive-git.py`'s probes share one deadline, but only for a hook
-    # in `_READS_COMMAND_ONLY`; both of these read wrapper parts too
+    # declaring `HOOK_READS_COMMAND_ONLY`; both of these read wrapper parts too
     # (`test_per_part_enforcing_hooks_spawn_nothing`).
     assert _best_effort(_HOOKS_DIR / "dispatch-bash-pretooluse.py") == {
         "ask-broad-git-add.py", "ask-staged-debug-tag.py",

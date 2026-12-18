@@ -210,7 +210,9 @@ class HookDeclaration(NamedTuple):
 
 # What a guard whose declarations cannot be read runs as: enforcing (never
 # skipped, and a failure asks) and once per command, so it cannot multiply its
-# cost across wrapper parts. The wiring tests fail on any guard that needs it.
+# cost across wrapper parts. A loaded guard that needs it also makes the call
+# ask, because the wrapper parts it was not run on went unchecked. The wiring
+# tests fail on any guard that needs it.
 UNDECLARED = HookDeclaration("block", 0.0, best_effort=False, reads_command_only=True)
 
 
@@ -526,7 +528,8 @@ def run_git(
     """Run `git -C cwd <args>`, bounded by `GIT_TIMEOUT_SECONDS`, fail-open.
 
     `timeout` is for a caller spending what is left of a shared deadline; it
-    should never exceed `GIT_TIMEOUT_SECONDS`, which the budget table assumes."""
+    should never exceed `GIT_TIMEOUT_SECONDS`, which each caller's declared
+    `HOOK_WORST_CASE_SECONDS` assumes."""
     try:
         return subprocess.run(
             ["git", "-C", cwd, *args],
@@ -747,6 +750,14 @@ def _undeclared_notice(filename: str, problems: list[str]) -> str:
     )
 
 
+def _misdeclared_ask(filenames: list[str]) -> str:
+    return (
+        "a guard does not declare itself correctly — " + ", ".join(filenames)
+        + ". It ran on the command only, not on each wrapped part, so its check may "
+        "be incomplete. Confirm only if you know the action is safe."
+    )
+
+
 def run_dispatch(
     dispatcher_file: str,
     hook_files: list[str],
@@ -775,7 +786,9 @@ def run_dispatch(
         used to report a problem: it discards stdout (the ask with it) and shows
         only the first line of stderr.
       - A guard that failed to load or crashed is reported as context; when it is
-        ENFORCING its check did not happen, so the call asks too.
+        ENFORCING its check did not happen, so the call asks too. A loaded guard
+        that declares itself wrongly runs as enforcing on the command only, so
+        the call asks as well; both set the returned flag.
       - A skippable guard with too little budget left for its declared cost is
         skipped and named in the debug log only: designed degradation, not a
         defect, and routine notices on the hottest path train the channel to be
@@ -793,6 +806,8 @@ def run_dispatch(
     skipped_best_effort = False
     errored = False
     errored_enforcing: list[str] = []
+    # Loaded guards that run as `UNDECLARED`: their check may be incomplete.
+    misdeclared: list[str] = []
     # The hooks that asked or warned, logged after this call's answer is written.
     fired: list[str] = []
 
@@ -806,11 +821,15 @@ def run_dispatch(
             continue
         if hook.problems:
             warnings.append(_undeclared_notice(filename, hook.problems))
+            misdeclared.append(filename)
 
         inputs = [stdin_text] + ([] if declaration.reads_command_only else list(part_inputs))
         # This guard's own texts, so a warning or ask it repeats on several parts
-        # is kept once; another guard's identical text is still its own.
+        # is kept once; another guard's identical text is still its own. Asks
+        # keep their own set: an ask whose reason matches the guard's own
+        # warning text must still ask.
         said: set[str] = set()
+        asked: set[str] = set()
         for run, result in enumerate(run_loaded_hook_each(hook, inputs)):
             errored = errored or result.errored
             # An ENFORCING guard that failed did not run its check, which from the
@@ -843,8 +862,8 @@ def run_dispatch(
                 said.add(context)
                 contexts.append(context)
             ask = extract_ask(result.stdout)
-            if ask and ask not in said:
-                said.add(ask)
+            if ask and ask not in asked:
+                asked.add(ask)
                 asks.append(ask)
             # A crashed guard's traceback is not a firing.
             if not result.errored and (warning.strip() or context or ask) and filename not in fired:
@@ -867,11 +886,13 @@ def run_dispatch(
             "approved. Confirm only if you know the action is safe; re-run with "
             "`claude --debug` for the traceback."
         )
+    if misdeclared:
+        asks.append(_misdeclared_ask(misdeclared))
     # For `claude --debug` only: Claude never sees stderr from an exit-0 hook.
     if warnings:
         print(compose_output(warnings), file=sys.stderr)
     # An ask of the dispatcher's own is a firing too.
-    if unread_parts or errored_enforcing:
+    if unread_parts or errored_enforcing or misdeclared:
         fired.append(dispatcher_file)
 
     reason = compose_output(asks) if asks else ""
@@ -893,4 +914,4 @@ def run_dispatch(
         print(fit_json_payload(_payload, context_text))
     for name in fired:
         log_firing(name)
-    return 0, bool(errored_enforcing)
+    return 0, bool(errored_enforcing or misdeclared)

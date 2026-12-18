@@ -56,7 +56,7 @@ def _fail_closed(why: str, exc: BaseException) -> int:
     """Ask, at exit 0, when the dispatcher itself cannot run its guards.
 
     Stdlib only, since it runs when `_dispatch_lib` may be what failed, and kept
-    byte-identical in both dispatchers (`test_hooks_wiring.py` checks). An `ask`
+    the same code in both dispatchers (`test_hooks_wiring.py` checks). An `ask`
     is the rule a crashed enforcing hook already follows: it reaches the user, and
     a non-zero exit would discard it and let the call through unguarded.
     """

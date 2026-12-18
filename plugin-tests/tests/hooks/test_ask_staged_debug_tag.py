@@ -273,6 +273,8 @@ def test_every_git_call_shares_one_deadline(repo, monkeypatch):
     hook.main()
     assert len(timeouts) >= 4
     assert timeouts[0] <= hook.GIT_BUDGET_SECONDS
+    # The dispatcher budgets this guard by its declared cost: the one deadline.
+    assert hook.HOOK_WORST_CASE_SECONDS == hook.GIT_BUDGET_SECONDS
     assert all(later < earlier for earlier, later in zip(timeouts, timeouts[1:]))
 
 

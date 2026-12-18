@@ -38,8 +38,13 @@ with `tokenize` so a docstring line cannot count (the last literal assignment of
 when the module runs, and a non-literal one leaves it unread), under the same sanity rules; a skippable one with
 no room is skipped as before, unreported. With no valid declarations it is enforcing, so its
 failure asks. A loaded guard with a missing or invalid declaration runs as enforcing and command-only
-(once, never per part, never skipped), and a context line names the problem. The wiring tests fail
-on either, so neither ships.
+(once, never per part, never skipped), a context line names the problem, and the call asks and
+raises `GUARD_NOT_RUN`, because the wrapper parts it was not run on went unchecked. The wiring
+tests fail on either, so neither ships.
+- Rejected: a context line alone for a misdeclared guard. A broken declaration on a per-part
+  blocking guard would let a wrapped body through unasked (review round 1).
+- Rejected: running a misdeclared guard on every part. Its declared cost is unknown, and an
+  enforcing guard is never skipped, so the part count would multiply an unbounded cost.
 - Rejected: every unloadable guard enforcing. A typo in a warning guard would then ask on every
   call, the noise the best-effort rule exists to avoid.
 - Rejected: skipping an undeclared guard. That is a silent loss of a check.

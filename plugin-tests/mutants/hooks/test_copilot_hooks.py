@@ -47,7 +47,7 @@ MUTANTS = [
      "return _normalize(stdout_text, stderr_text, code, False)", TARGETS),
     # killed by test_every_dispatcher_flags_each_way_a_guard_did_not_run
     ("the shared loop's escalation leaves the flag down",
-     LIB, "    return 0, bool(errored_enforcing)", "    return 0, False", TARGETS),
+     LIB, "    return 0, bool(errored_enforcing or misdeclared)", "    return 0, False", TARGETS),
     ("the Bash dispatcher drops the loop's flag",
      BASH, "    code, GUARD_NOT_RUN = run_dispatch(", "    code, _unused = run_dispatch(", TARGETS),
     ("the Edit/Write dispatcher drops the loop's flag",
