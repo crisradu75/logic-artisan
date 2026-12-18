@@ -102,3 +102,11 @@ Leftover review suggestions. The inbox is emptied by regular sweep PRs.
 
 - [Important][ pre-existing][ suspected] .claude/plugins/cla/skills/_shared/references/subagent-brief-read-only.md "The read-only block": "Do NOT ... edit or revert a file directly" goes to every non-reviewer dispatch, builders and fix delegates included, whose task is to edit files; no grant covers editing. Owner decision: reword to "revert or discard a file's uncommitted content" and say slot 2's task grants edits within slot 1's scope.
 - [Suggestion] plugin-tests/tests/consistency/test_overlay_limits_and_untrusted_text.py `_FIELD_READERS`: the reader-folder check runs on the test's own table, and the `Stopped:` row matches any `Stopped:` in candidate-loop.md, not only inside "Classify the outcome".
+- [test-gap, Suggestion] `test_subagent_brief_split.py:81-82`: the INT-CAP evidence pins were loosened to `≤200 chars` and `` `not found: …` ``; dropping "trimmed to" or "an explicit" from the rule would pass.
+- [Suggestion] `_shared/references/subagent-brief-fix.md:55-56`: cites the brief files by bare name, not `${CLAUDE_PLUGIN_ROOT}` paths (the intro has the full path).
+- [Suggestion] `_shared/references/subagent-brief.md:93-94`: run-on sentence in slot 5's carry list ("…before writing this slot,** its …").
+
+## Deferred from test-suite-split — 2026-12-18
+
+- [Suggestion] `.claude/plugins/cla/hooks/_dispatch_lib.py:188`, `dispatch-bash-pretooluse.py:202`, `dispatch-edit-write-pretooluse.py:59` and `_shared/scripts/check_spec_proof.py:137`: comments still name `test_hooks_wiring.py` / `test_check_spec_proof.py`, which are now `test_hooks_wiring_*.py` / `test_check_spec_proof_*.py` (the split was test-only, so shipped files were left alone).
+- [Suggestion] `plugin-tests/mutants/hooks/test_hooks_wiring.py:24,68` and `plugin-tests/mutants/hooks/test_ask_destructive_git.py:1,919`: docstrings and comments still name the pre-split `test_hooks_wiring.py` / `test_ask_destructive_git.py`.

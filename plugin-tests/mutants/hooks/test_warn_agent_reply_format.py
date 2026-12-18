@@ -18,6 +18,11 @@ PLUGIN = DEV.parent / ".claude" / "plugins" / "cla"
 HOOK = PLUGIN / "hooks" / "warn-agent-reply-format.py"
 WIRING = PLUGIN / "hooks" / "hooks.json"
 TARGETS = [DEV / "tests" / "hooks" / "test_warn_agent_reply_format.py"]
+WIRING_TESTS = [
+    DEV / "tests" / "hooks" / "test_hooks_wiring_config.py",
+    DEV / "tests" / "hooks" / "test_hooks_wiring_probe_source.py",
+    DEV / "tests" / "hooks" / "test_hooks_wiring_probe_run.py",
+]
 
 # The two Agent groups in hooks.json differ only in the script name, so the matcher's anchor runs
 # from the matcher down to that name. Read from the file rather than copied, so it cannot drift.
@@ -431,13 +436,13 @@ MUTANTS = [
         WIRING,
         _MATCHER,
         _MATCHER.replace('"matcher": "Agent"', '"matcher": "Task"', 1),
-        TARGETS + [DEV / "tests" / "hooks" / "test_hooks_wiring.py"],
+        TARGETS + WIRING_TESTS,
     ),
     (
         "the wiring names a script that does not exist",
         WIRING,
         '/hooks/warn-agent-reply-format.py\\"',
         '/hooks/warn-agent-reply-format-gone.py\\"',
-        TARGETS + [DEV / "tests" / "hooks" / "test_hooks_wiring.py"],
+        TARGETS + WIRING_TESTS,
     ),
 ]

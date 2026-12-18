@@ -11,7 +11,7 @@ from pathlib import Path
 DEV = Path(__file__).resolve().parents[2]                      # <repo>/plugin-tests
 PLUGIN = DEV.parent / ".claude" / "plugins" / "cla"
 DISPATCH = PLUGIN / "hooks" / "dispatch-bash-pretooluse.py"
-TARGETS = [DEV / "tests" / "hooks" / "test_dispatch.py"]
+TARGETS = [DEV / "tests" / "hooks" / "test_dispatch_command_reading.py"]
 
 MUTANTS = [
     (

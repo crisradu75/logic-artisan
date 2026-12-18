@@ -441,3 +441,102 @@ def test_long_whitespace_runs_are_fast_and_keep_their_verdict(monkeypatch, capsy
         started = time.perf_counter()
         _run(monkeypatch, capsys, command)
         assert time.perf_counter() - started < 6.0, command[:20]
+
+
+# ------------------------------------------- the output the dispatcher reads
+#
+# The tests above call `mod.main()` and read its return value. A guard blocks by
+# what its process prints and exits with, and the dispatcher reads it through
+# `_dispatch_lib.run_hook_file`: stdin in, a `HookResult` (exit code, stdout,
+# stderr) out. These run the hook that way and then through the real dispatcher
+# process, so the decision, the exit code and the message the agent is shown are
+# all asserted, not just a helper's return.
+
+_DIRECTIVE_OPENING = "blocked: shell command contains `cd`;"
+_SHADOW_OPENING = "blocked: this command redefines `cd`"
+_HOOK_NAME = "(hook: block-cd-in-bash.py)"
+
+
+def _as_the_dispatcher_runs_it(command, **fields):
+    import json as _json
+
+    import _dispatch_lib
+
+    payload = {"tool_name": "Bash", "tool_input": {"command": command}, **fields}
+    return _dispatch_lib.run_hook_file("block-cd-in-bash.py", _json.dumps(payload))
+
+
+def _through_the_bash_dispatcher(command, cwd):
+    import json as _json
+    import subprocess
+    import sys
+
+    dispatcher = _HOOK.with_name("dispatch-bash-pretooluse.py")
+    return subprocess.run(
+        [sys.executable, str(dispatcher)],
+        input=_json.dumps({"tool_name": "Bash", "tool_input": {"command": command}, "cwd": str(cwd)}),
+        capture_output=True, text=True, encoding="utf-8", errors="replace", cwd=str(cwd),
+    )
+
+
+# requirement: guard-hooks / A cd inside a shell command is blocked
+def test_a_cd_block_is_exit_two_with_the_message_on_stderr_only():
+    result = _as_the_dispatcher_runs_it("cd /tmp && ls")
+    assert result.errored is False
+    assert result.code == 2
+    assert result.stdout == ""  # a block is exit 2 plus stderr, never a JSON decision
+    assert result.stderr.startswith(_DIRECTIVE_OPENING)
+    # What the agent is told to do instead, and which hook said so.
+    assert "Use absolute paths or pass the working dir to the inner tool instead" in result.stderr
+    assert "`git -C <dir>`" in result.stderr
+    assert result.stderr.endswith(_HOOK_NAME + "\n")
+    assert result.stderr.count("blocked:") == 1
+
+
+def test_a_shadowing_block_is_exit_two_with_its_own_message_on_stderr_only():
+    result = _as_the_dispatcher_runs_it('cd() { echo "blocked"; }; cd /tmp')
+    assert result.errored is False
+    assert result.code == 2
+    assert result.stdout == ""
+    assert result.stderr.startswith(_SHADOW_OPENING)
+    assert "do not route around it" in result.stderr
+    assert result.stderr.endswith(_HOOK_NAME + "\n")
+    # The two messages are different rules; the shadow one must not be the directive text.
+    assert _DIRECTIVE_OPENING not in result.stderr
+
+
+@pytest.mark.parametrize("command", ["git -C /repo status", "echo 'cd /tmp'", "(cd /tmp && make)"])
+def test_an_allowed_command_prints_nothing_and_exits_zero(command):
+    result = _as_the_dispatcher_runs_it(command)
+    assert (result.errored, result.code, result.stdout, result.stderr) == (False, 0, "", "")
+
+
+def test_a_subagent_cd_into_a_subdirectory_prints_nothing_and_exits_zero(monkeypatch):
+    monkeypatch.delenv("CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS", raising=False)
+    result = _as_the_dispatcher_runs_it("cd sub && pytest", agent_id="af137411c37b9a1eb")
+    assert (result.errored, result.code, result.stdout, result.stderr) == (False, 0, "", "")
+
+
+# requirement: guard-hooks / A cd inside a shell command is blocked
+def test_the_bash_dispatcher_blocks_a_cd_with_the_guards_own_message(tmp_path):
+    r = _through_the_bash_dispatcher("cd /tmp && ls", tmp_path)
+    assert r.returncode == 2
+    assert r.stdout == ""
+    assert _DIRECTIVE_OPENING in r.stderr
+    assert "`git -C <dir>`" in r.stderr
+    assert _HOOK_NAME in r.stderr
+
+
+def test_the_bash_dispatcher_blocks_a_shadowed_cd_with_the_shadow_message(tmp_path):
+    r = _through_the_bash_dispatcher('cd() { echo "blocked"; }; cd /tmp', tmp_path)
+    assert r.returncode == 2
+    assert r.stdout == ""
+    assert _SHADOW_OPENING in r.stderr
+    assert "do not route around it" in r.stderr
+
+
+def test_the_bash_dispatcher_lets_a_command_with_no_cd_through_silently(tmp_path):
+    r = _through_the_bash_dispatcher("git -C /repo status", tmp_path)
+    assert r.returncode == 0
+    assert "block-cd-in-bash.py" not in r.stderr
+    assert r.stdout == ""

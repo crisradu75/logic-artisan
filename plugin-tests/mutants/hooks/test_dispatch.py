@@ -25,9 +25,30 @@ LIB = PLUGIN / "hooks" / "_dispatch_lib.py"
 TESTS = DEV / "tests" / "hooks"
 
 
+# `tests/hooks/test_dispatch.py` was split by rule family; each test D() names
+# lives in the file below. A name missing here raises KeyError on import.
+_D_FILE = {
+    "test_a_bash_guards_stdout_warning_reaches_the_agent": "test_dispatch_loop.py",
+    "test_a_block_carries_the_earlier_warnings": "test_dispatch_loop.py",
+    "test_a_block_names_the_guard_skipped_for_time": "test_dispatch_loop.py",
+    "test_a_block_survives_a_failure_to_format_its_message": "test_dispatch_routing.py",
+    "test_a_flooded_block_fits_the_cap_and_keeps_its_reason": "test_dispatch_loop.py",
+    "test_a_flooded_call_fits_the_cap_and_keeps_the_ask_whole": "test_dispatch_loop.py",
+    "test_a_guard_repeating_one_reason_on_a_part_says_it_once": "test_dispatch_command_reading.py",
+    "test_a_guard_repeating_one_warning_on_a_part_says_it_once": "test_dispatch_command_reading.py",
+    "test_a_misdeclared_blocking_guard_runs_once_asks_and_raises_the_flag": "test_dispatch_loop.py",
+    "test_a_skippable_hook_stops_reading_parts_when_the_budget_runs_out": "test_dispatch_command_reading.py",
+    "test_an_ask_matching_the_guards_own_warning_still_asks": "test_dispatch_loop.py",
+    "test_an_ask_survives_an_unrelated_hook_crashing": "test_dispatch_routing.py",
+    "test_an_enforcing_hook_failing_on_every_part_is_named_once": "test_dispatch_command_reading.py",
+    "test_an_undeclared_guard_runs_as_enforcing_and_says_so": "test_dispatch_loop.py",
+    "test_the_skip_notice_says_best_effort_only_when_one_was_skipped": "test_dispatch_loop.py",
+}
+
+
 def D(test: str) -> str:
-    """One test of `tests/hooks/test_dispatch.py`: the one that kills the mutant."""
-    return f"{TESTS / 'test_dispatch.py'}::{test}"
+    """One test of the `test_dispatch_*.py` files: the one that kills the mutant."""
+    return f"{TESTS / _D_FILE[test]}::{test}"
 
 
 def L(test: str) -> str:

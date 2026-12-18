@@ -32,7 +32,11 @@ DISPATCH = HOOKS / "dispatch-bash-pretooluse.py"
 LIB = HOOKS / "_dispatch_lib.py"
 
 TESTS = DEV / "tests" / "hooks" / "test_warn_lossy_merge_resolution.py"
-WIRING = DEV / "tests" / "hooks" / "test_hooks_wiring.py"
+WIRING = [
+    DEV / "tests" / "hooks" / "test_hooks_wiring_config.py",
+    DEV / "tests" / "hooks" / "test_hooks_wiring_probe_source.py",
+    DEV / "tests" / "hooks" / "test_hooks_wiring_probe_run.py",
+]
 TARGETS = [TESTS]
 
 
@@ -204,7 +208,7 @@ MUTANTS = [
         HOOK,
         'HOOK_CLASS = "warn"',
         'HOOK_CLASS = "ask"',
-        [WIRING],
+        WIRING,
     ),
     (
         "the declared cost understates the hook's shared deadline",

@@ -28,8 +28,11 @@ from pathlib import Path
 DEV = Path(__file__).resolve().parents[2]
 PLUGIN = DEV.parent / ".claude" / "plugins" / "cla"
 PROBE = PLUGIN / "hooks" / "probe-python.sh"
-GUARD = DEV / "tests" / "hooks" / "test_hooks_wiring.py"
-TARGETS = [GUARD]
+TARGETS = [
+    DEV / "tests" / "hooks" / "test_hooks_wiring_config.py",
+    DEV / "tests" / "hooks" / "test_hooks_wiring_probe_source.py",
+    DEV / "tests" / "hooks" / "test_hooks_wiring_probe_run.py",
+]
 
 MUTANTS = [
     # --- the start stamp -------------------------------------------------------

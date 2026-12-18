@@ -33,6 +33,7 @@ each backup and the `mv` that restores it, is the useful outcome.
 from __future__ import annotations
 
 import importlib.util
+import re
 import sys
 from pathlib import Path
 
@@ -129,3 +130,77 @@ def test_a_leftover_backup_fails_rather_than_skips(tmp_path, monkeypatch):
     (tmp_path / "subject.py.mutate-backup").write_bytes(b"")
     problem = _preflight_problem(batch, monkeypatch)
     assert problem is not None and "did not finish" in problem, problem
+
+
+# --- the `::`-qualified targets name a test that exists -------------------------
+#
+# `preflight` checks the FILE part of a `path::test_name` target and stops there.
+# A test file split by rule family, or a test renamed, leaves the batch naming a
+# test that no longer exists in a file that does: pytest then exits non-zero with
+# "not found", which `mutate.py` reads as a kill, so the mutant reports KILLED
+# having proved nothing. This case reads each qualified target's file and checks
+# the function is defined there.
+
+_NODE_DEF = "^\\s*(?:async\\s+)?def\\s+{name}\\s*\\("
+
+
+def _missing_nodes(batch: Path, monkeypatch) -> list[str]:
+    """Every `file::test` target of `batch` whose test is not defined in its file."""
+    monkeypatch.setattr(sys, "dont_write_bytecode", True)
+    monkeypatch.syspath_prepend(str(_DEV))
+    problems: list[str] = []
+    for name, _path, _old, _new, targets in mutate.load_batch(batch.resolve()):
+        for target in targets:
+            file_part, sep, node = str(target).partition("::")
+            if not sep:
+                continue
+            test_name = node.split("[")[0].split("::")[-1]
+            source = Path(file_part)
+            if not source.is_file():
+                continue  # `preflight` reports a missing file; not repeated here
+            text = source.read_text(encoding="utf-8")
+            if not re.search(_NODE_DEF.format(name=re.escape(test_name)), text, re.M):
+                problems.append(f"{name}: {source.name} defines no test `{test_name}`")
+    return problems
+
+
+@pytest.mark.parametrize(
+    "batch", BATCHES, ids=[p.relative_to(_MUTANTS_DIR).as_posix() for p in BATCHES]
+)
+def test_every_qualified_target_names_a_test_that_exists(batch, monkeypatch):
+    problems = _missing_nodes(batch, monkeypatch)
+    if problems:
+        pytest.fail(
+            f"{batch.relative_to(_DEV).as_posix()} names tests that do not exist, so "
+            "those mutants would report KILLED on pytest's own 'not found':\n  "
+            + "\n  ".join(problems),
+            pytrace=False,
+        )
+
+
+def _qualified_batch(tmp_path: Path, node: str) -> Path:
+    """A one-mutant batch whose target is `tests_file.py::<node>`."""
+    (tmp_path / "subject.py").write_text("X = 1\n", encoding="utf-8")
+    (tmp_path / "tests_file.py").write_text("def test_real():\n    pass\n", encoding="utf-8")
+    batch = tmp_path / "batch.py"
+    batch.write_text(
+        "from pathlib import Path\n"
+        "HERE = Path(__file__).resolve().parent\n"
+        "MUTANTS = [\n"
+        f"    ('flip', HERE / 'subject.py', 'X = 1', 'X = 2', "
+        f"[str(HERE / 'tests_file.py') + '::' + {node!r}]),\n"
+        "]\n",
+        encoding="utf-8",
+    )
+    return batch
+
+
+def test_a_target_naming_a_test_that_is_gone_fails(tmp_path, monkeypatch):
+    """The must-fail case: the helper every real case uses reports a stale node."""
+    problems = _missing_nodes(_qualified_batch(tmp_path, "test_gone"), monkeypatch)
+    assert problems and "test_gone" in problems[0], problems
+
+
+def test_a_target_naming_a_test_that_exists_passes(tmp_path, monkeypatch):
+    """The control for the case above."""
+    assert _missing_nodes(_qualified_batch(tmp_path, "test_real"), monkeypatch) == []

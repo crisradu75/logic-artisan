@@ -887,7 +887,7 @@ what enforces it; read that code rather than a copy of it here.
    A missing or wrong declaration runs the guard as enforcing, once per command, and makes every
    call ask, since the wrapper parts it skipped went unchecked;
    `test_every_dispatched_guard_declares_sane_values`, `test_each_guard_class_agrees_with_its_name` and
-   `test_no_outcome_changing_hook_is_marked_advisory` in `test_hooks_wiring.py` fail first.
+   `test_no_outcome_changing_hook_is_marked_advisory` in `test_hooks_wiring_config.py` fail first.
 4. **Wire a new dispatcher or event, if you added one.** A new hook inside an existing dispatcher
    needs no change to `hooks/hooks.json`. A new dispatcher or event needs a `hooks.json` entry in
    the shape the existing ones use (the probe-python wiring, `timeout` equal to

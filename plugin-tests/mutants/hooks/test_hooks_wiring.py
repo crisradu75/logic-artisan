@@ -41,10 +41,16 @@ from pathlib import Path
 DEV = Path(__file__).resolve().parents[2]
 PLUGIN = DEV.parent / ".claude" / "plugins" / "cla"
 HOOKS_JSON = PLUGIN / "hooks" / "hooks.json"
-GUARD = DEV / "tests" / "hooks" / "test_hooks_wiring.py"
+# `test_hooks_wiring.py` was split by rule family. GUARD is the file that holds the
+# constants the mutants below edit; TARGETS runs all three.
+GUARD = DEV / "tests" / "hooks" / "test_hooks_wiring_config.py"
 LIB = PLUGIN / "hooks" / "_dispatch_lib.py"
 BASH_DISPATCHER = PLUGIN / "hooks" / "dispatch-bash-pretooluse.py"
-TARGETS = [GUARD]
+TARGETS = [
+    GUARD,
+    DEV / "tests" / "hooks" / "test_hooks_wiring_probe_source.py",
+    DEV / "tests" / "hooks" / "test_hooks_wiring_probe_run.py",
+]
 
 MUTANTS = [
     (

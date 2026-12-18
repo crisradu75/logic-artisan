@@ -60,4 +60,4 @@ repo: it has no product code.
 - A release — both plugin manifests' `version`, both catalogs' `ref`, and the CLAUDE.md release line (`test_marketplace_manifest.py`, `test_doc_facts.py`).
 - `DEVELOPER-GUIDE.md` §11 — the script table.
 - `.claude/plugins/cla/README.md` — the phase table.
-- Each dispatched guard in `.claude/plugins/cla/hooks/` — its declared `HOOK_WORST_CASE_SECONDS` must match its real (call sites × timeout); `plugin-tests/tests/hooks/test_hooks_wiring.py` checks every guard declares sane values; only some of the values are tested.
+- Each dispatched guard in `.claude/plugins/cla/hooks/` — its declared `HOOK_WORST_CASE_SECONDS` must match its real (call sites × timeout); `plugin-tests/tests/hooks/test_hooks_wiring_config.py` checks every guard declares sane values; only some of the values are tested.
