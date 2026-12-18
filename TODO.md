@@ -106,3 +106,12 @@ Leftover review suggestions. The inbox is emptied by regular sweep PRs.
 
 - [Suggestion] `.claude/plugins/cla/hooks/_dispatch_lib.py:188`, `dispatch-bash-pretooluse.py:202`, `dispatch-edit-write-pretooluse.py:59` and `_shared/scripts/check_spec_proof.py:137`: comments still name `test_hooks_wiring.py` / `test_check_spec_proof.py`, which are now `test_hooks_wiring_*.py` / `test_check_spec_proof_*.py` (the split was test-only, so shipped files were left alone).
 - [Suggestion] `plugin-tests/mutants/hooks/test_hooks_wiring.py:24,68` and `plugin-tests/mutants/hooks/test_ask_destructive_git.py:1,919`: docstrings and comments still name the pre-split `test_hooks_wiring.py` / `test_ask_destructive_git.py`.
+
+## Deferred from PR #635 (unread-wrapper-not-run-flag) — 2026-12-18
+
+**Suggestions** (low-priority PR-review residue, plus every finding the Stakes filter judged non-blocking, suspected and pre-existing ones included; one line each, with its tags):
+- [Suggestion] .claude/plugins/cla/hooks/dispatch-bash-pretooluse.py:187 on Copilot a wrapped body past the scan limit is denied, but the same command padded past 500,000 characters hits the oversize ask first and stays an ask: the less-checked call gets the softer answer. Named and kept by the change's design; changing the oversize exception is its own decision.
+- [Suggestion] .claude/plugins/cla/hooks/dispatch-bash-pretooluse.py:136 the unread-parts reason says "Confirm only if you know it is safe", which a Copilot deny now carries though nothing can be confirmed there (the guard-could-not-run denies already did).
+- [Suggestion][ pre-existing] .claude/plugins/cla/hooks/dispatch-bash-pretooluse.py:153 if `_shell_read` loads but lacks `guard_parts`, `_guard_parts` is None and no wrapper body is read, with no ask and no flag; the fallback's comment assumes `ask-destructive-git` fails to load too, but it does not import `guard_parts`.
+- [Suggestion] plugin-tests/tests/hooks/test_dispatch_command_reading.py `test_a_fully_read_command_leaves_the_not_run_flag_down`: presetting the flag to True does not test `main()`'s reset, since `run_dispatch` overwrites it; only the oversize path depends on the reset.
+- [Suggestion] plugin-tests/mutants/hooks/test_copilot_hooks.py:51 plants the same replacement as `mutants/hooks/test_dispatch.py`'s new unread-parts mutant; one copy is enough.
