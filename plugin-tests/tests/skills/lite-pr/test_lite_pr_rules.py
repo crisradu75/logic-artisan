@@ -43,7 +43,7 @@ def test_a_bug_fix_test_written_after_the_fix_is_routed_to_the_stash_or_revert_c
 
 # requirement: change-workflow / The pull request description describes the branch as it is
 def test_the_fix_round_rewrites_the_pr_description_and_keeps_the_risk_and_checks_lines() -> None:
-    step = _flat(_line("3. Stage the fixed files"))
+    step = _flat(_line("3. **Commit the fixes.** Stage the fixed files"))
     assert "rewrite the PR description" in step
     assert "describes the branch as it is now, with no log of the review" in step
     assert "Keep the `Risk:` line on one line in its format and the `Checks:` line in its format" in step

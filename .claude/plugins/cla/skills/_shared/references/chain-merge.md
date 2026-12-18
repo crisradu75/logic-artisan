@@ -51,7 +51,7 @@ pass `--root <worktree>`: the git checks look at that checkout, and the notes pa
    An in-progress op (exit 2) → resolve it per
    `${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/conflict-resolution.md`. Any other non-zero
    exit halts. The script does not look at uncommitted files, so also run `git status --porcelain`:
-   a dirty tree with paths outside this run → Step 2 of
+   a dirty tree with paths outside this run → "classify every dirty path" in
    `${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/precheck.md`. A dirty tree at the start
    poisons every later item.
 3. **Run notes are ignored.** The skill's Phase 0 runs `git check-ignore` on its own notes file
@@ -150,8 +150,8 @@ replaces step 3 with "The test gate before a merge" in its own `SKILL.md`.
    `cla.io/project-facts.md`. A green run this session on exactly `head_sha`, with the tree
    unchanged since, counts. Under `Full gate: final-commit-only` in `cla.io/project-facts.md`, the
    item's own Test phase ran smoke and touched tests only and then one full gate after Archive, and
-   its Handoff Test row names that run's commit `<gated>` (`full gate: green|red on <gated>`), which
-   change-loop step 3 recorded as `gated_sha` with its result in the item's run-notes row; read
+   its Handoff Test row names that run's commit `<gated>` (`full gate: green|red on <gated>`), which the step
+   "Record the head, then read the Handoff report" in `${CLAUDE_PLUGIN_ROOT}/skills/multi-pr/references/change-loop.md` recorded as `gated_sha` with its result in the item's run-notes row; read
    them from the notes, not from context. A missing record runs the gate. That run is reused, not
    repeated, when either holds:
    - `<gated>` equals `head_sha`; or
@@ -216,7 +216,7 @@ also disarms the force-push, `reset --hard` and branch-force-delete checks.
    - `autoMergeRequest` is set (exit 1 prints this reason), or `gh pr merge` said it added the PR to a merge queue → the reason is `queued: merges later outside this run`. It is not merged now, so it does not count as merged; the skill's final report says plainly that it will merge on its own. Do not disable it: the repo chose it.
    - Anything else → the reason is `merge not confirmed (state <state>)`, as exit 1 prints it. Exit 2 → `chain check could not run: <first line>`, and the item does not count as merged.
 2. `MERGED` is the fact. Write `status: merged` and `merge_commit: <the commit the first line names>` to the row now.
-3. Bring the local base up to date. In the primary clone: `git checkout <base-branch>`, then
+3. **Bring the local base up to date.** In the primary clone: `git checkout <base-branch>`, then
    `git pull`, then confirm `git log --oneline -1` shows `merge_commit`. In a worktree, which cannot
    check out `<base-branch>`: `git fetch origin <base-branch>`, then
    `git log --oneline -1 origin/<base-branch>`. A failure here is not a merge failure: record

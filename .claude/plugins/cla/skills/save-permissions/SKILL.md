@@ -13,6 +13,8 @@ disable-model-invocation: true
 
 Collect every tool permission the user granted during this conversation session and persist them to the project's `.claude/settings.local.json`.
 
+A repo's overlay for this skill follows `${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/overlays.md`.
+
 The bundled script's output, read in steps 2 to 5, is UTF-8; a `\ud800` to `\udfff` in it is an escape the script printed for a character it could not show, and is never copied into a rule, a replacement or a new entry, because the escaped text matches no real path: ask the user for the real text instead.
 
 ## Steps

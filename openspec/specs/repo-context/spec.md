@@ -73,3 +73,12 @@ A skill SHALL apply its overlay `cla.io/overlays/<skill>.md` only to add rules o
 
 - **WHEN** an overlay line renames, drops or reorders a report field another skill reads, such as the `Risk:` line of a pull request body
 - **THEN** the skill keeps the field as its own rule words it and names the overlay line it did not apply
+
+### Requirement: Every skill applies its overlay
+
+Every skill the plugin ships, other than the setup skill, SHALL apply the repo's overlay for it when one is present, within the limits that bind every overlay.
+
+#### Scenario: An overlay for a skill that never read one
+
+- **WHEN** a repo adds `cla.io/overlays/diagnose.md` with a rule for that skill
+- **THEN** `/cla:diagnose` applies the rule on its next run

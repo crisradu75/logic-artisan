@@ -124,7 +124,7 @@ def test_a_multi_pr_resume_merges_only_an_enforced_change() -> None:
     assert "The reason is `findings lost on resume`: a change a later one needs merged is a Tier A halt" in step_1
     step_4b = _between(loop, "4b. **Validate the live spec set", "5. **Merge")
     assert "**Passing → write `status: enforced` to this change's row.**" in step_4b
-    assert "`enforced` (step 4b passed)" in _read(_PR / "SKILL.md")
+    assert "`enforced` (\"Validate the live spec set\" passed)" in _read(_PR / "SKILL.md")
 
 
 # requirement: change-chains / Running a batch of OpenSpec changes in dependency order
@@ -166,7 +166,7 @@ def test_a_held_rejected_remedy_is_recorded_reported_and_never_done() -> None:
     assert "The one exception is an open rejected remedy, which is held for the final report instead" in loop
     skill = " ".join(_read(_PR / "SKILL.md").split())
     assert ("The one exception to filing an issue: an open rejected remedy, which is held for the final report "
-            "(change-loop step 3).") in skill
+            "(\"Record the head, then read the Handoff report\" in `references/change-loop.md`).") in skill
     report = _read(_PR / "references" / "cleanup.md").split("\n5. ", 1)[1]
     left_open = next(line for line in report.splitlines() if "**Left open**" in line)
     assert "`open — rejected remedy held: <finding>`" in left_open

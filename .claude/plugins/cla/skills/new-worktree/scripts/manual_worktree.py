@@ -285,7 +285,8 @@ def clean_stale_worktree(repo: Path, path: Path) -> bool:
                     f"a worktree already exists at {path} and it has uncommitted "
                     "changes or untracked/gitignored files (or its state could "
                     "not be read), so it was left untouched. List what removal "
-                    "would delete first (multi-pr references/cleanup.md step 2), "
+                    "would delete first (multi-pr references/cleanup.md, \"Before any "
+                    "removal, list what would be lost\"), "
                     "then remove it yourself with "
                     f"`git worktree remove {path}` if it really is finished with."
                 )
@@ -426,7 +427,8 @@ def default_base(repo: Path) -> str:
     says which it did — the same posture as `probe_state._base_branch`.
     Silently branching off whatever happens to be checked out is how a day's
     work ends up rooted in an unrelated half-finished change, and the skill's
-    own step 1 insists the base be reported.
+    own "Know which base you land on, and say so in the report" in SKILL.md
+    insists the base be reported.
     """
     head = run_git(repo, ["symbolic-ref", "--quiet", "refs/remotes/origin/HEAD"], check=False)
     if head.returncode == 0 and head.stdout.strip():

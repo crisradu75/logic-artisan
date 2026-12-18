@@ -171,6 +171,49 @@ def test_every_skill_reading_the_facts_file_says_how_to_move_an_old_fact():
     assert not missing, f"{missing} read the facts file but never say how to move a fact from an old overlay"
 
 
+_STANDARD_OVERLAY_LINE = (
+    "A repo's overlay for this skill follows "
+    "`${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/overlays.md`."
+)
+# cla-setup writes the facts and reconciles every overlay; a later change decides whether it reads
+# one of its own, so it is the one skill this check leaves out.
+_NOT_AN_OVERLAY_READER = {"cla-setup"}
+
+
+def _shipped_skills() -> list[str]:
+    return sorted(p.name for p in _SKILLS.iterdir()
+                  if p.is_dir() and not p.name.startswith("_") and (p / "SKILL.md").is_file())
+
+
+# requirement: repo-context / Every skill applies its overlay
+def test_every_skill_but_setup_points_at_its_overlay_and_is_listed_as_a_reader():
+    """An overlay for a skill that never reads one is dead text that looks configured. Each skill
+    carries the standard line (or names its own overlay beside the limits file), and the shared
+    limits file lists it, so the list and the skills cannot drift apart."""
+    skills = _shipped_skills()
+    assert len(skills) >= 20, skills
+    raw = (_SKILLS / "_shared" / "references" / "overlays.md").read_text(encoding="utf-8")
+    section = raw.replace("\r\n", "\n").split("## Skills that read their overlay\n", 1)
+    assert len(section) == 2, "overlays.md lost its reader list"
+    paragraphs = section[1].split("\n## ", 1)[0].split("\n\n")
+    reader_list = next((p for p in paragraphs if p.count(",") >= 10 and "`" not in p), "")
+    listed = {name.strip().rstrip(".") for name in reader_list.split(",")}
+    assert len(listed) >= 19, listed
+    missing_line, missing_from_list = [], []
+    for skill in skills:
+        if skill in _NOT_AN_OVERLAY_READER:
+            assert skill not in listed, f"{skill} is listed as a reader"
+            continue
+        text = " ".join((_SKILLS / skill / "SKILL.md").read_text(encoding="utf-8").split())
+        own = f"cla.io/overlays/{skill}.md" in text and "_shared/references/overlays.md" in text
+        if _STANDARD_OVERLAY_LINE not in text and not own:
+            missing_line.append(skill)
+        if skill not in listed:
+            missing_from_list.append(skill)
+    assert not missing_line, f"{missing_line} never point at their overlay"
+    assert not missing_from_list, f"{missing_from_list} are missing from overlays.md's reader list"
+
+
 def test_the_staleness_guard_scans_this_repos_overlays():
     guard = _import_from(
         _DEV_TREE / "tests" / "conformance", "test_project_facts_paths"

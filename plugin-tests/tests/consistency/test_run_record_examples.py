@@ -45,5 +45,5 @@ def test_the_diagnose_escalation_is_counted_where_it_happens() -> None:
     # Handoff writes the count at the end of a long run; counted only then, it
     # is rebuilt from memory of the Test loop.
     text = (_SKILLS / "spec-to-pr" / "SKILL.md").read_text(encoding="utf-8")
-    site = text.index("escalate to `/cla:diagnose` via `Skill(cla:diagnose)`")
+    site = text.index("escalate to `/cla:diagnose` via `Skill(cla:diagnose, args=")
     assert "add one to the run's `escalated_to_diagnose` count now" in text[site:site + 300]

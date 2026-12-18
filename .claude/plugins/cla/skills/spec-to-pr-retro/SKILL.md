@@ -11,6 +11,8 @@ disable-model-invocation: true
 
 Run it when Handoff prints a retro nudge, after about five new `/cla:spec-to-pr` runs, or when the loop feels off. For one run, read that run's record instead.
 
+A repo's overlay for this skill follows `${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/overlays.md`.
+
 ## Read
 
 ```bash

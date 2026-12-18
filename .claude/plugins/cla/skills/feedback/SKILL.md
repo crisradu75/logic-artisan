@@ -13,6 +13,8 @@ This is a **capture-and-triage** skill. It does not decide *how* to fix anything
 
 `cla.io/feedback/notes.md` is the user's freeform scratch inbox, and this skill does **not** own or rewrite it. A run may read it as input, only with the user's yes (Phase 0). Clearing `notes.md` afterward is the user's explicit call, never automatic, because the bullets are theirs. The only file this skill writes is its own new dated deliverable, `cla.io/feedback/feedback-<slug>-<YYYY-MM-DD>.md`, so nothing existing is clobbered.
 
+A repo's overlay for this skill follows `${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/overlays.md`.
+
 ## Phase 0 — Open the session
 
 1. Derive a short kebab-case `<slug>` for this session (from the user's stated theme, or `session` if none given) and the target path `cla.io/feedback/feedback-<slug>-<YYYY-MM-DD>.md`. If that exact file already exists (same slug, same day), append a numeric suffix (`-2`, `-3`, …) rather than overwriting an earlier run.

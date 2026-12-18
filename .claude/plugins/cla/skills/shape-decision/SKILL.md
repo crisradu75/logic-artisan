@@ -11,6 +11,20 @@ allowed-tools: Read, Grep, Glob, Write, Edit
 
 If no topic was given, infer it from the conversation (the latest open question or problem) and say what you inferred.
 
+A repo's overlay for this skill follows `${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/overlays.md`.
+
+## Interface
+
+What a calling skill passes and reads. A caller relies on this section only.
+
+- **Arguments:** the topic, or nothing (inferred as above).
+- **Flags:** `--unattended` — nobody is there to answer. This skill runs attended only, because
+  every decision in it is the user's answer: with the flag it asks nothing, writes nothing and
+  ends with `Stopped: shape-decision — needs a person to answer`.
+- **Mode:** attended unless `--unattended` is passed, which ends the run as above. Nothing is written without the user's explicit yes ("Decision Summary").
+- **Report fields:** the path of the decisions file written under `cla.io/decisions/`, or that
+  nothing was written; and, unattended only, the `Stopped:` line.
+
 A good decision covers every load-bearing concern and spends no question on detail that would not change the outcome. Stop on clarity, never on a question count.
 
 Before the first question, read `references/question-form.md`. Every question follows it.

@@ -13,6 +13,8 @@ they wrote back into the session.
 The user's attention is what this skill spends, so it goes to the document, not
 the tool.
 
+A repo's overlay for this skill follows `${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/overlays.md`.
+
 **This skill runs its scripts and interprets what comes back.**
 [scripts/render_doc.py](scripts/render_doc.py) builds a
 Markdown or plain-text document's page,

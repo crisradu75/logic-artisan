@@ -21,12 +21,12 @@ If neither works, say so and stop. Detail: `${CLAUDE_PLUGIN_ROOT}/skills/_shared
 
 ## Placeholders
 
-- **`<arg>`** = `$ARGUMENTS`, bound once. Every rule refers to `<arg>`, not the raw token, which would be pasted in at each mention.
+- **`<arg>`** = `$ARGUMENTS` with every flag in "Flags" (and its value) taken out, wherever it sits, bound once. Every rule refers to `<arg>`, not the raw token, which would be pasted in at each mention.
 - **`<base-branch>`** — THIS repo's default branch, resolved once at the start of the run, never assumed: `git symbolic-ref --quiet refs/remotes/origin/HEAD` (the segment after the last `/`); if that is unset, whichever of `main` / `master` exists. Substitute it before running any command that names it.
-- **`<branch>`** — the feature branch this run creates and looks up, from `scripts/_git_common.branch_name()`: the `CLA_BRANCH_PREFIX` env var, else `cla.io/overlays/branch-prefix.local.md`, else `feature/`. `probe_state._resolve_branch` falls back to the one local branch whose final segment is the change name, says which it adopted, and refuses to guess when several match (`references/branch-and-pr-base.md`). Never spell `feature/<change-name>`. A repo's overlay for this skill follows `${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/overlays.md`.
+- **`<branch>`** — the feature branch this run creates and looks up, from `branch_name()` in `${CLAUDE_PLUGIN_ROOT}/skills/_shared/scripts/_git_common.py`: the `CLA_BRANCH_PREFIX` env var, else `cla.io/overlays/branch-prefix.local.md`, else `feature/`. `probe_state._resolve_branch` falls back to the one local branch whose final segment is the change name, says which it adopted, and refuses to guess when several match (`references/branch-and-pr-base.md`). Never spell `feature/<change-name>`. A repo's overlay for this skill follows `${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/overlays.md`.
 - **`<pr-base>`** — the branch this change is cut from and its PR opened against. Default `<base-branch>`, identical to it everywhere when no flag is passed. **`--pr-base <branch>`** (a stacked PR, built on a still-open parent) overrides it; then **read `references/branch-and-pr-base.md` before any phase**: it holds the rule for reading `<pr-base>` wherever a phase would use `<base-branch>`, and the stacked-child resume recount. Two points stay here. The `--base` of Ship's `ship_check.py preflight` call is always the literal default branch, and the parent goes in its `--pr-base`. `gh pr create` passes `--base <pr-base>` explicitly, and Handoff never prints a bare `gh pr merge` for a stacked child.
 
-**`<inherits>`** — obligations this change INHERITS from a change that shipped ahead of it in a chain: a stored field, column, response key or required behaviour an earlier change added *for this one to consume*, whose justification therefore lives nowhere in this change's own artifacts. Default: empty, and then nothing below changes. **`--inherits '<token> — <the failure if it is dropped>; <token> — <failure>'`** sets it, one `;`-separated entry per obligation. Only `/cla:multi-pr` passes it, built from what the prerequisite ACTUALLY became (the fields its own Review and fix rounds added), not from the batch as proposed. `<token>` is the literal string Review greps for, spelled as it appears in code. `;` separates entries, so it **may not appear in the failure half** — rewrite the sentence rather than escape it, or one entry silently becomes two. The flag creates one rule: **Review answers for every entry, by name, ahead of anything else it reports.** The procedure, the report section and the verdict effect live in the checklist's "Step 2b: Inherited obligations"; this file only passes the entries in. **The flag is not resumable-past** — see "Resume / dry-run".
+**`<inherits>`** — obligations this change INHERITS from a change that shipped ahead of it in a chain: a stored field, column, response key or required behaviour an earlier change added *for this one to consume*, whose justification therefore lives nowhere in this change's own artifacts. Default: empty, and then nothing below changes. **`--inherits '<token> — <the failure if it is dropped>; <token> — <failure>'`** sets it, one `;`-separated entry per obligation. A chaining caller passes it, built from what the prerequisite ACTUALLY became (the fields its own Review and fix rounds added), not from the batch as proposed. `<token>` is the literal string Review greps for, spelled as it appears in code. `;` separates entries, so it **may not appear in the failure half** — rewrite the sentence rather than escape it, or one entry silently becomes two. The flag creates one rule: **Review answers for every entry, by name, ahead of anything else it reports.** The procedure, the report section and the verdict effect live in the checklist's "Step 2b: Inherited obligations"; this file only passes the entries in. **The flag is not resumable-past** — see "Resume / dry-run".
 
 ## Skill-level rules (hoisted — read first)
 
@@ -34,7 +34,7 @@ These rules apply across every phase.
 
 - **Skip `TaskCreate` for phases and for walking `tasks.md`:** the checkboxes are the task list, so ignore the harness's `TaskCreate` nudges during this skill. Use it only for parallel, externally gated or cross-session sub-work.
 - **Stage named paths only** (`${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/bash-discipline.md` says why): Ship — the change dir plus each source path the change touched; Archive — the change dir, its dated archive dir and one `openspec/specs/<cap>/` per capability the change modifies, never `openspec/`, then a two-sided `git diff --name-only --cached` scope check; Handoff — `TODO.md` and `cla.io/retro/spec-to-pr-runs.jsonl`.
-- **Verify `git_state` before every commit-creating Bash call.** Run `python3 ${CLAUDE_PLUGIN_ROOT}/skills/_shared/scripts/git_state.py [--expect-branch <name>]` at startup AND before each commit in Ship, Revise, Archive and Handoff. Working on a worktree the session is not in: `${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/bash-discipline.md`, "Working on a worktree you are not in". **Exit codes:** 0 = proceed. **Any non-zero exit means the repo state is unknown, so halt and ask the user in plain text** (`${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/runtime-rules.md`, "Asking the user a question"); exit 1 is fail-closed (`.git` unresolved, a malformed worktree marker, `git rev-parse` failed), not "probably fine". 2 = in-progress op (cherry-pick / merge / rebase / revert / bisect); 3 = wrong branch. `git status --porcelain` alone does not replace it, because an external cherry-pick on another branch is invisible to it.
+- **Verify `git_state` before every commit-creating Bash call.** Run `python3 ${CLAUDE_PLUGIN_ROOT}/skills/_shared/scripts/git_state.py [--expect-branch <name>]` at startup AND before each commit in Ship, Revise, Archive and Handoff. Working on a worktree the session is not in: `${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/bash-discipline.md`, "Working on a worktree you are not in". **Exit codes:** 0 = proceed. **Any non-zero exit means the repo state is unknown, so halt and ask the user in plain text** (`${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/runtime-rules.md`, "Asking the user a question"), or under `--unattended` halt with `Stopped: git state — exit <n>`; exit 1 is fail-closed (`.git` unresolved, a malformed worktree marker, `git rev-parse` failed), not "probably fine". 2 = in-progress op (cherry-pick / merge / rebase / revert / bisect); 3 = wrong branch. `git status --porcelain` alone does not replace it, because an external cherry-pick on another branch is invisible to it.
 - **Conflict resolution: show before applying.** In a rebase, `--theirs` is the commits being rebased. Name which side is which from the operation's table, never from intuition, read the markers, then resolve (`${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/conflict-resolution.md`).
 - **Route every dispatched agent per `${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/model-routing.md`**: every `Agent(...)` passes an explicit `model:`, and Revise round 1 dispatches its reviewers in parallel, one message with one `Agent` call per reviewer; a `Workflow` fan-out only when the user has opted into workflows. On a **sub-Opus session**, escalate two inline moments to an `opus` `Agent`: Propose authoring (description / explore-result modes) and a Review verdict of RETHINK or of FIX FIRST with a Critical finding. Inline work is not routable.
 - **No `Skill()` hops** to `pr-review-toolkit:review-pr`, `commit-commands:commit-push-pr` or `openspec-archive-change`: dispatch the agents, run git/gh, and run `openspec archive --yes` yourself. Implement's `Skill(openspec-apply-change)` is the exception.
@@ -57,9 +57,39 @@ These rules apply across every phase.
 | `--test-cmd "<cmd>"` | Test runs this literal command instead of discovery. |
 | `--narrow`, `--check-permissions` | See "Bootstrap permissions". |
 | `--no-tree-check` | Skips the working-tree precheck. |
+| `--unattended` | Nobody is there to answer: no question is asked and the run never waits ("Interface"). Without it the run is attended. |
 | `--dry-run` | See "Resume / dry-run". |
 
 **The two review flags read backwards from their names, so state the phase, not the flag.** `--review-rounds 0` skips reviewing the change *before* it is built; `--pr-rounds 0` skips reviewing the code *after*. A cap exhausted with findings unresolved marks the phase `warn`, carries them to the Handoff Issues section and continues to the next phase.
+
+## Interface
+
+What a calling skill passes and reads. A caller relies on this section only, never on the phases
+below; this skill names no caller's internals either.
+
+- **Arguments:** a change name, a description, or nothing ("Mode detection"), then any flag in
+  "Flags".
+- **Mode:** attended unless `--unattended` is passed. With it, every point where this skill would
+  ask settles as below, and the run never waits for an answer:
+  - **Ends the run there**, with a line `Stopped: <point> — <reason>` at the top of the report,
+    followed by the sections of the phases that ran; a caller matches any report line that starts
+    with `Stopped:`. The points: an empty argument that settles on no change
+    (`change`), a missing permission (`permissions`), a
+    non-zero `git_state.py` exit (`git state`), the working-tree precheck ask (`working tree`), an
+    investigation-first change (`investigation-first`), either of Archive's two halts (`archive`,
+    naming the `✗ spec/<cap>` line or the stray path), and `--gate-on-push` or `--interactive`
+    given with `--unattended` (`flags`, before Propose).
+  - **The scope-split ask:** a change that can still be built as written runs at full scope, and
+    each finding the ask would have raised becomes one `Scope finding: <finding>` line in the
+    report's Issues; a change that cannot be built as written ends before Implement with
+    `Stopped: scope — <why>`.
+  - A user interrupt still halts.
+- **Report fields** (the Handoff report, `references/handoff.md` §1; keep their spelling, since a
+  caller matches it): the PR URL and branch; the Test row's `full gate: green|red on <sha>` or
+  `full gate: skipped (<reason>)`; the "Deferred Known Issues" and "Rejected remedies, still open"
+  sections; one `HONOURED / VIOLATED / NOT ADDRESSED` line per `--inherits` entry; `revise fan-out
+  shortfall` for a reviewer that did not report; and, unattended only, the `Stopped:` and
+  `Scope finding:` lines.
 
 ## Mode detection
 
@@ -69,19 +99,19 @@ Announce the mode in the **first line** of output before any other action.
 - **existing-change** — `<arg>` names a directory `openspec/changes/{name}/` with a `proposal.md`: skip Propose and resume from the next not-done phase. `Mode: existing-change ({name})`.
 - **description** — any other non-empty value, a free-form description for `openspec-propose`. `Mode: description`.
 
-Directory existence wins a tie. Empty `<arg>` with no usable conversation context but exactly one complete change directory under `openspec/changes/` (tracked or untracked) → existing-change for it; zero or several → ask.
+Directory existence wins a tie. Empty `<arg>` with no usable conversation context but exactly one complete change directory under `openspec/changes/` (tracked or untracked) → existing-change for it; zero or several → ask, or under `--unattended` end with `Stopped: change — <the change names found, or none>`.
 
-**Investigation-first changes** — a first task group that produces facts the rest depends on (e.g. reverse-engineering an unknown format) — are not run autonomously: in existing-change mode, ask in plain text with the three paths in `references/scope-asks.md`.
+**Investigation-first changes** — a first task group that produces facts the rest depends on (e.g. reverse-engineering an unknown format) — are not run autonomously: in existing-change mode, ask in plain text with the three paths in `references/scope-asks.md`, or under `--unattended` end with `Stopped: investigation-first — <the first task group>`.
 
 ## Bootstrap permissions
 
-Before any workflow step, compare `${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/required-permissions.json` (`permissions.allow`) with the repo's `.claude/settings.local.json`. All present → proceed silently. Any missing → print them and ask **once**: "Add these N pattern(s) to `.claude/settings.local.json`? [Y/n]". On approval, `Edit` them into `permissions.allow` — **additive only**, never removing or rewriting another key; create the file as `{"permissions": {"allow": [...]}}` if absent. On decline, **halt** and print the missing patterns as a copy-paste block.
+Before any workflow step, compare `${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/required-permissions.json` (`permissions.allow`) with the repo's `.claude/settings.local.json`. All present → proceed silently. Any missing → under `--unattended`, print them and end with `Stopped: permissions — <the count missing>`; otherwise print them and ask **once**: "Add these N pattern(s) to `.claude/settings.local.json`? [Y/n]". On approval, `Edit` them into `permissions.allow` — **additive only**, never removing or rewriting another key; create the file as `{"permissions": {"allow": [...]}}` if absent. On decline, **halt** and print the missing patterns as a copy-paste block.
 
 `--check-permissions` runs only this comparison and exits. `--narrow` compares against `references/required-permissions-narrow.json` instead; when switching to it, remove the wildcard-default entries in the same edit and say which, or the broader patterns stay in force and the tightening does nothing.
 
 ## Working-tree precheck
 
-**Read `${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/precheck.md` first.** It runs after permissions, before Propose, so a run does not sweep another scope's uncommitted work into its first commit. `git_state.py` exit 2 (an in-progress op `git status` cannot see) or any out-of-scope dirty path is a plain-text question with three paths, never a silent decision; do not proceed until answered. `--no-tree-check` skips it.
+**Read `${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/precheck.md` first.** It runs after permissions, before Propose, so a run does not sweep another scope's uncommitted work into its first commit. `git_state.py` exit 2 (an in-progress op `git status` cannot see) or any out-of-scope dirty path is a plain-text question with three paths, never a silent decision; do not proceed until answered. Under `--unattended` ask nothing and end with `Stopped: working tree — <the op or the out-of-scope paths>`, because each of the three answers changes work the user owns. `--no-tree-check` skips it.
 
 ## Commit + PR message style — minimal
 
@@ -155,7 +185,7 @@ Each round, smoke first: a smoke failure → diagnose and fix, decrement, re-run
 
 **Diagnose means stating a cause before editing:** one sentence specific enough that the fix follows from it (not the symptom restated), read from the actual failure output, plus what the re-run should show, said before running it.
 
-**Two rounds on the SAME stated cause with the gate still red → escalate to `/cla:diagnose` via `Skill(cla:diagnose)`, before the budget exhausts, and add one to the run's `escalated_to_diagnose` count now, so Handoff reads it rather than recalling it.** Say in the invocation that it runs **unattended**, the declaration its mode block keys on. A confirmed cause resumes the loop with the remaining budget; a "no buildable loop" or "no correct seam" finding is a `warn` carrying that finding.
+**Two rounds on the SAME stated cause with the gate still red → escalate to `/cla:diagnose` via `Skill(cla:diagnose, args="--unattended --no-commit <the latest failure output>")`, before the budget exhausts, and add one to the run's `escalated_to_diagnose` count now, so Handoff reads it rather than recalling it.** Both flags always, attended run or not ("Interface" in its `SKILL.md`): this phase runs on without pausing, and Ship has not cut the feature branch yet, so a `diagnose` commit would land on the wrong branch. Ship commits its fix under the usual subject-only message, so its `confirmed cause:` line goes in the Test row of the Handoff report instead, word for word: write it down when `diagnose` returns, beside the count, so Handoff reads it rather than recalling it. A confirmed cause resumes the loop with the remaining budget; any other finding its Interface lists ("no buildable loop", "no correct seam", "every hypothesis falsified", "loop reproduces a different failure", `debug tags left: <paths>`) is a `warn` carrying that finding.
 
 **No symptom fixes.** Loosening an assertion, widening a type or wrapping the failing call turns the gate green without touching the defect, and this phase warns and continues, so a suppression ships. If the only account of a fix is that it makes the check pass, record the round `warn` with the real failure. A test edit forced here follows `test-quality.md`.
 
@@ -173,10 +203,15 @@ The exceptions:
 - **Bootstrap permission decline** — halts before any phase.
 - **A non-zero `git_state.py` exit** — halts and asks in plain text (the `git_state` rule above), not a silent decision.
 - **Working-tree precheck ask** — exit 2 or an out-of-scope dirty path: one plain-text question with three paths before Propose ("Working-tree precheck").
-- **Archive's two halts** — `openspec validate --specs` prints `✗ spec/<cap>` (the live spec set is broken), or a staged path falls outside the archive's set: halt before the archive commit and ask in plain text (`references/archive.md`). Under `/cla:multi-pr` either is a Tier A structural halt, its blocker case (d), since Archive did not reach the PR.
+- **Archive's two halts** — `openspec validate --specs` prints `✗ spec/<cap>` (the live spec set is broken), or a staged path falls outside the archive's set: halt before the archive commit and ask in plain text (`references/archive.md`); under `--unattended`, `Stopped: archive` ("Interface").
 - **`--gate-on-push` / `--interactive`** — pause immediately before push and PR open. Decline → halt cleanly, Ship and Revise `skip` ("user declined gate", shown ✗ aborted, so no merge line), then the terminal report.
-- **Mid-flow scope-split ask** — Review finds the artifacts materially stale or the scope separable into several PRs: one plain-text question with 3–4 paths (tight / medium / full scope / halt) before Implement. Content-based: a large, coherent change needs no ask. Under `/cla:multi-pr` only its blocker case (f); otherwise a GitHub issue. Detail: `references/scope-asks.md`.
+- **Mid-flow scope-split ask** — Review finds the artifacts materially stale or the scope separable into several PRs: one plain-text question with 3–4 paths (tight / medium / full scope / halt) before Implement. Content-based: a large, coherent change needs no ask. Under `--unattended`, a `Scope finding:` line or `Stopped: scope` ("Interface"). Detail: `references/scope-asks.md`.
 - A user interrupt ("stop", "wait", Ctrl-C) halts.
+
+**Under `--unattended` none of these asks is put to anyone, because nobody is there to answer and a
+question would stall the caller:** each one ends the run with its `Stopped:` line or settles as
+"Interface" says. The halt itself is kept: an unattended run never goes past a point where an
+attended one would stop.
 
 **Revise is part of the flow.** "Merge and clean" is about cleanup after Archive, not a skip; only `--skip-review`, "no review" or `--pr-rounds 0` skips it. It dispatches every agent row the diff matches — no budget-based reduction.
 
@@ -190,7 +225,7 @@ Cap: `--pr-rounds N` (default `2`): round 2 runs only after round 1 applied a fi
 
 ### Archive
 
-**Read `references/archive.md` first**; its first section runs before the archive. Gate rules: `openspec archive <change-name> --yes` directly; stage as "Stage named paths only" above says; `openspec validate --specs` before committing (`✗ spec/<cap>` halts and asks); commit the staged set without re-staging; confirm the archive commit reached the PR, else Archive `⚠`, said prominently in Handoff.
+**Read `references/archive.md` first**; its first section runs before the archive. Gate rules: `openspec archive <change-name> --yes` directly; stage as "Stage named paths only" above says; `openspec validate --specs` before committing (`✗ spec/<cap>` halts and asks, or under `--unattended` ends with `Stopped: archive`); commit the staged set without re-staging; confirm the archive commit reached the PR, else Archive `⚠`, said prominently in Handoff.
 
 ### Handoff
 

@@ -53,8 +53,8 @@ def test_test_phase_has_one_retry_budget_and_halt_follows_diagnose() -> None:
     ref = (_LITE_PR / "references" / "diagnose-escalation.md").read_text(encoding="utf-8")
     for name, text in [("SKILL.md", skill), ("diagnose-escalation.md", ref)]:
         assert "two rounds on the same" not in text.lower(), f"{name} states a two-round budget again"
-    step3 = next(line for line in skill.splitlines() if line.startswith("3. Any failure"))
-    step4 = next(line for line in skill.splitlines() if line.startswith("4. Still failing"))
+    step3 = next(line for line in skill.splitlines() if line.startswith("3. **Fix once, then escalate.** Any failure"))
+    step4 = next(line for line in skill.splitlines() if line.startswith("4. **Halt on an unresolved failure.** Still failing"))
     assert "one fix, one retry" in step3, "SKILL.md step 3 lost the one-fix-one-retry budget"
     assert "/cla:diagnose" in step3, "SKILL.md step 3 lost the escalation trigger"
     assert "after the `/cla:diagnose` path" in step4, "step 4 HALTs without the diagnose path before it"
@@ -74,12 +74,12 @@ def test_a_retry_failing_on_a_new_cause_reaches_diagnose_before_the_halt() -> No
     though a failure that appears right after a fix is most often the fix itself. Both
     causes now take the same path: diagnose first, then step 4's HALT if still red."""
     skill = (_LITE_PR / "SKILL.md").read_text(encoding="utf-8")
-    step3 = next(line for line in skill.splitlines() if line.startswith("3. Any failure"))
-    step4 = next(line for line in skill.splitlines() if line.startswith("4. Still failing"))
+    step3 = next(line for line in skill.splitlines() if line.startswith("3. **Fix once, then escalate.** Any failure"))
+    step4 = next(line for line in skill.splitlines() if line.startswith("4. **Halt on an unresolved failure.** Still failing"))
     assert "on the same stated cause or a new one → stop editing and escalate to `/cla:diagnose`" in step3, (
         "step 3 no longer sends a new-cause failure to diagnose"
     )
-    assert step4.startswith("4. Still failing after the `/cla:diagnose` path in step 3"), (
+    assert step4.startswith("4. **Halt on an unresolved failure.** Still failing after the `/cla:diagnose` path in step 3"), (
         "step 4 HALTs on something other than the diagnose path again"
     )
     assert "cause" not in step4.split("(")[0], "step 4 HALTs a failure by its cause again, skipping diagnose"
@@ -90,6 +90,6 @@ def test_a_retry_failing_on_a_new_cause_reaches_diagnose_before_the_halt() -> No
     assert "On a new cause, also name the fix just applied as the first suspect" in ref, (
         "the fix is named first suspect on every failure, steering a same-cause diagnose wrong"
     )
-    assert "re-run the failing tier once: green proceeds to Ship, still red falls to step 4" in ref, (
+    assert "re-run the failing tier once: green proceeds to Ship, still red falls to the HALT" in ref, (
         "nothing stops a red re-run after diagnose from going back into diagnose"
     )

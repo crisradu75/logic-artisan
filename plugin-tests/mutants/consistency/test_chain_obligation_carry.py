@@ -144,8 +144,8 @@ MUTANTS = [
     (
         "the flag is renamed on the producer side only",
         CHANGE_LOOP,
-        '`Skill(cla:spec-to-pr, args="<name> --inherits \'<entry>; <entry>\'',
-        '`Skill(cla:spec-to-pr, args="<name> --carries \'<entry>; <entry>\'',
+        '`Skill(cla:spec-to-pr, args="<name> --unattended --inherits \'<entry>; <entry>\'',
+        '`Skill(cla:spec-to-pr, args="<name> --unattended --carries \'<entry>; <entry>\'',
         TARGETS,
     ),
     (

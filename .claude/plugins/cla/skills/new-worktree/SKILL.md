@@ -80,7 +80,7 @@ and follow it.
   later `ExitWorktree --remove` can fail on a file lock right after an install; leaving it
   "kept" is fine.) Before removing any worktree by hand or with `ExitWorktree --remove`, list
   its untracked and gitignored files first, as in
-  `${CLAUDE_PLUGIN_ROOT}/skills/multi-pr/references/cleanup.md` step 2: removal deletes gitignored files silently.
+  "Before any removal, list what would be lost" in `${CLAUDE_PLUGIN_ROOT}/skills/multi-pr/references/cleanup.md`: removal deletes gitignored files silently.
 - Doesn't set up any heavier local backend stack this repo may have (a local database stack,
   `cla.io/project-facts.md`, "Infrastructure"); the user runs that per the repo's own docs when
   this worktree needs it.

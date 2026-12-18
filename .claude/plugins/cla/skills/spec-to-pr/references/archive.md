@@ -35,7 +35,7 @@ git diff --name-only --cached
 
 **Reading `openspec validate --specs`** (this is the one statement of its outcomes; `multi-pr`'s pre-merge check points here). `--specs`, not `--strict`: archiving rewrites the live specs, which validating the change does not check; §1 already ran `--strict` on the change, and an older live requirement is rewritten only when a change touches it. The exit code alone conflates three outcomes:
 
-- **`✗ spec/<cap>`** → the live set is broken. Halt and ask the user in plain text; do not commit. Read the line before blaming this change — an earlier one may have left it.
+- **`✗ spec/<cap>`** → the live set is broken. Halt and ask the user in plain text, or under `--unattended` end with `Stopped: archive — <the ✗ line>`; do not commit. Read the line before blaming this change — an earlier one may have left it.
 - **Non-zero with no `✗` line** (`command not found`, `unknown option`) → a tooling fault, not a spec fault. Say so.
 - **`No items found to validate.`** → nothing was checked; not a pass. Confirm the `Totals:` line names at least one item; where the repo does not use OpenSpec, say so once and skip.
 
@@ -48,7 +48,7 @@ Every staged path in `git diff --name-only --cached` must match one of:
 - `openspec/specs/<cap>/` other files the materialization touched
 
 **Two-sided scope check:**
-- **Over-staged** — any staged path outside that set (another change's dir, anything outside `openspec/`) → halt and ask the user in plain text.
+- **Over-staged** — any staged path outside that set (another change's dir, anything outside `openspec/`) → halt and ask the user in plain text, or under `--unattended` end with `Stopped: archive — <the stray path>`.
 - **Under-staged** — every capability under the change's `specs/` must have its `openspec/specs/<cap>/spec.md` staged. A missing one archives the delta while its live spec is never materialized — silent drift a reject-outside-paths scan cannot see. Stage it and re-run the diff before committing.
 
 **Commit the validated staged set as it stands — do not re-stage.** `openspec archive` already moved the change dir, so a `git add` naming its old path fails with `did not match any files` and takes the commit with it:

@@ -376,7 +376,7 @@ def test_a_worktree_holding_only_a_gitignored_file_is_not_force_removed(repo):
 
     with pytest.raises(mw.GitError) as exc:
         mw.clean_stale_worktree(repo, path)
-    assert "cleanup.md step 2" in str(exc.value)
+    assert 'cleanup.md, "Before any removal, list what would be lost"' in str(exc.value)
     assert (path / "scratch" / "notes.txt").read_text(encoding="utf-8") == "irreplaceable\n"
 
 

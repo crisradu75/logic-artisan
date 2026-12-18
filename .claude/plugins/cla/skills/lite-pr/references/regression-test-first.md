@@ -1,6 +1,6 @@
 # Showing a new test fail before you trust it
 
-Read this from Implement, when the change adds or changes a test. `SKILL.md` step 1 holds the bug-fix rule (the regression test comes before the fix, per `/cla:diagnose` Phase 5).
+Read this from Implement, when the change adds or changes a test. `SKILL.md`'s "For a bug fix, write its regression test first" holds the bug-fix rule (the regression test comes before the fix, per `/cla:diagnose` Phase 5).
 
 A test written after the code passes whether the code is right or not, so a test never seen failing against the unfixed code is evidence of nothing. Read the failure before accepting it: an import error, a broken fixture or an unrelated test in the same run is a failure of the test, not proof it catches this defect.
 
