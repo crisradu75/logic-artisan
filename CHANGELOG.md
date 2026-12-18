@@ -19,6 +19,16 @@ the pull request that made them. Releases before 2.0.0 are in the git tags;
   dispatch gets which; the implement delegate, the Revise fix delegate, `/cla:multi-spec`'s
   authoring agent and the escalate-up Propose authoring agent now carry the editing block.
 
+- **`/cla:autopilot` settles two merge rules.** A pull request that changes no source-affecting
+  path, such as a docs-only one, is not held back by the test gate: it merges once its review is
+  clean and every other merge check passes, recording `gate skipped: no source-affecting paths`.
+  "A gate with nothing to run is not a pass" now applies only to a pull request that changes
+  source. The gate reads the PR's own diff against the fetched remote base, renames split, and a
+  change list it cannot read, or an empty one, counts as changing source. The end report shows
+  `gate skipped` beside a merged item. A pull request that conflicts with the base is left open,
+  neither rebased nor resolved with a merge commit, with the reason in its row, and its dependents
+  are skipped. The `autopilot` spec gains a requirement for each, each pinned by a test. ([#633](https://github.com/crisradu75/logic-artisan/pull/633))
+
 ## [2.8.0] — 2026-12-18
 
 ### Added

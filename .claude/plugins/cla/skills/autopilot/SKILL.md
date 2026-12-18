@@ -139,17 +139,28 @@ found on GitHub have no recorded head, so they are left open.
 ### The test gate before a merge
 
 Run it on exactly `head_sha`, with the tree clean, using the commands `lite-pr`'s Test phase reads.
-Take the first line that matches the PR's whole diff:
+The PR's whole diff is the path list `git fetch origin <base-branch>`, then
+`git diff --name-only --no-renames origin/<base-branch>...<head_sha>`, print. It is not the working
+tree, which is clean here, nor the local `<base-branch>`, which can be stale and pad the list with
+earlier items' files; `--no-renames` lists both sides of a moved file. **A failed command or an
+empty list counts as changing source, because a list nobody could read does not show that the PR
+changes no source:** skip the first row. Take the first line that matches the PR's whole diff:
 
 | The PR | Run |
 |---|---|
-| Changes no source-affecting path (as that Test phase defines it) | nothing; record `gate skipped: no source-affecting paths` |
+| Changes no source-affecting path (as that Test phase defines it) | nothing; record `gate skipped: no source-affecting paths`. The gate does not hold its merge back |
 | Changes source, and the repo names no test commands | nothing, and do not merge: `full gate unavailable` |
 | Touches a protected area | its own full run (smoke, then full) |
 | Has targeted tests: the test files it added or edited, plus those that import or read a path it changed | smoke, then those tests |
 | Anything else: no targeted test exists, or you cannot tell which tests cover it | the full run |
 
-A gate with nothing to run is not a pass. Red → do not merge.
+**A PR that changes no source-affecting path is not held back by the gate, because the Test phase
+counts it as changing nothing the tests build or run:** it merges once step 6 lets it go on
+(`review: clean`, no `Stopped:` line) and every other merge check passes; `gate skipped` is not a
+failure.
+**A PR that changes source merges only on a green gate, because otherwise nothing tested the code
+being merged:** when the repo names no test commands its gate has nothing to run, and that is not a
+pass. Red → do not merge.
 A `direct` PR takes the same table. Write what ran beside the row's status. While iterating on a
 fix, run only the targeted tests.
 
@@ -158,7 +169,10 @@ the first if the same failure comes back. **A PR with an unfixed blocking findin
 because this run merges unattended and the defect would ship with nobody having accepted it:** it stays open, with the
 reason in its row, and its dependents are skipped. **A PR whose row says `review: unresolved` (a
 failed or missing reviewer) is never merged either, because nobody reviewed it:** it stays open the
-same way. A conflicting PR is left open too, not rebased.
+same way. **A PR that conflicts with `<base-branch>` (the `conflicts` reason in the merge checks)
+is left open too, neither rebased nor resolved with a merge commit, because either changes the code
+that was reviewed and tested:**
+the reason goes in its row, and its dependents are skipped.
 
 **Before marking any PR not merged**, whatever the reason, check what it really changes, as "Should this candidate merge?"
 in `candidate-loop.md` does (`gh pr diff <pr> --name-only`), and record what the answer rests on. A
@@ -197,7 +211,8 @@ of section 4.
 3. Remove the worktrees and branches this run created and merged, by "Plain-delete the merged leftover branches" and "Confirm no chain worktree is left" in
    `${CLAUDE_PLUGIN_ROOT}/skills/multi-pr/references/cleanup.md`. Leave those of open PRs, and
    everything the run did not create.
-4. Report: done or not done; each item as merged (with its PR) or not merged (with why); the final
+4. Report: done or not done; each item as merged (with its PR and any note beside its status, such as
+   `gate skipped: no source-affecting paths`) or not merged (with why); the final
    run's result; every decision taken without asking; deferred findings; left-over branches; and the
    open questions, irreversible steps first. No release, no deploy: each one the scope named is
    listed as not done, from `## Asked at the end`, and a run whose scope named one never reports

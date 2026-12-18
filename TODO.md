@@ -8,14 +8,22 @@ Leftover review suggestions. The inbox is emptied by regular sweep PRs.
 - [Suggestion][ suspected] .claude/plugins/cla/skills/save-permissions/scripts/merge_permissions.py `dead_reason` compound branch: for a subcommand led by a wrapper Claude Code strips (`timeout 5 a && b`), the suggested `Bash(timeout 5 a)` may itself never match, since matching runs on the stripped `a`; the flag is right, the suggestion could name the stripped command.
 - [Suggestion] plugin-tests/tests/skills/save-permissions/test_save_permissions_spec.py `_LIVE`: no case for a leading empty segment (`Bash(&& a)`), `WebSearch( * )` with spaces, or `Bash(a ||)`; each shares a branch already tested.
 
+## Deferred from PR #633 (autopilot-gate-and-conflict) — 2026-12-18
+
+**Suggestions** (low-priority PR-review residue, plus every finding the Stakes filter judged non-blocking):
+- [Important][ pre-existing] .claude/plugins/cla/skills/_shared/references/chain-merge.md step 3 "The PR changes no source-affecting paths → nothing to gate" names no path list; `/cla:lite-pr`'s Test phase reads `git status --porcelain`, which step 1's clean-tree check leaves empty, so on the multi-lite and multi-pr merge path a source PR could read as docs-only and skip the full gate. autopilot now names its own list; chain-merge needs the same (`git diff --name-only --no-renames origin/<base-branch>...<head_sha>` after a fetch, a failed or empty list counting as source).
+- [Suggestion][ pre-existing] .claude/plugins/cla/skills/multi-lite/references/candidate-loop.md step 8 "Never rebase a `conflicts` PR" says nothing about resolving it with a merge commit, which chain-merge step 5 leaves to the skill.
+- [Suggestion][ suspected] plugin-tests/tests/skills/autopilot/test_autopilot_promises.py: the docs-only test does not pin lite-pr's "Treat any path not clearly docs as source-affecting", the rule that sends an unknown path to the gate.
+- [Suggestion][ pre-existing] .claude/plugins/cla/skills/autopilot/SKILL.md step 5 picks `comment-analyzer` "for a docs-only diff" without naming where the path list comes from (reviewer choice only, not the merge).
+- [Suggestion][ pre-existing] autopilot SKILL.md step 1 of "Each item" skips a dependent but does not say to record the reason in its row, which the spec's dependents scenarios expect.
+- [Suggestion] openspec/specs/autopilot/spec.md: the conflicting-PR requirement's dependents clause overlaps "Dependents of an unmerged item are skipped"; kept because the owner's decision names it.
+
 ## Deferred from PR #624 (autopilot-spec) — 2026-12-18
 
 **Suggestions** (low-priority PR-review residue, plus every finding the Stakes filter judged non-blocking):
-- [Important][ pre-existing] .claude/plugins/cla/skills/autopilot/SKILL.md "The test gate before a merge": the table records a PR that changes no source-affecting path as `gate skipped`, then says "A gate with nothing to run is not a pass"; whether a docs-only PR merges is unclear. The `autopilot` spec leaves it open; settle it in the skill, then in the spec.
-- [Important][ pre-existing] openspec/specs/autopilot/spec.md: "A conflicting PR is left open too, not rebased" (autopilot SKILL.md, two-fix-rounds paragraph) is in neither the spec nor a test.
 - [Suggestion] openspec/specs/autopilot/spec.md: a queued or auto-merge PR counting as not merged (shared chain-merge steps) and "once a branch has been reviewed, nothing unrelated is added to it" are not stated.
 - [Suggestion][ pre-existing] autopilot SKILL.md stops not in the spec or pinned: run notes not ignored ("run /cla:cla-setup first"), a known-failing test failing the item, an Archive validation failure failing the item, a host refusal setting `merging stopped`.
-- [Suggestion] plugin-tests/tests/skills/autopilot/test_autopilot_promises.py: `test_a_merge_needs_a_green_gate_on_the_exact_head` pins "A gate with nothing to run is not a pass", which the reworded requirement does not rely on; the dependents test pins the section heading (ordering, not skipping); the review test pins "Two fix rounds per item", which the requirement does not state.
+- [Suggestion] plugin-tests/tests/skills/autopilot/test_autopilot_promises.py: the dependents test pins the section heading (ordering, not skipping); the review test pins "Two fix rounds per item", which the requirement does not state.
 - [Suggestion] test_autopilot_promises.py: the cleanup test pins autopilot's prose only, not the shared multi-pr cleanup steps it cites; the resume test does not pin "merged items are not redone".
 - [Suggestion][ suspected] .claude/plugins/cla/skills/multi-lite/SKILL.md description: the trigger 'work through these small fixes' is close to lite-pr's and multi-pr's phrasing; 'work through these small fixes from my decisions doc' would tie it to the doc.
 

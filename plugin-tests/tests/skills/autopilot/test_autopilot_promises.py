@@ -120,7 +120,9 @@ def test_a_merge_needs_a_green_gate_on_the_exact_head():
     _assert_all(text, [
         "Run it on exactly `head_sha`, with the tree clean",
         "Take the first line that matches the PR's whole diff:",
-        "A gate with nothing to run is not a pass.",
+        "**A PR that changes source merges only on a green gate, because otherwise nothing tested the code "
+        "being merged:** when the repo names no test commands its gate has nothing to run, and that is not "
+        "a pass.",
         "| Changes source, and the repo names no test commands | nothing, and do not merge: "
         "`full gate unavailable` |",
         "| Touches a protected area | its own full run (smoke, then full) |",
@@ -130,6 +132,61 @@ def test_a_merge_needs_a_green_gate_on_the_exact_head():
     ])
     # The protected-area row is matched before the targeted-tests row ("first line that matches").
     assert text.index("| Touches a protected area |") < text.index("| Has targeted tests:")
+
+
+# requirement: autopilot / A pull request that changes no source is not held back by the test gate
+def test_a_pr_that_changes_no_source_merges_on_a_clean_review():
+    text = _flat(_SKILL)
+    no_source_row = (
+        "| Changes no source-affecting path (as that Test phase defines it) | nothing; record "
+        "`gate skipped: no source-affecting paths`. The gate does not hold its merge back |"
+    )
+    _assert_all(text, [
+        no_source_row,
+        "**A PR that changes no source-affecting path is not held back by the gate, because the Test phase "
+        "counts it as changing nothing the tests build or run:** it merges once step 6 lets it go on "
+        "(`review: clean`, no `Stopped:` line) and every other merge check passes; `gate skipped` is not a "
+        "failure.",
+        # The path list comes from the PR's diff, never the clean working tree, and an unreadable or empty
+        # list cannot select the no-source row.
+        "The PR's whole diff is the path list `git fetch origin <base-branch>`, then "
+        "`git diff --name-only --no-renames origin/<base-branch>...<head_sha>`, print. It is not the working "
+        "tree, which is clean here, nor the local `<base-branch>`, which can be stale",
+        "`--no-renames` lists both sides of a moved file.",
+        "**A failed command or an empty list counts as changing source, because a list nobody could read "
+        "does not show that the PR changes no source:** skip the first row.",
+        # The end report shows the skipped gate beside the merged status.
+        "each item as merged (with its PR and any note beside its status, such as "
+        "`gate skipped: no source-affecting paths`)",
+        # The skipped gate never stands in for the review: step 6 still holds every PR to `review: clean`.
+        "Only a PR with `review: clean`, from a run whose report carries no `Stopped:` line, goes on to merge; "
+        "any other is left open",
+    ])
+    # "Take the first line that matches": the no-source row is read before every row that runs a gate.
+    assert text.index(no_source_row) < text.index("| Changes source, and the repo names no test commands |")
+    # "Not a pass" is scoped to a PR that changes source, never stated bare.
+    assert "A gate with nothing to run is not a pass" not in text
+
+
+# requirement: autopilot / A pull request that conflicts with the base is left open, not rebased
+def test_a_conflicting_pr_is_left_open_not_rebased():
+    text = _flat(_SKILL)
+    sentence = (
+        "**A PR that conflicts with `<base-branch>` (the `conflicts` reason in the merge checks) is left open "
+        "too, neither rebased nor resolved with a merge commit, because either changes the code that was "
+        "reviewed and tested:** the reason goes in its row, and its dependents are skipped."
+    )
+    _assert_all(text, [
+        sentence,
+        # Its dependents are skipped by the item loop, since the PR did not merge.
+        "Skip it if anything it depends on did not merge",
+    ])
+    # No other autopilot sentence tells the run to rebase or to resolve a conflict with a merge commit.
+    rest = text.replace(sentence, "").lower()
+    assert rest.count("rebas") == 0
+    assert rest.count("merge commit") == 0
+    # The shared merge checks give a conflicting PR the `conflicts` reason the sentence names.
+    _assert_all(_flat(_CHAIN_MERGE), ["`DIRTY` → the reason is `conflicts`."])
 
 
 # requirement: autopilot / A moved head is never merged
@@ -189,7 +246,8 @@ def test_the_end_report_says_what_is_done_and_what_is_not():
         "Run the full test gate once on the updated `<base-branch>`.",
         "Still red → the run ends as **not done**, and the report says so first.",
         "No test commands named → say that no final run happened; that is not green.",
-        "Report: done or not done; each item as merged (with its PR) or not merged (with why); the final "
+        "Report: done or not done; each item as merged (with its PR and any note beside its status, such as "
+        "`gate skipped: no source-affecting paths`) or not merged (with why); the final "
         "run's result; every decision taken without asking; deferred findings; left-over branches; and the "
         "open questions, irreversible steps first.",
     ])
