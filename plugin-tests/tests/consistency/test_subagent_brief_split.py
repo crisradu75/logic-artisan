@@ -110,8 +110,11 @@ def test_the_editing_block_allows_only_its_scope_and_keeps_every_other_ban() -> 
             "Do NOT revert, restore or reset any file, your own included, through git or by overwriting it from another copy: "
             "no `git checkout -- <path>`, no `git restore`, no `git reset`",
             "To undo an edit you made, edit that change back by hand.",
-            "Do NOT delete or wipe a build, cache or dependency directory you did not create"):
+            "Do NOT delete, wipe or rebuild from scratch a build, cache or dependency directory you did not create, "
+            "because another run may rely on it.",
+            "if one would rewrite tracked files outside your scope, stop and return `blocked`."):
         assert clause in quoted, clause
+    assert "differs from the read-only block in two permissions only" in block
     # The editing block is narrower than "anything goes": it never lifts the edit ban beyond its scope,
     # and it names no slot number, since a brief written as a prompt template has none.
     assert "edit or revert a file directly" not in quoted
@@ -193,9 +196,10 @@ def test_each_brief_writer_cites_the_block_its_dispatch_needs(name: str) -> None
 
 # requirement: change-workflow / A helper that builds or fixes edits only its own files
 @pytest.mark.parametrize("name, phrase", [
-    ("implement delegate", "The scope also always holds the change's `tasks.md`, for ticking its boxes only"),
+    ("implement delegate", "The scope also always holds the change's `tasks.md`, for ticking its boxes only, "
+                           "and the brief says so"),
     ("Revise fix delegate", "as its scope, the files its findings and candidate remedies name, the test files "
-                            "their regression tests go in, and the change's `tasks.md`"),
+                            "their regression tests go in, and the change's `tasks.md` for ticking its boxes only"),
     ("escalate-up Propose authoring", "and `openspec/changes/<name>/` as its scope; settle `<name>` before dispatching"),
     ("multi-spec authoring", "**Your scope:** `openspec/changes/<name>/` only."),
 ])

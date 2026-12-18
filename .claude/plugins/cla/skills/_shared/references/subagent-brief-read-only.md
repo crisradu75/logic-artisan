@@ -61,9 +61,10 @@ block" pastes this one:
 ## The editing block
 
 **A dispatch that builds or fixes** gets the editing block below instead, with `<pr-base>` filled in
-before sending. It differs from the read-only block in one permission only: the agent changes the
+before sending. It differs from the read-only block in two permissions only: the agent changes the
 files inside the scope the brief names as its own (slot 1; a brief written as a prompt template
-names it in its own words). Every other ban stays, because a builder runs in the
+names it in its own words), and the tests and builds its task runs may add to an untracked build or
+cache directory. Every other ban stays, because a builder runs in the
 same checkout and can destroy the same uncommitted work. A skill whose prompt template asks for "the
 editing block" pastes this one:
 
@@ -79,8 +80,10 @@ editing block" pastes this one:
 > Do NOT run `git commit` or `git push` unless this brief asks you to: the
 > orchestrator may have staged work of its own, and a commit sweeps it in.
 > Two non-git resources are shared the same way. Do NOT kill, restart or clean up a
-> process you did not start. Do NOT delete or wipe a build, cache or dependency directory
-> you did not create; the tests and builds your task runs may write to them.
+> process you did not start. Do NOT delete, wipe or rebuild from scratch a build, cache or
+> dependency directory you did not create, because another run may rely on it. The tests
+> and builds your task runs may add to an untracked one; if one would rewrite tracked files
+> outside your scope, stop and return `blocked`.
 > If a check genuinely needs code mutated (mutation-testing
 > a guard, reproducing a failure), copy the file to the session scratchpad, mutate the copy
 > there, and say in your report that you did NOT verify against the live tree.

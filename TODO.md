@@ -108,6 +108,7 @@ Leftover review suggestions. The inbox is emptied by regular sweep PRs.
 - [Suggestion][ pre-existing] `_shared/references/subagent-brief-read-only.md` "The editing block": names no `git clean` (only "anything else that mutates repository state" covers it); a builder is likelier than a reader to tidy untracked files.
 - [Suggestion][ pre-existing] `multi-spec/references/phases.md` Phase 1 escalate-up grouping dispatch and `right-model/SKILL.md` Step 4's task launch cite no repository-state text, though the shared brief now says every dispatch carries one.
 - [Suggestion][ suspected] `_shared/references/subagent-brief-read-only.md` "The editing block": a builder rewriting a whole in-scope file from a stale read can wipe uncommitted content another party wrote there; neither block names it (not a regression).
+- [Suggestion] `_shared/references/subagent-brief.md` slot 1: does not say a builder's scope must also hold every file its `done` evidence writes (the `tasks.md` it ticks, its regression-test files); each current builder brief writer says so itself, but the next one written from slot 1 may not.
 
 ## Deferred from test-suite-split — 2026-12-18
 
