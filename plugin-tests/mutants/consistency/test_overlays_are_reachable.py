@@ -149,4 +149,4 @@ MUTANTS = [
 # **The two `_git_common` readers.** They are on this scope's `pythonpath`, so
 # they were ambiently importable regardless of the path named — the same latent
 # defect, fixed by the same change to `_import_from`. Their own behaviour is
-# covered by `tests/skills/spec-to-pr/test__git_common.py`.
+# covered by `tests/skills/_shared/test__git_common.py`.

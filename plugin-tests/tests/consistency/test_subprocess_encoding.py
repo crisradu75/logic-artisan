@@ -16,8 +16,8 @@ the failure escapes the caller's error handling entirely:
      `UnicodeDecodeError` is a `ValueError`, and it never propagates anyway.
 
 `block-worktree-path-escape.py` is an ENFORCING guard, and
-`_git_common.repo_root()` is bound at import time by five scripts — so the
-script dies before emitting any JSON. Trigger: a checkout path or branch name
+`_git_common.repo_root()` was once bound at import time by five scripts — so the
+script died before emitting any JSON. Trigger: a checkout path or branch name
 outside the ANSI code page (Cyrillic, much CJK), or `warn-stacked-pr-merge`'s
 `gh pr list --json number,title`, which pulls arbitrary user text.
 

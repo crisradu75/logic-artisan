@@ -9,8 +9,10 @@ There used to be five near-identical copies of this file (one per skill), kept
 in step by a dedicated drift check. The copies existed because a skill cannot
 import another skill's helper — a consuming repo may install and invoke each
 one independently. Living at the plugin root instead of under
-`skills/<name>/scripts/` sidesteps that entirely: nothing imports it, the
-skills invoke it as a program.
+`skills/<name>/scripts/` sidesteps that entirely: the skills invoke it as a
+program, and the one importer is its reader, `spec_to_pr_aggregate.py`, which
+takes the ledger directory and the round-trigger list from here rather than
+keeping copies. git runs through `skills/_shared/scripts/_proc.py`.
 
 One ledger remains, and this writer refuses any other name: `spec-to-pr-runs`,
 read by `/cla:spec-to-pr-retro`. Every other ledger a skill once wrote, the
@@ -68,10 +70,17 @@ from __future__ import annotations
 import json
 import os
 import re
-import subprocess
 import sys
 from datetime import datetime
 from pathlib import Path
+
+# git runs through `_proc.py` in `skills/_shared/scripts`, loaded by path so `python -I` works; no
+# bytecode lands in the installed plugin.
+sys.dont_write_bytecode = True
+_SHARED = str(Path(__file__).resolve().parents[1] / "skills" / "_shared" / "scripts")
+if _SHARED not in sys.path:
+    sys.path.insert(0, _SHARED)
+import _proc  # noqa: E402
 
 # --------------------------------------------------------------------------- #
 # Record shapes
@@ -259,24 +268,19 @@ def _git_toplevel() -> Path | None:
     """Repo root via git (location-independent — works from the plugin, unlike a
     `.claude`-ancestor walk). None if git is unavailable."""
     try:
-        out = subprocess.run(
-            ["git", "rev-parse", "--show-toplevel"],
-            capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=10,
-        )
-        if out.returncode == 0 and out.stdout.strip():
-            return Path(out.stdout.strip())
-    except (OSError, subprocess.SubprocessError):
+        # The process cwd, passed on purpose: the ledger belongs to the repo the skill runs in.
+        return _proc.toplevel(Path.cwd(), timeout=10)
+    except (_proc.RootNotFound, OSError):
         return None
-    return None
 
 
 def _runs_dir() -> Path:
     """The in-repo, git-synced ledger dir: <repo-root>/cla.io/retro/.
 
     Raises on a non-absolute override or an unresolvable repo root rather than
-    guessing a path: the reader, the spec-to-pr aggregator, resolves independently
-    with identical logic, so a silently-wrong path here would make logged runs
-    vanish from the retro with no error.
+    guessing a path: the reader, the spec-to-pr aggregator, imports this very
+    function, so a silently-wrong path here would send writer and reader to the
+    same wrong place and logged runs would vanish from the retro with no error.
     """
     override = os.environ.get("CLAUDE_RETRO_DIR")
     if override and override.strip():  # set-but-blank/whitespace → treat as unset

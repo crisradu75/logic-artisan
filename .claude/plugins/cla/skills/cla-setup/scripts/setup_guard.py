@@ -93,6 +93,15 @@ import time
 import traceback
 from pathlib import Path
 
+# git runs through `_proc.py` in `_shared/scripts`, loaded by path so `python -I` works; no
+# bytecode lands in the installed plugin.
+sys.dont_write_bytecode = True
+_SHARED = str(Path(__file__).resolve().parents[2] / "_shared" / "scripts")
+if _SHARED not in sys.path:
+    sys.path.insert(0, _SHARED)
+import _proc  # noqa: E402
+
+GIT_TIMEOUT = 60
 VERSION = 1
 MAX_AGE_HOURS = 24
 FUTURE_SKEW_SECONDS = 300
@@ -125,12 +134,11 @@ class Unchecked(Exception):
 
 def _git(cwd: Path, *args: str) -> subprocess.CompletedProcess[str]:
     try:
-        return subprocess.run(
-            ["git", *args], cwd=cwd, capture_output=True, text=True,
-            encoding="utf-8", errors="replace",
-        )
+        return _proc.run("git", args, cwd=cwd, timeout=GIT_TIMEOUT)
     except FileNotFoundError:
         raise Unchecked("git", "the git binary was not found") from None
+    except subprocess.TimeoutExpired:
+        raise Unchecked("git", f"'git {' '.join(args)}' did not finish in {GIT_TIMEOUT}s") from None
     except OSError as exc:
         raise Unchecked("git", f"git could not be started: {exc}") from None
 

@@ -57,8 +57,18 @@ import os
 import re
 import secrets
 import subprocess
+import sys
 import threading
 from datetime import datetime, timezone
+
+# git runs through `_proc.py` in `_shared/scripts`, loaded by path so `python -I` works; no
+# bytecode lands in the installed plugin.
+sys.dont_write_bytecode = True
+_SHARED = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
+                       "_shared", "scripts")
+if _SHARED not in sys.path:
+    sys.path.insert(0, _SHARED)
+import _proc  # noqa: E402
 
 LOCK = threading.Lock()
 COUNTER = itertools.count(1)
@@ -98,7 +108,8 @@ def repo_root(start=None):
     the caller passed nothing — so a caller always gets a path rather than an
     exception it has no way to act on.
 
-    When git refuses, its reason is printed. "detected dubious ownership", a
+    When git refuses, its reason is printed, and so is a git that hangs past
+    its 15 seconds or cannot be started. "detected dubious ownership", a
     corrupt index and "not a repository" are different problems with the same
     silent consequence: the fallback relocates the corpus, `read_all` finds
     nothing there, and the banner says "no annotations yet; this is the first
@@ -107,15 +118,15 @@ def repo_root(start=None):
     start = os.path.abspath(start or os.getcwd())
     base = start if os.path.isdir(start) else os.path.dirname(start)
     try:
-        out = subprocess.run(["git", "-C", base, "rev-parse", "--show-toplevel"],
-                             capture_output=True, text=True, timeout=15,
-                             encoding="utf-8", errors="replace")
+        out = _proc.run("git", ["rev-parse", "--show-toplevel"], cwd=base, via_c_flag=True, timeout=15)
         if out.returncode == 0 and out.stdout.strip():
             return os.path.abspath(out.stdout.strip())
         if out.stderr.strip():
             print("git could not resolve the repo root: %s" % out.stderr.strip())
-    except (OSError, subprocess.SubprocessError):
-        pass
+    except subprocess.TimeoutExpired:
+        print("git could not resolve the repo root: no answer in 15s")
+    except (OSError, subprocess.SubprocessError) as exc:
+        print("git could not resolve the repo root: %s" % exc)
     cur = base
     while True:
         if os.path.exists(os.path.join(cur, ".git")):

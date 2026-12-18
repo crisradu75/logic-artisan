@@ -1,0 +1,110 @@
+"""Run git or gh for the plugin's shipped scripts: the one place that starts them.
+
+Every shipped script other than the guard hooks starts git and gh through `run()` here, so the
+choices that used to differ per script are made once:
+
+- **A timeout is required.** There is no default, so each call site states its bound, and a hung
+  git or gh (a credential prompt nobody answers, a stalled remote) ends with
+  `subprocess.TimeoutExpired` instead of leaving the calling skill waiting.
+- **The directory is required.** `cwd` has no default and an empty value is refused, so no call
+  quietly runs in whatever directory the process happens to be in. A caller whose repo is the
+  process working directory by design passes `Path.cwd()` itself.
+- **Output is captured and decoded as UTF-8 with `errors="replace"`,** never with the ambient
+  locale, which on Windows raises in subprocess's reader thread and leaves `stdout` as None.
+- **git starts by its bare name; only gh is resolved with `shutil.which`.** On Windows `which`
+  searches the working directory first and applies PATHEXT, so for git it would let a `git.cmd`
+  or `git.bat` committed at a repo's root run in place of git; the bare name finds only a
+  `git.exe`, as every git call did before this module. gh is often a `.cmd` shim, which only
+  `which` finds; when nothing is found the bare name is used and the start fails as usual.
+
+`run()` does not decide what a failure means. `OSError` (git or gh missing, an unusable directory)
+and `subprocess.TimeoutExpired` propagate unchanged, and each script maps them to its own exit code
+and message. A programming mistake (an unknown tool, no directory, no positive timeout) raises
+`ValueError`.
+
+Load it by path: a script in another skill puts this folder on `sys.path` from its own
+`__file__`, with bytecode writing off, so it works under `python -I` and writes nothing into an
+installed plugin. Standard library only.
+"""
+
+from __future__ import annotations
+
+import os
+import shutil
+import subprocess
+from pathlib import Path
+from typing import Mapping, Sequence
+
+TOOLS = ("git", "gh")
+
+
+class RootNotFound(RuntimeError):
+    """git could not name the repository root; the message carries git's reason."""
+
+
+def run(
+    tool: str,
+    args: Sequence[str],
+    *,
+    cwd: Path | str,
+    timeout: float,
+    via_c_flag: bool = False,
+    env: Mapping[str, str] | None = None,
+    input: str | None = None,  # noqa: A002 - subprocess's own name for it
+) -> subprocess.CompletedProcess[str]:
+    """Run `tool args` in `cwd` and return the finished process with its output captured.
+
+    `via_c_flag=True` (git only) hands `cwd` to git as `-C <cwd>` instead of starting the child
+    there, so a directory that does not exist comes back as git's own non-zero exit rather than
+    an `OSError`. The child then keeps this process's working directory, which git ignores.
+
+    Raises `ValueError` on misuse, and lets `OSError` and `subprocess.TimeoutExpired` through.
+    """
+    if tool not in TOOLS:
+        raise ValueError(f"_proc.run: {tool!r} is not one of {', '.join(TOOLS)}")
+    if cwd is None or str(cwd) == "":
+        raise ValueError(f"_proc.run: no directory given for '{tool} {' '.join(args)}'; "
+                         "pass the repo root, never rely on the working directory")
+    if isinstance(timeout, bool) or not isinstance(timeout, (int, float)) or not timeout > 0:
+        raise ValueError(f"_proc.run: timeout must be a positive number of seconds, got {timeout!r}")
+    if via_c_flag and tool != "git":
+        raise ValueError("_proc.run: via_c_flag is for git only")
+    argv = [(shutil.which(tool) or tool) if tool == "gh" else tool]
+    if via_c_flag:
+        argv += ["-C", str(cwd)]
+    argv += list(args)
+    return subprocess.run(
+        argv,
+        cwd=None if via_c_flag else cwd,
+        input=input,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        timeout=timeout,
+        env=None if env is None else dict(env),
+    )
+
+
+def toplevel(start: Path | str, *, timeout: float) -> Path:
+    """The root of the repository `start` is in, from `git rev-parse --show-toplevel`.
+
+    Raises `RootNotFound`, naming `start` and git's reason, when git cannot answer: not a
+    repository, dubious ownership, git missing, or no answer within `timeout`. It never returns
+    `start` or the working directory as a guess.
+    """
+    where = os.path.abspath(str(start)) if str(start) else str(start)
+    try:
+        out = run("git", ["rev-parse", "--show-toplevel"], cwd=start, timeout=timeout)
+    except subprocess.TimeoutExpired:
+        raise RootNotFound(f"git rev-parse --show-toplevel did not finish in {timeout}s in {where}") from None
+    except OSError as exc:
+        raise RootNotFound(f"git rev-parse --show-toplevel could not run in {where} ({exc})") from None
+    root = out.stdout.strip()
+    if out.returncode == 0 and root:
+        return Path(root)
+    said = " ".join(out.stderr.split())
+    raise RootNotFound(
+        f"git could not find the repository root from {where} (exit {out.returncode})"
+        + (f": {said}" if said else "")
+    )

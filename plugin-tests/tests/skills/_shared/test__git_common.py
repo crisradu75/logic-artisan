@@ -1,10 +1,8 @@
 """_git_common.py tests.
 
-`probe_state.py`, the one surviving consumer, monkeypatches its own
-module-level `REPO_ROOT` directly in tests, so `repo_root()`'s actual
-git-invocation and fallback logic is never exercised there. These tests close
-that gap. (The function was extracted when five scripts each carried a
-byte-identical copy; four of those five were deleted in the script audit.)
+`probe_state.py`, the one consumer, monkeypatches its own module-level
+`REPO_ROOT` directly in tests, so `repo_root()`'s git invocation and its
+refusal are never exercised there. These tests close that gap.
 """
 
 from __future__ import annotations
@@ -12,87 +10,54 @@ from __future__ import annotations
 import subprocess
 from pathlib import Path
 
+import pytest
+
 import _git_common
+import _proc
 
 
-def test_resolves_the_real_toplevel_from_a_nested_directory(
-    monkeypatch, tmp_path: Path
-) -> None:
+def test_resolves_the_real_toplevel_from_a_nested_directory(tmp_path: Path) -> None:
     subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True)
     nested = tmp_path / "a" / "b"
     nested.mkdir(parents=True)
-    monkeypatch.chdir(nested)
-    assert _git_common.repo_root().resolve() == tmp_path.resolve()
+    assert _git_common.repo_root(nested).resolve() == tmp_path.resolve()
 
 
-def test_falls_back_to_cwd_when_git_is_unavailable(monkeypatch, tmp_path: Path) -> None:
-    def boom(*_a, **_kw):
-        raise FileNotFoundError("git not on PATH")
-
-    monkeypatch.setattr(_git_common.subprocess, "run", boom)
-    monkeypatch.chdir(tmp_path)
-    assert _git_common.repo_root() == tmp_path
-
-
-def test_falls_back_to_cwd_on_timeout(monkeypatch, tmp_path: Path) -> None:
-    def boom(*_a, **_kw):
-        raise subprocess.TimeoutExpired(cmd="git", timeout=10)
-
-    monkeypatch.setattr(_git_common.subprocess, "run", boom)
-    monkeypatch.chdir(tmp_path)
-    assert _git_common.repo_root() == tmp_path
-
-
-def test_falls_back_to_cwd_when_git_rejects_the_directory(
-    monkeypatch, tmp_path: Path
+@pytest.mark.parametrize("failure", ["missing", "timeout", "not-a-repo"])
+def test_an_unresolvable_root_raises_instead_of_returning_the_start(
+    monkeypatch, capsys, tmp_path: Path, failure: str
 ) -> None:
-    # git's own "not a repository" exit: non-zero returncode, no stdout.
-    def not_a_repo(*_a, **_kw):
+    """It used to fall back to the working directory, and the probe then read
+    the wrong tree and reported plausible negatives. Every way git can fail to
+    name the root now raises, naming the start and why, and returns nothing."""
+    def fake(*_a, **_kw):
+        if failure == "missing":
+            raise FileNotFoundError("git not on PATH")
+        if failure == "timeout":
+            raise subprocess.TimeoutExpired(cmd="git", timeout=10)
         return subprocess.CompletedProcess(
             args=["git", "rev-parse", "--show-toplevel"],
             returncode=128, stdout="", stderr="fatal: not a git repository",
         )
 
-    monkeypatch.setattr(_git_common.subprocess, "run", not_a_repo)
-    monkeypatch.chdir(tmp_path)
-    assert _git_common.repo_root() == tmp_path
+    monkeypatch.setattr(_proc.subprocess, "run", fake)
+    with pytest.raises(_proc.RootNotFound) as caught:
+        _git_common.repo_root(tmp_path)
+    message = str(caught.value)
+    assert str(tmp_path) in message, "the error names where it looked"
+    expected = {"missing": "git not on PATH", "timeout": "did not finish",
+                "not-a-repo": "not a git repository"}[failure]
+    assert expected in message, "and git's own reason"
+    assert capsys.readouterr().out == "", "nothing on stdout, which carries a JSON contract"
 
 
-def test_the_fallback_says_on_stderr_that_it_fell_back(
-    monkeypatch, capsys, tmp_path: Path
-) -> None:
-    """The three tests above assert only the RETURN VALUE, so deleting the
-    `print` leaves them green — and the docstring's whole claim is that this
-    fallback is loud.
-
-    Its one caller binds it at import time (`probe_state.py:21`, via the
-    `_repo_root` alias) and resolves OpenSpec artifact paths from it, so a
-    silent wrong root makes every probe answer about the wrong tree while the
-    run still reports success. Fail-open is right here; fail-open-and-quiet is
-    the thing being ruled out.
-    """
-    def boom(*_a, **_kw):
-        raise FileNotFoundError("git not on PATH")
-
-    monkeypatch.setattr(_git_common.subprocess, "run", boom)
-    monkeypatch.chdir(tmp_path)
-    capsys.readouterr()
-
-    assert _git_common.repo_root() == tmp_path
-    captured = capsys.readouterr()
-    assert captured.out == "", "a diagnostic on stdout would corrupt a JSON contract"
-    assert "_git_common" in captured.err, "the warning should name its source"
-    assert str(tmp_path) in captured.err, "and the root it substituted"
-
-
-def test_the_success_path_stays_silent(monkeypatch, capsys, tmp_path: Path) -> None:
+def test_the_success_path_stays_silent(capsys, tmp_path: Path) -> None:
     """Non-vacuity partner: a warning on every ordinary resolution is noise
     that trains the reader to skip the one that matters."""
     subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True)
-    monkeypatch.chdir(tmp_path)
     capsys.readouterr()
 
-    _git_common.repo_root()
+    _git_common.repo_root(tmp_path)
     assert capsys.readouterr().err == ""
 
 
@@ -159,16 +124,12 @@ def test_an_absent_overlay_is_silent(monkeypatch, capsys, tmp_path):
     configured is the ORDINARY state, so a warning here would fire in every repo
     carrying no overlay — which is most of them, including this one.
 
-    The overlay path is repo-root-relative and the root comes from the working
-    directory, so the test runs in a fresh repo of its own: started from a
-    folder that is not a repo, the root lookup itself would warn, and started in
-    a repo that has an overlay, the overlay would be read.
+    The overlay path is relative to the root the caller passes, so the test
+    passes a fresh folder of its own: a repo that has an overlay would be read.
     """
-    subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True)
-    monkeypatch.chdir(tmp_path)
     monkeypatch.delenv("CLA_BRANCH_PREFIX", raising=False)
-    assert not _git_common.overlay_path().is_file()
-    assert _git_common.branch_prefix() == _git_common.DEFAULT_BRANCH_PREFIX
+    assert not _git_common.overlay_path(tmp_path).is_file()
+    assert _git_common.branch_prefix(tmp_path) == _git_common.DEFAULT_BRANCH_PREFIX
     assert capsys.readouterr().err == "", "an un-configured repo must not be warned at"
 
 
@@ -181,8 +142,8 @@ def test_a_present_overlay_is_actually_read_end_to_end(monkeypatch, tmp_path, ca
     DEFAULT_BRANCH_PREFIX` survived both this scope and `consistency-checks`.
     Every other test here either exercises `prefix_from_text` as a pure function,
     forces the overlay absent, or sets `CLA_BRANCH_PREFIX` — which short-circuits
-    before the file is ever opened. The scope's own `conftest` pins that env var
-    for every test, so it must be deleted here.
+    before the file is ever opened. A developer's shell may set that env var, so
+    it must be deleted here.
 
     What the gap costs, in this module's own words: a configured repo silently
     gets `feature/`, and `probe_state` then reports finished work as not started
@@ -192,30 +153,27 @@ def test_a_present_overlay_is_actually_read_end_to_end(monkeypatch, tmp_path, ca
     overlay = tmp_path / "cla.io" / "overlays" / _git_common._BRANCH_PREFIX_OVERLAY
     overlay.parent.mkdir(parents=True)
     overlay.write_text("---\nbranch_prefix: claude/feature/\n---\n", encoding="utf-8")
-    monkeypatch.setattr(_git_common, "repo_root", lambda: tmp_path)
-
-    assert _git_common.overlay_path() == overlay, "the reader is looking elsewhere"
-    assert _git_common.branch_prefix() == "claude/feature/"
-    assert _git_common.branch_name("add-thing") == "claude/feature/add-thing"
+    assert _git_common.overlay_path(tmp_path) == overlay, "the reader is looking elsewhere"
+    assert _git_common.branch_prefix(tmp_path) == "claude/feature/"
+    assert _git_common.branch_name("add-thing", tmp_path) == "claude/feature/add-thing"
     assert capsys.readouterr().err == "", "a valid overlay must not warn"
 
 
-def test_the_env_var_overrides_everything(monkeypatch):
+def test_the_env_var_overrides_everything(monkeypatch, tmp_path):
     monkeypatch.setenv("CLA_BRANCH_PREFIX", "claude/fix/")
-    assert _git_common.branch_name("my-change") == "claude/fix/my-change"
+    assert _git_common.branch_name("my-change", tmp_path) == "claude/fix/my-change"
 
 
-def test_the_env_var_is_also_used_verbatim(monkeypatch):
+def test_the_env_var_is_also_used_verbatim(monkeypatch, tmp_path):
     """Was `test_the_env_var_gets_a_trailing_slash_too`. The env var and the
     overlay must agree about this, or the same string means two branches
     depending on where it was configured."""
     monkeypatch.setenv("CLA_BRANCH_PREFIX", "wip-")
-    assert _git_common.branch_name("x") == "wip-x"
+    assert _git_common.branch_name("x", tmp_path) == "wip-x"
 
 
-def test_the_default_is_feature_when_nothing_is_configured(monkeypatch):
+def test_the_default_is_feature_when_nothing_is_configured(monkeypatch, tmp_path):
     """`feature/` stays the default — this is a generalization, not a change of
     behaviour for repos already on that convention."""
     monkeypatch.delenv("CLA_BRANCH_PREFIX", raising=False)
-    monkeypatch.setattr(_git_common, "branch_prefix", lambda: _git_common.DEFAULT_BRANCH_PREFIX)
-    assert _git_common.branch_name("my-change") == "feature/my-change"
+    assert _git_common.branch_name("my-change", tmp_path) == "feature/my-change"

@@ -1,54 +1,30 @@
-"""Shared repo-root and branch-name resolution for spec-to-pr's scripts.
+"""Repo-root and branch-name resolution for spec-to-pr's resume probe.
 
-Extracted when five call sites each carried a byte-identical copy of the
-repo-root resolver; the script audit deleted four of them, so `probe_state.py`
-is the sole remaining consumer. Safe to share here (unlike a cross-skill
-helper) because both live in this one skill's pytest scope (`pythonpath =
-["scripts"]` in this skill's own `pyproject.toml`) — importing a sibling
-module within that scope crosses no isolation boundary.
+`probe_state.py` is the one consumer. It lived in spec-to-pr's own `scripts/`
+until the shared git runner, `_proc.py`, landed here; it moved beside it so no
+skill holds another's helper.
 """
 
 from __future__ import annotations
 
 import os
-import subprocess
 import sys
 from pathlib import Path
 
+import _proc
 
-def repo_root() -> Path:
-    """Repo root via git (location-independent — works from the plugin, unlike a
-    fixed `parents[N]` depth). Falls back to cwd if git is unavailable; callers'
-    tests monkeypatch each module's own `REPO_ROOT` directly, not this function.
+ROOT_TIMEOUT_SECONDS = 10
 
-    The fallback WARNS rather than substituting cwd silently. Its one surviving
-    caller binds it at import time (`probe_state.py`, `REPO_ROOT = _repo_root()`)
-    and resolves OpenSpec artifact paths from it — so a silent wrong root makes
-    every probe answer about the wrong tree while the run still reports success.
-    Fail-open is right for a helper script; fail-open-and-quiet is not.
 
-    ("several of them resolve ledger and artifact paths" was true of the five
-    scripts that shared a copy of this function; four were deleted in the script
-    audit, and no ledger path was ever derived from here — that is
-    `lib/log_run.py`'s job.)
+def repo_root(start: Path) -> Path:
+    """The root of the repository `start` is in, via git.
+
+    Raises `_proc.RootNotFound`, with git's reason, when git cannot answer. It
+    used to fall back to the working directory with a warning; the probe then
+    read OpenSpec artifacts from the wrong tree and reported plausible-looking
+    negatives, so a run redid finished work. The caller now stops instead.
     """
-    try:
-        out = subprocess.run(
-            ["git", "rev-parse", "--show-toplevel"],
-            capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=10,
-        )
-        if out.returncode == 0 and out.stdout.strip():
-            return Path(out.stdout.strip())
-        detail = f"`git rev-parse --show-toplevel` exited {out.returncode}"
-    except (OSError, subprocess.SubprocessError) as e:
-        detail = f"`git rev-parse --show-toplevel` could not run ({e})"
-    cwd = Path.cwd()
-    print(
-        f"_git_common: {detail}; falling back to the current directory ({cwd}). "
-        "Paths derived from the repo root may be wrong.",
-        file=sys.stderr,
-    )
-    return cwd
+    return _proc.toplevel(start, timeout=ROOT_TIMEOUT_SECONDS)
 
 
 # --------------------------------------------------------------------------- #
@@ -131,8 +107,8 @@ def prefix_from_text(text: str) -> str | None:
     return None
 
 
-def overlay_path() -> Path:
-    """Where `branch_prefix()` looks for the overlay.
+def overlay_path(root: Path) -> Path:
+    """Where `branch_prefix()` looks for the overlay in the repo at `root`.
 
     Split out so the path is testable on its own. It has to be: an overlay this
     function cannot find is not an error, it is the ordinary un-configured state,
@@ -140,10 +116,10 @@ def overlay_path() -> Path:
     Mutation confirmed no test noticed the path being broken until a check
     asserted on this function directly.
     """
-    return repo_root() / "cla.io" / "overlays" / _BRANCH_PREFIX_OVERLAY
+    return root / "cla.io" / "overlays" / _BRANCH_PREFIX_OVERLAY
 
 
-def branch_prefix() -> str:
+def branch_prefix(root: Path) -> str:
     """This repo's branch prefix: env override, else overlay, else the default.
 
     The overlay lives in the REPO (`cla.io/overlays/`), not in the plugin. Under
@@ -160,7 +136,7 @@ def branch_prefix() -> str:
     env = os.environ.get("CLA_BRANCH_PREFIX")
     if env:
         return env
-    overlay = overlay_path()
+    overlay = overlay_path(root)
     if not overlay.is_file():
         # The ONLY legitimately silent case: no overlay means not configured,
         # which is the ordinary state of every repo on the default convention.
@@ -174,5 +150,5 @@ def branch_prefix() -> str:
     return prefix_from_text(text) or DEFAULT_BRANCH_PREFIX
 
 
-def branch_name(change_name: str) -> str:
-    return f"{branch_prefix()}{change_name}"
+def branch_name(change_name: str, root: Path) -> str:
+    return f"{branch_prefix(root)}{change_name}"

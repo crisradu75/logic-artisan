@@ -2,9 +2,9 @@
 
 `lib/log_run.py`'s `SHAPES` decides what a spec-to-pr record may hold; the retro's
 `spec_to_pr_aggregate.py` reads phases by name and reasons by status. The
-aggregator runs as a standalone program and imports nothing from the plugin — the
-same reason it carries its own copy of `_runs_dir` — so the names it matches are
-copies, and this test keeps them inside what the writer accepts. A phase name the
+aggregator imports the writer's ledger directory and round-trigger list, but the
+phase names and statuses it matches are its own selection, and this test keeps
+them inside what the writer accepts. A phase name the
 reader matches and the writer refuses is a metric no record can feed, and it reads
 as zero, not as broken.
 
@@ -52,6 +52,7 @@ def test_the_migration_placeholders_are_the_ones_the_aggregator_sets_apart() -> 
 
 
 def test_the_round_triggers_the_aggregator_accepts_are_the_writers() -> None:
-    # The reader refuses any other value, so a trigger the writer allows and the
-    # reader does not would make a valid record unreadable.
-    assert agg.ROUND_TRIGGERS == log_run.ROUND_TRIGGERS
+    # One source: the reader takes the writer's tuple itself, not a copy, so the
+    # two cannot drift and a valid record cannot become unreadable.
+    assert agg.ROUND_TRIGGERS is log_run.ROUND_TRIGGERS
+    assert agg._runs_dir is log_run._runs_dir

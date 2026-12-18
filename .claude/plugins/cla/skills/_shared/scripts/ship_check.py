@@ -68,8 +68,17 @@ import sys
 import traceback
 from pathlib import Path
 
+# The sibling `_proc.py` starts git. Its folder goes on `sys.path` because `python -I` leaves it
+# off, and importing it writes no bytecode into the installed plugin.
+sys.dont_write_bytecode = True
+_HERE = str(Path(__file__).resolve().parent)
+if _HERE not in sys.path:
+    sys.path.insert(0, _HERE)
+import _proc  # noqa: E402
+
 REMOTE = "origin"
 REMOTE_TIMEOUT = 60
+LOCAL_TIMEOUT = 60
 TRAILER_KEY = "Measured-by"
 
 
@@ -83,26 +92,19 @@ class Unchecked(Exception):
 
 
 def _git(root: Path, *args: str, remote: bool = False) -> subprocess.CompletedProcess[str]:
-    """Run git in ``root``. Raises Unchecked when git cannot be started or a remote call hangs."""
+    """Run git in ``root``. Raises Unchecked when git cannot be started or a call hangs."""
     env = dict(os.environ)
     if remote:
         # A remote that wants a password would wait on a prompt nobody answers.
         env["GIT_TERMINAL_PROMPT"] = "0"
+    timeout = REMOTE_TIMEOUT if remote else LOCAL_TIMEOUT
     try:
-        return subprocess.run(
-            ["git", *args],
-            cwd=root,
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-            env=env,
-            timeout=REMOTE_TIMEOUT if remote else None,
-        )
+        return _proc.run("git", args, cwd=root, timeout=timeout, env=env)
     except FileNotFoundError:
         raise Unchecked("git", "the git binary was not found") from None
     except subprocess.TimeoutExpired:
-        raise Unchecked("remote", f"'git {' '.join(args)}' did not finish in {REMOTE_TIMEOUT}s") from None
+        kind = "remote" if remote else "git"
+        raise Unchecked(kind, f"'git {' '.join(args)}' did not finish in {timeout}s") from None
     except OSError as exc:
         raise Unchecked("git", f"git could not be started: {exc}") from None
 

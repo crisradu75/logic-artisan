@@ -16,10 +16,18 @@ import subprocess
 import sys
 from pathlib import Path
 
-from _git_common import repo_root as _repo_root
-from _git_common import branch_name as _branch_name_for
+# git and gh run through `_proc.py`, and the repo root and branch name come from `_git_common.py`,
+# both in `_shared/scripts`. Loaded by path so `python -I` works; no bytecode in the installed plugin.
+sys.dont_write_bytecode = True
+_SHARED = str(Path(__file__).resolve().parents[2] / "_shared" / "scripts")
+if _SHARED not in sys.path:
+    sys.path.insert(0, _SHARED)
+import _proc  # noqa: E402
+from _git_common import repo_root as _repo_root  # noqa: E402
+from _git_common import branch_name as _branch_name_for  # noqa: E402
 
-REPO_ROOT = _repo_root()
+# Set by `main()` from git, or by a test. Never guessed: with no root, `main()` exits 2.
+REPO_ROOT: Path | None = None
 
 
 _TOOL_MISSING_RC = 127
@@ -43,19 +51,27 @@ _environment_errors: list[str] = []
 
 def _run(cmd: list[str], cwd: Path | None = None, check: bool = False) -> subprocess.CompletedProcess[str]:
     """Run a child process, degrading to a synthetic non-zero result rather than
-    raising. Nothing here may raise: the caller parses this script's stdout as
-    JSON, so an uncaught exception yields NO output at all — strictly worse than
-    a reported failure."""
+    raising. No failure of the child may raise: the caller parses this script's
+    stdout as JSON, so an uncaught exception yields NO output at all — strictly
+    worse than a reported failure. The one exception is a programming error: a
+    probe started without `main()` resolving `REPO_ROOT` raises `ValueError`.
+    `check` applies to openspec only; git and gh results are read by exit code."""
     target_cwd = cwd if cwd is not None else REPO_ROOT
-    # Resolve the executable ourselves: on Windows `subprocess` without a shell
-    # does not apply PATHEXT to a bare name, so an npm `.cmd` shim such as
-    # `openspec` would raise FileNotFoundError and be reported as a missing
-    # tool. `shutil.which` does apply PATHEXT. When it finds nothing, keep the
-    # bare name so the FileNotFoundError branch below still records the tool.
-    argv = list(cmd)
-    if argv:
-        argv[0] = shutil.which(argv[0]) or argv[0]
+    if target_cwd is None:
+        raise ValueError("probe_state: REPO_ROOT is not set; main() resolves it before probing")
     try:
+        if cmd and cmd[0] in _proc.TOOLS:
+            # git and gh: the shared runner (required directory and timeout, UTF-8).
+            return _proc.run(cmd[0], cmd[1:], cwd=target_cwd, timeout=_TIMEOUT_SECONDS)
+        # Anything else (openspec). Resolve the executable ourselves: on Windows
+        # `subprocess` without a shell does not apply PATHEXT to a bare name, so an
+        # npm `.cmd` shim such as `openspec` would raise FileNotFoundError and be
+        # reported as a missing tool. `shutil.which` does apply PATHEXT. When it
+        # finds nothing, keep the bare name so the FileNotFoundError branch below
+        # still records the tool.
+        argv = list(cmd)
+        if argv:
+            argv[0] = shutil.which(argv[0]) or argv[0]
         return subprocess.run(argv, cwd=target_cwd, check=check,
                               capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=_TIMEOUT_SECONDS)
     except (OSError, subprocess.SubprocessError) as exc:
@@ -254,7 +270,7 @@ def _resolve_branch(change_name: str) -> str:
     """
     if change_name in _resolved_branch_cache:
         return _resolved_branch_cache[change_name]
-    configured = _branch_name_for(change_name)
+    configured = _branch_name_for(change_name, REPO_ROOT)
     if _run(["git", "rev-parse", "--verify", "--quiet", configured]).returncode == 0:
         _resolved_branch_cache[change_name] = configured
         return configured
@@ -410,9 +426,20 @@ def probe(change_name: str) -> dict:
 
 
 def main(argv: list[str]) -> int:
+    global REPO_ROOT
     if len(argv) != 1:
         print("usage: probe_state.py <change-name>", file=sys.stderr)
         return 2
+    if REPO_ROOT is None:
+        # Read from git, never guessed: probing the working directory instead
+        # answers about the wrong tree with plausible negatives, and the caller
+        # then redoes finished work. No JSON on this exit, so nothing is read as
+        # phase state.
+        try:
+            REPO_ROOT = _repo_root(Path.cwd())
+        except (_proc.RootNotFound, OSError) as exc:
+            print(f"probe_state: {exc}; nothing was probed", file=sys.stderr)
+            return 2
     result = probe(argv[0])
     json.dump(result, sys.stdout, indent=2)
     sys.stdout.write("\n")

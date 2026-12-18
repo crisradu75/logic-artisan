@@ -102,6 +102,14 @@ import sys
 import time
 from pathlib import Path
 
+# git runs through `_proc.py` in `_shared/scripts`, loaded by path so `python -I` works; no
+# bytecode lands in the installed plugin.
+sys.dont_write_bytecode = True
+_SHARED = str(Path(__file__).resolve().parents[2] / "_shared" / "scripts")
+if _SHARED not in sys.path:
+    sys.path.insert(0, _SHARED)
+import _proc  # noqa: E402
+
 PROJECT_FACTS_RELPATH = Path("cla.io") / "project-facts.md"
 OVERLAY_GLOB = "*.md"  # under cla.io/overlays/
 # Where overlays lived before they moved into the repo. Still scanned so a
@@ -183,14 +191,9 @@ def _repo_root_from_here() -> Path | None:
     plugin cache and not a git repo, so it would have failed anyway. The
     consuming repo is the PROCESS cwd, never a path relative to this file.
     """
-    import subprocess
-
     try:
-        out = subprocess.run(
-            ["git", "rev-parse", "--show-toplevel"],
-            capture_output=True, text=True, encoding="utf-8", errors="replace",
-            timeout=10,
-        )
+        # The process cwd, passed on purpose: it is the consuming repo (above).
+        out = _proc.run("git", ["rev-parse", "--show-toplevel"], cwd=Path.cwd(), timeout=10)
         if out.returncode == 0 and out.stdout.strip():
             return Path(out.stdout.strip())
     except (OSError, subprocess.SubprocessError):
@@ -347,11 +350,8 @@ def _tracked_top_level_names(repo_root: Path) -> set[str] | None:
     residual gap of switching to the index — it was never solved by `HEAD`
     either."""
     try:
-        result = subprocess.run(
-            ["git", "-c", "core.quotePath=false", "ls-files", "-z", "--cached", "--"],
-            cwd=repo_root, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=10,
-            env=_clean_git_env(),
-        )
+        result = _proc.run("git", ["-c", "core.quotePath=false", "ls-files", "-z", "--cached", "--"],
+                           cwd=repo_root, timeout=10, env=_clean_git_env())
     except (OSError, subprocess.SubprocessError):
         return None
     if result.returncode != 0:
@@ -420,11 +420,8 @@ def _former_top_level_names(
     deadline = time.monotonic() + _HISTORY_BUDGET_SECONDS
 
     def git(*args: str) -> subprocess.CompletedProcess[str]:
-        return subprocess.run(
-            ["git", *args],
-            cwd=repo_root, capture_output=True, text=True, encoding="utf-8", errors="replace",
-            timeout=max(deadline - time.monotonic(), 0.001), env=_clean_git_env(),
-        )
+        return _proc.run("git", args, cwd=repo_root,
+                         timeout=max(deadline - time.monotonic(), 0.001), env=_clean_git_env())
 
     try:
         if git("rev-parse", "--git-dir").returncode != 0:
@@ -461,11 +458,8 @@ def _former_top_level_names(
 def _tracked_paths(repo_root: Path) -> set[str] | None:
     """Every path in the git index, or ``None`` when git cannot say."""
     try:
-        result = subprocess.run(
-            ["git", "-c", "core.quotePath=false", "ls-files", "-z", "--cached", "--"],
-            cwd=repo_root, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30,
-            env=_clean_git_env(),
-        )
+        result = _proc.run("git", ["-c", "core.quotePath=false", "ls-files", "-z", "--cached", "--"],
+                           cwd=repo_root, timeout=30, env=_clean_git_env())
     except (OSError, subprocess.SubprocessError):
         return None
     if result.returncode != 0:

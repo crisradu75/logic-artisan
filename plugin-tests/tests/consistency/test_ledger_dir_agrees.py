@@ -1,8 +1,8 @@
 """The ledger writer and its reader must resolve the same directory.
 
 `lib/log_run.py` writes a run record, and `spec_to_pr_aggregate.py` reads one
-back with its own copy of the directory resolver. If the copy disagrees with the
-writer, the reader finds nothing and reports zero records, which reads as a cold
+back, resolving the directory with the resolver it imports from the writer. If
+the two ever disagree again, the reader finds nothing and reports zero records, which reads as a cold
 start. So this runs the writer and the reader as programs, the way a skill does,
 and checks the reader sees the record the writer just appended. Both run from a
 subdirectory of the repo, so a resolver that used the working directory instead

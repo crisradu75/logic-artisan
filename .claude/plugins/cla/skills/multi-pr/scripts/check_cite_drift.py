@@ -57,6 +57,14 @@ import sys
 from collections import Counter
 from pathlib import Path
 
+# git runs through `_proc.py` in `_shared/scripts`, loaded by path so `python -I` works; no
+# bytecode lands in the installed plugin.
+sys.dont_write_bytecode = True
+_SHARED = str(Path(__file__).resolve().parents[2] / "_shared" / "scripts")
+if _SHARED not in sys.path:
+    sys.path.insert(0, _SHARED)
+import _proc  # noqa: E402
+
 ARTIFACTS = ("tasks.md", "design.md")
 EXIT_CLEAN, EXIT_DRIFT, EXIT_CANNOT_RUN = 0, 1, 2
 STATUSES = ("ok", "unchanged", "drifted", "gone", "ambiguous", "unchecked")
@@ -74,10 +82,7 @@ class CannotRun(Exception):
 
 def _git(repo: Path, *args: str) -> subprocess.CompletedProcess[str]:
     try:
-        return subprocess.run(
-            ["git", "-c", "core.quotePath=false", *args],
-            cwd=repo, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60,
-        )
+        return _proc.run("git", ["-c", "core.quotePath=false", *args], cwd=repo, timeout=60)
     except (OSError, subprocess.SubprocessError) as exc:
         raise CannotRun(f"git could not be run ({type(exc).__name__})") from exc
 

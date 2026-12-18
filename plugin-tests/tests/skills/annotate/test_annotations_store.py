@@ -84,6 +84,24 @@ def test_repo_root_walks_up_to_the_marker(repo):
     assert os.path.normcase(store.repo_root(str(deep))) == os.path.normcase(str(repo))
 
 
+@pytest.mark.parametrize("failure", ["hang", "missing"])
+def test_repo_root_says_why_git_gave_no_answer(repo, monkeypatch, capsys, failure):
+    """A hung or unstartable git relocates the corpus just as a refusal does, so
+    it is printed too rather than swallowed."""
+    import subprocess
+
+    def broken(*a, **kw):
+        if failure == "hang":
+            raise subprocess.TimeoutExpired(["git"], kw["timeout"])
+        raise FileNotFoundError(2, "not found", "git")
+
+    monkeypatch.setattr(store._proc, "run", broken)
+    assert os.path.normcase(store.repo_root(str(repo / "docs"))) == os.path.normcase(str(repo))
+    said = capsys.readouterr().out
+    assert "git could not resolve the repo root" in said
+    assert ("15s" in said) if failure == "hang" else ("not found" in said)
+
+
 # ---------------------------------------------------------------- the merge rule
 
 

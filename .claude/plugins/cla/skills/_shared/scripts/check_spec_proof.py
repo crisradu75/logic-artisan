@@ -185,9 +185,13 @@ try:
         parse_units,
     )
     from spec_proof_prose import _purpose_paragraphs, _spec_names_in, count_sentences, purpose_notes  # noqa: E402,F401
+    import _proc  # noqa: E402  (starts git)
 except Exception as _exc:  # pragma: no cover - a half-written part (SyntaxError) too; subprocess-tested
     print(f"check_spec_proof: cannot load its parts: {_exc}", file=sys.stderr)
     sys.exit(2)
+
+# `git ls-files` over a whole repo is the slowest call here; a hang past this reads as could not run.
+GIT_TIMEOUT = 120
 
 GRANULARITIES = ("requirement", "scenario")
 _FACT_STRICT = re.compile(r"^- Test proof granularity: (requirement|scenario)$")
@@ -217,12 +221,15 @@ _MAX_BYTES = 2_000_000
 
 
 def _git(root: Path, *args: str) -> tuple[int, str, str]:
-    """(exit code, stdout, stderr) of `git <args>` in `root`; 127 and the OS error when git cannot start."""
+    """(exit code, stdout, stderr) of `git <args>` in `root`; 127 and the OS error when git cannot start.
+
+    A call that runs past GIT_TIMEOUT raises CheckerError (exit 2, could not run): returned as a
+    code, a hung `ls-files` would fall back to a directory walk and a hung `rev-parse` would read
+    as "not a repo"."""
     try:
-        r = subprocess.run(
-            ["git", *args], cwd=root, capture_output=True, text=True,
-            encoding="utf-8", errors="replace",
-        )
+        r = _proc.run("git", args, cwd=root, timeout=GIT_TIMEOUT)
+    except subprocess.TimeoutExpired:
+        raise CheckerError(f"'git {' '.join(args)}' did not finish in {GIT_TIMEOUT}s") from None
     except OSError as exc:
         return 127, "", str(exc)
     return r.returncode, r.stdout, r.stderr
