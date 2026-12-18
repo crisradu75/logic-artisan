@@ -103,6 +103,12 @@ Leftover review suggestions. The inbox is emptied by regular sweep PRs.
 - [Suggestion] plugin-tests/tests/consistency/test_overlay_limits_and_untrusted_text.py `_FIELD_READERS`: the reader-folder check runs on the test's own table, and the `Stopped:` row matches any `Stopped:` in candidate-loop.md, not only inside "Classify the outcome".
 - [Suggestion] `_shared/references/subagent-brief.md:93-94`: run-on sentence in slot 5's carry list ("…before writing this slot,** its …").
 
+## Deferred from split-editing-block review — 2026-12-18
+
+- [Suggestion][ pre-existing] `_shared/references/subagent-brief-read-only.md` "The editing block": names no `git clean` (only "anything else that mutates repository state" covers it); a builder is likelier than a reader to tidy untracked files.
+- [Suggestion][ pre-existing] `multi-spec/references/phases.md` Phase 1 escalate-up grouping dispatch and `right-model/SKILL.md` Step 4's task launch cite no repository-state text, though the shared brief now says every dispatch carries one.
+- [Suggestion][ suspected] `_shared/references/subagent-brief-read-only.md` "The editing block": a builder rewriting a whole in-scope file from a stale read can wipe uncommitted content another party wrote there; neither block names it (not a regression).
+
 ## Deferred from test-suite-split — 2026-12-18
 
 - [Suggestion] `.claude/plugins/cla/hooks/_dispatch_lib.py:188`, `dispatch-bash-pretooluse.py:202`, `dispatch-edit-write-pretooluse.py:59` and `_shared/scripts/check_spec_proof.py:137`: comments still name `test_hooks_wiring.py` / `test_check_spec_proof.py`, which are now `test_hooks_wiring_*.py` / `test_check_spec_proof_*.py` (the split was test-only, so shipped files were left alone).

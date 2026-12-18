@@ -87,7 +87,6 @@ _SHARED_BANS = (
     "a \"temporary\" revert destroys it while your report still reads as success.",
     "Do NOT run `git commit` or `git push` unless this brief asks you to: the orchestrator may have staged work of its own, and a commit sweeps it in.",
     "Do NOT kill, restart or clean up a process you did not start.",
-    "Do NOT delete or regenerate a build, cache or dependency directory you did not create.",
     "copy the file to the session scratchpad, mutate the copy there, and say in your report that you did NOT verify against the live tree.",
 )
 
@@ -96,7 +95,8 @@ _SHARED_BANS = (
 def test_the_read_only_block_keeps_every_ban_including_edits() -> None:
     block = _section("subagent-brief-read-only.md", "## The read-only block")
     for clause in _SHARED_BANS + (
-            "Do NOT run `git checkout -- <path>`, `git restore`, or `git reset`, or edit or revert a file directly",):
+            "Do NOT run `git checkout -- <path>`, `git restore`, or `git reset`, or edit or revert a file directly",
+            "Do NOT delete or regenerate a build, cache or dependency directory you did not create."):
         assert clause in block, clause
     assert "editing block" not in block.split("pastes this one:", 1)[1]
 
@@ -106,12 +106,16 @@ def test_the_editing_block_allows_only_its_scope_and_keeps_every_other_ban() -> 
     block = _section("subagent-brief-read-only.md", "## The editing block")
     quoted = block.split("pastes this one:", 1)[1]
     for clause in _SHARED_BANS + (
-            "Change only the files inside the scope this brief names as yours (slot 1); slot 3 names what you must not touch",
-            "Do NOT revert, restore or reset any file, your own included: no `git checkout -- <path>`, no `git restore`, no `git reset`, no `git stash`",
-            "To undo an edit you made, edit it back by hand."):
+            "Change only the files inside the scope this brief names as yours; its do-not-touch list names what you must not touch",
+            "Do NOT revert, restore or reset any file, your own included, through git or by overwriting it from another copy: "
+            "no `git checkout -- <path>`, no `git restore`, no `git reset`",
+            "To undo an edit you made, edit that change back by hand.",
+            "Do NOT delete or wipe a build, cache or dependency directory you did not create"):
         assert clause in quoted, clause
-    # The editing block is narrower than "anything goes": it never lifts the edit ban beyond its scope.
+    # The editing block is narrower than "anything goes": it never lifts the edit ban beyond its scope,
+    # and it names no slot number, since a brief written as a prompt template has none.
     assert "edit or revert a file directly" not in quoted
+    assert "slot " not in quoted
 
 
 # requirement: change-workflow / A helper that only reads changes nothing
@@ -127,7 +131,8 @@ def test_the_shared_brief_says_which_dispatch_gets_which_block() -> None:
     # The incident both blocks rest on stays stated once, above them.
     assert "a review agent once ran `git checkout --` over three files carrying ~344 uncommitted insertions" in table
     grants = _section("subagent-brief-read-only.md", "## Grants")
-    assert "a read-only dispatch never receives an edit grant" in grants
+    assert ("a read-only dispatch never receives an edit grant, because a dispatch that must edit is a "
+            "builder and gets the editing block instead") in grants
 
 
 _SKILLS = _REFS.parents[1]
@@ -137,7 +142,8 @@ _READ_ONLY_CITE = f"the read-only block from `{_ROOT}subagent-brief-read-only.md
 # Each brief writer, the passage that briefs the dispatch, and the block it must cite.
 _WRITERS = {
     "implement delegate": ("spec-to-pr/references/implement-delegate.md",
-                           "## Delegating Implement to one coding agent", "**Eight rules", "editing"),
+                           "## Delegating Implement to one coding agent", "Eight rules make the delegation safe",
+                           "editing"),
     "Revise fix delegate": ("spec-to-pr/references/revise.md",
                             "**Brief it in the fix-brief form:**", "**Route each row of that list", "editing"),
     "multi-spec authoring": ("multi-spec/references/authoring-brief.md",
@@ -171,7 +177,10 @@ def _passage(path: str, start: str, end: str) -> str:
     start, end = " ".join(start.split()), " ".join(end.split())
     assert start in text, f"{path}: {start!r} is gone"
     rest = text.split(start, 1)[1]
-    return rest.split(end, 1)[0] if end != "\x00" else rest
+    if end == "\x00":
+        return rest
+    assert end in rest, f"{path}: {end!r} is gone, so the passage would run to the end of the file"
+    return rest.split(end, 1)[0]
 
 
 # requirement: change-workflow / A helper that builds or fixes edits only its own files
@@ -180,6 +189,22 @@ def _passage(path: str, start: str, end: str) -> str:
 def test_each_brief_writer_cites_the_block_its_dispatch_needs(name: str) -> None:
     path, start, end, kind = _WRITERS[name]
     assert writer_problems(name, _passage(path, start, end), kind) == []
+
+
+# requirement: change-workflow / A helper that builds or fixes edits only its own files
+@pytest.mark.parametrize("name, phrase", [
+    ("implement delegate", "The scope also always holds the change's `tasks.md`, for ticking its boxes only"),
+    ("Revise fix delegate", "as its scope, the files its findings and candidate remedies name, the test files "
+                            "their regression tests go in, and the change's `tasks.md`"),
+    ("escalate-up Propose authoring", "and `openspec/changes/<name>/` as its scope; settle `<name>` before dispatching"),
+    ("multi-spec authoring", "**Your scope:** `openspec/changes/<name>/` only."),
+])
+def test_each_builder_brief_names_a_scope_that_covers_its_own_evidence(name: str, phrase: str) -> None:
+    """The editing block confines a builder to its scope, so a scope that leaves out the file the
+    builder must write for its `done` evidence (a ticked box, a regression test) forbids its task."""
+    # The whole file: the implement delegate states its scope rule in the rules list below the citation.
+    text = _flat_text((_SKILLS / _WRITERS[name][0]).read_text(encoding="utf-8"))
+    assert phrase in text, f"{name}: {phrase!r}"
 
 
 @pytest.mark.parametrize("label, passage, kind", [

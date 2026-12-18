@@ -62,31 +62,34 @@ block" pastes this one:
 
 **A dispatch that builds or fixes** gets the editing block below instead, with `<pr-base>` filled in
 before sending. It differs from the read-only block in one permission only: the agent changes the
-files inside its scope, slot 1 of the brief. Every other ban stays, because a builder runs in the
+files inside the scope the brief names as its own (slot 1; a brief written as a prompt template
+names it in its own words). Every other ban stays, because a builder runs in the
 same checkout and can destroy the same uncommitted work. A skill whose prompt template asks for "the
 editing block" pastes this one:
 
-> Change only the files inside the scope this brief names as yours (slot 1); slot 3 names
-> what you must not touch, and every other file is outside your task. Read the diff with
-> `git diff origin/<pr-base>...HEAD`, and a committed file with `git show <ref>:<path>`.
+> Change only the files inside the scope this brief names as yours; its do-not-touch list
+> names what you must not touch, and every other file is outside your task. Read the diff
+> with `git diff origin/<pr-base>...HEAD`, and a committed file with `git show <ref>:<path>`.
 > Do NOT run `git checkout`, `switch`, `stash`, `branch`, or `worktree add`, or anything
 > else that mutates repository state. Do NOT revert, restore or reset any file, your own
-> included: no `git checkout -- <path>`, no `git restore`, no `git reset`, no `git stash`
-> — the tree may hold uncommitted work, in your files as well as others', and a
-> "temporary" revert destroys it while your report still reads as success. To undo an
-> edit you made, edit it back by hand.
+> included, through git or by overwriting it from another copy: no `git checkout -- <path>`,
+> no `git restore`, no `git reset` — the tree may hold uncommitted work, in your files as
+> well as others', and a "temporary" revert destroys it while your report still reads as
+> success. To undo an edit you made, edit that change back by hand.
 > Do NOT run `git commit` or `git push` unless this brief asks you to: the
 > orchestrator may have staged work of its own, and a commit sweeps it in.
 > Two non-git resources are shared the same way. Do NOT kill, restart or clean up a
-> process you did not start. Do NOT delete or regenerate a build, cache or dependency
-> directory you did not create. If a check genuinely needs code mutated (mutation-testing
+> process you did not start. Do NOT delete or wipe a build, cache or dependency directory
+> you did not create; the tests and builds your task runs may write to them.
+> If a check genuinely needs code mutated (mutation-testing
 > a guard, reproducing a failure), copy the file to the session scratchpad, mutate the copy
 > there, and say in your report that you did NOT verify against the live tree.
 
 ## Grants
 
 The editing block is a builder's whole licence to edit; no further grant is needed or valid, and a
-read-only dispatch never receives an edit grant. A grant for one of the "unless this brief asks you
+read-only dispatch never receives an edit grant, because a dispatch that must edit is a builder and
+gets the editing block instead. A grant for one of the "unless this brief asks you
 to" exceptions (a commit, a push) goes in **slot 2, with the task that needs it** (`commit the
 migration once the suite is green`); a grant nowhere in slot 2 does not exist. **A blocked gate is a
 `blocked` return, not a licence:** a stale cache or a stuck watcher the agent did not start is an

@@ -222,6 +222,7 @@ benchmark run: step 6 of `plugin-tests/benchmarks/mnemo/README.md` gives the com
 - user's files | 5016a228 2026-10-25 (#419) read and write both CLAUDE.md and AGENTS.md | An instruction file is never created silently; with neither present, the user is asked
 
 ## skills/_shared/references/model-routing.md
+- user's files | owner decision 2026-12-18 (split-editing-block) | Escalate-up Propose authoring carries the editing block with the change's directory as its scope, and verdict seconding the read-only block
 - shipped to other repos | ee4034ad 2026-07-23 extract; single routing source, review-sizing held by test_review_sizing_single_source.py | The routing table lives in one file and is never forked
 - honesty | 0c8e10ff 2026-10-12 (#344) reviewer-agents; an unsupplied list scans nothing | The doc-sweeper and fact-gatherer get the exact list from the dispatcher and never guess one
 - honesty | ce29bdb0 2026-10-12 (#334) review-sizing follow-ups | Review round 2 and later run at round 1's final level, never lower (routing table)
