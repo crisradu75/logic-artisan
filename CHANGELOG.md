@@ -8,6 +8,8 @@ the pull request that made them. Releases before 2.0.0 are in the git tags;
 
 ## [Unreleased]
 
+## [2.8.0] — 2026-12-18
+
 ### Added
 
 - **`/cla:cla-setup` records the plugin version it ran from.** A new item writes
