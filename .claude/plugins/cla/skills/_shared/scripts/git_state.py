@@ -47,6 +47,17 @@ import subprocess
 import sys
 from pathlib import Path
 
+# The sibling `_proc.py` starts git. Its folder goes on `sys.path` because `python -I` leaves it
+# off, and importing it writes no bytecode into the installed plugin.
+sys.dont_write_bytecode = True
+_HERE = str(Path(__file__).resolve().parent)
+if _HERE not in sys.path:
+    sys.path.insert(0, _HERE)
+import _proc  # noqa: E402
+
+# `rev-parse --abbrev-ref HEAD` is local; a hang past this is fail-closed, like a failure.
+GIT_TIMEOUT = 10
+
 
 def _git_dir(repo_root: Path) -> Path | None:
     """Resolve the .git directory (handles worktrees where .git is a file).
@@ -95,16 +106,14 @@ def _detect_in_progress(git_dir: Path) -> str | None:
 
 def _current_branch(repo_root: Path) -> str | None:
     """Resolve current branch name. Returns None when `git rev-parse` fails
-    (corrupt repo, git binary missing, permission denied) — callers MUST
-    treat None as fail-closed. A detached-HEAD checkout returns the string
-    `"HEAD"`, which is a valid (if unusual) state, NOT a failure.
+    (corrupt repo, git binary missing, permission denied, no answer within
+    GIT_TIMEOUT) — callers MUST treat None as fail-closed. A detached-HEAD
+    checkout returns the string `"HEAD"`, which is a valid (if unusual) state,
+    NOT a failure.
     """
     try:
-        result = subprocess.run(
-            ["git", "rev-parse", "--abbrev-ref", "HEAD"],
-            cwd=repo_root, capture_output=True, text=True, encoding="utf-8", errors="replace",
-        )
-    except (OSError, FileNotFoundError):
+        result = _proc.run("git", ["rev-parse", "--abbrev-ref", "HEAD"], cwd=repo_root, timeout=GIT_TIMEOUT)
+    except (OSError, subprocess.TimeoutExpired):
         return None
     if result.returncode != 0:
         return None

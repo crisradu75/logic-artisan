@@ -57,8 +57,18 @@ import os
 import re
 import secrets
 import subprocess
+import sys
 import threading
 from datetime import datetime, timezone
+
+# git runs through `_proc.py` in `_shared/scripts`, loaded by path so `python -I` works; no
+# bytecode lands in the installed plugin.
+sys.dont_write_bytecode = True
+_SHARED = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
+                       "_shared", "scripts")
+if _SHARED not in sys.path:
+    sys.path.insert(0, _SHARED)
+import _proc  # noqa: E402
 
 LOCK = threading.Lock()
 COUNTER = itertools.count(1)
@@ -107,9 +117,7 @@ def repo_root(start=None):
     start = os.path.abspath(start or os.getcwd())
     base = start if os.path.isdir(start) else os.path.dirname(start)
     try:
-        out = subprocess.run(["git", "-C", base, "rev-parse", "--show-toplevel"],
-                             capture_output=True, text=True, timeout=15,
-                             encoding="utf-8", errors="replace")
+        out = _proc.run("git", ["rev-parse", "--show-toplevel"], cwd=base, via_c_flag=True, timeout=15)
         if out.returncode == 0 and out.stdout.strip():
             return os.path.abspath(out.stdout.strip())
         if out.stderr.strip():

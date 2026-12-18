@@ -8,7 +8,7 @@ off-shape record is one the retro skips, an oversize record interleaves bytes
 inside one line under concurrency, and any other name starts a file nothing
 reads, or writes outside the ledger directory entirely.
 
-**Mutant 4 is inside `_runs_dir`**, whose logic has a copy in the aggregator.
+**Mutant 4 is inside `_runs_dir`**, which the aggregator imports.
 It edits only an error message, which the writer/reader agreement test
 (`tests/consistency/test_ledger_dir_agrees.py`) does not read, and `TARGETS` is
 the single guard file, so the kill attributes to this guard.

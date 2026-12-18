@@ -48,55 +48,30 @@ skipped line.
 
 Records are checked when written (`lib/log_run.py`), so this reader keeps no
 drift buckets. A line it cannot read is skipped, named on stderr, and counted.
-Standalone and stdlib-only: it imports nothing from the plugin.
+Stdlib-only. From the plugin it imports only the ledger's writer, `lib/log_run.py`,
+for the ledger directory and the round-trigger list, so the two cannot drift.
 """
 
 from __future__ import annotations
 
 import argparse
 import json
-import os
-import subprocess
 import sys
 from collections import Counter, defaultdict
 from pathlib import Path
 
+# The ledger's writer, `lib/log_run.py`, is the one source of the ledger directory and the
+# round-trigger list; this reader imports it by path rather than keeping copies that could drift.
+# No bytecode lands in the installed plugin.
+sys.dont_write_bytecode = True
+_LIB = str(Path(__file__).resolve().parents[3] / "lib")
+if _LIB not in sys.path:
+    sys.path.insert(0, _LIB)
+import log_run  # noqa: E402
 
-def _git_toplevel() -> Path | None:
-    """Repo root via git (location-independent — works from the plugin, unlike a
-    `.claude`-ancestor walk). None if git is unavailable."""
-    try:
-        out = subprocess.run(
-            ["git", "rev-parse", "--show-toplevel"],
-            capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=10,
-        )
-        if out.returncode == 0 and out.stdout.strip():
-            return Path(out.stdout.strip())
-    except (OSError, subprocess.SubprocessError):
-        return None
-    return None
-
-
-def _runs_dir() -> Path:
-    """The in-repo, git-synced ledger dir: <repo-root>/cla.io/retro/.
-
-    A copy of `lib/log_run.py`'s, the writer of the file this reads; the two
-    resolve independently, so a silently-wrong path here would make logged runs
-    vanish from the retro with no error. `test_ledger_dir_agrees.py` runs both.
-    """
-    override = os.environ.get("CLAUDE_RETRO_DIR")
-    if override and override.strip():  # set-but-blank/whitespace → treat as unset
-        path = Path(override)
-        if not path.is_absolute():
-            raise ValueError(f"CLAUDE_RETRO_DIR must be an absolute path, got {override!r}")
-        return path
-    root = _git_toplevel()
-    if root is None:
-        raise RuntimeError(
-            "could not resolve the repo root via `git rev-parse --show-toplevel`; "
-            "set CLAUDE_RETRO_DIR to an absolute path"
-        )
-    return root / "cla.io" / "retro"
+# The ledger dir: CLAUDE_RETRO_DIR, else <repo-root>/cla.io/retro/. Raises ValueError or
+# RuntimeError rather than guessing a path.
+_runs_dir = log_run._runs_dir
 
 
 # The fleet list lives beside the other `*.local.md` overlays in the repo's
@@ -331,10 +306,9 @@ def aggregate(records: list[dict]) -> dict:
     }
 
 
-# What started a Revise round after the first: a copy of `lib/log_run.py`'s list,
-# kept equal by tests/consistency/test_run_record_values_agree.py. A record from a
+# What started a Revise round after the first, read from the writer. A record from a
 # newer plugin may carry a value not listed here; it is counted under its own arm.
-ROUND_TRIGGERS = ("protected", "reentry", "unknown")
+ROUND_TRIGGERS = log_run.ROUND_TRIGGERS
 
 
 def round_2_yield(records: list[tuple[str, dict]]) -> dict:

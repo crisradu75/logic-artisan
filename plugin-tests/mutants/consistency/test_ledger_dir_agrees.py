@@ -1,8 +1,9 @@
 """Mutation batch for test_ledger_dir_agrees.py.
 
-Breaks the directory resolver on each side of the writer/reader contract, once
-for the git-root path and once for the `CLAUDE_RETRO_DIR` override, so each
-parametrized case has to fire on its own. The
+Breaks the writer's directory resolver, once for the git-root path and once for
+the `CLAUDE_RETRO_DIR` override, so each parametrized case has to fire on its
+own. The reader, `spec_to_pr_aggregate.py`, imports that resolver from the
+writer rather than keeping a copy, so it has no resolver of its own to break. The
 working-directory mutants prove the test runs from a subdirectory: from the
 repo root, a resolver that used `Path.cwd()` would agree with git and survive.
 
@@ -14,12 +15,9 @@ from pathlib import Path
 DEV = Path(__file__).resolve().parents[2]
 PLUGIN = DEV.parent / ".claude" / "plugins" / "cla"
 WRITER = PLUGIN / "lib" / "log_run.py"
-READERS = {
-    "spec_to_pr_aggregate": PLUGIN / "skills" / "spec-to-pr-retro" / "scripts" / "spec_to_pr_aggregate.py",
-}
 TARGETS = [DEV / "tests" / "consistency" / "test_ledger_dir_agrees.py"]
 
-_SIDES = [("the writer", WRITER)] + [(f"the reader {n}", p) for n, p in READERS.items()]
+_SIDES = [("the writer", WRITER)]
 
 MUTANTS = []
 for _who, _path in _SIDES:

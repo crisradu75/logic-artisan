@@ -46,6 +46,14 @@ import subprocess
 import sys
 from pathlib import Path
 
+# git runs through `_proc.py` in `_shared/scripts`, loaded by path so `python -I` works; no
+# bytecode lands in the installed plugin.
+sys.dont_write_bytecode = True
+_SHARED = str(Path(__file__).resolve().parents[2] / "_shared" / "scripts")
+if _SHARED not in sys.path:
+    sys.path.insert(0, _SHARED)
+import _proc  # noqa: E402
+
 # Bounded like every other subprocess in this plugin. `git worktree add` copies a
 # checkout, so it gets materially longer than the `rev-parse` calls elsewhere.
 GIT_TIMEOUT_SECONDS = 120
@@ -65,10 +73,8 @@ class GitError(RuntimeError):
 
 def run_git(repo: Path, args: list[str], check: bool = True) -> subprocess.CompletedProcess:
     try:
-        proc = subprocess.run(
-            ["git", "-C", str(repo), *args],
-            capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=GIT_TIMEOUT_SECONDS,
-        )
+        # `-C`, not a working directory: a pruned worktree path stays git's own error, not an OSError.
+        proc = _proc.run("git", args, cwd=repo, via_c_flag=True, timeout=GIT_TIMEOUT_SECONDS)
     except OSError as exc:
         # Every OSError, not just FileNotFoundError: a PermissionError or
         # NotADirectoryError from the spawn would otherwise escape main()'s

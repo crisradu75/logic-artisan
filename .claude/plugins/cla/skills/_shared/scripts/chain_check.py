@@ -117,8 +117,8 @@ import traceback
 from dataclasses import dataclass
 from pathlib import Path
 
-# The sibling ship_check.py holds the git plumbing both scripts share. Importing it writes no
-# bytecode into the installed plugin.
+# The sibling ship_check.py holds the git plumbing both scripts share, and `_proc.py` starts gh.
+# Importing them writes no bytecode into the installed plugin.
 sys.dont_write_bytecode = True
 from ship_check import (  # noqa: E402
     REMOTE,
@@ -131,6 +131,7 @@ from ship_check import (  # noqa: E402
     _require_repo,
     _rev,
 )
+import _proc  # noqa: E402  (after ship_check, which puts this folder on sys.path)
 
 NOTES_DIR = "cla.io/retro"
 _SHA = re.compile(r"^(?:[0-9a-f]{40}|[0-9a-f]{64})$")
@@ -334,15 +335,11 @@ class PR:
 
 
 def _gh(root: Path, *args: str) -> subprocess.CompletedProcess[str]:
-    exe = shutil.which("gh")
-    if exe is None:
+    if shutil.which("gh") is None:
         raise Unchecked("gh", "gh was not found on PATH")
     env = dict(os.environ, GH_PROMPT_DISABLED="1", GH_NO_UPDATE_NOTIFIER="1", NO_COLOR="1")
     try:
-        return subprocess.run(
-            [exe, *args], cwd=root, capture_output=True, text=True, encoding="utf-8",
-            errors="replace", env=env, timeout=REMOTE_TIMEOUT,
-        )
+        return _proc.run("gh", args, cwd=root, timeout=REMOTE_TIMEOUT, env=env)
     except subprocess.TimeoutExpired:
         raise Unchecked("gh", f"'gh {' '.join(args)}' did not finish in {REMOTE_TIMEOUT}s") from None
     except OSError as exc:

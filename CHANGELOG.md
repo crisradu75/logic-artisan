@@ -20,6 +20,16 @@ the pull request that made them. Releases before 2.0.0 are in the git tags;
 
 ### Changed
 
+- **Shipped scripts start git and gh one way, and never wait on them without limit.** A new
+  `_shared/scripts/_proc.py` runs every git and gh call the shipped scripts make (the guard hooks
+  aside) with a required timeout and directory and UTF-8 decoding. The calls that had no bound
+  (`ship_check.py` locally, `setup_guard.py`, `check_spec_proof.py`, `git_state.py`) now report a
+  hung git as a check that could not run. `spec-to-pr`'s resume probe stops with git's reason
+  instead of probing the working directory when git cannot find the repository; its helper
+  `_git_common.py` moved to `_shared/scripts/`. The retro's aggregator reads the ledger directory
+  and round-trigger list from `lib/log_run.py` instead of keeping copies. Each script keeps its
+  own exit codes and messages.
+
 - **`/cla:save-permissions` no longer saves a permission that can never match, and checks every
   save.** Its merge script refuses, writing nothing, a new entry of a form Claude Code's
   permissions docs say never matches a tool call or is skipped on load, such as a `Write`,

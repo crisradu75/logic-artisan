@@ -31,7 +31,7 @@ stayed GREEN, because collecting `tests/conformance/` first put
 up. A check that names a path and then does not use it is exactly the
 looking-somewhere-else failure the rest of this file exists to catch. The two
 `_git_common` calls below have the same exposure — this scope's `pythonpath`
-carries `skills/spec-to-pr/scripts`, so they would resolve ambiently too — and
+carries `skills/_shared/scripts`, so they would resolve ambiently too — and
 are fixed by the same change.
 """
 
@@ -201,9 +201,9 @@ def test_the_branch_prefix_reader_resolves_this_repos_overlay(monkeypatch):
     # is launched from that same checkout, and fails from another clone or worktree.
     monkeypatch.chdir(_REPO_ROOT)
     gc = _import_from(
-        _PLUGIN_ROOT / "skills" / "spec-to-pr" / "scripts", "_git_common"
+        _PLUGIN_ROOT / "skills" / "_shared" / "scripts", "_git_common"
     )
-    resolved = gc.overlay_path()
+    resolved = gc.overlay_path(gc.repo_root(Path.cwd()))
     assert resolved.is_file(), (
         f"branch_prefix() looks for its overlay at {resolved}, which does not "
         "exist — every repo silently gets the default prefix, and a resume probe "
@@ -218,9 +218,9 @@ def test_the_branch_prefix_overlay_parses_rather_than_warning(monkeypatch):
     overlay format was unified."""
     monkeypatch.chdir(_REPO_ROOT)  # the reader resolves its root from the cwd
     gc = _import_from(
-        _PLUGIN_ROOT / "skills" / "spec-to-pr" / "scripts", "_git_common"
+        _PLUGIN_ROOT / "skills" / "_shared" / "scripts", "_git_common"
     )
-    text = gc.overlay_path().read_text(encoding="utf-8")
+    text = gc.overlay_path(gc.repo_root(Path.cwd())).read_text(encoding="utf-8")
     assert gc.prefix_from_text(text), (
         "the branch-prefix overlay does not parse to a usable value; the reader "
         "warns and falls back on every single run"

@@ -10,6 +10,7 @@ checker (run read-only over the real repo) would otherwise read as a marker.
 from __future__ import annotations
 
 import importlib.util
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -743,7 +744,9 @@ def test_validate_is_skipped_and_said_when_the_cli_is_absent(repo, capsys, monke
 
 
 def test_validate_failure_is_a_problem(repo, capsys, monkeypatch):
-    monkeypatch.setattr(csp.shutil, "which", lambda name: sys.executable)
+    # Only openspec's lookup is faked: git resolves through `shutil.which` too (in `_proc.run`).
+    real_which = shutil.which
+    monkeypatch.setattr(csp.shutil, "which", lambda name: sys.executable if name == "openspec" else real_which(name))
     monkeypatch.setattr(
         csp.subprocess, "run",
         lambda cmd, **kw: subprocess.CompletedProcess(cmd, 1, stdout="bad spec\n", stderr="") if cmd[0] == sys.executable else _REAL_RUN(cmd, **kw),
