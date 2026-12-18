@@ -9,8 +9,11 @@ six skills, and each touches a protected area (honesty claims; anything shipped 
   both the pre-implementation checklist and the code-review Revise apply them. Why: a rule two
   skills read as authority belongs in `_shared/` (its README's rule).
 - **The checklist's INT-CAP wording wins** (owner decision): a finding closes on quoted evidence the
-  defect is gone. Revise's extra named excuse ("the change needs to ship") is covered by "never on
-  anything but that evidence" and is not carried as a separate clause.
+  defect is gone. Revise's wording carried three things the checklist's lacked: the excuse "the
+  change needs to ship", the re-read of the corrected hunk, and "that's already handled" / "the
+  delegate fixed it" needing that read. All three are kept, so no meaning is lost: the excuse joins
+  INT-CAP's list, and the re-read becomes the shared file's code-review clause. INT-CAP also gains
+  its reason ("because a finding closed without that evidence reads as reviewed and fixed").
 - **INT-SYC keeps its check-range marker** in its new home, so the check-label sweep still pins it.
 - **The protected list copies use the master's item phrases verbatim**: the default list
   `money, personal data, accessibility, the user's own files, and anything shipped to other repos`

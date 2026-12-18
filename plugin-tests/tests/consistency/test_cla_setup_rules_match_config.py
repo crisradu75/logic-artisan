@@ -631,6 +631,12 @@ def test_every_inline_protected_clause_matches_blocking_findings_exactly():
         assert master_floor in flat.lower(), f"{site}: the floor is not worded as blocking-findings.md words it"
     facts = " ".join(_skills_ref("cla-setup", "references", "facts-file.md").split())
     assert f"(any of {master_default}; or `none`)" in facts, "cla-setup's Stakes options are not worded as the master"
+    # The two prose copies aligned by hand: the shipped README's glossary and the developer guide's.
+    readme = " ".join((_SKILL.parents[2] / "README.md").read_text(encoding="utf-8").split())
+    assert f"(by default {master_default})" in readme, "the plugin README's protected-area example drifted"
+    guide = " ".join((_REPO / "DEVELOPER-GUIDE.md").read_text(encoding="utf-8").split())
+    assert f"By default: {master_default}." in guide, "DEVELOPER-GUIDE's default list drifted"
+    assert f"{master_floor[0].upper()}{master_floor[1:]} are always protected." in guide, "DEVELOPER-GUIDE's floor drifted"
 
 
 # requirement: cla-setup / Stakes and change budget on setup

@@ -27,6 +27,8 @@ _RULE_NAME = re.compile(r"\bINT-(?:CAP|SYC)\b")
 _DEFINING_PHRASES = (
     "A finding closes on quoted evidence the defect is gone",
     "is a hypothesis to verify against source",
+    # Revise's old body, which could come back without its label.
+    "re-read of the corrected hunk",
 )
 
 
@@ -47,10 +49,16 @@ def _shipped() -> dict[str, str]:
 def test_the_home_defines_both_rules_in_the_checklists_wording() -> None:
     flat = " ".join(_HOME.read_text(encoding="utf-8").split())
     assert "**INT-CAP (no capitulation).** A finding closes on quoted evidence the defect is gone" in flat
-    assert ("never on an attempted edit, an edit at the line the finding named, a delegate's \"done\" or a "
-            "spent round budget; one that cannot be shown resolved stays open.") in flat
+    assert ("never on an attempted edit, an edit at the line the finding named, a delegate's \"done\", a "
+            "spent round budget") in flat
+    assert "reads as reviewed and fixed; one that cannot be shown resolved stays open." in flat
+    # Revise's copy named the need to ship as an excuse; the merged rule keeps it, with its reason.
+    assert "a spent round budget or the change needing to ship, because a finding closed without that evidence reads as reviewed and fixed" in flat
     assert "**INT-SYC (no sycophancy).**" in flat
     assert "so a READY verdict rests on your own grounded verifications, never on the change's self-description." in flat
+    # Revise's re-read of the corrected hunk, and "that's already handled" needing it, survive the merge.
+    assert ("a finding is recorded Applied only when a re-read of the corrected hunk shows the defect gone, "
+            "and \"that's already handled\" or \"the delegate fixed it\" needs the same read") in flat
 
 
 def test_no_shipped_file_but_the_home_defines_int_cap_or_int_syc() -> None:
@@ -83,6 +91,8 @@ def test_the_shared_readme_lists_the_home() -> None:
     "- **INT-SYC (no sycophancy).** Claims are hypotheses.",
     "What the author asserts is a hypothesis to verify against source with checks 1 and 0a–0l.",
     "A finding closes on quoted evidence the defect is\ngone, never on an edit.",
+    "**Done needs defect-gone evidence.** A Critical/Important is **Applied** only when a re-read of the "
+    "corrected hunk shows the defect gone.",
 ])
 def test_the_detector_catches_a_definition(text: str) -> None:
     assert definitions(text), text

@@ -250,7 +250,8 @@ benchmark run: step 6 of `plugin-tests/benchmarks/mnemo/README.md` gives the com
 - honesty | a0388428 2026-10-15 (#368); the format fix must not drop a requirement | Reformatting a spec before retiring it keeps the requirement and scenario counts unchanged
 
 ## skills/_shared/references/review-integrity.md
-- honesty | text since 9cd5f32f 2026-10-08 (slim spec-to-pr), INT-CAP; the checklist's and Revise's two wordings merged into the checklist's, moved here 2026-12-18 (rule-duplicates) | A finding closes only on quoted evidence the defect is gone, never on an attempted edit, a delegate's done or a spent budget
+- honesty | text since 9cd5f32f 2026-10-08 (slim spec-to-pr), INT-CAP; the checklist's and Revise's two wordings merged into the checklist's, moved here 2026-12-18 (rule-duplicates) | A finding closes only on quoted evidence the defect is gone, never on an attempted edit, a delegate's done, a spent budget or a need to ship
+- honesty | text since 9cd5f32f 2026-10-08 (slim spec-to-pr), Revise's INT-CAP wording; moved here 2026-12-18 (rule-duplicates) | In a code-review fix round a finding is Applied only when a re-read of the corrected hunk shows the defect gone, never because an edit was made
 - honesty | pre-extract (ee4034ad), INT-SYC no-sycophancy check; moved here from the checklist 2026-12-18 (rule-duplicates) | An artifact's claims are hypotheses to verify, never facts to accept
 - honesty | text since ee4034ad 2026-07-23 (extraction); moved here from the checklist 2026-12-18 (rule-duplicates) | A READY verdict rests on the reviewer's own grounded verifications
 

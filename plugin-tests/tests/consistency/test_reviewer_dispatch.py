@@ -199,7 +199,9 @@ def test_lite_pr_states_the_reviewer_sets_and_models_as_model_routing_does() -> 
     once named three roles per set where the source named five. It must match the source word for word."""
     ordinary, protected, models = _routing_sets_and_models()
     assert ordinary.count("`cla:") == 5 and protected.count("`pr-review-toolkit:") == 5
-    assert models.startswith("`code-reviewer` runs on `sonnet` at low risk") and models.endswith(".")
+    # The literal pin: without it, model-routing.md and lite-pr could drift together unnoticed.
+    assert models == ("`code-reviewer` runs on `sonnet` at low risk and `opus` at high, "
+                      "`silent-failure-hunter` on `opus`, `comment-analyzer` on `sonnet`.")
     lite = _flat(_SITES["lite-pr Review"].read_text(encoding="utf-8"))
     assert f"It does not: dispatch from {ordinary} (" in lite, "lite-pr's read-only set differs from model-routing.md"
     assert f"It does, or you are unsure: dispatch from {protected} (" in lite, (
