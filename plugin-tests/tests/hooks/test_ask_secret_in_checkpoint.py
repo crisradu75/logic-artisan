@@ -547,7 +547,10 @@ def test_a_crash_inside_the_scan_makes_the_dispatcher_ask(repo, monkeypatch, cap
             return lib.run_hook(hook, stdin_text)
         return lib.HookResult(0, "", "")
 
-    monkeypatch.setattr(dispatcher, "run_hook_file", run)
+    monkeypatch.setitem(
+        dispatcher.run_dispatch.__globals__, "run_loaded_hook_each",
+        lambda loaded, texts: (run(loaded.filename, text) for text in texts),
+    )
     monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps(
         _payload(_checkpoint(repo), "clean text\n"))))
     assert dispatcher.main() == 0

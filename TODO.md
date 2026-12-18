@@ -41,3 +41,18 @@ Leftover review suggestions. The inbox is emptied by regular sweep PRs.
 - [Suggestion][ pre-existing] plugin-tests/tests/consistency/test_reviewer_dispatch.py:182: Revise's model pin checks fragments; "`opus`" anywhere satisfies the high-risk half. Pin the sentence as lite-pr's is.
 - [Suggestion][ pre-existing] .claude/plugins/cla/README.md:14: the glossary example gives the default list but not the always-protected floor.
 - [Suggestion][ suspected] docs/rule-ledger.md review-integrity.md entries: the origin SHAs (9cd5f32f, ee4034ad) were carried from the old entries, not re-verified.
+
+## Deferred from PR #626 (one-dispatcher) — 2026-12-18
+
+**Deferred-Known-Issue** (out of scope: fixing it changes a decision, which this PR promised not to):
+- [Important][ pre-existing] .claude/plugins/cla/hooks/_dispatch_lib.py `run_dispatch`: the unread-wrapper-parts ask does not raise the returned `GUARD_NOT_RUN`, so on Copilot an unread wrapper body stays an ask while a misdeclared guard's skipped parts deny. Raise the flag for it, or name it beside the oversize ask as a deliberate exception in `copilot-pretooluse.py`.
+
+**Suggestions** (low-priority PR-review residue, plus every finding the Stakes filter judged non-blocking):
+- [Suggestion] _dispatch_lib.py `run_dispatch`: a misdeclared guard asks and raises the flag even with no wrapper parts (every Edit/Write call, an unwrapped Bash command), where nothing went unchecked and "ran on the command only, not on each wrapped part" misleads; gate the ask and flag on `part_inputs`, keep the context notice. Fails safe; the wiring tests stop a misdeclaration shipping. (round 2, both reviewers)
+- [Suggestion] _dispatch_lib.py: the dispatcher's own asks (misdeclared, errored-enforcing) are appended after the guards' asks, so `compose_output` truncates them first when the asks overflow; the decision survives, the explanation may not. Put them first.
+- [Suggestion] dispatch-bash-pretooluse.py / dispatch-edit-write-pretooluse.py / copilot-pretooluse.py `GUARD_NOT_RUN` comments and `run_dispatch`'s return docstring still say the flag means a guard failed to load or crashed; it also means a misdeclared guard.
+- [Suggestion][ pre-existing] _dispatch_lib.py `load_declared_hook` catches `Exception` only: a guard raising `SystemExit` at import escapes the loop and the dispatcher's own `except Exception`. The loop now loads skippable guards before the budget check, so it reaches guards the base skipped.
+- [Suggestion][ pre-existing] _dispatch_lib.py `extract_ask`: stdout that is not exactly one JSON object (two objects, trailing text) drops a guard's ask; no shipped guard does this.
+- [Suggestion] _dispatch_lib.py `run_hook_file` has no shipped caller left; only `test_dispatch_lib.py` uses it. Remove it or say it is kept for tests.
+- [Suggestion] plugin-tests/tests/hooks: untested: `declaration_from_source` last-wins and a later non-literal assignment unsetting a name; `extract_context` on a non-dict payload or `hookSpecificOutput`; the dispatcher's own firing-log entries; an enforcing guard crashing on a part under a spent budget; `HOOK_READS_COMMAND_ONLY` run counts for `ask-destructive-git` and the lossy-merge guard.
+- [Suggestion] plugin-tests/tests/hooks/test_hooks_wiring.py: `test_dispatcher_caps_its_output` reads `run_dispatch`'s source text; the behavioural cap tests in `test_dispatch.py` now cover it, so the source pin could go.

@@ -243,6 +243,21 @@ Exit codes:
 
 from __future__ import annotations
 
+# What the dispatcher needs to know about this guard (`_dispatch_lib.read_declaration`).
+HOOK_CLASS = "ask"
+# 2 x run_git(3s), as ONE deadline every git call of this hook shares
+# (`_PROBE_BUDGET_SECONDS` in `_destructive_git_probes.py`, pinned equal by a
+# test): each call gets `min(3s, time left)` and none starts once it is gone,
+# so this holds however many call sites run. Up to four fail-closed probes
+# (a `git status --porcelain` for checkout/restore/switch, one for `git
+# clean`, a memoised pathless fallback, a `rev-parse --absolute-git-dir` for a
+# saving `git stash`), then the fail-open history checks, spending what is left.
+HOOK_WORST_CASE_SECONDS = 6.0
+# It reads the wrapper bodies itself (`_scan`, the same cached expansion),
+# joined so its checks see every part at once, and asks for what it could not
+# read; running it once per part would multiply its git calls.
+HOOK_READS_COMMAND_ONLY = True
+
 import functools
 import json
 import os

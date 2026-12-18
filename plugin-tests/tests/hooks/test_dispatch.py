@@ -8,7 +8,9 @@ the consolidation preserves each sibling hook's original semantics.
 from __future__ import annotations
 
 import contextlib
+import functools
 import importlib.util
+import inspect
 import io
 import json
 import shlex
@@ -115,7 +117,7 @@ def test_bash_dispatch_allows_clean_command(tmp_path):
 def test_bash_dispatch_isolates_a_broken_sibling_hook(tmp_path, make_dir_alias):
     # A hook that fails to LOAD (position 1) must not prevent a LATER hook
     # (position 2) from still evaluating and blocking — the whole point of
-    # run_hook_file's load-failure isolation.
+    # `load_declared_hook`'s load-failure isolation.
     hooks_dir = _hooks_copy(tmp_path)
     (hooks_dir / "block-cd-in-bash.py").write_text("this is ) not ( valid python !!!", encoding="utf-8")
 
@@ -131,6 +133,7 @@ def test_bash_dispatch_isolates_a_broken_sibling_hook(tmp_path, make_dir_alias):
     assert "failed to load" in r.stderr
 
 
+# requirement: guard-hooks / A warning guard that could not run is reported
 def test_bash_dispatch_reports_a_crashed_hook_as_context(tmp_path):
     """A crashed hook must reach Claude — and exit 1 is the wrong way to do it.
 
@@ -140,7 +143,7 @@ def test_bash_dispatch_reports_a_crashed_hook_as_context(tmp_path):
     """
     hooks_dir = _hooks_copy(tmp_path)
     (hooks_dir / "warn-stacked-pr-merge.py").write_text(
-        "def main():\n    raise RuntimeError('boom')\n", encoding="utf-8"
+        _WARN_DECLARATION + "def main():\n    raise RuntimeError('boom')\n", encoding="utf-8"
     )
 
     r = subprocess.run(
@@ -163,6 +166,7 @@ def _run_copy(hooks_dir: Path, name: str, payload: dict, cwd: Path) -> subproces
     )
 
 
+# requirement: guard-hooks / A guard that could not run asks first
 @pytest.mark.parametrize("name", ["dispatch-bash-pretooluse.py", "dispatch-edit-write-pretooluse.py"])
 def test_a_dispatcher_whose_library_fails_to_load_asks_instead_of_allowing(tmp_path, name):
     """Every guard runs through `_dispatch_lib`. Left uncaught, its import failure exits 1, a
@@ -230,6 +234,7 @@ def test_edit_write_dispatch_blocks_path_escape(tmp_path):
     assert "block-worktree-path-escape.py" in r.stderr
 
 
+# requirement: guard-hooks / Every guard warning reaches the agent
 def test_edit_write_dispatch_warns_comment_date(tmp_path):
     target = tmp_path / "script.py"
     target.write_text("x = 1\n", encoding="utf-8")
@@ -324,7 +329,9 @@ def test_override_notice_reaches_claude_through_the_edit_write_dispatcher(tmp_pa
 
 def test_edit_write_dispatch_isolates_a_broken_sibling_hook(tmp_path):
     hooks_dir = _hooks_copy(tmp_path)
-    (hooks_dir / "warn-comment-dates.py").write_text("this is ) not ( valid python !!!", encoding="utf-8")
+    (hooks_dir / "warn-comment-dates.py").write_text(
+        _WARN_DECLARATION + "this is ) not ( valid python !!!", encoding="utf-8"
+    )
 
     target = tmp_path / "script.py"
     r = subprocess.run(
@@ -387,12 +394,61 @@ def _load_dispatcher(filename: str):
     return mod
 
 
+def _patch_loop(monkeypatch, mod, name: str, value) -> None:
+    """Patch a name the shared loop (`_dispatch_lib.run_dispatch`) looks up, in
+    the module object that dispatcher actually runs it from."""
+    monkeypatch.setitem(_loop_globals(mod), name, value)
+
+
+def _patch_deadline(monkeypatch, mod, make) -> None:
+    """Start the dispatcher's loop on `make()` instead of a fresh `Deadline`.
+    Passed in rather than patched into the library, because a guard (the
+    destructive-git probes) imports `Deadline` from it for its own budget."""
+    real = mod.run_dispatch
+
+    @functools.wraps(real)
+    def run_dispatch(*args, **kwargs):
+        return real(*args, deadline=make(), **kwargs)
+
+    monkeypatch.setattr(mod, "run_dispatch", run_dispatch)
+
+
+def _loop_globals(mod) -> dict:
+    """The library namespace the dispatcher's loop runs in."""
+    return inspect.unwrap(mod.run_dispatch).__globals__
+
+
+def _fake_runs(fake):
+    """A stand-in for `run_loaded_hook_each` from a `fake(filename, stdin_text)`."""
+    return lambda hook, texts: (fake(hook.filename, text) for text in texts)
+
+
+def _declared(mod, test) -> set[str]:
+    """The guards of a dispatcher whose own declaration passes `test`."""
+    load = _loop_globals(mod)["load_declared_hook"]
+    return {name for name in mod._HOOK_FILES if test(load(name).declaration)}
+
+
+def _advisory(mod) -> set[str]:
+    return _declared(mod, lambda d: d.hook_class == "warn")
+
+
+def _skippable(mod) -> set[str]:
+    return _declared(mod, lambda d: d.skippable)
+
+
+# What a broken advisory guard still declares, so a test of a crashed WARNING
+# guard is not turned into one of a guard with no declaration (which is enforcing).
+_WARN_DECLARATION = 'HOOK_CLASS = "warn"\nHOOK_WORST_CASE_SECONDS = 0.0\n'
+
+
 def _run_in_process(mod, payload: dict, monkeypatch) -> int:
-    monkeypatch.setattr(mod, "Deadline", lambda *a, **k: _ExpiredDeadline())
+    _patch_deadline(monkeypatch, mod, _ExpiredDeadline)
     monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps(payload)))
     return mod.main()
 
 
+# requirement: guard-hooks / A shortage of hook time drops only warnings
 def test_bash_dispatch_skips_advisory_hooks_when_the_budget_is_spent(monkeypatch, capsys, tmp_path):
     mod = _load_dispatcher("dispatch-bash-pretooluse.py")
     rc = _run_in_process(mod, {"tool_input": {"command": "ls"}, "cwd": str(tmp_path)}, monkeypatch)
@@ -404,13 +460,14 @@ def test_bash_dispatch_skips_advisory_hooks_when_the_budget_is_spent(monkeypatch
     # this mechanism working, not a defect, and putting it in context on every
     # busy call is noise on the hottest path in the session.
     assert "skipped" in captured.err
-    for advisory in mod._ADVISORY_HOOKS:
+    for advisory in _advisory(mod):
         assert advisory in captured.err, f"{advisory} was skipped without being named"
     assert captured.out.strip() == "", (
         "a routine advisory skip must not inject context into an ordinary call"
     )
 
 
+# requirement: guard-hooks / A shortage of hook time drops only warnings
 def test_bash_dispatch_still_blocks_after_the_budget_is_spent(monkeypatch, capsys, tmp_path):
     mod = _load_dispatcher("dispatch-bash-pretooluse.py")
     rc = _run_in_process(
@@ -420,10 +477,11 @@ def test_bash_dispatch_still_blocks_after_the_budget_is_spent(monkeypatch, capsy
     assert "block-cd-in-bash.py" in capsys.readouterr().err
 
 
+# requirement: guard-hooks / A shortage of hook time drops only warnings
 def test_edit_write_dispatch_still_blocks_after_the_budget_is_spent(monkeypatch, capsys, tmp_path):
     # Worth its own case: in this dispatcher the BLOCKING hook sits last in
     # _HOOK_FILES, so list order gives it none of the protection the Bash
-    # dispatcher happens to get. Only its absence from _ADVISORY_HOOKS saves it.
+    # dispatcher happens to get. Only its declared class saves it.
     mod = _load_dispatcher("dispatch-edit-write-pretooluse.py")
     primary, wt = _primary_and_worktree(tmp_path)
     monkeypatch.chdir(wt)
@@ -498,7 +556,7 @@ def test_an_ask_survives_an_unrelated_hook_crashing(tmp_path):
     """
     hooks = _hooks_copy(tmp_path)
     (hooks / "warn-stacked-pr-merge.py").write_text(
-        "this is not valid python(\n", encoding="utf-8"
+        _WARN_DECLARATION + "this is not valid python(\n", encoding="utf-8"
     )
     r = _run(
         hooks / "dispatch-bash-pretooluse.py",
@@ -514,6 +572,7 @@ def test_an_ask_survives_an_unrelated_hook_crashing(tmp_path):
     assert "crashed" in nested["additionalContext"]
 
 
+# requirement: guard-hooks / A shortage of hook time drops only warnings
 def test_an_ask_survives_a_spent_budget(monkeypatch, capsys, tmp_path):
     # The block case is covered above; an ask leaves no trace in the exit code,
     # so losing it to budget pressure would be invisible.
@@ -611,12 +670,12 @@ def test_an_errored_commit_message_hook_escalates_as_enforcing(monkeypatch):
 
 
 def test_a_spent_budget_skips_the_best_effort_hook_and_says_so(monkeypatch, capsys, tmp_path):
-    """The trade `_BEST_EFFORT_HOOKS` makes, pinned: under a spent budget the
+    """The trade `HOOK_BEST_EFFORT` makes, pinned: under a spent budget the
     broad-add and staged-debug-tag checks are skipped (as their own git
     timeouts would), named in the debug log, and no context is injected into
     the call."""
     mod = _load_dispatcher("dispatch-bash-pretooluse.py")
-    assert mod._BEST_EFFORT_HOOKS == {"ask-broad-git-add.py", "ask-staged-debug-tag.py"}
+    assert _declared(mod, lambda d: d.best_effort) == {"ask-broad-git-add.py", "ask-staged-debug-tag.py"}
     rc = _run_in_process(mod, {"tool_input": {"command": "ls"}, "cwd": str(tmp_path)}, monkeypatch)
     captured = capsys.readouterr()
     assert rc == 0
@@ -625,6 +684,7 @@ def test_a_spent_budget_skips_the_best_effort_hook_and_says_so(monkeypatch, caps
     assert captured.out.strip() == ""
 
 
+# requirement: guard-hooks / A guard that could not run asks first
 def test_an_errored_best_effort_hook_stays_a_warning(monkeypatch):
     """A best-effort hook that failed to load is reported like an advisory one:
     as context, not as the ENFORCING-guard ask, which would fire on every call."""
@@ -638,6 +698,7 @@ def test_an_errored_best_effort_hook_stays_a_warning(monkeypatch):
     assert "additionalContext" in nested
 
 
+# requirement: guard-hooks / Every guard warning reaches the agent
 def test_advisory_warnings_travel_on_the_channel_claude_actually_reads(tmp_path):
     """The defect this closes: the whole Bash warn tier reached nobody.
 
@@ -681,7 +742,7 @@ def test_edit_write_dispatch_also_keeps_skips_out_of_context(monkeypatch, capsys
     captured = capsys.readouterr()
     assert rc == 0
     assert "skipped" in captured.err, "the skip must still be diagnosable"
-    for advisory in mod._ADVISORY_HOOKS:
+    for advisory in _advisory(mod):
         assert advisory in captured.err
     if captured.out.strip():
         assert "skipped" not in json.loads(captured.out)["hookSpecificOutput"].get(
@@ -712,14 +773,7 @@ def _dispatch_with_errored(monkeypatch, dispatcher, target, payload):
     def one(filename, stdin_text, argv=None):
         return lib.HookResult(0, "", "", filename == target)
 
-    if hasattr(dispatcher, "run_hook_file_each"):
-        # The Bash dispatcher runs each hook through the load-once runner.
-        monkeypatch.setattr(
-            dispatcher, "run_hook_file_each",
-            lambda filename, texts: (one(filename, t) for t in texts),
-        )
-    else:
-        monkeypatch.setattr(dispatcher, "run_hook_file", one)
+    _patch_loop(monkeypatch, dispatcher, "run_loaded_hook_each", _fake_runs(one))
     monkeypatch.setattr("sys.stdin", io.StringIO(json.dumps(payload)))
     buf = io.StringIO()
     with contextlib.redirect_stdout(buf):
@@ -728,6 +782,7 @@ def _dispatch_with_errored(monkeypatch, dispatcher, target, payload):
     return rc, (json.loads(out)["hookSpecificOutput"] if out else {})
 
 
+# requirement: guard-hooks / A guard that could not run asks first
 def test_an_errored_enforcing_hook_escalates_to_ask(monkeypatch):
     """`ask` is the one channel that reaches the user and cannot be ignored,
     and it costs nothing when the call was legitimate."""
@@ -742,6 +797,7 @@ def test_an_errored_enforcing_hook_escalates_to_ask(monkeypatch):
     assert "block-unsafe-recursive-delete.py" in nested.get("permissionDecisionReason", "")
 
 
+# requirement: guard-hooks / A warning guard that could not run is reported
 def test_an_errored_advisory_hook_stays_a_warning(monkeypatch):
     """Losing a warning is the acceptable half of the trade this dispatcher
     already makes for budget. Escalating those too would train the user to
@@ -767,6 +823,7 @@ def test_no_errored_hook_produces_no_prompt(monkeypatch):
     assert nested.get("permissionDecision") is None
 
 
+# requirement: guard-hooks / A guard that could not run asks first
 def test_the_edit_write_dispatcher_also_escalates_without_crashing(monkeypatch):
     """CRITICAL regression. The escalation was applied to BOTH dispatchers, but
     the edit/write one has no `asks` variable — it died with
@@ -818,7 +875,7 @@ def test_edit_write_dispatch_still_asks_about_a_plugin_copy_after_the_budget_is_
     """The cache guard is enforcing, not best-effort: a spent budget skips only
     the date warning, and the ask still leaves the dispatcher."""
     mod = _load_dispatcher("dispatch-edit-write-pretooluse.py")
-    assert "ask-plugin-cache-edit.py" not in mod._ADVISORY_HOOKS
+    assert "ask-plugin-cache-edit.py" not in _advisory(mod)
     version = _fake_plugins_home(tmp_path, monkeypatch)
     rc = _run_in_process(
         mod,
@@ -850,7 +907,7 @@ def test_edit_write_dispatch_block_outranks_the_plugin_copy_ask(monkeypatch, cap
             return lib.HookResult(2, "", "planted block")
         return lib.HookResult(0, "", "")
 
-    monkeypatch.setattr(mod, "run_hook_file", fake)
+    _patch_loop(monkeypatch, mod, "run_loaded_hook_each", _fake_runs(fake))
     monkeypatch.setattr(sys, "stdin", io.StringIO("{}"))
     assert mod.main() == 2
     captured = capsys.readouterr()
@@ -872,7 +929,7 @@ def test_edit_write_dispatch_joins_a_hook_ask_with_the_enforcing_escalation(monk
             return lib.HookResult(0, ask, "")
         return lib.HookResult(0, "", "", filename == "block-worktree-path-escape.py")
 
-    monkeypatch.setattr(mod, "run_hook_file", fake)
+    _patch_loop(monkeypatch, mod, "run_loaded_hook_each", _fake_runs(fake))
     monkeypatch.setattr(sys, "stdin", io.StringIO("{}"))
     buf = io.StringIO()
     with contextlib.redirect_stdout(buf):
@@ -906,7 +963,7 @@ def test_edit_write_dispatch_still_asks_about_a_checkpoint_secret_after_the_budg
     """The secret guard is enforcing, not best-effort: a spent budget skips only
     the date warning, and the ask still leaves the dispatcher."""
     mod = _load_dispatcher("dispatch-edit-write-pretooluse.py")
-    assert "ask-secret-in-checkpoint.py" not in mod._ADVISORY_HOOKS
+    assert "ask-secret-in-checkpoint.py" not in _advisory(mod)
     target = tmp_path / "cla.io" / "checkpoints" / "x.md"
     rc = _run_in_process(
         mod,
@@ -936,12 +993,12 @@ def test_an_errored_checkpoint_secret_hook_escalates_as_enforcing(monkeypatch):
 def test_the_edit_write_dispatcher_ignores_a_non_ask_decision(monkeypatch):
     """Only `ask` is re-emitted; an `allow` or a malformed payload from a hook is not a prompt."""
     mod = _load_dispatcher("dispatch-edit-write-pretooluse.py")
-    assert mod._extract_ask("") is None
-    assert mod._extract_ask("not json") is None
-    assert mod._extract_ask("[]") is None
-    assert mod._extract_ask('{"hookSpecificOutput": []}') is None
-    assert mod._extract_ask(json.dumps({"hookSpecificOutput": {"permissionDecision": "allow"}})) is None
-    assert mod._extract_ask(json.dumps({"hookSpecificOutput": {"permissionDecision": "ask"}})) == (
+    assert _loop_globals(mod)["extract_ask"]("") is None
+    assert _loop_globals(mod)["extract_ask"]("not json") is None
+    assert _loop_globals(mod)["extract_ask"]("[]") is None
+    assert _loop_globals(mod)["extract_ask"]('{"hookSpecificOutput": []}') is None
+    assert _loop_globals(mod)["extract_ask"](json.dumps({"hookSpecificOutput": {"permissionDecision": "allow"}})) is None
+    assert _loop_globals(mod)["extract_ask"](json.dumps({"hookSpecificOutput": {"permissionDecision": "ask"}})) == (
         "A guard requested confirmation."
     )
 
@@ -1607,15 +1664,15 @@ def test_a_skippable_hook_stops_reading_parts_when_the_budget_runs_out(monkeypat
     class SpentAfterOneSkippableRun:
         """Room until a skippable hook has run once, and none after."""
         def has_room(self, cost):
-            return not any(runs.get(h) for h in mod._SKIPPABLE_HOOKS)
+            return not any(runs.get(h) for h in _skippable(mod))
 
     def each(filename, texts):
         for _text in texts:
             runs[filename] = runs.get(filename, 0) + 1
             yield lib.HookResult(0, "", "")
 
-    monkeypatch.setattr(mod, "run_hook_file_each", each)
-    monkeypatch.setattr(mod, "Deadline", SpentAfterOneSkippableRun)
+    _patch_loop(monkeypatch, mod, "run_loaded_hook_each", lambda hook, texts: each(hook.filename, texts))
+    _patch_deadline(monkeypatch, mod, SpentAfterOneSkippableRun)
     err = io.StringIO()
     monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps(
         {"tool_input": {"command": "bash -c 'echo a' && sh -c 'echo b'"}}
@@ -1648,7 +1705,7 @@ def test_an_enforcing_hook_failing_on_every_part_is_named_once(monkeypatch):
         for _text in texts:
             yield lib.HookResult(0, "", "", filename == "guard-bash-text.py")
 
-    monkeypatch.setattr(mod, "run_hook_file_each", each)
+    _patch_loop(monkeypatch, mod, "run_loaded_hook_each", lambda hook, texts: each(hook.filename, texts))
     rc, nested = _dispatch_inprocess(mod, monkeypatch, "bash -c 'echo a' && sh -c 'echo b'")
     assert rc == 0
     assert nested["permissionDecisionReason"].count("guard-bash-text.py") == 1
@@ -1663,15 +1720,15 @@ def test_a_skippable_hook_that_read_every_part_is_not_named_skipped(monkeypatch)
 
     class SpentAfterOneSkippableRun:
         def has_room(self, cost):
-            return not any(runs.get(h) for h in mod._SKIPPABLE_HOOKS)
+            return not any(runs.get(h) for h in _skippable(mod))
 
     def each(filename, texts):
         for _text in texts:
             runs[filename] = runs.get(filename, 0) + 1
             yield lib.HookResult(0, "", "")
 
-    monkeypatch.setattr(mod, "run_hook_file_each", each)
-    monkeypatch.setattr(mod, "Deadline", SpentAfterOneSkippableRun)
+    _patch_loop(monkeypatch, mod, "run_loaded_hook_each", lambda hook, texts: each(hook.filename, texts))
+    _patch_deadline(monkeypatch, mod, SpentAfterOneSkippableRun)
     err = io.StringIO()
     monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps({"tool_input": {"command": "ls"}})))
     with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(err):
@@ -1767,3 +1824,312 @@ def test_the_parts_stop_at_the_work_cap(monkeypatch):
         assert shell.guard_parts("bash -c 'echo a'") == ((), False)
     finally:
         shell.guard_parts.cache_clear()
+
+
+# --------------------------------------------------------------------------- #
+# One loop for both dispatchers (`_dispatch_lib.run_dispatch`), and what each
+# guard declares about itself
+# --------------------------------------------------------------------------- #
+
+
+def _drop_declarations(path: Path) -> None:
+    text = path.read_text(encoding="utf-8")
+    kept = [line for line in text.splitlines(keepends=True) if not line.startswith("HOOK_")]
+    assert len(kept) < len(text.splitlines()), f"{path.name} declared nothing to drop"
+    path.write_text("".join(kept), encoding="utf-8")
+
+
+def test_an_undeclared_guard_runs_as_enforcing_and_says_so(tmp_path):
+    """A guard with no declaration is never skipped and never multiplied across
+    wrapper parts, and the agent is told which guard is undeclared."""
+    hooks_dir = _hooks_copy(tmp_path)
+    _drop_declarations(hooks_dir / "warn-heredoc-escape-mangling.py")
+    r = _run_copy(hooks_dir, "dispatch-bash-pretooluse.py",
+                  {"tool_input": {"command": "ls"}, "cwd": str(tmp_path)}, tmp_path)
+    assert r.returncode == 0
+    context = json.loads(r.stdout)["hookSpecificOutput"]["additionalContext"]
+    assert "warn-heredoc-escape-mangling.py does not declare itself correctly" in context
+    assert "HOOK_CLASS is missing" in context
+    reason = json.loads(r.stdout)["hookSpecificOutput"]["permissionDecisionReason"]
+    assert "warn-heredoc-escape-mangling.py" in reason and "not on each wrapped part" in reason
+
+
+def test_an_undeclared_guard_that_fails_to_load_asks(tmp_path):
+    """Nothing to read its class from, so it is enforcing, and its failure asks."""
+    hooks_dir = _hooks_copy(tmp_path)
+    (hooks_dir / "warn-heredoc-escape-mangling.py").write_text("this is ) not ( valid\n", encoding="utf-8")
+    r = _run_copy(hooks_dir, "dispatch-bash-pretooluse.py",
+                  {"tool_input": {"command": "ls"}, "cwd": str(tmp_path)}, tmp_path)
+    assert r.returncode == 0
+    nested = json.loads(r.stdout)["hookSpecificOutput"]
+    assert nested["permissionDecision"] == "ask"
+    assert "warn-heredoc-escape-mangling.py" in nested["permissionDecisionReason"]
+
+
+# requirement: guard-hooks / A guard that could not run asks first
+@pytest.mark.parametrize(
+    "dispatcher, guard, payload",
+    [
+        ("dispatch-bash-pretooluse.py", "block-unsafe-recursive-delete.py", {"tool_input": {"command": "ls"}}),
+        ("dispatch-edit-write-pretooluse.py", "block-worktree-path-escape.py",
+         {"tool_input": {"file_path": "notes.md", "content": "x\n"}}),
+    ],
+)
+def test_a_blocking_guard_that_fails_to_load_asks_naming_it(tmp_path, dispatcher, guard, payload):
+    """End to end, from a real broken file: its declarations stay readable, so it
+    is classed as the enforcing guard it is."""
+    hooks_dir = _hooks_copy(tmp_path)
+    source = (hooks_dir / guard).read_text(encoding="utf-8")
+    (hooks_dir / guard).write_text(source + "\nthis is ) not ( valid python\n", encoding="utf-8")
+    r = _run_copy(hooks_dir, dispatcher, {**payload, "cwd": str(tmp_path)}, tmp_path)
+    assert r.returncode == 0
+    nested = json.loads(r.stdout)["hookSpecificOutput"]
+    assert nested["permissionDecision"] == "ask"
+    assert "ENFORCING guard could not run" in nested["permissionDecisionReason"]
+    assert guard in nested["permissionDecisionReason"]
+
+
+# requirement: guard-hooks / A guard that could not run asks first
+def test_a_best_effort_guard_that_fails_to_load_does_not_ask(tmp_path):
+    hooks_dir = _hooks_copy(tmp_path)
+    source = (hooks_dir / "ask-broad-git-add.py").read_text(encoding="utf-8")
+    (hooks_dir / "ask-broad-git-add.py").write_text(source + "\nthis is ) not ( valid\n", encoding="utf-8")
+    r = _run_copy(hooks_dir, "dispatch-bash-pretooluse.py",
+                  {"tool_input": {"command": "ls"}, "cwd": str(tmp_path)}, tmp_path)
+    assert r.returncode == 0
+    nested = json.loads(r.stdout)["hookSpecificOutput"]
+    assert "permissionDecision" not in nested
+    assert "failed to load ask-broad-git-add.py" in nested["additionalContext"]
+
+
+# requirement: guard-hooks / A warning guard that could not run is reported
+def test_a_warning_guard_that_fails_to_load_is_reported_on_a_file_edit(tmp_path):
+    hooks_dir = _hooks_copy(tmp_path)
+    source = (hooks_dir / "warn-comment-dates.py").read_text(encoding="utf-8")
+    (hooks_dir / "warn-comment-dates.py").write_text(source + "\nthis is ) not ( valid\n", encoding="utf-8")
+    r = _run_copy(hooks_dir, "dispatch-edit-write-pretooluse.py",
+                  {"tool_input": {"file_path": "notes.md", "content": "x\n"}, "cwd": str(tmp_path)}, tmp_path)
+    assert r.returncode == 0
+    nested = json.loads(r.stdout)["hookSpecificOutput"]
+    assert "permissionDecision" not in nested
+    assert "failed to load warn-comment-dates.py" in nested["additionalContext"]
+
+
+def _context_json(text: str) -> str:
+    return json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "additionalContext": text}})
+
+
+# requirement: guard-hooks / Every guard warning reaches the agent
+def test_a_bash_guards_stdout_warning_reaches_the_agent(monkeypatch):
+    """The Bash dispatcher used to read only a guard's stderr and its ask; a
+    warning a guard printed as `additionalContext` was dropped there."""
+    import _dispatch_lib as lib
+
+    mod = _load_dispatcher("dispatch-bash-pretooluse.py")
+
+    def fake(filename, stdin_text):
+        if filename == "warn-stacked-pr-merge.py":
+            return lib.HookResult(0, _context_json("planted stdout warning"), "")
+        return lib.HookResult(0, "", "")
+
+    _patch_loop(monkeypatch, mod, "run_loaded_hook_each", _fake_runs(fake))
+    rc, nested = _dispatch_inprocess(mod, monkeypatch, "ls")
+    assert rc == 0
+    assert "planted stdout warning" in nested["additionalContext"]
+
+
+def _edit_block_after(monkeypatch, mod, fake, deadline=None) -> tuple[int, str]:
+    _patch_loop(monkeypatch, mod, "run_loaded_hook_each", _fake_runs(fake))
+    if deadline is not None:
+        _patch_deadline(monkeypatch, mod, deadline)
+    monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps({"tool_input": {"file_path": "x.md"}})))
+    err = io.StringIO()
+    with contextlib.redirect_stdout(io.StringIO()) as out, contextlib.redirect_stderr(err):
+        rc = mod.main()
+    assert out.getvalue() == "", "a blocked call prints no JSON"
+    return rc, err.getvalue()
+
+
+# requirement: guard-hooks / A block carries the earlier warnings and skips
+@pytest.mark.parametrize("dispatcher", ["dispatch-bash-pretooluse.py", "dispatch-edit-write-pretooluse.py"])
+def test_a_block_carries_the_earlier_warnings(monkeypatch, dispatcher):
+    """An earlier guard's warning, from either channel, rides ahead of the
+    block's reason; the reason itself is kept whole."""
+    import _dispatch_lib as lib
+
+    mod = _load_dispatcher(dispatcher)
+    first, last = mod._HOOK_FILES[0], mod._HOOK_FILES[-1]
+
+    def fake(filename, stdin_text):
+        if filename == first:
+            return lib.HookResult(0, _context_json("planted context"), "planted warning\n")
+        if filename == last:
+            return lib.HookResult(2, "", "planted block\n")
+        return lib.HookResult(0, "", "")
+
+    rc, err = _edit_block_after(monkeypatch, mod, fake)
+    assert rc == 2
+    assert err.index("planted warning") < err.index("planted context") < err.index("planted block")
+    assert "[non-blocking warning from an earlier hook this same call]\nplanted context" in err
+
+
+# requirement: guard-hooks / A block carries the earlier warnings and skips
+def test_a_block_names_the_guard_skipped_for_time(monkeypatch):
+    """On Edit/Write the blocking guard runs last, after the date warning the
+    budget may have skipped; the block's message says it was skipped."""
+    import _dispatch_lib as lib
+
+    mod = _load_dispatcher("dispatch-edit-write-pretooluse.py")
+
+    def fake(filename, stdin_text):
+        if filename == "block-worktree-path-escape.py":
+            return lib.HookResult(2, "", "planted block\n")
+        return lib.HookResult(0, "", "")
+
+    rc, err = _edit_block_after(monkeypatch, mod, fake, deadline=_ExpiredDeadline)
+    assert rc == 2
+    skip = err.index("so they were skipped: warn-comment-dates.py")
+    assert skip < err.index("planted block")
+    assert "advisory or best-effort" not in err, "no best-effort guard was skipped"
+
+
+def test_the_skip_notice_says_best_effort_only_when_one_was_skipped(monkeypatch, capsys):
+    mod = _load_dispatcher("dispatch-bash-pretooluse.py")
+    _patch_deadline(monkeypatch, mod, _ExpiredDeadline)
+    monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps({"tool_input": {"command": "ls"}})))
+    assert mod.main() == 0
+    err = capsys.readouterr().err
+    assert "these advisory or best-effort hooks, so they were skipped: ask-broad-git-add.py" in err
+    assert "only warnings and best-effort checks were lost" in err
+
+
+def test_main_sets_guard_not_run_from_the_loop(monkeypatch):
+    """The Copilot adapter reads the flag after `main()`; it follows the loop's
+    second return value and is reset on the next call."""
+    mod = _load_dispatcher("dispatch-edit-write-pretooluse.py")
+    monkeypatch.setattr(mod, "run_dispatch", lambda *a, **k: (0, True))
+    monkeypatch.setattr(sys, "stdin", io.StringIO("{}"))
+    assert mod.main() == 0 and mod.GUARD_NOT_RUN is True
+    monkeypatch.setattr(mod, "run_dispatch", lambda *a, **k: (2, False))
+    monkeypatch.setattr(sys, "stdin", io.StringIO("{}"))
+    assert mod.main() == 2 and mod.GUARD_NOT_RUN is False
+
+
+def _main_output(monkeypatch, mod, tool_input: dict) -> tuple[int, str, str]:
+    monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps({"tool_input": tool_input})))
+    out, err = io.StringIO(), io.StringIO()
+    with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+        rc = mod.main()
+    return rc, out.getvalue(), err.getvalue()
+
+
+def _ask_json(reason: str) -> str:
+    return json.dumps({"hookSpecificOutput": {
+        "hookEventName": "PreToolUse", "permissionDecision": "ask", "permissionDecisionReason": reason,
+    }})
+
+
+# requirement: guard-hooks / A guard that could not run asks first
+def test_a_misdeclared_blocking_guard_runs_once_asks_and_raises_the_flag(monkeypatch):
+    """A blocking guard that loads but declares itself wrongly runs on the
+    command only, so a wrapped body goes unchecked by it: the call asks, and the
+    Copilot adapter's flag goes up."""
+    import _dispatch_lib as lib
+
+    mod = _load_dispatcher("dispatch-bash-pretooluse.py")
+    guard = "block-unsafe-recursive-delete.py"
+    real_load = lib.load_declared_hook
+    runs: list[int] = []
+
+    def load(filename):
+        hook = real_load(filename)
+        if filename == guard:
+            return hook._replace(declaration=lib.UNDECLARED, problems=["HOOK_CLASS is missing"])
+        return hook
+
+    real_each = lib.run_loaded_hook_each
+
+    def each(hook, texts):
+        if hook.filename == guard:
+            runs.append(len(texts))
+        return real_each(hook, texts)
+
+    _patch_loop(monkeypatch, mod, "load_declared_hook", load)
+    _patch_loop(monkeypatch, mod, "run_loaded_hook_each", each)
+    _patch_deadline(monkeypatch, mod, _ExpiredDeadline)
+    rc, out, _ = _main_output(monkeypatch, mod, {"command": "bash -c 'ls'"})
+    assert rc == 0
+    assert runs == [1], "never skipped for time, and run on the command only"
+    nested = json.loads(out)["hookSpecificOutput"]
+    assert nested["permissionDecision"] == "ask"
+    assert guard in nested["permissionDecisionReason"]
+    assert "not on each wrapped part" in nested["permissionDecisionReason"]
+    assert mod.GUARD_NOT_RUN is True
+
+
+def test_an_ask_matching_the_guards_own_warning_still_asks(monkeypatch):
+    """Repeats are dropped per channel: an ask whose reason is also the guard's
+    stderr text is not taken for a repeat of that warning."""
+    import _dispatch_lib as lib
+
+    mod = _load_dispatcher("dispatch-edit-write-pretooluse.py")
+    first = mod._HOOK_FILES[0]
+
+    def fake(filename, stdin_text):
+        if filename == first:
+            return lib.HookResult(0, _ask_json("planted same text"), "planted same text\n")
+        return lib.HookResult(0, "", "")
+
+    _patch_loop(monkeypatch, mod, "run_loaded_hook_each", _fake_runs(fake))
+    rc, out, _ = _main_output(monkeypatch, mod, {"file_path": "x.md"})
+    assert rc == 0
+    nested = json.loads(out)["hookSpecificOutput"]
+    assert nested["permissionDecision"] == "ask"
+    assert "planted same text" in nested["permissionDecisionReason"]
+
+
+@pytest.mark.parametrize("dispatcher", ["dispatch-bash-pretooluse.py", "dispatch-edit-write-pretooluse.py"])
+def test_a_flooded_call_fits_the_cap_and_keeps_the_ask_whole(monkeypatch, dispatcher):
+    """Through the shared loop: the printed answer fits Claude Code's hook output
+    limit, the ask reason survives whole, and the warnings are what shrink."""
+    import _dispatch_lib as lib
+
+    mod = _load_dispatcher(dispatcher)
+    first, last = mod._HOOK_FILES[0], mod._HOOK_FILES[-1]
+
+    def fake(filename, stdin_text):
+        if filename == first:
+            return lib.HookResult(0, _context_json("c" * 30_000), "w" * 30_000 + "\n")
+        if filename == last:
+            return lib.HookResult(0, _ask_json("planted ask reason"), "")
+        return lib.HookResult(0, "", "")
+
+    _patch_loop(monkeypatch, mod, "run_loaded_hook_each", _fake_runs(fake))
+    rc, out, _ = _main_output(monkeypatch, mod, {"command": "ls", "file_path": "x.md"})
+    assert rc == 0
+    assert len(out.rstrip("\n")) <= lib.HOOK_OUTPUT_CHAR_LIMIT
+    nested = json.loads(out)["hookSpecificOutput"]
+    assert nested["permissionDecision"] == "ask"
+    assert "planted ask reason" in nested["permissionDecisionReason"]
+    assert 0 < len(nested["additionalContext"]) < 60_000
+
+
+@pytest.mark.parametrize("dispatcher", ["dispatch-bash-pretooluse.py", "dispatch-edit-write-pretooluse.py"])
+def test_a_flooded_block_fits_the_cap_and_keeps_its_reason(monkeypatch, dispatcher):
+    import _dispatch_lib as lib
+
+    mod = _load_dispatcher(dispatcher)
+    first, last = mod._HOOK_FILES[0], mod._HOOK_FILES[-1]
+
+    def fake(filename, stdin_text):
+        if filename == first:
+            return lib.HookResult(0, _context_json("c" * 30_000), "w" * 30_000 + "\n")
+        if filename == last:
+            return lib.HookResult(2, "", "planted block reason\n")
+        return lib.HookResult(0, "", "")
+
+    _patch_loop(monkeypatch, mod, "run_loaded_hook_each", _fake_runs(fake))
+    rc, out, err = _main_output(monkeypatch, mod, {"command": "ls", "file_path": "x.md"})
+    assert rc == 2 and out == ""
+    assert len(err) <= lib.HOOK_OUTPUT_CHAR_LIMIT
+    assert "planted block reason" in err

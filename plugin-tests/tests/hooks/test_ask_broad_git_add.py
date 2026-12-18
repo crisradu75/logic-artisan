@@ -392,7 +392,7 @@ def test_silent_when_git_times_out(repo, monkeypatch, capsys):
 
 def test_every_probe_shares_one_deadline(repo, monkeypatch, capsys):
     """However many broad adds a command chains, the probes together get
-    `STATUS_BUDGET_SECONDS`: `HOOK_WORST_CASE_SECONDS` states that one figure."""
+    `STATUS_BUDGET_SECONDS`: the hook's `HOOK_WORST_CASE_SECONDS` states that one figure."""
     timeouts: list[float] = []
     real_run = subprocess.run
 
@@ -405,6 +405,7 @@ def test_every_probe_shares_one_deadline(repo, monkeypatch, capsys):
     _run("git add -A && git -C sub add . && git add openspec", monkeypatch, capsys, repo)
     assert len(timeouts) == 3
     assert all(t <= hook.STATUS_BUDGET_SECONDS for t in timeouts)
+    assert hook.HOOK_WORST_CASE_SECONDS == hook.STATUS_BUDGET_SECONDS
     assert all(a > b for a, b in zip(timeouts, timeouts[1:])), (
         f"each probe gets only what is left of one deadline: {timeouts}"
     )

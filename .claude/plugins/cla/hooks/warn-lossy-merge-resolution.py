@@ -17,7 +17,7 @@ When it runs
 On a Bash command holding a `git commit` (not `--dry-run`) or a
 `git merge --continue`, found with `_shell_text.GitInvocation` in the command
 and in each shell-wrapper body (`_shell_read.guard_parts`: `bash -c "..."`,
-`eval`, ...). The dispatcher lists this hook in `_READS_COMMAND_ONLY` and the
+`eval`, ...). This hook declares `HOOK_READS_COMMAND_ONLY` and the
 hook reads the wrapper bodies itself, so its git calls happen once per
 command, for each distinct directory a commit runs in, not once per part.
 Silent unless a merge is in progress there: `MERGE_HEAD` resolves.
@@ -71,12 +71,23 @@ Best-effort and advisory: unparseable input, no git, not a repository,
 `--git-dir`/`--work-tree`/`GIT_DIR=` (the repository cannot be named), a git
 error or timeout, or any exception exits 0 silently, as every warn hook does.
 All git calls for one command share `GIT_BUDGET_SECONDS`
-(`_dispatch_lib.HOOK_WORST_CASE_SECONDS` records the same figure), and the
+(its `HOOK_WORST_CASE_SECONDS` declares the same figure), and the
 files and bytes read are capped. Exit 0 always; the warning goes to stderr,
 which the dispatcher turns into context.
 """
 
 from __future__ import annotations
+
+# What the dispatcher needs to know about this guard (`_dispatch_lib.read_declaration`).
+HOOK_CLASS = "warn"
+# Per directory a commit or `git merge --continue` runs in (at most
+# `MAX_DIRECTORIES`): a `rev-parse`, a `merge-base`, two `diff --name-only` and
+# one `cat-file --batch`, ALL sharing one deadline (`GIT_BUDGET_SECONDS`, pinned
+# equal by a test), however many directories or commits.
+HOOK_WORST_CASE_SECONDS = 4.0
+# It reads the wrapper bodies itself (`guard_parts`, cached), so its git calls
+# run once per command on one deadline rather than once per part.
+HOOK_READS_COMMAND_ONLY = True
 
 import json
 import os

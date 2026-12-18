@@ -1,15 +1,14 @@
 #!/usr/bin/env python3
-"""Shared helpers for the PreToolUse dispatcher scripts: the in-process hook
-runner, the handler budget, and the output caps.
+"""The shared PreToolUse dispatch loop and its helpers: the in-process hook
+runner, the guard declarations, the handler budget, and the output caps.
 
-It runs several sibling hook scripts' `main()` in-process (one Python
-interpreter instead of one per hook) by importing each as a standalone module —
-the same technique the plugin's tests in `plugin-tests/tests/hooks/` use — and
-temporarily redirecting stdin/stdout/stderr around each call. The sibling hook
-files are never modified by this module; it only orchestrates them. It also
-holds the budget the dispatchers spend (`HANDLER_TIMEOUT_SECONDS`,
-`HOOK_WORST_CASE_SECONDS`, `Deadline`) and the bounded `run_git` the hooks with
-git calls share, since a git timeout is a budget figure.
+`run_dispatch()` is the one loop both dispatchers run. It loads each sibling
+guard's script as a standalone module (one Python interpreter instead of one per
+guard), reads what the guard declares about itself (`read_declaration`), and
+calls its `main()` with stdin/stdout/stderr redirected. The guard files are never
+modified by this module; it only orchestrates them. It also holds the budget the
+dispatchers spend (`HANDLER_TIMEOUT_SECONDS`, `Deadline`) and the bounded
+`run_git` the hooks with git calls share, since a git timeout is a budget figure.
 
 The shell-text helpers every git-matching guard imports (`strip_quoted_spans`,
 `GitInvocation`, `GIT_CMD`, `GIT_SEP`) live in `_shell_text.py`, which imports
@@ -21,24 +20,19 @@ and those hooks at once.
 A hook that crashes (fails to load, or raises out of `main()`) is still
 treated as fail-open — a guard must never wedge the workflow — but the
 dispatcher must not go silent about it and must not let one broken sibling
-take out the ones after it in the list. `run_hook_file()` isolates a load
-failure to just that one hook, and callers MUST track `HookResult.errored`
-across a run and surface it.
+take out the ones after it in the list. `load_declared_hook()` isolates a load
+failure to just that one hook, and `run_dispatch()` tracks `HookResult.errored`
+across a run and surfaces it.
 
-This docstring used to say callers should "exit non-zero-non-2" to fire Claude
-Code's `<hook> hook error` transcript notice. Neither dispatcher does that, and
-neither should: a non-zero exit makes Claude Code discard stdout, which
-DOWNGRADES a pending `ask` to an allow and surfaces only the first line of
-merged multi-hook stderr. The contract was stated one way and implemented
-another, and the implementation was right.
-
-What they do instead, and what a caller must match: exit 0, report an errored
-ADVISORY hook as `additionalContext`, and escalate an errored ENFORCING hook to
-`permissionDecision: "ask"`. That distinction is the load-bearing part — an
-enforcing guard that failed to load did not run its check, and from the outside
-that is indistinguishable from one that ran and allowed. stderr alone cannot
-carry it, because stderr from an exit-0 hook reaches the debug log only, where
-Claude never sees it.
+What it does with a failed guard: exit 0, report an errored ADVISORY guard as
+`additionalContext`, and escalate an errored ENFORCING guard to
+`permissionDecision: "ask"`. Never a non-zero exit, because Claude Code then
+discards stdout, which turns a pending `ask` into an allow, and shows only the
+first line of stderr. The enforcing/advisory split is the
+load-bearing part: an enforcing guard that failed to load did not run its check,
+and from the outside that is indistinguishable from one that ran and allowed.
+stderr alone cannot carry it, because stderr from an exit-0 hook reaches the
+debug log only, where Claude never sees it.
 """
 
 from __future__ import annotations
@@ -55,6 +49,7 @@ import time
 import traceback
 from pathlib import Path
 from types import ModuleType
+from typing import NamedTuple
 
 _HOOKS_DIR = Path(__file__).resolve().parent
 
@@ -66,14 +61,15 @@ _HOOKS_DIR = Path(__file__).resolve().parent
 # guard that ran and allowed the call.
 #
 # Two things keep the dispatchers inside that ceiling:
-#   1. `HOOK_WORST_CASE_SECONDS` below, which states what each hook can spend
-#      in subprocesses and is asserted in aggregate by the wiring test.
-#   2. `Deadline` below, which the dispatchers consult before starting each
-#      ADVISORY hook. When too little budget is left for THAT hook's worst
-#      case, it is skipped and SAID SO rather than being silently lost to a
-#      kill mid-run.
+#   1. The `HOOK_WORST_CASE_SECONDS` each guard declares (see "Guard
+#      declarations" below), what it can spend in subprocesses, asserted in
+#      aggregate by the wiring test.
+#   2. `Deadline` below, which `run_dispatch()` consults before starting each
+#      SKIPPABLE guard (a warning, or a best-effort ask). When too little budget
+#      is left for THAT guard's worst case, it is skipped and SAID SO rather
+#      than being silently lost to a kill mid-run.
 #
-# Only advisory hooks are ever skipped. An enforcing hook always runs, even
+# Only skippable guards are ever skipped. An enforcing hook always runs, even
 # past the budget — a late block still blocks, whereas a dropped block is a
 # silent failure. Losing a warning is the acceptable half of that trade.
 #
@@ -132,11 +128,11 @@ HANDLER_TIMEOUT_SECONDS = 15.0
 # in the Edit/Write one). The Bash sum was 12.0, the whole fallback, until that
 # hook's probes moved onto one shared deadline. The 6s it freed is room for one
 # more enforcing hook with git calls in the Edit/Write dispatcher, but in the
-# Bash one only for a hook that reads the command alone and is listed in its
-# `_READS_COMMAND_ONLY`: every other Bash hook runs once on the command and
+# Bash one only for a hook that reads the command alone and declares
+# `HOOK_READS_COMMAND_ONLY`: every other Bash hook runs once on the command and
 # once per wrapper part, the part count has no cap, and an enforcing hook is
-# never skipped, so a per-part enforcing hook must spawn nothing (0.0 below;
-# `test_per_part_enforcing_hooks_spawn_nothing` holds it). Those sums are
+# never skipped, so a per-part enforcing hook must spawn nothing (a declared
+# cost of 0.0; `test_per_part_enforcing_hooks_spawn_nothing` holds it). Those sums are
 # worst-case bounds assuming every git call times out, so real runs sit far
 # below them -- and a hook added past the budget, or a timeout raised past it,
 # fails `test_enforcing_hooks_fit_inside_the_handler_budget` immediately rather
@@ -170,90 +166,134 @@ def _pre_main_seconds() -> float | None:
         return None
     return max(0.0, elapsed)
 
-# Worst-case wall time each dispatched hook can spend in subprocesses, as
-# (call sites on the hot path) x (that hook's own timeout constant). A hook that
-# spawns nothing is 0.0.
+
+# --- Guard declarations -----------------------------------------------------
+# Each dispatched guard states, as top-level literal assignments in its own file:
 #
-# Two things consume this table:
-#   - the dispatchers, which admit an ADVISORY hook only when this much budget
-#     is still left. Gating on `expired()` alone was not enough: it let a hook
-#     with a 9s worst case start with 0.1s remaining, so the handler was killed
-#     anyway — the budget check has to be sized against the hook about to run,
-#     not merely against zero.
-#   - `test_hooks_wiring.py`, which asserts each dispatcher's ENFORCING hooks
-#     sum to no more than the budget, each counted once: that sum holds only
-#     because the enforcing Bash hooks that run once per wrapper part all cost
-#     0.0, which the same file asserts. Enforcing hooks are never skipped, so if
-#     their sum alone exceeds the ceiling then no admission policy can rescue
-#     them; the only fixes are fewer calls or shorter timeouts. Keeping the
-#     numbers here rather than deriving them means a hook that gains a call site
-#     must update this table, and the test fails until the sum still fits.
-# The arithmetic is stated PER ENTRY, not per group. Grouped comments ("one
-# local git call each") drifted silently as hooks gained call sites, and the
-# tests only check presence and the sum — never an individual figure — so a
-# wrong entry made the budget test look rigorous while proving nothing.
-HOOK_WORST_CASE_SECONDS: dict[str, float] = {
-    # Pure text inspection — no subprocess at all.
-    "block-cd-in-bash.py": 0.0,
-    "block-unsafe-recursive-delete.py": 0.0,
-    "warn-comment-dates.py": 0.0,
-    # Scans the command string for heredoc bodies carrying an eaten backslash
-    # escape. Line-oriented regex over one string, no git and no filesystem.
-    "warn-heredoc-escape-mangling.py": 0.0,
-    # Resolves the write target and the plugins roots with `realpath`; no
-    # subprocess, so it is enforcing in the Edit/Write dispatcher at no cost.
-    "ask-plugin-cache-edit.py": 0.0,
-    # Reads the command text and, at most, a `-F` message file; no subprocess,
-    # so it is enforcing in the Bash dispatcher at no cost.
-    "block-dishonest-commit.py": 0.0,
-    # Reads the command text in one linear pass; its only I/O is looking for a
-    # `.git` entry above the cwd once a `..` write target is found. No
-    # subprocess, so it blocks and asks as an enforcing hook at no budget cost.
-    "guard-bash-text.py": 0.0,
-    # Regex scan of the new text of a write under `cla.io/<briefing dir>/`; no
-    # subprocess and no file I/O, so it is enforcing in the Edit/Write dispatcher.
-    "ask-secret-in-checkpoint.py": 0.0,
-    # 2 x run_git(3s), as ONE deadline every git call of that hook shares
-    # (`_PROBE_BUDGET_SECONDS` in `_destructive_git_probes.py`): each call gets
-    # `min(3s, time left)` and none starts once it is gone, so this figure holds
-    # however many call sites there are. Those are up to four fail-closed ones
-    # (a `git status --porcelain` for the checkout/restore/switch paths, one for
-    # the `git clean` paths, a memoised pathless fallback, a `rev-parse
-    # --absolute-git-dir` for a saving `git stash`), then the fail-open history
-    # checks (a rebase of pushed commits, `switch -C`/`checkout -B` over unique
-    # commits, a merging switch over staged work), which spend what the first
-    # four left. Before the deadline was shared this entry was 12.0 (4 x 3s).
-    "ask-destructive-git.py": 6.0,
-    # 2 x _run_git(3s): combined `rev-parse` + `--show-toplevel`.
-    "block-worktree-path-escape.py": 6.0,
-    # 1 x `git status --porcelain`(4s) — walks the working tree, so it gets more
-    # than the `rev-parse` hooks.
-    "warn-stray-scratch-artifact.py": 4.0,
-    # `git status --porcelain --untracked-files=all` once per distinct broad
-    # `git add` invocation, ALL of them sharing one 4s deadline
-    # (`STATUS_BUDGET_SECONDS` in that hook), so the total is 4s however many
-    # invocations the command chains. Best-effort, so skippable under budget
-    # pressure (`_BEST_EFFORT_HOOKS` in the Bash dispatcher).
-    "ask-broad-git-add.py": 4.0,
-    # `git diff --cached`, plus a `git diff` and a `git ls-files --others` when
-    # the commit takes files from the working tree, ALL sharing one 3s deadline
-    # (`GIT_BUDGET_SECONDS` in that hook), however many commits the command
-    # chains. Best-effort, so skippable under budget pressure.
-    "ask-staged-debug-tag.py": 3.0,
-    # Per directory a commit or `git merge --continue` runs in (at most
-    # `MAX_DIRECTORIES`): a `rev-parse` for `MERGE_HEAD`, a `merge-base`, two
-    # `diff --name-only` and one `cat-file --batch`, ALL sharing one 4s deadline
-    # (`GIT_BUDGET_SECONDS` in that hook), so the total is 4s however many
-    # directories or commits. It reads wrapper bodies itself and is listed in the
-    # Bash dispatcher's `_READS_COMMAND_ONLY`, so it runs once per command, not
-    # once per part. Advisory, so skippable under budget pressure.
-    "warn-lossy-merge-resolution.py": 4.0,
-    # 2 x _gh(4s): `pr view` then `pr list` on the explicit-PR-number path. The
-    # only hook that leaves the machine, and the reason it stays advisory. Its
-    # own docstring is the authority on the call count; the previous entry
-    # described a different (cheaper) branch of the same function.
-    "warn-stacked-pr-merge.py": 8.0,
-}
+#   HOOK_CLASS               "block", "ask" or "warn": its strongest outcome.
+#   HOOK_WORST_CASE_SECONDS  wall time it can spend in subprocesses, as (call
+#                            sites on the hot path) x (its own timeout), with
+#                            that arithmetic in a comment beside it; 0.0 for a
+#                            guard that spawns nothing.
+#   HOOK_BEST_EFFORT         optional, an "ask" guard only: it allows silently
+#                            whenever its own check cannot run, so skipping it
+#                            for time is the same outcome as its probe timing out.
+#   HOOK_READS_COMMAND_ONLY  optional: run it on the command alone, never again on
+#                            each wrapper part the Bash dispatcher reads.
+#
+# A "warn" or best-effort guard is SKIPPABLE: `run_dispatch()` admits it only
+# while `Deadline.has_room(its cost)`. Gating on `expired()` alone was not
+# enough: it let a 9 s guard start with 0.1 s left, and the handler was killed
+# anyway. Every other guard is ENFORCING and always runs, so
+# `test_hooks_wiring.py` asserts each dispatcher's enforcing costs sum to no
+# more than the budget, and that an enforcing guard run per wrapper part costs
+# 0.0. Literal values, because a guard that fails to load is classed by reading
+# them from its source (`declaration_from_source`).
+
+HOOK_CLASSES = ("block", "ask", "warn")
+_DECLARATION_NAMES = (
+    "HOOK_CLASS", "HOOK_WORST_CASE_SECONDS", "HOOK_BEST_EFFORT", "HOOK_READS_COMMAND_ONLY",
+)
+
+
+class HookDeclaration(NamedTuple):
+    hook_class: str
+    worst_case_seconds: float
+    best_effort: bool = False
+    reads_command_only: bool = False
+
+    @property
+    def skippable(self) -> bool:
+        """May be skipped when the budget is short: a warning, or a best-effort ask."""
+        return self.hook_class == "warn" or self.best_effort
+
+
+# What a guard whose declarations cannot be read runs as: enforcing (never
+# skipped, and a failure asks) and once per command, so it cannot multiply its
+# cost across wrapper parts. A loaded guard that needs it also makes the call
+# ask, because the wrapper parts it was not run on went unchecked. The wiring
+# tests fail on any guard that needs it.
+UNDECLARED = HookDeclaration("block", 0.0, best_effort=False, reads_command_only=True)
+
+
+def declaration_problems(values: dict) -> list[str]:
+    """What is wrong with a guard's declarations, given its module namespace (or
+    the literals read from its source); empty when they are sane."""
+    problems = []
+    hook_class = values.get("HOOK_CLASS")
+    if hook_class not in HOOK_CLASSES:
+        problems.append(
+            "HOOK_CLASS is missing" if "HOOK_CLASS" not in values
+            else f"HOOK_CLASS is {hook_class!r}, not one of {', '.join(HOOK_CLASSES)}"
+        )
+    cost = values.get("HOOK_WORST_CASE_SECONDS")
+    if "HOOK_WORST_CASE_SECONDS" not in values:
+        problems.append("HOOK_WORST_CASE_SECONDS is missing")
+    elif (
+        # A bool is an int to Python, and NaN fails every comparison, so neither passes.
+        isinstance(cost, bool) or not isinstance(cost, (int, float))
+        or not 0.0 <= cost <= HANDLER_TIMEOUT_SECONDS
+    ):
+        problems.append(
+            f"HOOK_WORST_CASE_SECONDS is {cost!r}, not a number from 0 to {HANDLER_TIMEOUT_SECONDS}"
+        )
+    for flag in ("HOOK_BEST_EFFORT", "HOOK_READS_COMMAND_ONLY"):
+        if not isinstance(values.get(flag, False), bool):
+            problems.append(f"{flag} is {values[flag]!r}, not True or False")
+    if values.get("HOOK_BEST_EFFORT") is True and hook_class != "ask":
+        problems.append("HOOK_BEST_EFFORT is set on a guard whose HOOK_CLASS is not 'ask'")
+    return problems
+
+
+def read_declaration(values: dict) -> tuple[HookDeclaration, list[str]]:
+    """The guard's declaration and no problems, or `UNDECLARED` and what is wrong."""
+    problems = declaration_problems(values)
+    if problems:
+        return UNDECLARED, problems
+    return HookDeclaration(
+        values["HOOK_CLASS"],
+        float(values["HOOK_WORST_CASE_SECONDS"]),
+        values.get("HOOK_BEST_EFFORT", False),
+        values.get("HOOK_READS_COMMAND_ONLY", False),
+    ), []
+
+
+def declaration_from_source(path: Path) -> dict:
+    """The literal top-level `HOOK_*` assignments in a guard's source, for a guard
+    that failed to load. Read with `tokenize`, so text inside a docstring never
+    counts, and up to the first point the tokenizer cannot pass, so a syntax error
+    further down still leaves the declarations above it readable. Empty when the
+    file cannot be read."""
+    import ast
+    import tokenize
+
+    try:
+        source = path.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return {}
+    values: dict = {}
+    line: list = []
+    try:
+        for tok in tokenize.generate_tokens(io.StringIO(source).readline):
+            if tok.type in (tokenize.NEWLINE, tokenize.ENDMARKER):
+                if (
+                    len(line) >= 3 and line[0].type == tokenize.NAME and line[0].start[1] == 0
+                    and line[0].string in _DECLARATION_NAMES and line[1].string == "="
+                ):
+                    # The last assignment wins, as it does when the module runs; one
+                    # that is not a literal leaves the name unread, so not declared.
+                    try:
+                        values[line[0].string] = ast.literal_eval(
+                            " ".join(t.string for t in line[2:])
+                        )
+                    except (ValueError, SyntaxError, TypeError, MemoryError, RecursionError):
+                        values.pop(line[0].string, None)
+                line = []
+            elif tok.type not in (tokenize.COMMENT, tokenize.NL, tokenize.INDENT, tokenize.DEDENT):
+                line.append(tok)
+    except (tokenize.TokenError, SyntaxError):
+        pass
+    return values
 
 
 class Deadline:
@@ -293,14 +333,7 @@ class Deadline:
         A zero-cost hook is admitted while any budget remains, down to and
         including `remaining() == 0.0` (where `expired()` is already True). Once
         the budget is OVERSPENT — `remaining()` negative — even a zero-cost hook
-        is refused: the callers default an UNCOSTED hook to 0.0, which records
-        absence of data rather than proof that it is free, and the handler is
-        already late by then.
-
-        The overspent case is the only one this wording changed. An earlier
-        version promised admission "however little budget is left", which reads
-        as covering negative remaining too; `>=` has never done that, and the
-        body has not changed since it was introduced.
+        is refused: the handler is already late by then.
         """
         return self.remaining() >= cost_seconds
 
@@ -485,7 +518,7 @@ def extract_ask(stdout_text: str) -> str | None:
 # concurrent session), not to accommodate a slow one — `rev-parse` on a
 # healthy repo answers in milliseconds. Worst case is (call sites) x (this
 # timeout), charged against the 15s handler shared with every other hook on
-# the same matcher; `HOOK_WORST_CASE_SECONDS` records the product per caller.
+# the same matcher; each caller's `HOOK_WORST_CASE_SECONDS` declares the product.
 GIT_TIMEOUT_SECONDS = 3
 
 
@@ -495,7 +528,8 @@ def run_git(
     """Run `git -C cwd <args>`, bounded by `GIT_TIMEOUT_SECONDS`, fail-open.
 
     `timeout` is for a caller spending what is left of a shared deadline; it
-    should never exceed `GIT_TIMEOUT_SECONDS`, which the budget table assumes."""
+    should never exceed `GIT_TIMEOUT_SECONDS`, which each caller's declared
+    `HOOK_WORST_CASE_SECONDS` assumes."""
     try:
         return subprocess.run(
             ["git", "-C", cwd, *args],
@@ -604,6 +638,15 @@ def run_hook(mod: ModuleType, stdin_text: str, argv: list[str] | None = None) ->
     return HookResult(code or 0, out.getvalue(), err.getvalue(), errored=errored)
 
 
+def _load_failure(filename: str) -> HookResult:
+    """The errored result for a hook file that could not be loaded; call it
+    inside the `except` that caught the failure, so the traceback is that one."""
+    err = io.StringIO()
+    print(f"[dispatch] failed to load {filename} — skipping this hook, continuing with the rest:", file=err)
+    traceback.print_exc(file=err)
+    return HookResult(0, "", err.getvalue(), errored=True)
+
+
 def run_hook_file(filename: str, stdin_text: str, argv: list[str] | None = None) -> HookResult:
     """Load a sibling hook file and run it, isolating a LOAD failure (bad edit,
     syntax error, file lock) to just this one hook — so it can't prevent the
@@ -612,26 +655,263 @@ def run_hook_file(filename: str, stdin_text: str, argv: list[str] | None = None)
     try:
         mod = load_hook(filename)
     except Exception:
-        err = io.StringIO()
-        print(f"[dispatch] failed to load {filename} — skipping this hook, continuing with the rest:", file=err)
-        traceback.print_exc(file=err)
-        return HookResult(0, "", err.getvalue(), errored=True)
+        return _load_failure(filename)
     return run_hook(mod, stdin_text, argv=argv)
 
 
-def run_hook_file_each(filename: str, stdin_texts: list[str]):
-    """`run_hook_file` over several inputs, loading the file once: yields one
-    `HookResult` per text, in order, so the caller can stop early (on a block,
-    or when the budget runs out) and nothing after that runs. A load failure
-    yields its one errored result and stops, as `run_hook_file` reports it.
+class LoadedHook(NamedTuple):
+    """A dispatched guard, loaded once per call, with what it declares.
+
+    `module` is None and `load_error` holds the errored result when the file
+    could not be loaded; `declaration` then comes from its source. `problems`
+    lists what is wrong with a loaded guard's declarations (it then runs as
+    `UNDECLARED`)."""
+    filename: str
+    module: ModuleType | None
+    declaration: HookDeclaration
+    problems: list[str]
+    load_error: HookResult | None
+
+
+def load_declared_hook(filename: str) -> LoadedHook:
+    """Load a sibling guard and read its declarations, isolating a load failure
+    to this one guard as `run_hook_file` does."""
+    try:
+        mod = load_hook(filename)
+    except Exception:
+        error = _load_failure(filename)
+        declaration, _ = read_declaration(declaration_from_source(_HOOKS_DIR / filename))
+        return LoadedHook(filename, None, declaration, [], error)
+    declaration, problems = read_declaration(vars(mod))
+    return LoadedHook(filename, mod, declaration, problems, None)
+
+
+def run_loaded_hook_each(hook: LoadedHook, stdin_texts: list[str]):
+    """Yield one `HookResult` per text, in order, from a guard loaded once, so the
+    caller can stop early (on a block, or when the budget runs out) and nothing
+    after that runs. A guard that failed to load yields its one errored result.
 
     The Bash dispatcher runs a guard on the command and then on each part
     `_shell_read.guard_parts` found in it; loading the file once per part would
     cost a module execution per part."""
-    try:
-        mod = load_hook(filename)
-    except Exception:
-        yield run_hook_file(filename, stdin_texts[0] if stdin_texts else "")
+    if hook.module is None:
+        yield hook.load_error
         return
     for text in stdin_texts:
-        yield run_hook(mod, text)
+        yield run_hook(hook.module, text)
+
+
+def extract_context(stdout_text: str) -> str | None:
+    """Pull an `additionalContext` warning out of a hook's stdout JSON."""
+    stdout_text = stdout_text.strip()
+    if not stdout_text:
+        return None
+    try:
+        payload = json.loads(stdout_text)
+    except json.JSONDecodeError:
+        return None
+    nested = payload.get("hookSpecificOutput") if isinstance(payload, dict) else None
+    if isinstance(nested, dict) and nested.get("additionalContext"):
+        return str(nested["additionalContext"])
+    return None
+
+
+# Guarded: the firing log only counts, so a log that cannot load changes no decision.
+try:
+    from _firing_log import log_firing
+except Exception:  # noqa: BLE001 -- see above
+    def log_firing(hook_file: str) -> None:
+        return None
+
+
+_ERRORED_NOTICE = (
+    "[dispatch] one or more hooks failed to load or crashed on this "
+    "call, so their checks did not run. Re-run with `claude --debug` "
+    "for the traceback."
+)
+
+
+def _skip_notice(skipped: list[str], best_effort: bool) -> str:
+    kinds, lost = (
+        ("advisory or best-effort hooks", "warnings and best-effort checks") if best_effort
+        else ("advisory hooks", "warnings")
+    )
+    return (
+        f"[dispatch] too little handler budget remained for these {kinds}, so they "
+        f"were skipped: {', '.join(skipped)}. Every enforcing guard still ran — only "
+        f"{lost} were lost."
+    )
+
+
+def _undeclared_notice(filename: str, problems: list[str]) -> str:
+    return (
+        f"[dispatch] {filename} does not declare itself correctly ({'; '.join(problems)}), "
+        "so it ran as an enforcing guard, once per command."
+    )
+
+
+def _misdeclared_ask(filenames: list[str]) -> str:
+    return (
+        "a guard does not declare itself correctly — " + ", ".join(filenames)
+        + ". It ran on the command only, not on each wrapped part, so its check may "
+        "be incomplete. Confirm only if you know the action is safe."
+    )
+
+
+def run_dispatch(
+    dispatcher_file: str,
+    hook_files: list[str],
+    stdin_text: str,
+    read_parts=None,
+    deadline: Deadline | None = None,
+) -> tuple[int, bool]:
+    """Run `hook_files`, in order, on one tool call, print the one answer, and
+    return `(exit code, an enforcing guard could not run)`.
+
+    `read_parts(stdin_text)`, when given, returns the hook input for each extra
+    part of the command and an ask reason (or None) for what it could not read;
+    it is called after the budget clock starts, so its time is spent from it.
+    Each guard runs on the input and, unless it reads the command only, on each
+    part. The dispatcher's `main()` sets its `GUARD_NOT_RUN` from the flag.
+    `deadline` is for tests; a real call starts a fresh `Deadline`.
+
+      - A guard returning 2 blocks: its stderr is written, behind the skip notice,
+        the earlier warnings and the earlier guards' stdout context (labelled), and
+        the exit code is 2. Precedence is deny > ask > allow.
+      - Otherwise everything leaves as ONE stdout JSON object at exit 0:
+        `permissionDecision: "ask"` for the asks, `additionalContext` for the
+        context and warnings. Only one process's stdout is read per call, so a
+        guard's ask not re-emitted here would silently become an allow; stderr
+        from an exit-0 hook reaches the debug log only. A non-zero exit is never
+        used to report a problem: it discards stdout (the ask with it) and shows
+        only the first line of stderr.
+      - A guard that failed to load or crashed is reported as context; when it is
+        ENFORCING its check did not happen, so the call asks too. A loaded guard
+        that declares itself wrongly runs as enforcing on the command only, so
+        the call asks as well; both set the returned flag.
+      - A skippable guard with too little budget left for its declared cost is
+        skipped and named in the debug log only: designed degradation, not a
+        defect, and routine notices on the hottest path train the channel to be
+        ignored. Enforcing guards are never skipped: a late block still blocks.
+      - Both channels are capped to Claude Code's hook output limit, a block's or
+        an ask's reason budgeted ahead of the advisory text.
+    """
+    if deadline is None:
+        deadline = Deadline()
+    part_inputs, unread_parts = read_parts(stdin_text) if read_parts else ([], None)
+    warnings: list[str] = []
+    contexts: list[str] = []
+    asks: list[str] = [unread_parts] if unread_parts else []
+    skipped: list[str] = []
+    skipped_best_effort = False
+    errored = False
+    errored_enforcing: list[str] = []
+    # Loaded guards that run as `UNDECLARED`: their check may be incomplete.
+    misdeclared: list[str] = []
+    # The hooks that asked or warned, logged after this call's answer is written.
+    fired: list[str] = []
+
+    for filename in hook_files:
+        hook = load_declared_hook(filename)
+        declaration = hook.declaration
+        cost = declaration.worst_case_seconds
+        if declaration.skippable and not deadline.has_room(cost):
+            skipped.append(filename)
+            skipped_best_effort = skipped_best_effort or declaration.best_effort
+            continue
+        if hook.problems:
+            warnings.append(_undeclared_notice(filename, hook.problems))
+            misdeclared.append(filename)
+
+        inputs = [stdin_text] + ([] if declaration.reads_command_only else list(part_inputs))
+        # This guard's own texts, so a warning or ask it repeats on several parts
+        # is kept once; another guard's identical text is still its own. Asks
+        # keep their own set: an ask whose reason matches the guard's own
+        # warning text must still ask.
+        said: set[str] = set()
+        asked: set[str] = set()
+        for run, result in enumerate(run_loaded_hook_each(hook, inputs)):
+            errored = errored or result.errored
+            # An ENFORCING guard that failed did not run its check, which from the
+            # outside looks like one that ran and allowed.
+            if result.errored and not declaration.skippable and filename not in errored_enforcing:
+                errored_enforcing.append(filename)
+
+            if result.code == 2:
+                preamble = (
+                    ([_skip_notice(skipped, skipped_best_effort)] if skipped else [])
+                    + warnings
+                    + [f"[non-blocking warning from an earlier hook this same call]\n{c}" for c in contexts]
+                )
+                # A guard has already blocked: a failure while formatting the message must
+                # not turn that block into the crash path's ask, so fall back to the raw text.
+                try:
+                    sys.stderr.write(compose_output(preamble, must_keep=result.stderr))
+                except Exception:  # noqa: BLE001
+                    sys.stderr.write(result.stderr)
+                for name in fired:
+                    log_firing(name)
+                return 2, False
+
+            warning = result.stderr.rstrip("\n")
+            if warning.strip() and warning not in said:
+                said.add(warning)
+                warnings.append(warning)
+            context = extract_context(result.stdout)
+            if context and context not in said:
+                said.add(context)
+                contexts.append(context)
+            ask = extract_ask(result.stdout)
+            if ask and ask not in asked:
+                asked.add(ask)
+                asks.append(ask)
+            # A crashed guard's traceback is not a firing.
+            if not result.errored and (warning.strip() or context or ask) and filename not in fired:
+                fired.append(filename)
+            # The next run is on a part: a skippable guard needs room for it too.
+            if declaration.skippable and run + 1 < len(inputs) and not deadline.has_room(cost):
+                skipped.append(filename)
+                skipped_best_effort = skipped_best_effort or declaration.best_effort
+                break
+
+    if skipped:
+        print(_skip_notice(skipped, skipped_best_effort), file=sys.stderr)
+    if errored:
+        warnings.append(_ERRORED_NOTICE)
+    if errored_enforcing:
+        asks.append(
+            "an ENFORCING guard could not run on this call — "
+            + ", ".join(sorted(errored_enforcing))
+            + ". Its check did NOT happen, so this call is unguarded rather than "
+            "approved. Confirm only if you know the action is safe; re-run with "
+            "`claude --debug` for the traceback."
+        )
+    if misdeclared:
+        asks.append(_misdeclared_ask(misdeclared))
+    # For `claude --debug` only: Claude never sees stderr from an exit-0 hook.
+    if warnings:
+        print(compose_output(warnings), file=sys.stderr)
+    # An ask of the dispatcher's own is a firing too.
+    if unread_parts or errored_enforcing or misdeclared:
+        fired.append(dispatcher_file)
+
+    reason = compose_output(asks) if asks else ""
+    # Capped once, below, on the serialized payload: clamping here first would make
+    # the truncation notice report the clamped length instead of the real one.
+    context_text = "\n".join(contexts + warnings)
+    if reason or context_text:
+        def _payload(text: str) -> dict:
+            nested: dict = {"hookEventName": "PreToolUse"}
+            if reason:
+                nested["permissionDecision"] = "ask"
+                nested["permissionDecisionReason"] = reason
+            if text:
+                nested["additionalContext"] = text
+            return {"hookSpecificOutput": nested}
+
+        # Measured on the SERIALIZED payload, envelope included; the advisory
+        # context is the part that shrinks, the ask reason is held whole.
+        print(fit_json_payload(_payload, context_text))
+    for name in fired:
+        log_firing(name)
+    return 0, bool(errored_enforcing or misdeclared)

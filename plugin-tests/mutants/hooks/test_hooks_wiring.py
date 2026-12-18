@@ -134,16 +134,16 @@ MUTANTS = [
     # once per wrapper part with no cap on the part count.
     (
         "an enforcing hook that runs per part gains a subprocess",
-        LIB,
-        '    "block-unsafe-recursive-delete.py": 0.0,',
-        '    "block-unsafe-recursive-delete.py": 3.0,',
+        PLUGIN / "hooks" / "block-unsafe-recursive-delete.py",
+        "HOOK_WORST_CASE_SECONDS = 0.0",
+        "HOOK_WORST_CASE_SECONDS = 3.0",
         TARGETS,
     ),
     (
         "the git-probing enforcing hook is read per part as well",
-        BASH_DISPATCHER,
-        '_READS_COMMAND_ONLY = frozenset({"block-cd-in-bash.py", "ask-destructive-git.py", "warn-lossy-merge-resolution.py"})',
-        '_READS_COMMAND_ONLY = frozenset({"block-cd-in-bash.py", "warn-lossy-merge-resolution.py"})',
+        PLUGIN / "hooks" / "ask-destructive-git.py",
+        "HOOK_READS_COMMAND_ONLY = True",
+        "HOOK_READS_COMMAND_ONLY = False",
         TARGETS,
     ),
 ]

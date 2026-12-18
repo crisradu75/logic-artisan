@@ -14,6 +14,11 @@ import sys
 import json
 import re
 
+# What the dispatcher needs to know about this guard (`_dispatch_lib.read_declaration`).
+HOOK_CLASS = "warn"
+# Regex over the new text; no subprocess.
+HOOK_WORST_CASE_SECONDS = 0.0
+
 _DATE = re.compile(r'\b\d{4}-\d{2}-\d{2}\b')
 
 

@@ -105,6 +105,13 @@ Exit codes:
 
 from __future__ import annotations
 
+# What the dispatcher needs to know about this guard (`_dispatch_lib.read_declaration`).
+# It blocks, asks and warns; the class is its strongest outcome.
+HOOK_CLASS = "block"
+# One linear pass over the text; its only I/O is looking for a `.git` entry
+# above the cwd once a `..` write target is found. No subprocess.
+HOOK_WORST_CASE_SECONDS = 0.0
+
 import json
 import os
 import posixpath

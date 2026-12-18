@@ -6,8 +6,8 @@ Run:
 
 WHAT IT COVERS. The structured flag that replaced wording markers: each
 dispatcher sets `GUARD_NOT_RUN` when it asks because a guard could not run
-(the enforcing-guard escalation in `main()`, and `_fail_closed`) and clears it
-at the start of `main()`; the adapter denies on the flag, before it reads
+(`main()`, from what the shared `_dispatch_lib.run_dispatch` returns, and
+`_fail_closed`), and the Bash one clears it at the start of `main()`; the adapter denies on the flag, before it reads
 the output, keeping the dispatcher's reason when it printed one, and denies a
 dispatcher that has no flag at all. A mutant that loses the flag turns a
 Copilot call no guard checked into an `ask` its user may approve blind.
@@ -26,6 +26,7 @@ HOOKS = PLUGIN / "hooks"
 ADAPTER = HOOKS / "copilot-pretooluse.py"
 BASH = HOOKS / "dispatch-bash-pretooluse.py"
 EDIT = HOOKS / "dispatch-edit-write-pretooluse.py"
+LIB = HOOKS / "_dispatch_lib.py"
 GUARD = DEV / "tests" / "hooks" / "test_copilot_hooks.py"
 TARGETS = [GUARD]
 
@@ -45,21 +46,18 @@ MUTANTS = [
      ADAPTER, "return _normalize(stdout_text, stderr_text, code, not_run)",
      "return _normalize(stdout_text, stderr_text, code, False)", TARGETS),
     # killed by test_every_dispatcher_flags_each_way_a_guard_did_not_run
-    ("the Bash dispatcher's escalation leaves the flag down",
-     BASH, "    if errored_enforcing:\n        GUARD_NOT_RUN = True\n",
-     "    if errored_enforcing:\n        GUARD_NOT_RUN = False\n", TARGETS),
-    ("the Edit/Write dispatcher's escalation leaves the flag down",
-     EDIT, "    if errored_enforcing:\n        GUARD_NOT_RUN = True\n",
-     "    if errored_enforcing:\n        GUARD_NOT_RUN = False\n", TARGETS),
+    ("the shared loop's escalation leaves the flag down",
+     LIB, "    return 0, bool(errored_enforcing or misdeclared)", "    return 0, False", TARGETS),
+    ("the Bash dispatcher drops the loop's flag",
+     BASH, "    code, GUARD_NOT_RUN = run_dispatch(", "    code, _unused = run_dispatch(", TARGETS),
+    ("the Edit/Write dispatcher drops the loop's flag",
+     EDIT, "    code, GUARD_NOT_RUN = run_dispatch(", "    code, _unused = run_dispatch(", TARGETS),
     ("the Bash dispatcher's _fail_closed leaves the flag down",
      BASH, "    GUARD_NOT_RUN = True\n    trace =", "    GUARD_NOT_RUN = False\n    trace =", TARGETS),
     ("the Edit/Write dispatcher's _fail_closed leaves the flag down",
      EDIT, "    GUARD_NOT_RUN = True\n    trace =", "    GUARD_NOT_RUN = False\n    trace =", TARGETS),
     ("the Bash dispatcher keeps a flag left from an earlier call",
      BASH, "    global GUARD_NOT_RUN\n    GUARD_NOT_RUN = False\n    stdin_text",
-     "    global GUARD_NOT_RUN\n    stdin_text", TARGETS),
-    ("the Edit/Write dispatcher keeps a flag left from an earlier call",
-     EDIT, "    global GUARD_NOT_RUN\n    GUARD_NOT_RUN = False\n    stdin_text",
      "    global GUARD_NOT_RUN\n    stdin_text", TARGETS),
     # killed by test_copilot_pretooluse_denies_a_flagged_call_whatever_it_printed
     ("a flagged call that printed no JSON crashes the adapter",

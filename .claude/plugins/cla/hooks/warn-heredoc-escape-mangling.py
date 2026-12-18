@@ -36,6 +36,11 @@ disrupt the workflow.
 
 from __future__ import annotations
 
+# What the dispatcher needs to know about this guard (`_dispatch_lib.read_declaration`).
+HOOK_CLASS = "warn"
+# Line-oriented regex over the command string; no git, no filesystem.
+HOOK_WORST_CASE_SECONDS = 0.0
+
 import bisect
 import json
 import re

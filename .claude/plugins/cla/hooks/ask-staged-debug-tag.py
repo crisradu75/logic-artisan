@@ -46,7 +46,7 @@ repository, `--git-dir`/`--work-tree`/`GIT_DIR=` (the repository cannot be
 named), a git error or timeout, or any exception: exit 0 silently. All git calls
 for one command share `GIT_BUDGET_SECONDS`, and the untracked files read are
 capped (`MAX_FILES`, `MAX_FILE_BYTES`, `MAX_TOTAL_BYTES`). The hook never blocks, so the Bash
-dispatcher may skip it when the handler budget is spent (`_BEST_EFFORT_HOOKS`).
+dispatcher may skip it when the handler budget is spent (`HOOK_BEST_EFFORT`).
 `ALLOW_DESTRUCTIVE_GIT` does not apply: a commit is not a destructive command.
 
 Exit codes:
@@ -54,6 +54,15 @@ Exit codes:
 """
 
 from __future__ import annotations
+
+# What the dispatcher needs to know about this guard (`_dispatch_lib.read_declaration`).
+HOOK_CLASS = "ask"
+# `git diff --cached`, plus a `git diff` and a `git ls-files --others` when the
+# commit takes files from the working tree, ALL sharing one deadline
+# (`GIT_BUDGET_SECONDS`, pinned equal by a test), however many commits.
+HOOK_WORST_CASE_SECONDS = 3.0
+# Silent whenever its check cannot run, so it may be skipped for time.
+HOOK_BEST_EFFORT = True
 
 import json
 import os
@@ -74,7 +83,7 @@ from _git_commit_args import COMMIT_OR_ADD, Add, Commit, find_invocations  # noq
 TAG = "[" + "DEBUG-"
 
 # Total wall time for every git call this hook makes on one command, shared.
-# `_dispatch_lib.HOOK_WORST_CASE_SECONDS` records the same figure.
+# The `HOOK_WORST_CASE_SECONDS` above declares the same figure.
 GIT_BUDGET_SECONDS = 3.0
 MAX_NAMED = 10
 MAX_FILES = 200

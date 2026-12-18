@@ -410,6 +410,18 @@ step, not a failure.
 One more item, mutation batches for the `warn-*` hooks, stays opt-in under the 2026-10-14 decision
 (see "Mutation testing is opt-in" above).
 
+### The guard dispatchers never exit non-zero to report a failed guard
+
+`hooks/_dispatch_lib.py`'s docstring once told the dispatchers to exit with a code other than 0 or
+2 whenever a guard failed, so Claude Code would print its `<hook> hook error` notice. Neither
+dispatcher ever did, and the docstring was corrected to match them: a non-zero exit makes Claude
+Code discard the hook's stdout, which turns a pending `ask` into an allow, and it shows only the
+first line of the merged stderr. A comment in each dispatcher then went on citing the deleted
+requirement for a release, so both carried a copy of this story until the dispatchers were merged
+into one shared loop (change `one-dispatcher`). What they do instead: exit 0, report a failed
+warning guard as `additionalContext`, and turn a failed enforcing guard into an `ask`, the one
+channel that reaches the user and costs nothing when the call was fine.
+
 ### Releasing: the history behind the rules
 
 The never-move-a-tag rule, the no-local-marketplace rule, and why a release is a five-file edit
