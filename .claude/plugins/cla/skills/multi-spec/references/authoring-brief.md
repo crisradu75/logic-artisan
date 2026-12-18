@@ -17,6 +17,9 @@ You are writing one OpenSpec change from the owner's decisions. Before writing, 
 **Already-authored sibling changes in this same batch** (for correct cross-references — read their proposal.md if you need more than this summary):
 <for each already-committed change in the plan: "- <name>: <one_line_scope>">
 
+**Your scope:** `openspec/changes/<name>/` only. Do not touch the sibling changes' directories or any other file.
+<the editing block from `${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/subagent-brief-read-only.md`, pasted verbatim with `<pr-base>` filled with the branch this batch's pull request targets; this brief grants no commit, since the orchestrator commits each change>
+
 ## How to write it
 
 Specify what the decisions decided, in the owner's terms. A decision the owner made is settled: don't reopen it. If you think one is wrong, specify it as decided and raise your concern under `## Open questions`; never change it in the spec.

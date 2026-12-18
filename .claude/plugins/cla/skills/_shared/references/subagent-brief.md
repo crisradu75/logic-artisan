@@ -12,8 +12,8 @@ file overwrite each other with no merge and no warning.
 Three companion files hold the parts a dispatch needs only in its own case:
 
 - `${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/subagent-brief-read-only.md`: the rest of slot 3,
-  the wording that keeps an agent from changing repository state, with the diff-review rule and the
-  read-only block.
+  the wording that keeps an agent from changing repository state: the diff-review rule, the
+  read-only block and the editing block, and which dispatch gets which.
 - `${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/subagent-brief-fix.md`: the fix-brief form of
   slot 2 and its terminal contract in slot 5, for a dispatch that remedies a defect.
 - `${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/subagent-brief-returns.md`: what a return must
@@ -50,9 +50,11 @@ change the public signature", "do not add a dependency" — since scope alone do
 
 **Every brief also carries the wording that keeps an agent from changing repository state: read
 `${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/subagent-brief-read-only.md` before writing this
-slot.** A diff reviewer gets its diff-review rule verbatim and every other dispatch its read-only
-block, because a brief without either leaves the agent free to switch branches or revert a file
-holding uncommitted work. That file also says where a grant goes.
+slot.** A diff reviewer gets its diff-review rule verbatim, any other dispatch that only reads gets
+the read-only block, and a dispatch that builds or fixes gets the editing block, because a brief
+without one leaves the agent free to switch branches or revert a file holding uncommitted work, and
+a builder sent the read-only block gets a brief that forbids its own task. That file also says where
+a grant goes.
 
 **Review briefs add a field: `Stated constraints / out of scope`.** The caller fills it from what the user said, such as "data is mock, no privacy review". Reviewers raise no finding that falls inside that list. The list never suppresses a Critical security, money or data-loss finding. Report those always, flagged as overriding the stated constraints. Write `none` when the user stated nothing.
 

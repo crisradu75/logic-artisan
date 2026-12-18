@@ -8,6 +8,17 @@ the pull request that made them. Releases before 2.0.0 are in the git tags;
 
 ## [Unreleased]
 
+### Changed
+
+- **A dispatched agent that builds or fixes gets its own repository-state wording.** The read-only
+  block, which forbids editing a file, went to every dispatch but a diff reviewer, implement and fix
+  delegates included, so their briefs forbade their own task. Read-only dispatches keep it
+  unchanged. Builders and fixers now get a narrower editing block: change only the files in the
+  brief's scope, never revert, restore, reset, stash, switch or check out (their own files
+  included), and commit only when the brief grants it. `subagent-brief-read-only.md` says which
+  dispatch gets which; the implement delegate, the Revise fix delegate, `/cla:multi-spec`'s
+  authoring agent and the escalate-up Propose authoring agent now carry the editing block.
+
 ## [2.8.0] — 2026-12-18
 
 ### Added

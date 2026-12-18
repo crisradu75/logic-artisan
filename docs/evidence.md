@@ -778,6 +778,19 @@ over three files carrying about 344 uncommitted insertions and reported success;
 timing alone. A process the agent did not start, and a build or cache directory it did not create, are
 a third kind: a resource the orchestrator is using.
 
+### A dispatch that builds or fixes gets the editing block
+
+Until 2026-12-18 every dispatch but a diff reviewer got the read-only block, builders included, and
+that block says "edit or revert a file directly" is forbidden. A builder could edit only through a
+slot-2 grant the block never mentioned, so every implement and fix brief contradicted itself: a
+delegate that obeyed did nothing, and one that ignored it learned the block was optional, its revert
+ban included. The shared-layer-tidy review raised it; the owner's decision split the rule. Readers
+keep the read-only block. Builders and fixers get the editing block, which lifts only the edit ban,
+and only for the files in the brief's scope, and keeps every other ban, the revert ban on its own
+files included, since `git checkout --` on a file it edited also wipes what someone else left
+uncommitted there. An earlier proposal, to reword the one block to "revert or discard uncommitted
+content" for everyone, was turned down because it weakened what a reviewer is told.
+
 ### Gate tests: the incidents behind test-quality-gates.md
 
 The rules in `test-quality-gates.md` each came from a case where a green run proved nothing. The

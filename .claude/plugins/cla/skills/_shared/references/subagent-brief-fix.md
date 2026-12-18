@@ -4,8 +4,9 @@ A dispatch whose purpose is to **remedy a defect** writes slot 2 (Task) and slot
 `${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/subagent-brief.md` in the two forms below, because
 a defect and the fix proposed for it do not carry the same authority and must not arrive as one
 instruction. Every other slot is written as that file says, so a fix brief also carries slot 3's
-read-only block from `${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/subagent-brief-read-only.md`
-and, since a fix delegate runs gates, the wording in
+editing block from `${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/subagent-brief-read-only.md`
+(a fix delegate edits files, so never the read-only block) and, since a fix delegate runs gates,
+the wording in
 `${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/subagent-brief-returns.md`.
 
 ## The fix-brief form (slot 2)
@@ -52,8 +53,10 @@ work evidence for the wrong fix.
 
 A dispatch using slot 2's fix-brief form uses this instead of slot 5's non-fix block: that block
 proves the work happened, this one proves the defect is gone. It replaces that block only: the brief
-still carries slot 3's read-only block from `subagent-brief-read-only.md`, and "A gate that outlives
-your turn" and "When the evidence cannot honestly be produced" in `subagent-brief-returns.md`.
+still carries slot 3's editing block from
+`${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/subagent-brief-read-only.md`, and "A gate that
+outlives your turn" and "When the evidence cannot honestly be produced" in
+`${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/subagent-brief-returns.md`.
 
 > End with an explicit `done`, `blocked`, or `remedy-rejected` status.
 >
