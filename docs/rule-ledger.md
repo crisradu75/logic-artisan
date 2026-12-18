@@ -531,7 +531,7 @@ benchmark run: step 6 of `plugin-tests/benchmarks/mnemo/README.md` gives the com
 - user's files | the autopilot skill, owner decision: direct edits go through a PR | A trivial edit never goes straight to <base-branch>; it gets a PR
 - user's files | the autopilot skill, owner decision: the run merges unattended; reason stated in line 2026-12-17 prompt diet | A PR with an unfixed blocking finding is never merged, since the defect would ship with nobody having accepted it
 - user's files | owner decision 2026-12-18 (autopilot-gate-and-conflict): a docs-only PR's merge was ambiguous | A PR that changes source merges only on a green test gate; one that changes no source-affecting path is not held back by the gate and merges on a clean review
-- user's files | review of autopilot-gate-and-conflict: a clean tree gives an empty path list that would read as docs-only | The gate's path list is the PR's diff against the base; an unreadable or empty list takes the full run
+- user's files | review of autopilot-gate-and-conflict: a clean tree gives an empty path list that would read as docs-only | The gate's path list is the PR's diff against the fetched remote base, renames split; an unreadable or empty list counts as changing source
 - user's files | owner decision 2026-12-18 (autopilot-gate-and-conflict), same rule as the shared chain-merge reference | A PR that conflicts with the base is left open, neither rebased nor resolved with a merge commit, with the reason in its row; its dependents are skipped
 
 ## skills/multi-spec/SKILL.md

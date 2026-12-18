@@ -139,10 +139,12 @@ found on GitHub have no recorded head, so they are left open.
 ### The test gate before a merge
 
 Run it on exactly `head_sha`, with the tree clean, using the commands `lite-pr`'s Test phase reads.
-The PR's whole diff is the path list `git diff --name-only <base-branch>...<head_sha>` prints, not
-the working tree, which is clean here. **A non-zero exit or an empty list takes the full run, because
-a list nobody could read does not show that the PR changes no source.** Take the first line that
-matches the PR's whole diff:
+The PR's whole diff is the path list `git fetch origin <base-branch>`, then
+`git diff --name-only --no-renames origin/<base-branch>...<head_sha>`, print. It is not the working
+tree, which is clean here, nor the local `<base-branch>`, which can be stale and pad the list with
+earlier items' files; `--no-renames` lists both sides of a moved file. **A failed command or an
+empty list counts as changing source, because a list nobody could read does not show that the PR
+changes no source:** skip the first row. Take the first line that matches the PR's whole diff:
 
 | The PR | Run |
 |---|---|

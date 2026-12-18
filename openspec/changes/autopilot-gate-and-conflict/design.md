@@ -17,14 +17,19 @@ source. Why: the old single sentence named no case, so it read as covering both 
   the Test phase defines as not affecting the build.
 - Rejected: delete "not a pass". It still guards a source change in a repo with no test commands.
 
-### The gate reads the PR's diff, and an unreadable list runs everything
+### The gate reads the PR's diff, and an unreadable list counts as source
 
 The gate runs on a clean tree, so the Test phase's working-tree path list would be empty and read as
-docs-only. The gate names `git diff --name-only` against the base instead; a failed or empty list
-takes the full run. Why: an empty list now leads to a merge, so it must never pass for docs-only.
+docs-only. The gate names `git diff --name-only --no-renames` against `origin/<base-branch>` after a
+fetch instead; a failed command or an empty list counts as changing source. Why: an empty list now
+leads to a merge, so it must never pass for docs-only.
 
-- Rejected: `gh pr diff --name-only`. It needs the host; the local diff of the recorded head does
-  not.
+- Rejected: diff against the local `<base-branch>`. It goes stale in a worktree and pads the list
+  with earlier items' files (the shared chain-merge reference forbids it).
+- Rejected: rename detection on. A file moved out of a source folder lists only its new path.
+
+- Rejected: `gh pr diff --name-only`. It lists the PR's head on the host, not the recorded
+  `head_sha` the gate runs on.
 
 ### Two ADDED requirements, the existing gate requirement unchanged
 

@@ -149,10 +149,12 @@ def test_a_pr_that_changes_no_source_merges_on_a_clean_review():
         "failure.",
         # The path list comes from the PR's diff, never the clean working tree, and an unreadable or empty
         # list cannot select the no-source row.
-        "The PR's whole diff is the path list `git diff --name-only <base-branch>...<head_sha>` prints, not "
-        "the working tree, which is clean here.",
-        "**A non-zero exit or an empty list takes the full run, because a list nobody could read does not "
-        "show that the PR changes no source.**",
+        "The PR's whole diff is the path list `git fetch origin <base-branch>`, then "
+        "`git diff --name-only --no-renames origin/<base-branch>...<head_sha>`, print. It is not the working "
+        "tree, which is clean here, nor the local `<base-branch>`, which can be stale",
+        "`--no-renames` lists both sides of a moved file.",
+        "**A failed command or an empty list counts as changing source, because a list nobody could read "
+        "does not show that the PR changes no source:** skip the first row.",
         # The end report shows the skipped gate beside the merged status.
         "each item as merged (with its PR and any note beside its status, such as "
         "`gate skipped: no source-affecting paths`)",

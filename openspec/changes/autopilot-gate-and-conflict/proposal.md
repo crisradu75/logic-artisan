@@ -17,8 +17,9 @@ as Important in `TODO.md`:
   recorded. "Not a pass" applies only to a pull request that changes source and whose gate has
   nothing to run (the "repo names no test commands" row). The table row and the sentence under it
   are reworded so neither can be read the other way. The gate names its path list (the PR's diff
-  against the base, since the tree is clean when it runs), an unreadable or empty list takes the
-  full run, and the end report shows the `gate skipped` note beside a merged item.
+  against the fetched remote base, since the tree is clean when it runs), an unreadable or empty
+  list counts as changing source, and the end report shows the `gate skipped` note beside a
+  merged item.
 - **Owner decision:** a pull request that conflicts with the base is left open, not rebased, with
   the reason in its row, and its dependents are skipped. The skill's sentence gains the reason, the
   row, and that a merge commit does not resolve it either; dependents are already skipped by
