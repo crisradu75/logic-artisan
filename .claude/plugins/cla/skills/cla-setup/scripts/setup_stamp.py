@@ -68,7 +68,8 @@ sys.dont_write_bytecode = True
 _HERE = str(Path(__file__).resolve().parent)
 if _HERE not in sys.path:
     sys.path.insert(0, _HERE)
-import render_economy_rules  # noqa: E402
+# Imported when `write` needs it, so a missing or broken sibling cannot crash `check`.
+render_economy_rules = None
 
 PLUGIN_JSON = Path(__file__).resolve().parents[3] / ".claude-plugin" / "plugin.json"
 STAMP = Path("cla.io") / "setup-stamp.json"
@@ -82,7 +83,7 @@ class Problem(Exception):
 
 
 def _parse(text: object) -> tuple[int, ...] | None:
-    if not isinstance(text, str) or not _VERSION.fullmatch(text):
+    if not isinstance(text, str) or len(text) > 64 or not _VERSION.fullmatch(text):
         return None
     return tuple(int(p) for p in text.split("."))
 
@@ -100,7 +101,7 @@ def running_version(manifest: Path | None = None) -> tuple[str, tuple[int, ...]]
         data = json.loads(path.read_text(encoding="utf-8-sig"))
     except FileNotFoundError:
         raise Problem(f"the plugin manifest {path.as_posix()} is missing") from None
-    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+    except (OSError, ValueError) as exc:  # UnicodeDecodeError and JSONDecodeError are ValueErrors
         raise Problem(f"the plugin manifest {path.as_posix()} cannot be read ({exc})") from None
     version = data.get("version") if isinstance(data, dict) else None
     parsed = _parse(version)
@@ -128,7 +129,7 @@ def read_stamp(root: Path) -> tuple[str, str | None, tuple[int, ...] | None, byt
         return f"unreadable: {exc}", None, None, None
     try:
         data = json.loads(raw.decode("utf-8"))
-    except (UnicodeDecodeError, json.JSONDecodeError):
+    except (UnicodeDecodeError, ValueError):  # JSONDecodeError is a ValueError, as is a huge number
         return "unreadable: it is not JSON", None, None, raw
     version = data.get("plugin_version") if isinstance(data, dict) else None
     parsed = _parse(version)
@@ -149,7 +150,7 @@ def check(root: Path, manifest: Path | None = None) -> tuple[int, str]:
         return 1, (f"setup stamp missing: no {LABEL}, so nothing records which plugin version set this repo up "
                    f"(the running plugin is {run_text}); {_RERUN}")
     if parsed is None:
-        return 1, f"setup stamp unreadable: {LABEL} {state.split(': ', 1)[1]}; {_RERUN}"
+        return 1, f"setup stamp unreadable: {LABEL}: {state.split(': ', 1)[1]}; {_RERUN}"
     order = _cmp(parsed, run)
     if order < 0:
         return 1, f"setup stamp stale: {LABEL} records plugin {text}, older than the running plugin {run_text}; {_RERUN}"
@@ -181,8 +182,8 @@ def _replace(target: Path, data: bytes) -> None:
     except BaseException as exc:
         try:
             os.unlink(tmp)
-        except FileNotFoundError:
-            pass
+        except OSError:
+            pass  # the original error is the one to report
         if isinstance(exc, OSError):
             raise Problem(f"cannot move the new stamp into place ({exc})") from None
         raise
@@ -190,6 +191,14 @@ def _replace(target: Path, data: bytes) -> None:
 
 def _rules_file_is_current(root: Path) -> None:
     """Raise Problem unless the economy rules file holds the running plugin's text (item 7a wrote it)."""
+    global render_economy_rules
+    if render_economy_rules is None:
+        try:
+            import render_economy_rules as module
+        except Exception as exc:  # noqa: BLE001 - any import failure means nothing was compared
+            raise Problem(f"render_economy_rules.py cannot be loaded ({type(exc).__name__}: {exc}); "
+                          "the stamp is left as it was") from None
+        render_economy_rules = module
     rel = render_economy_rules.LABEL
     try:
         fresh = render_economy_rules.render()
@@ -198,8 +207,8 @@ def _rules_file_is_current(root: Path) -> None:
     target = root / render_economy_rules.RULES
     try:
         current = None if target.is_symlink() or not target.is_file() else target.read_bytes()
-    except OSError:
-        current = None
+    except OSError as exc:
+        raise Problem(f"{rel} cannot be read ({exc}); the stamp is left as it was") from None
     if current is None or current.replace(b"\r", b"") != fresh:
         raise Problem(f"{rel} is not the running plugin's text, so item 7a did not write it; "
                       "the stamp is left as it was")
@@ -214,6 +223,11 @@ def write(root: Path, manifest: Path | None = None) -> str:
     folder, target = root / STAMP.parent, root / STAMP
     if folder.is_symlink():
         raise Problem("cla.io/ is a symbolic link; left as it is")
+    # A Windows junction is not a symbolic link to is_symlink(); refuse any cla.io/ that resolves
+    # anywhere but inside the repo, so nothing is written through it.
+    expected = os.path.normcase(os.path.join(os.path.realpath(root), STAMP.parent.name))
+    if folder.exists() and os.path.normcase(os.path.realpath(folder)) != expected:
+        raise Problem("cla.io/ resolves outside the repo (a link or junction); left as it is")
     if target.is_symlink():
         raise Problem(f"{LABEL} is a symbolic link; left as it is")
     if target.exists() and not target.is_file():
@@ -245,9 +259,16 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("command", choices=("check", "write"))
     parser.add_argument("--root", required=True, help="the repo root (cla-setup's $ROOT)")
     args = parser.parse_args(argv)
+    try:
+        sys.stdout.reconfigure(errors="replace")  # a path the console cannot encode must not crash the report
+    except (AttributeError, ValueError):
+        pass
     root = Path(args.root)
     if args.command == "check":
-        code, line = check(root)
+        try:
+            code, line = check(root)
+        except Exception as exc:  # noqa: BLE001 - a crash must read as "not checked", never as stale or current
+            code, line = 2, f"setup stamp not checked: unexpected {type(exc).__name__}: {exc}"
         print(line)
         return code
     try:
@@ -255,7 +276,7 @@ def main(argv: list[str] | None = None) -> int:
     except Problem as exc:
         print(f"{LABEL}: NOT written, {exc}")
         return 1
-    except OSError as exc:
+    except (OSError, ValueError) as exc:
         print(f"{LABEL}: NOT written, {exc}")
         return 1
     print(line)

@@ -218,6 +218,59 @@ def test_check_says_not_checked_and_never_current_when_the_manifest_is_unusable(
 
 
 # requirement: cla-setup / A run warns when the repo's setup is stale
+def test_a_crash_in_check_exits_2_not_checked_never_1(tmp_path: Path, monkeypatch, capsys) -> None:
+    sys.path.insert(0, str(_SCRIPTS))
+    try:
+        import setup_stamp
+    finally:
+        sys.path.remove(str(_SCRIPTS))
+
+    def boom(*_a, **_k):
+        raise PermissionError("denied")
+
+    monkeypatch.setattr(setup_stamp, "check", boom)
+    assert setup_stamp.main(["check", "--root", str(tmp_path)]) == 2
+    assert capsys.readouterr().out.startswith("setup stamp not checked: unexpected PermissionError")
+
+
+# requirement: cla-setup / Setup records the plugin version it ran from
+def test_write_refuses_a_directory_at_the_stamp_or_a_junctioned_folder(tmp_path: Path) -> None:
+    plugin = _plugin(tmp_path / "plugin")
+    root = _repo(tmp_path, plugin)
+    (root / _STAMP).mkdir()
+    out = _run(plugin, "write", root)
+    assert out.returncode == 1 and "not a regular file" in out.stdout, out.stdout
+    assert (root / _STAMP).is_dir()
+    try:
+        import _winapi
+        create = _winapi.CreateJunction
+    except (ImportError, AttributeError):
+        pytest.skip("directory junctions exist only on Windows")
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    root2 = tmp_path / "repo2"
+    root2.mkdir()
+    _render_rules(plugin, root2)
+    create(str(outside), str(root2 / "cla.io"))
+    out = _run(plugin, "write", root2)
+    assert out.returncode == 1 and "resolves outside the repo" in out.stdout, out.stdout
+    assert list(outside.iterdir()) == []
+
+
+# requirement: cla-setup / A run warns when the repo's setup is stale
+def test_a_missing_render_script_breaks_neither_check_nor_the_old_stamp(tmp_path: Path) -> None:
+    plugin = _plugin(tmp_path / "plugin")
+    root = _repo(tmp_path, plugin)
+    _set_stamp(root, _stamp_bytes("2.6.0"))
+    (plugin / "skills" / "cla-setup" / "scripts" / "render_economy_rules.py").unlink()
+    checked = _run(plugin, "check", root)
+    assert checked.returncode == 1 and checked.stdout.startswith("setup stamp stale: "), checked.stdout + checked.stderr
+    written = _run(plugin, "write", root)
+    assert written.returncode == 1 and "render_economy_rules.py cannot be loaded" in written.stdout, written.stdout
+    assert (root / _STAMP).read_bytes() == _stamp_bytes("2.6.0")
+
+
+# requirement: cla-setup / A run warns when the repo's setup is stale
 def test_check_reads_a_symlinked_stamp_as_unreadable(tmp_path: Path) -> None:
     plugin = _plugin(tmp_path / "plugin")
     root = _repo(tmp_path, plugin, rules=False)
@@ -241,7 +294,9 @@ def test_each_start_step_runs_check_warns_and_goes_on(path: Path) -> None:
     text = _flat(path)
     assert 'skills/cla-setup/scripts/setup_stamp.py" check --root "$(git rev-parse --show-toplevel)"' in text
     assert "run /cla:cla-setup" in text
-    assert "`setup stamp not checked: <first line>`, never that it is current" in text
+    # Exit 2 prints the script's own line; any other exit is never read as a verdict.
+    assert "Exit 2 → print" in text and "which starts `setup stamp not checked:`" in text
+    assert "`setup stamp not checked: <the last stderr line>`. Never say it is current, because" in text
     assert "the run goes on" in text
 
 

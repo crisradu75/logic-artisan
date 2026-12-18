@@ -21,4 +21,4 @@
 
 ## 4. Docs
 
-- [x] 4.1 docs and spec map: `DEVELOPER-GUIDE.md` (step 3 of the setup walk-through, "apart from that line and the rules file", and the §11 script table), `.claude/plugins/cla/README.md` (the Bootstrap row), `CHANGELOG.md`; none affected: `openspec/spec-map.md`, whose cla-setup links already cover the capability, `README.md` and `CLAUDE.md`, which describe no setup write or Bootstrap step, and `docs/rule-ledger.md`, whose never-clobber lines stay true and gain no new absolute rule.
+- [x] 4.1 docs and spec map: `DEVELOPER-GUIDE.md` (step 3 of the setup walk-through, "apart from that line and the rules file", and the §11 script table), `.claude/plugins/cla/README.md` (the Bootstrap row), `CHANGELOG.md`; none affected: `openspec/spec-map.md`, whose cla-setup links already cover the capability, `README.md` and `CLAUDE.md`, which describe no setup write or Bootstrap step, and `docs/rule-ledger.md` (one honesty line each under `chain-merge.md` and `spec-to-pr/SKILL.md`: an unchecked stamp is never reported current; its never-clobber lines stay true).

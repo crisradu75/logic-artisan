@@ -65,8 +65,9 @@ pass `--root <worktree>`: the git checks look at that checkout, and the notes pa
    `python3 "${CLAUDE_PLUGIN_ROOT}/skills/cla-setup/scripts/setup_stamp.py" check --root "$(git rev-parse --show-toplevel)"`.
    Exit 0 → say nothing. Exit 1 → print its line once as a warning (it ends "run /cla:cla-setup":
    the repo's setup copies are missing or older than this plugin) and list it again in the run's
-   final report. Exit 2 or any other → print `setup stamp not checked: <first line>`, never that it
-   is current. Whatever the exit, the run goes on: stale copies degrade guidance, they do not
+   final report. Exit 2 → print its line, which starts `setup stamp not checked:`. Any other exit,
+   or no stdout line → print `setup stamp not checked: <the last stderr line>`. Never say it is
+   current, because those exits mean the stamp was not compared. Whatever the exit, the run goes on: stale copies degrade guidance, they do not
    break a run.
 
 **Primary clone by default.** A linked worktree cannot check out `<base-branch>`, because the

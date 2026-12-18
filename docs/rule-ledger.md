@@ -188,6 +188,7 @@ benchmark run: step 6 of `plugin-tests/benchmarks/mnemo/README.md` gives the com
 - honesty | 893dac87 2026-08-14 (#73) / 6df50092 2026-10-08 head-commit guards | The recorded head is the commit the item's review and full gate cover; only the orchestrator's verified fix moves it
 - honesty | 87aeac6a 2026-09-16 third-round review findings; no commit made when a hook rejected it; `chain_check.py fix-pushed` holds the comparison since add-chain-check-script 2026-11-18 | After a fix push, HEAD differs from the recorded head, proving a commit was made
 - honesty | 87aeac6a 2026-09-16 third-round review findings; uncommitted fix seen by every later test; `chain_check.py fix-pushed` holds the comparison since add-chain-check-script 2026-11-18 | After a fix push, the working tree is clean, so the whole fix is committed
+- honesty | version-stamp review round 1, 2026-12-18: a crash or unreadable manifest must not read as a current setup | A setup stamp check that did not compare is reported as not checked, never as current
 - honesty | 6df50092 2026-10-08 head-commit guards; reason `push not verified`; `chain_check.py fix-pushed` holds the comparison since add-chain-check-script 2026-11-18 | After a fix push, local HEAD equals the remote branch, proving the push landed
 - user's files | 751bed9e 2026-09-16 review findings; a moved head holds commits nobody reviewed | A resume never merges a PR whose head moved since review
 - user's files | 1325ac6a 2026-09-16 multi-lite merge-each-clean policy; `chain_check.py before-merge` holds the comparison since add-chain-check-script 2026-11-18 | Before a merge, the PR head equals the recorded head
@@ -306,6 +307,7 @@ benchmark run: step 6 of `plugin-tests/benchmarks/mnemo/README.md` gives the com
 - honesty | 321ce757 2026-08-24 (#140) | One of a delegate's mutation plants is re-run before its guard is trusted
 
 ## skills/spec-to-pr/SKILL.md
+- honesty | version-stamp review round 1, 2026-12-18: a crash or unreadable manifest must not read as a current setup | A setup stamp check that did not compare is reported as not checked, never as current
 - user's files | add-ship-check-script review round 2, 2026-11-18: the parent passed as `--base` approved renaming the default branch; `ship_check.py preflight` refuses equal values | The preflight --base is always the literal default branch; the parent goes in --pr-base
 - shipped to other repos | design-tradeoffs "`<base-branch>` is resolved, never assumed": a hardcoded `master` broke every `main` repo (#11, d452a82d 2026-07-28) | <base-branch> is resolved at the start of the run, never assumed
 - shipped to other repos | #47 (c8d91de6, 2026-08-09), resolve the real branch rather than a spelled prefix | The branch is resolved, never spelled as feature/<change-name>
