@@ -37,8 +37,8 @@ exactly as before. Two things are this dispatcher's own:
     parts are handed on whole, one run each, not joined: a quote left open in one
     part cannot pair with one in the next. When the reading raises, stops at a
     cap, or the command plus its parts would pass `MAX_SCANNED_COMMAND_CHARS`, the
-    call asks (`_unread_parts_ask`) on top of what the guards decide, since part
-    of what the wrapper runs went unchecked. `ask-destructive-git.py` reads its
+    call asks (`_unread_parts_ask`) on top of what the guards decide, and sets
+    `GUARD_NOT_RUN`, since part of what the wrapper runs went unchecked. `ask-destructive-git.py` reads its
     own cached expansion and keeps its own asks for what it could not read.
 """
 
@@ -66,9 +66,10 @@ try:
 except Exception:  # noqa: BLE001 -- see above
     _guard_parts = None
 
-# True after `main()` or `_fail_closed` asked because a guard could NOT run on
-# this call (an enforcing hook that failed to load or crashed, or the library
-# itself), as opposed to a guard that ran and asked. Claude Code reads only the
+# True after `main()` or `_fail_closed` asked because part of this call went
+# unchecked (an enforcing hook that failed to load or crashed, the library
+# itself, a guard that declares itself wrongly, or wrapper bodies `_part_inputs`
+# could not read), as opposed to a guard that ran and asked. Claude Code reads only the
 # JSON, where both are the same `ask`; the Copilot adapter loads this module,
 # calls `main()` and reads this flag to turn an unchecked call into a deny,
 # instead of matching words in the reason. Not in the JSON, because Claude Code

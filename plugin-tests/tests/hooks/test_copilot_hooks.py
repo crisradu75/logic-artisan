@@ -9,6 +9,7 @@ import importlib.util
 import json
 import os
 from pathlib import Path
+import shlex
 import shutil
 import subprocess
 import sys
@@ -644,6 +645,29 @@ def test_every_dispatcher_flags_each_way_a_guard_did_not_run(tmp_path):
         with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
             module._fail_closed("library missing", RuntimeError("library missing"))
         assert module.GUARD_NOT_RUN is True, dispatcher
+
+
+# requirement: copilot-cli / Copilot hook failures have an explicit policy
+def test_the_adapter_denies_a_wrapped_command_the_guards_could_not_read(tmp_path):
+    """End to end through the real adapter process: `bash -c` four levels down is
+    past what the Bash dispatcher reads, so it asks in Claude Code and sets its
+    not-run flag, which the adapter turns into a deny carrying the same reason."""
+    adapter = _PLUGIN / "hooks" / "copilot-pretooluse.py"
+    command = "echo ok"
+    for _ in range(4):
+        command = "bash -c " + shlex.quote(command)
+    _denied(_run_hook(adapter, _pre_event("Bash", {"command": command}, tmp_path), tmp_path),
+            "checked the command itself but not all of what")
+    # Non-vacuity partners, read in full: a wrapped body a guard asks about stays an
+    # ask, and a harmless one passes to Copilot's normal permission flow.
+    asked = _run_hook(adapter, _pre_event(
+        "Bash", {"command": "bash -c 'git push --force origin feature/x'"}, tmp_path), tmp_path)
+    assert asked.returncode == 0, asked.stderr
+    decision = json.loads(asked.stdout)
+    assert decision["permissionDecision"] == "ask" and "force-push" in decision["permissionDecisionReason"]
+    clean = _run_hook(adapter, _pre_event(
+        "Bash", {"command": "bash -c " + shlex.quote("bash -c 'echo ok'")}, tmp_path), tmp_path)
+    assert clean.returncode == 0 and clean.stdout.strip() == "", (clean.stdout, clean.stderr)
 
 
 def test_the_adapter_denies_each_dispatcher_failure_ask_end_to_end(tmp_path):

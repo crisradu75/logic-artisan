@@ -448,7 +448,9 @@ guard wiring without changing Claude's hooks. In autopilot, confirmation is deni
 cannot prompt.
 Copilot documents hook timeouts as fail-open. Every Copilot Edit or Write whose payload has no
 `file_path`, or no `new_string` (Edit) or `content` (Write), is denied, because the guards could
-not check it. Edit/Write behavior is adapter-tested but not
+not check it. So is a call Claude Code would ask about because part of it went unchecked: a guard
+that could not run, or a shell wrapper (`bash -c`, `eval`, ...) whose body the guards could not
+read in full. A command too long to scan at all still asks. Edit/Write behavior is adapter-tested but not
 live-tested. The adapter handles shell and file tools only, so `warn-agent-dispatch` and
 `warn-agent-reply-format` do not run under Copilot CLI; Windows PowerShell wiring is untested. A live
 timeout probe confirmed the hook is killed at its timeout while the tool call proceeds. Hook

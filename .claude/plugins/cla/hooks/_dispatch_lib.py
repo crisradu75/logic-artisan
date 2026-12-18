@@ -766,14 +766,17 @@ def run_dispatch(
     deadline: Deadline | None = None,
 ) -> tuple[int, bool]:
     """Run `hook_files`, in order, on one tool call, print the one answer, and
-    return `(exit code, an enforcing guard could not run)`.
+    return `(exit code, the call asked because part of it went unchecked)`.
 
     `read_parts(stdin_text)`, when given, returns the hook input for each extra
     part of the command and an ask reason (or None) for what it could not read;
     it is called after the budget clock starts, so its time is spent from it.
     Each guard runs on the input and, unless it reads the command only, on each
-    part. The dispatcher's `main()` sets its `GUARD_NOT_RUN` from the flag.
-    `deadline` is for tests; a real call starts a fresh `Deadline`.
+    part. The dispatcher's `main()` sets its `GUARD_NOT_RUN` from the flag,
+    which is True when an enforcing guard could not run, a guard declares
+    itself wrongly, or `read_parts` reported something it could not read; it
+    is False on a block. `deadline` is for tests; a real call starts a fresh
+    `Deadline`.
 
       - A guard returning 2 blocks: its stderr is written, behind the skip notice,
         the earlier warnings and the earlier guards' stdout context (labelled), and
@@ -788,7 +791,8 @@ def run_dispatch(
       - A guard that failed to load or crashed is reported as context; when it is
         ENFORCING its check did not happen, so the call asks too. A loaded guard
         that declares itself wrongly runs as enforcing on the command only, so
-        the call asks as well; both set the returned flag.
+        the call asks as well; both set the returned flag, and so does the ask
+        for wrapper parts `read_parts` could not read.
       - A skippable guard with too little budget left for its declared cost is
         skipped and named in the debug log only: designed degradation, not a
         defect, and routine notices on the hottest path train the channel to be
@@ -914,4 +918,4 @@ def run_dispatch(
         print(fit_json_payload(_payload, context_text))
     for name in fired:
         log_firing(name)
-    return 0, bool(errored_enforcing or misdeclared)
+    return 0, bool(errored_enforcing or misdeclared or unread_parts)

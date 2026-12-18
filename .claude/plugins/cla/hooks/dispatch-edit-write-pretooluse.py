@@ -28,9 +28,10 @@ except Exception as _exc:  # noqa: BLE001 -- any load failure must fail closed
 else:
     _LIB_ERROR = None
 
-# True after `main()` or `_fail_closed` asked because a guard could NOT run on
-# this call (an enforcing hook that failed to load or crashed, or the library
-# itself), as opposed to a guard that ran and asked. Claude Code reads only the
+# True after `main()` or `_fail_closed` asked because part of this call went
+# unchecked (an enforcing hook that failed to load or crashed, the library
+# itself, or a guard that declares itself wrongly), as opposed to a guard that
+# ran and asked. Claude Code reads only the
 # JSON, where both are the same `ask`; the Copilot adapter loads this module,
 # calls `main()` and reads this flag to turn an unchecked call into a deny,
 # instead of matching words in the reason. Not in the JSON, because Claude Code

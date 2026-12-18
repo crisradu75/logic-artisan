@@ -8,7 +8,8 @@ lines of the loop are covered by the batches that already held them before the
 loop moved out of the dispatchers: the skippable check and the best-effort tier
 (`test_ask_broad_git_add.py`), the ask channel (`test_ask_plugin_cache_edit.py`),
 the wrapper parts (`test_dispatch_lib.py`) and the `GUARD_NOT_RUN` flag
-(`test_copilot_hooks.py`).
+(`test_copilot_hooks.py`); the flag's misdeclared and unread-wrapper causes are
+planted here too.
 
 Deliberately absent, because no correct input can tell them from the real code:
 - the per-guard `said` set's context branch: no real guard prints one context
@@ -43,6 +44,8 @@ _D_FILE = {
     "test_an_enforcing_hook_failing_on_every_part_is_named_once": "test_dispatch_command_reading.py",
     "test_an_undeclared_guard_runs_as_enforcing_and_says_so": "test_dispatch_loop.py",
     "test_the_skip_notice_says_best_effort_only_when_one_was_skipped": "test_dispatch_loop.py",
+    "test_every_unread_wrapper_ask_raises_the_not_run_flag": "test_dispatch_command_reading.py",
+    "test_a_fully_read_command_leaves_the_not_run_flag_down": "test_dispatch_command_reading.py",
 }
 
 
@@ -64,8 +67,17 @@ MUTANTS = [
      LIB, "        asks.append(_misdeclared_ask(misdeclared))", "        pass",
      [D("test_a_misdeclared_blocking_guard_runs_once_asks_and_raises_the_flag")]),
     ("a guard that declares itself wrongly leaves the flag down",
-     LIB, "    return 0, bool(errored_enforcing or misdeclared)", "    return 0, bool(errored_enforcing)",
+     LIB, "    return 0, bool(errored_enforcing or misdeclared or unread_parts)",
+     "    return 0, bool(errored_enforcing or unread_parts)",
      [D("test_a_misdeclared_blocking_guard_runs_once_asks_and_raises_the_flag")]),
+    ("the ask for wrapper bodies the reading could not read leaves the flag down",
+     LIB, "    return 0, bool(errored_enforcing or misdeclared or unread_parts)",
+     "    return 0, bool(errored_enforcing or misdeclared)",
+     [D("test_every_unread_wrapper_ask_raises_the_not_run_flag")]),
+    ("any ask raises the flag, a guard's own included",
+     LIB, "    return 0, bool(errored_enforcing or misdeclared or unread_parts)",
+     "    return 0, bool(errored_enforcing or misdeclared or asks)",
+     [D("test_a_fully_read_command_leaves_the_not_run_flag_down")]),
     ("an ask matching the guard's own warning is taken for a repeat",
      LIB, "            if ask and ask not in asked:", "            if ask and ask not in said:",
      [D("test_an_ask_matching_the_guards_own_warning_still_asks")]),

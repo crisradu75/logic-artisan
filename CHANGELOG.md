@@ -8,6 +8,13 @@ the pull request that made them. Releases before 2.0.0 are in the git tags;
 
 ## [Unreleased]
 
+### Fixed
+
+- **Copilot CLI denies a shell wrapper whose body the guards could not read in full.** A command
+  that hands text to `bash -c`, `eval`, `pwsh -Command` or the like, nested deeper than the guards
+  read or too long to read in time, already asked in Claude Code; under Copilot CLI it is now
+  denied, like a call a guard could not check. Claude Code's answers do not change.
+
 ## [2.8.0] — 2026-12-18
 
 ### Added

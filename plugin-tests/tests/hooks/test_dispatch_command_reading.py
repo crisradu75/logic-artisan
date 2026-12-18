@@ -621,6 +621,59 @@ def test_a_reading_that_raises_asks_and_still_runs_the_guards_on_the_command(mon
     assert "block-cd-in-bash.py" in capsys.readouterr().err
 
 
+def _four_deep(inner: str) -> str:
+    """`inner` wrapped in `bash -c` four times: one level past what the reading reads."""
+    for _ in range(4):
+        inner = "bash -c " + shlex.quote(inner)
+    return inner
+
+
+# requirement: copilot-cli / Copilot hook failures have an explicit policy
+@pytest.mark.parametrize("cause", ["past the depth cap", "reading raised", "reading stopped", "over the scan cap"])
+def test_every_unread_wrapper_ask_raises_the_not_run_flag(monkeypatch, tmp_path, cause):
+    """Part of what the wrapper runs went unchecked, so besides the ask Claude Code
+    sees, `GUARD_NOT_RUN` goes up: it is what the Copilot adapter reads to deny."""
+    monkeypatch.chdir(tmp_path)
+    mod = _load_dispatcher("dispatch-bash-pretooluse.py")
+    command = "bash -c 'echo hi'"
+    if cause == "past the depth cap":
+        command = _four_deep("echo ok")
+    elif cause == "reading raised":
+        def boom(text):
+            raise RuntimeError("reading exploded")
+        monkeypatch.setattr(mod, "_guard_parts", boom)
+    elif cause == "reading stopped":
+        monkeypatch.setattr(mod, "_guard_parts", lambda text: (("echo hi",), False))
+    else:
+        monkeypatch.setattr(mod, "MAX_SCANNED_COMMAND_CHARS", len(command) + 5)
+    rc, nested = _dispatch_inprocess(mod, monkeypatch, command)
+    assert rc == 0 and nested["permissionDecision"] == "ask"
+    assert "checked the command itself but not all of what" in nested["permissionDecisionReason"]
+    assert mod.GUARD_NOT_RUN is True
+
+
+@pytest.mark.parametrize(
+    "command, asks",
+    [
+        ("echo hi", False),
+        ("bash -c 'echo hi'", False),
+        ("bash -c " + shlex.quote("bash -c " + shlex.quote("bash -c 'echo ok'")), False),
+        # read in full, and a guard ran on the body and asked: an ask, no flag
+        ("bash -c 'git push --force origin feature/x'", True),
+    ],
+)
+def test_a_fully_read_command_leaves_the_not_run_flag_down(monkeypatch, tmp_path, command, asks):
+    monkeypatch.chdir(tmp_path)
+    mod = _load_dispatcher("dispatch-bash-pretooluse.py")
+    assert _shell_read().guard_parts(command)[1] is True, "non-vacuity: the reading is complete"
+    mod.GUARD_NOT_RUN = True  # a value left over from an earlier call
+    rc, nested = _dispatch_inprocess(mod, monkeypatch, command)
+    assert rc == 0
+    assert (nested.get("permissionDecision") == "ask") is asks, nested
+    assert "checked the command itself but not all of what" not in nested.get("permissionDecisionReason", "")
+    assert mod.GUARD_NOT_RUN is False
+
+
 def test_a_destructive_git_reading_that_raises_asks_as_an_unrun_guard(monkeypatch):
     """Fail closed exactly as before the split: the expansion raising inside
     `ask-destructive-git` is an enforcing hook that could not run."""

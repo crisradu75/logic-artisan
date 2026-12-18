@@ -21,9 +21,11 @@ _DISPATCHERS = {
 }
 # The key that carries the new text of each Edit/Write tool the adapter accepts.
 _TEXT_KEYS = {"Edit": "new_string", "Write": "content"}
-# The dispatchers report "a guard did not run" as an `ask`, and set their module
-# flag `GUARD_NOT_RUN` when they do (`dispatch-*-pretooluse.py`: `main()`, from
-# what `_dispatch_lib.run_dispatch` returns, and `_fail_closed`). Copilot cannot resolve
+# The dispatchers report "part of this call went unchecked" as an `ask` (an
+# enforcing guard that could not run, a guard that declares itself wrongly, or
+# wrapper bodies the Bash dispatcher could not read), and set their module flag
+# `GUARD_NOT_RUN` when they do (`dispatch-*-pretooluse.py`: `main()`, from what
+# `_dispatch_lib.run_dispatch` returns, and `_fail_closed`). Copilot cannot resolve
 # that ask as a confirmation of a real action, and an unchecked call must never
 # become an approval, so the adapter turns it into a deny. It reads the flag, not
 # the reason's wording: a reworded message cannot turn a deny back into an ask. A
