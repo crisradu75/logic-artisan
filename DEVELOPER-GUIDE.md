@@ -31,8 +31,8 @@ one place to look one up.
 - **Change**: one OpenSpec proposal under `openspec/changes/`: a `proposal.md`, a `tasks.md` and
   spec deltas. `spec-to-pr` builds it and archives it onto the PR branch after the review fixes, before Handoff (§5).
 - **Protected area**: a part of the work where a mistake costs too much to leave to chance. By
-  default: money, personal data, accessibility, the user's own files and anything shipped to other
-  repos. Security, safe writes to a user's files and honesty claims are always protected. A review
+  default: money, personal data, accessibility, the user's own files, and anything shipped to other
+  repos. Security, safety of writes to a user's files, and honesty claims are always protected. A review
   finding that touches one always blocks the merge. Defined once in
   `skills/_shared/references/blocking-findings.md`, "What is protected".
 - **Stakes**: the section of a repo's `cla.io/project-facts.md` that lists its users, what a bug

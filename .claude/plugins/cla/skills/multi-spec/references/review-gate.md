@@ -51,7 +51,7 @@ Same deduplication and report shape as the checklist's Step 5, with one addition
 
 ## Step 6 — Verdict integrity
 
-The checklist's "no capitulation, no sycophancy" (INT-CAP / INT-SYC) rules apply exactly as written, per change. A finding cannot exit this gate as "unaddressed" — apply it or explicitly note it's out of scope, same as the checklist demands.
+The "no capitulation, no sycophancy" rules (INT-CAP / INT-SYC, in `${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/review-integrity.md`) apply exactly as written, per change. A finding cannot exit this gate as "unaddressed" — apply it or explicitly note it's out of scope, same as the checklist demands.
 
 ## Step 7 — Apply fixes and commit (after the dispatch reports)
 

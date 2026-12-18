@@ -249,6 +249,12 @@ benchmark run: step 6 of `plugin-tests/benchmarks/mnemo/README.md` gives the com
 - honesty | a0388428 2026-10-15 (#368) archive traps: a mismatch aborts the archive while validate exits 0 | A REMOVED heading matches the real requirement exactly, or the archive aborts
 - honesty | a0388428 2026-10-15 (#368); the format fix must not drop a requirement | Reformatting a spec before retiring it keeps the requirement and scenario counts unchanged
 
+## skills/_shared/references/review-integrity.md
+- honesty | text since 9cd5f32f 2026-10-08 (slim spec-to-pr), INT-CAP; the checklist's and Revise's two wordings merged into the checklist's, moved here 2026-12-18 (rule-duplicates) | A finding closes only on quoted evidence the defect is gone, never on an attempted edit, a delegate's done, a spent budget or a need to ship
+- honesty | text since 9cd5f32f 2026-10-08 (slim spec-to-pr), Revise's INT-CAP wording; moved here 2026-12-18 (rule-duplicates) | In a code-review fix round a finding is Applied only on quoted evidence from a re-read of the corrected hunk, never because an edit was made
+- honesty | pre-extract (ee4034ad), INT-SYC no-sycophancy check; moved here from the checklist 2026-12-18 (rule-duplicates) | An artifact's claims are hypotheses to verify, never facts to accept
+- honesty | text since ee4034ad 2026-07-23 (extraction); moved here from the checklist 2026-12-18 (rule-duplicates) | A READY verdict rests on the reviewer's own grounded verifications
+
 ## skills/_shared/references/review-sweeps.md
 - honesty | #155 (a55f4d98 2026-08-25) fix-brief binding defect; softened by 9cd5f32f, restored to agree with revise.md: a stale HEAD copy judges a remedy against the wrong text | A remedy is judged against the round-start snapshot, never git show HEAD:<path>
 
@@ -378,7 +384,6 @@ benchmark run: step 6 of `plugin-tests/benchmarks/mnemo/README.md` gives the com
 - honesty | design-tradeoffs "The three-status rejection" (recording it as failure teaches delegates to apply wrong remedies) | A remedy-rejected return is never recorded as a delegate failure
 - honesty | #155 (a55f4d98 2026-08-25) fix-brief-binding-defect: the field is the only channel for a wrong fact row whose defect survived | A missing Fact corrections field is never read as (none)
 - honesty | text since 9cd5f32f 2026-10-08 (slim spec-to-pr) | A contract firing is recovered inline but recorded as a Handoff Issue, never silently
-- honesty | text since 9cd5f32f 2026-10-08 (slim spec-to-pr) | A finding is Applied only when a re-read shows the defect gone, never because an edit was made
 - honesty | #155 (a55f4d98 2026-08-25) fix-brief-binding-defect design.md, "Why a round-start snapshot and not `git show HEAD:<path>`": an earlier draft's command fails on an uncommitted change dir | The rejected-alternatives snapshot is captured before any fix, never via git show HEAD:<path>
 - safe writes | 7ded852d 2026-09-23, mutation-gate backup wording | Mutation backups go to the session scratchpad, never elsewhere outside the checkout
 - safe writes | #164 (82e90606 2026-08-26), issue #161: a review agent ran `git checkout --` over ~344 uncommitted lines; wording 7ded852d | A delegate mutates a scratchpad copy, never the live file
@@ -608,8 +613,6 @@ benchmark run: step 6 of `plugin-tests/benchmarks/mnemo/README.md` gives the com
 - honesty | #158 (grounding-contract-claim-shapes); an open question is not a finding | An Open line goes to Open questions, never into a findings section
 - honesty | #141, chain obligation carry | A report never pairs NOT ADDRESSED with READY
 - honesty | pre-extract (ee4034ad); spec-to-pr Revise SIR-TEST applies a fix only with its test; text since ee4034ad 2026-07-23 (extraction) | The fix for a subtle-implementation-risk finding adds a task for a proving regression test
-- honesty | pre-extract (ee4034ad), INT-SYC no-sycophancy check | An artifact's claims are hypotheses to verify, never facts to accept
-- honesty | text since ee4034ad 2026-07-23 (extraction) | A READY verdict rests on the reviewer's own grounded verifications
 - honesty | #511 (principle 5), inherited obligations stay blocking | Inherited obligations and Step 2b are always blocking
 - honesty | #169 (follow-up to #158); a Critical filed under Suggestions is dropped | A Critical or Important never prints under Suggestions
 - honesty | 5901d2e4 2026-08-27, fix: close the three findings PR #158 merged without (#169) | A label is never edited down to match its section

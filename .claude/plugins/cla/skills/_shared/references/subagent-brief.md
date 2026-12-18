@@ -269,6 +269,6 @@ the prose:
 Slots 1, 3 and 5 have no frontmatter equivalent and stay in the brief.
 
 **An agent's success report is its opinion of its work.** The orchestrator keeps its own check —
-the no-capitulation and no-sycophancy rules (`INT-CAP` / `INT-SYC`) in `spec-to-pr` Revise, and the
+the no-capitulation and no-sycophancy rules (`INT-CAP` / `INT-SYC`) in `review-integrity.md`, and the
 Implement post-check that recounts task boxes. The terminal contract catches a hallucinated
 completion one phase earlier; it does not replace that check.

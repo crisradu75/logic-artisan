@@ -174,13 +174,39 @@ def test_the_second_pass_dispatches_also_carry_the_model_the_diff_file_and_the_r
 
 
 # requirement: review-agents / A reviewer runs on a named model
-@pytest.mark.parametrize("name", ["Revise", "lite-pr Review"])
-def test_each_site_gives_the_model_of_each_reviewer(name: str) -> None:
+def test_each_site_gives_the_model_of_each_reviewer() -> None:
     """An agent file cannot know the diff's risk, so the site must say which model each reviewer gets."""
-    flat = _flat(_SITES[name].read_text(encoding="utf-8"))
+    flat = _flat(_SITES["Revise"].read_text(encoding="utf-8"))
     assert "`silent-failure-hunter` `opus`" in flat
     assert "`comment-analyzer` `sonnet`" in flat
     assert "`code-reviewer` `sonnet`" in flat and "`opus`" in flat
+
+
+def _routing_sets_and_models() -> tuple[str, str, str]:
+    """The two reviewer sets and the per-reviewer model sentence, as `model-routing.md` words them."""
+    section = _ROUTING.read_text(encoding="utf-8").split("## Which reviewers: read-only or full-tool", 1)[1]
+    section = section.split("\n## ", 1)[0]
+    rows = {line.split("|")[1].strip(): line.split("|")[2].strip()
+            for line in section.splitlines() if line.startswith("| touches")}
+    flat = _flat(section)
+    models = flat[flat.index("`code-reviewer` runs on"):flat.index("A per-call `model` overrides")].strip()
+    return rows["touches no protected area"], rows["touches a protected area"], models
+
+
+# requirement: review-agents / A reviewer runs on a named model
+def test_lite_pr_states_the_reviewer_sets_and_models_as_model_routing_does() -> None:
+    """lite-pr restates the sets and models so its reader need not open another file; the restatement
+    once named three roles per set where the source named five. It must match the source word for word."""
+    ordinary, protected, models = _routing_sets_and_models()
+    assert ordinary.count("`cla:") == 5 and protected.count("`pr-review-toolkit:") == 5
+    # The literal pin: without it, model-routing.md and lite-pr could drift together unnoticed.
+    assert models == ("`code-reviewer` runs on `sonnet` at low risk and `opus` at high, "
+                      "`silent-failure-hunter` on `opus`, `comment-analyzer` on `sonnet`.")
+    lite = _flat(_SITES["lite-pr Review"].read_text(encoding="utf-8"))
+    assert f"It does not: dispatch from {ordinary} (" in lite, "lite-pr's read-only set differs from model-routing.md"
+    assert f"It does, or you are unsure: dispatch from {protected} (" in lite, (
+        "lite-pr's full-tool set differs from model-routing.md")
+    assert models in lite, "lite-pr's per-reviewer models are not worded as model-routing.md words them"
 
 
 # requirement: review-agents / A reviewer runs on a named model
@@ -231,7 +257,7 @@ def test_the_routing_guidance_gives_each_kind_of_change_its_set_of_all_five_revi
 
 # requirement: review-agents / A protected change gets reviewers that can run commands
 @pytest.mark.parametrize("path, phrase", [
-    ("lite-pr/SKILL.md", "It does, or you are unsure: dispatch `pr-review-toolkit:code-reviewer`"),
+    ("lite-pr/SKILL.md", "It does, or you are unsure: dispatch from `pr-review-toolkit:code-reviewer`"),
     ("lite-pr/SKILL.md", "This pass reads a protected-area fix, so it uses the `pr-review-toolkit:` names."),
     ("spec-to-pr/references/revise.md", "It does, or you are unsure: `pr-review-toolkit:code-reviewer`"),
     ("spec-to-pr/references/revise.md", "the `pr-review-toolkit:` names when round 1 used them or the fix diff touches a protected area"),

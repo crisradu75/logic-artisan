@@ -596,25 +596,47 @@ def _protected_clauses() -> dict[str, tuple[str, str, str]]:
     )
     seeded = next(i for i in _rule_items() if "Protected areas are the ones" in i)
     return {
-        "model-routing.md": (sizing, "with no such section ", ", and always security"),
+        "model-routing.md": (sizing, "with no such section ", ", with \"anything shipped"),
         "economy-rules-file.md": (economy, "with no such section ", "; always security"),
         "seeded rule": (seeded, "the default is ", ". Security"),
     }
 
 
+def _master_phrases() -> tuple[str, str]:
+    """The default list and the floor, word for word as `blocking-findings.md` "What is protected" has them."""
+    shared = " ".join(_skills_ref("_shared", "references", "blocking-findings.md").split())
+    default = shared.split("has no Stakes section: ", 1)[1].split(". It is the set", 1)[0]
+    floor = shared.split("always protected whatever the Stakes list says:** ", 1)[1].split(" (a statement", 1)[0]
+    return default, floor
+
+
 # requirement: cla-setup / Stakes and change budget on setup
 def test_every_inline_protected_clause_matches_blocking_findings_exactly():
+    """Owner decision: `blocking-findings.md` is the master wording, and every inline copy uses its
+    items in its words, so a copy cannot say "safe writes" where the master says "safety of writes"."""
     shared = _skills_ref("_shared", "references", "blocking-findings.md")
     default = _areas(shared, "has no Stakes section: ", ". It is the set")
     assert default == list(_SHARED_DEFAULT), "blocking-findings.md default list changed: update every inline copy"
     floor = " ".join(shared.split()).split("- **The floor", 1)[1]
     for word in _FLOOR:
         assert word in floor, f"blocking-findings.md floor lacks {word}"
+    master_default, master_floor = _master_phrases()
+    assert master_default == "money, personal data, accessibility, the user's own files, and anything shipped to other repos"
+    assert master_floor == "security, safety of writes to a user's files, and honesty claims"
     for site, (text, start, end) in _protected_clauses().items():
-        assert "Stakes section of `cla.io/project-facts.md`" in text or "Stakes section of cla.io/project-facts.md" in text, site
+        flat = " ".join(text.split())
+        assert "Stakes section of `cla.io/project-facts.md`" in flat or "Stakes section of cla.io/project-facts.md" in flat, site
         assert _areas(text, start, end) == list(_SHARED_DEFAULT), f"{site}: default list differs from blocking-findings.md"
-        for word in _FLOOR:
-            assert word in text.lower(), f"{site} lacks the floor item {word}"
+        assert master_default in flat, f"{site}: the default list is not worded as blocking-findings.md words it"
+        assert master_floor in flat.lower(), f"{site}: the floor is not worded as blocking-findings.md words it"
+    facts = " ".join(_skills_ref("cla-setup", "references", "facts-file.md").split())
+    assert f"(any of {master_default}; or `none`)" in facts, "cla-setup's Stakes options are not worded as the master"
+    # The two prose copies aligned by hand: the shipped README's glossary and the developer guide's.
+    readme = " ".join((_SKILL.parents[2] / "README.md").read_text(encoding="utf-8").split())
+    assert f"(by default {master_default})" in readme, "the plugin README's protected-area example drifted"
+    guide = " ".join((_REPO / "DEVELOPER-GUIDE.md").read_text(encoding="utf-8").split())
+    assert f"By default: {master_default}." in guide, "DEVELOPER-GUIDE's default list drifted"
+    assert f"{master_floor[0].upper()}{master_floor[1:]} are always protected." in guide, "DEVELOPER-GUIDE's floor drifted"
 
 
 # requirement: cla-setup / Stakes and change budget on setup
@@ -632,6 +654,21 @@ def test_a_config_with_the_hard_coded_areas_lists_them_out_and_the_stakes_rule_i
     new_line = next(i for i in _rule_items() if "Protected areas are the ones" in i).strip()
     text = _CONFIG.read_text(encoding="utf-8")
     assert "    " + new_line in text
+    cfg = tmp_path / "openspec" / "config.yaml"
+    cfg.parent.mkdir()
+    cfg.write_bytes(text.replace("    " + new_line, "    " + old_line).encode("utf-8"))
+    out = _run_seed(tmp_path).splitlines()
+    assert out == [_HEADER.format("config.yaml"), "+ specs: " + new_line, "- specs: " + old_line]
+
+
+# requirement: cla-setup / Stakes and change budget on setup
+def test_a_config_with_the_safe_writes_wording_lists_it_out_and_the_master_wording_in(tmp_path: Path):
+    """The protected-areas rule was reworded to blocking-findings.md's words; a repo seeded with the
+    earlier "safe writes" line is told to swap it, not left holding both."""
+    old_line = _retired("Security, safe writes to a user's files and honesty claims")
+    new_line = next(i for i in _rule_items() if "Protected areas are the ones" in i).strip()
+    assert "safety of writes to a user's files" in new_line and "safe writes" not in new_line
+    text = _CONFIG.read_text(encoding="utf-8")
     cfg = tmp_path / "openspec" / "config.yaml"
     cfg.parent.mkdir()
     cfg.write_bytes(text.replace("    " + new_line, "    " + old_line).encode("utf-8"))

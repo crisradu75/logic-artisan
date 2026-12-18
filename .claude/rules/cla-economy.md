@@ -23,7 +23,7 @@ Pass an explicit `model:` on every dispatch, and pick it by the task.
 Never cut these to save tokens.
 
 - A claim about existing code cites a file and line read in this session.
-- Protected rules (what the Stakes section of `cla.io/project-facts.md` names, or with no such section money, personal data, accessibility, the user's own files and anything shipped to other repos; always security, safe writes to a user's files and honesty claims) are never dropped in a rewrite.
+- Protected rules (what the Stakes section of `cla.io/project-facts.md` names, or with no such section money, personal data, accessibility, the user's own files, and anything shipped to other repos; always security, safety of writes to a user's files, and honesty claims) are never dropped in a rewrite.
 - Real-file check: every reader or parser a change touches is also run read-only on copies of real
   input files, never writing to a user's folders. Fixtures copy the real layout with personal data
   redacted.
@@ -158,7 +158,7 @@ outside `skills/` is not one), add the skill reviewer (`plugin-dev:skill-reviewe
 installed) on Opus to the high-risk reviewers.
 
 **A second review pass** (round 2) runs only after round 1 applied a protected-area fix
-(a fix touching a protected area: what the Stakes section of `cla.io/project-facts.md` names, or with no such section money, personal data, accessibility, the user's own files or anything shipped to other repos, and always security, safe writes to a user's files or honesty claims, with "anything shipped to other repos" read as the prose signal above limits it; or a guard hook; or a re-entry for still-open
+(a fix touching a protected area: what the Stakes section of `cla.io/project-facts.md` names, or with no such section money, personal data, accessibility, the user's own files, and anything shipped to other repos, with "anything shipped to other repos" read as the prose signal above limits it, and always security, safety of writes to a user's files, and honesty claims; or a guard hook; or a re-entry for still-open
 findings), and only while the repo's limit on review passes allows it. Round 2 reviews the
 fix diff with the same reviewers, at round 1's final level, never lower (judged after any raise or missing-line default).
 

@@ -11,7 +11,8 @@ the next run. It builds on existing plugins rather than replacing them, and keep
 through a first session and a first PR.
 
 **Words you'll meet.** A *protected area* is a part of the work where a mistake costs too much to
-leave to chance (money, personal data, the user's own files, anything shipped to other repos); a
+leave to chance (by default money, personal data, accessibility, the user's own files, and anything
+shipped to other repos); a
 review finding that touches one blocks the merge. *Stakes* is the section of your repo's
 `cla.io/project-facts.md` that lists its users, what a bug costs and its protected areas. An
 *overlay* is an optional `cla.io/overlays/<skill>.md` with a rule for one skill in your repo only;
