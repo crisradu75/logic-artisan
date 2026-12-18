@@ -158,10 +158,15 @@ session), because the Agent tool has no value meaning "the session model", and a
 - **Propose authoring** (description / explore-result modes): dispatch the proposal/design/tasks
   authoring to `Agent(subagent_type: "claude", model: "opus")`, giving it the same description/context
   Propose would otherwise pass to `Skill(openspec-propose)` and instructing it to run that same skill
-  (or produce equivalent artifacts) itself, then report back. Continue inline once it returns.
+  (or produce equivalent artifacts) itself, then report back. It writes files, so its brief carries
+  the editing block from `${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/subagent-brief-read-only.md`,
+  pasted verbatim with `<pr-base>` filled, and `openspec/changes/<name>/` as its scope; settle
+  `<name>` before dispatching and tell the agent to use it, because a scope must be an exact path.
+  Continue inline once it returns.
 - **Review verdict seconding**: when the inline review (the `review-change` checklist) lands on a **RETHINK** verdict, or on a
   **FIX FIRST** verdict that carries at least one **Critical** finding, second it with one
-  `Agent(subagent_type: "claude", model: "opus")` fed the context brief, the verdict and the findings, before committing
+  `Agent(subagent_type: "claude", model: "opus")` fed the context brief, the verdict, the findings and the read-only
+  block from `${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/subagent-brief-read-only.md`, before committing
   to the verdict. The agent confirms or overturns the verdict and gives one short report. The trigger is the verdict
   and its worst finding grade, never the session's own sense that the call was close. A plain FIX FIRST with only
   Important or Suggestion findings, and a READY verdict, are not seconded.

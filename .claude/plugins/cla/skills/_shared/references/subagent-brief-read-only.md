@@ -2,8 +2,19 @@
 
 Slot 3, "Do not touch", of `${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/subagent-brief.md` names
 the files and decisions an agent leaves alone. This file holds the rest of that slot: the words that
-keep an agent from changing repository state. A diff reviewer gets the diff-review rule; every other
-dispatch gets the read-only block.
+keep an agent from changing repository state. Every dispatch carries exactly one of three texts,
+chosen by what the dispatch does:
+
+| The dispatch | Carries |
+|---|---|
+| A diff reviewer: reads a saved diff file | the diff-review rule |
+| Any other dispatch that only reads: a fact-gatherer, an analysis agent, a review agent that reads the tree, a verdict seconder | the read-only block |
+| A dispatch that builds or fixes: an implement delegate, a fix delegate, an agent that authors a change's artifacts | the editing block |
+
+**When unsure whether a dispatch edits, send the read-only block**, because the narrower text fails
+safe: a builder held read-only returns `blocked`, while a reader given the editing block may change
+files. Never send a builder the read-only block and an edit grant together, since the block forbids
+the task and the brief then contradicts itself.
 
 **Say "no repository-state changes", not "no edits", and spell out the verbs.** An agent reads "make
 no edits" as being about file contents and may still switch branches or restore files to see the
@@ -28,9 +39,10 @@ absolute path in the brief.
 
 ## The read-only block
 
-**Every other dispatch** gets the read-only block below, with `<pr-base>` filled in before sending.
-It is standard, not written per brief, because every dispatch runs in the orchestrator's own
-checkout; a skill whose prompt template asks for "the read-only block" pastes this one:
+**A dispatch that only reads,** other than a diff reviewer, gets the read-only block below, with
+`<pr-base>` filled in before sending. It is standard, not written per brief, because every dispatch
+runs in the orchestrator's own checkout; a skill whose prompt template asks for "the read-only
+block" pastes this one:
 
 > Read the diff with `git diff origin/<pr-base>...HEAD`, and a committed file with
 > `git show <ref>:<path>`. Do NOT run `git checkout`, `switch`, `stash`, `branch`, or
@@ -46,9 +58,45 @@ checkout; a skill whose prompt template asks for "the read-only block" pastes th
 > a guard, reproducing a failure), copy the file to the session scratchpad, mutate the copy
 > there, and say in your report that you did NOT verify against the live tree.
 
-A grant for one of the "unless this brief asks you to" exceptions goes in **slot 2, with the task
-that needs it** (`commit the migration once the suite is green`); a grant nowhere in slot 2 does not
-exist. **A blocked gate is a `blocked` return, not a licence:** a stale cache or a stuck watcher the
-agent did not start is an obstacle to name, not one to clear. Where the agent is read-only, prefer
+## The editing block
+
+**A dispatch that builds or fixes** gets the editing block below instead, with `<pr-base>` filled in
+before sending. It differs from the read-only block in two permissions only: the agent changes the
+files inside the scope the brief names as its own (slot 1; a brief written as a prompt template
+names it in its own words), and the tests and builds its task runs may add to an untracked build or
+cache directory. Every other ban stays, because a builder runs in the
+same checkout and can destroy the same uncommitted work. A skill whose prompt template asks for "the
+editing block" pastes this one:
+
+> Change only the files inside the scope this brief names as yours; its do-not-touch list
+> names what you must not touch, and every other file is outside your task. Read the diff
+> with `git diff origin/<pr-base>...HEAD`, and a committed file with `git show <ref>:<path>`.
+> Do NOT run `git checkout`, `switch`, `stash`, `branch`, or `worktree add`, or anything
+> else that mutates repository state. Do NOT revert, restore or reset any file, your own
+> included, through git or by overwriting it from another copy: no `git checkout -- <path>`,
+> no `git restore`, no `git reset` — the tree may hold uncommitted work, in your files as
+> well as others', and a "temporary" revert destroys it while your report still reads as
+> success. To undo an edit you made, edit that change back by hand.
+> Do NOT run `git commit` or `git push` unless this brief asks you to: the
+> orchestrator may have staged work of its own, and a commit sweeps it in.
+> Two non-git resources are shared the same way. Do NOT kill, restart or clean up a
+> process you did not start. Do NOT delete, wipe or rebuild from scratch a build, cache or
+> dependency directory you did not create, because another run may rely on it. The tests
+> and builds your task runs may add to an untracked one. If a test or build would rewrite a
+> tracked file outside your scope (a committed dist/, generated code), do not run it; return
+> `blocked`.
+> If a check genuinely needs code mutated (mutation-testing
+> a guard, reproducing a failure), copy the file to the session scratchpad, mutate the copy
+> there, and say in your report that you did NOT verify against the live tree.
+
+## Grants
+
+The editing block is a builder's whole licence to edit; no further grant is needed or valid, and a
+read-only dispatch never receives an edit grant, because a dispatch that must edit is a builder and
+gets the editing block instead. A grant for one of the "unless this brief asks you
+to" exceptions (a commit, a push) goes in **slot 2, with the task that needs it** (`commit the
+migration once the suite is green`); a grant nowhere in slot 2 does not exist. **A blocked gate is a
+`blocked` return, not a licence:** a stale cache or a stuck watcher the agent did not start is an
+obstacle to name, not one to clear. Where the agent is read-only, prefer
 the mechanical form ("What the brief cannot do" in `${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/subagent-brief.md`): a `tools:` allowlist makes
 these commands impossible rather than merely forbidden.

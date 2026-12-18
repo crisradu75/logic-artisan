@@ -108,11 +108,15 @@ Leftover review suggestions. The inbox is emptied by regular sweep PRs.
 
 ## Deferred from shared-layer-tidy review — 2026-12-18
 
-- [Important][ pre-existing][ suspected] .claude/plugins/cla/skills/_shared/references/subagent-brief-read-only.md "The read-only block": "Do NOT ... edit or revert a file directly" goes to every non-reviewer dispatch, builders and fix delegates included, whose task is to edit files; no grant covers editing. Owner decision: reword to "revert or discard a file's uncommitted content" and say slot 2's task grants edits within slot 1's scope.
 - [Suggestion] plugin-tests/tests/consistency/test_overlay_limits_and_untrusted_text.py `_FIELD_READERS`: the reader-folder check runs on the test's own table, and the `Stopped:` row matches any `Stopped:` in candidate-loop.md, not only inside "Classify the outcome".
-- [test-gap, Suggestion] `test_subagent_brief_split.py:81-82`: the INT-CAP evidence pins were loosened to `≤200 chars` and `` `not found: …` ``; dropping "trimmed to" or "an explicit" from the rule would pass.
-- [Suggestion] `_shared/references/subagent-brief-fix.md:55-56`: cites the brief files by bare name, not `${CLAUDE_PLUGIN_ROOT}` paths (the intro has the full path).
 - [Suggestion] `_shared/references/subagent-brief.md:93-94`: run-on sentence in slot 5's carry list ("…before writing this slot,** its …").
+
+## Deferred from split-editing-block review — 2026-12-18
+
+- [Suggestion][ pre-existing] `_shared/references/subagent-brief-read-only.md` "The editing block": names no `git clean` (only "anything else that mutates repository state" covers it); a builder is likelier than a reader to tidy untracked files.
+- [Suggestion][ pre-existing] `multi-spec/references/phases.md` Phase 1 escalate-up grouping dispatch and `right-model/SKILL.md` Step 4's task launch cite no repository-state text, though the shared brief now says every dispatch carries one.
+- [Suggestion][ suspected] `_shared/references/subagent-brief-read-only.md` "The editing block": a builder rewriting a whole in-scope file from a stale read can wipe uncommitted content another party wrote there; neither block names it (not a regression).
+- [Suggestion] `_shared/references/subagent-brief.md` slot 1: does not say a builder's scope must also hold every file its `done` evidence writes (the `tasks.md` it ticks, its regression-test files); each current builder brief writer says so itself, but the next one written from slot 1 may not.
 
 ## Deferred from test-suite-split — 2026-12-18
 

@@ -36,7 +36,7 @@ One skill's own procedure stays in that skill's `references/`, however long it i
 | `instruction-files.md` | which instruction files a repo has (`CLAUDE.md`, `AGENTS.md`), the rule to read all of them, and which one a new rule is written to |
 | `ship.md` | the Ship procedure (branch preflight, hygiene scans, `Measured-by:` trailers, staging, PR); `spec-to-pr` runs it and `diagnose` cites its §2a |
 | `subagent-brief.md` | the five-slot brief every dispatched agent gets, and what a brief cannot do; `spec-to-pr`, `lite-pr` and `review-change` brief from it |
-| `subagent-brief-read-only.md` | the rest of the brief's slot 3: no repository-state changes, the diff-review rule every diff reviewer gets verbatim, and the read-only block for every other dispatch |
+| `subagent-brief-read-only.md` | the rest of the brief's slot 3: no repository-state changes, the diff-review rule every diff reviewer gets verbatim, the read-only block for any other dispatch that only reads, and the editing block for a dispatch that builds or fixes |
 | `subagent-brief-fix.md` | the fix-brief form (binding defect, checkable facts, rejectable remedy) and its three-status terminal contract, for a dispatch that remedies a defect |
 | `subagent-brief-returns.md` | what a delegate's return carries and how it is read: a gate that outlives the turn, evidence that cannot honestly be produced, correcting a reply |
 | `precheck.md` | the working-tree precheck (in-progress git op, then classify every dirty path); `spec-to-pr` runs it at start and `chain-merge.md` sends the three merging skills to `precheck.md`'s "classify every dirty path" |
