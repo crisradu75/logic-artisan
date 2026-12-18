@@ -112,9 +112,13 @@ def test_the_editing_block_allows_only_its_scope_and_keeps_every_other_ban() -> 
             "To undo an edit you made, edit that change back by hand.",
             "Do NOT delete, wipe or rebuild from scratch a build, cache or dependency directory you did not create, "
             "because another run may rely on it.",
-            "if one would rewrite tracked files outside your scope, stop and return `blocked`."):
+            "The tests and builds your task runs may add to an untracked one.",
+            "If a test or build would rewrite a tracked file outside your scope (a committed dist/, generated code), "
+            "do not run it; return `blocked`."):
         assert clause in quoted, clause
-    assert "differs from the read-only block in two permissions only" in block
+    assert ("differs from the read-only block in two permissions only: the agent changes the files inside the "
+            "scope the brief names as its own") in block
+    assert "and the tests and builds its task runs may add to an untracked build or cache directory." in block
     # The editing block is narrower than "anything goes": it never lifts the edit ban beyond its scope,
     # and it names no slot number, since a brief written as a prompt template has none.
     assert "edit or revert a file directly" not in quoted

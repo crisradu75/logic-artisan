@@ -82,8 +82,9 @@ editing block" pastes this one:
 > Two non-git resources are shared the same way. Do NOT kill, restart or clean up a
 > process you did not start. Do NOT delete, wipe or rebuild from scratch a build, cache or
 > dependency directory you did not create, because another run may rely on it. The tests
-> and builds your task runs may add to an untracked one; if one would rewrite tracked files
-> outside your scope, stop and return `blocked`.
+> and builds your task runs may add to an untracked one. If a test or build would rewrite a
+> tracked file outside your scope (a committed dist/, generated code), do not run it; return
+> `blocked`.
 > If a check genuinely needs code mutated (mutation-testing
 > a guard, reproducing a failure), copy the file to the session scratchpad, mutate the copy
 > there, and say in your report that you did NOT verify against the live tree.
