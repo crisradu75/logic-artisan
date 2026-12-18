@@ -8,6 +8,16 @@ Leftover review suggestions. The inbox is emptied by regular sweep PRs.
 - [Suggestion][ suspected] .claude/plugins/cla/skills/save-permissions/scripts/merge_permissions.py `dead_reason` compound branch: for a subcommand led by a wrapper Claude Code strips (`timeout 5 a && b`), the suggested `Bash(timeout 5 a)` may itself never match, since matching runs on the stripped `a`; the flag is right, the suggestion could name the stripped command.
 - [Suggestion] plugin-tests/tests/skills/save-permissions/test_save_permissions_spec.py `_LIVE`: no case for a leading empty segment (`Bash(&& a)`), `WebSearch( * )` with spaces, or `Bash(a ||)`; each shares a branch already tested.
 
+## Deferred from PR #633 (autopilot-gate-and-conflict) — 2026-12-18
+
+**Suggestions** (low-priority PR-review residue, plus every finding the Stakes filter judged non-blocking):
+- [Important][ pre-existing] .claude/plugins/cla/skills/_shared/references/chain-merge.md step 3 "The PR changes no source-affecting paths → nothing to gate" names no path list; `/cla:lite-pr`'s Test phase reads `git status --porcelain`, which step 1's clean-tree check leaves empty, so on the multi-lite and multi-pr merge path a source PR could read as docs-only and skip the full gate. autopilot now names its own list; chain-merge needs the same (`git diff --name-only --no-renames origin/<base-branch>...<head_sha>` after a fetch, a failed or empty list counting as source).
+- [Suggestion][ pre-existing] .claude/plugins/cla/skills/multi-lite/references/candidate-loop.md step 8 "Never rebase a `conflicts` PR" says nothing about resolving it with a merge commit, which chain-merge step 5 leaves to the skill.
+- [Suggestion][ suspected] plugin-tests/tests/skills/autopilot/test_autopilot_promises.py: the docs-only test does not pin lite-pr's "Treat any path not clearly docs as source-affecting", the rule that sends an unknown path to the gate.
+- [Suggestion][ pre-existing] .claude/plugins/cla/skills/autopilot/SKILL.md step 5 picks `comment-analyzer` "for a docs-only diff" without naming where the path list comes from (reviewer choice only, not the merge).
+- [Suggestion][ pre-existing] autopilot SKILL.md step 1 of "Each item" skips a dependent but does not say to record the reason in its row, which the spec's dependents scenarios expect.
+- [Suggestion] openspec/specs/autopilot/spec.md: the conflicting-PR requirement's dependents clause overlaps "Dependents of an unmerged item are skipped"; kept because the owner's decision names it.
+
 ## Deferred from PR #624 (autopilot-spec) — 2026-12-18
 
 **Suggestions** (low-priority PR-review residue, plus every finding the Stakes filter judged non-blocking):
