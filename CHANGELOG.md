@@ -32,7 +32,8 @@ the pull request that made them. Releases before 2.0.0 are in the git tags;
   stamp command the chains run, and the debug-tag pattern's other home. The sub-agent brief is split
   by concern: `subagent-brief.md` keeps the five slots, and `subagent-brief-read-only.md`,
   `subagent-brief-fix.md` and `subagent-brief-returns.md` hold the repository-state rules, the
-  fix-brief form and how a return is read. No rule changed. `/cla:cla-setup` now reads its own
+  fix-brief form and how a return is read. No rule was dropped, and slots 3 and 5 now tell the brief
+  writer to carry the moved wording rather than only saying where it is. `/cla:cla-setup` now reads its own
   overlay like every other skill, and its old source-repo-only token-list step moved to this repo's
   overlay, leaving item 12 as the slot an overlay's own proposal fills.
 

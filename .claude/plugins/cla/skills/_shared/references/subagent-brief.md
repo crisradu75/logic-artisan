@@ -48,9 +48,11 @@ Name the paths, not the principle: any file the orchestrator is holding open and
 agent in the same fan-out owns. Also name the *decisions* that are not the agent's to make — "do not
 change the public signature", "do not add a dependency" — since scope alone does not constrain those.
 
-The rest of this slot, the wording that keeps an agent from changing repository state (the
-diff-review rule for a diff reviewer, the read-only block for every other dispatch, and where a
-grant goes), is in `${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/subagent-brief-read-only.md`.
+**Every brief also carries the wording that keeps an agent from changing repository state: read
+`${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/subagent-brief-read-only.md` before writing this
+slot.** A diff reviewer gets its diff-review rule verbatim and every other dispatch its read-only
+block, because a brief without either leaves the agent free to switch branches or revert a file
+holding uncommitted work. That file also says where a grant goes.
 
 **Review briefs add a field: `Stated constraints / out of scope`.** The caller fills it from what the user said, such as "data is mock, no privacy review". Reviewers raise no finding that falls inside that list. The list never suppresses a Critical security, money or data-loss finding. Report those always, flagged as overriding the stated constraints. Write `none` when the user stated nothing.
 
@@ -84,9 +86,12 @@ A status field alone is the agent's opinion of its own output; a summary line an
 checkable facts.
 
 A dispatch using slot 2's fix-brief form uses the fix-brief terminal contract instead, in
-`${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/subagent-brief-fix.md`. The wording every brief
-with a gate or with evidence to produce also carries is in
-`${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/subagent-brief-returns.md`.
+`${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/subagent-brief-fix.md`.
+
+**A brief that names a gate or asks for evidence also carries the wording in
+`${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/subagent-brief-returns.md`: read it before
+writing this slot,** because a delegate that backgrounds its gate returns a stall shaped like a
+finish, and one asked for evidence that does not exist may invent it.
 
 ---
 

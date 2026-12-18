@@ -37,6 +37,10 @@ _FIELD_READERS = (
     ("HONOURED / VIOLATED / NOT ADDRESSED", "multi-pr", "multi-pr/references/change-loop.md",
      "Count the inherited-obligation verdict lines"),
     ("Risk:", "spec-to-pr", "spec-to-pr/references/revise.md", "Round 1"),
+    ("Scope finding:", "multi-pr", "multi-pr/references/change-loop.md",
+     "Record the head, then read the Handoff report"),
+    ("`lite-pr` report's `Stopped:` line", "multi-lite", "multi-lite/references/candidate-loop.md",
+     "Classify the outcome"),
 )
 
 
@@ -53,8 +57,10 @@ def test_overlays_reference_pairs_each_field_with_its_real_reader():
         m = re.search(r"\(read by `([\w-]+)`", row)
         assert m, f"row for {field!r} names no reading skill"
         assert m.group(1) == skill, f"row for {field!r} names {m.group(1)!r}, but {skill!r} reads it"
+        assert reader_file.startswith(skill + "/"), f"{reader_file} is not in {skill}'s folder"
         reader = " ".join((skills / reader_file).read_text(encoding="utf-8").split())
-        assert field in reader, f"{reader_file} does not contain {field!r}"
+        wanted = "Stopped:" if "Stopped:" in field else field
+        assert wanted in reader, f"{reader_file} does not contain {wanted!r}"
         assert step in reader, f"{reader_file} has no step {step!r}"
 
 

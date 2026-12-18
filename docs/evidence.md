@@ -371,7 +371,7 @@ first turn of about 11,900 tokens per read-only reviewer against about 39,000 pe
 original decision: the `pr-review-toolkit` reviewers are not ours, and they hold
 Bash and Edit. The diff-review rule in each prompt forbids git commands and file edits, and
 `model-routing.md:39-42` calls that rule "the only safeguard, an accepted risk".
-`_shared/references/subagent-brief.md:362-364` says a worker briefed a third time should move
+`_shared/references/subagent-brief.md`, "What the brief cannot do", says a worker briefed a third time should move
 to `.claude/agents/` with a `tools:` allowlist. The same file states the risk at lines 119-125 ("an
 accepted risk; prose is the whole safeguard") and holds the rule itself at line 125. Issue #444
 records that the cost was already accepted in #426. Keeping it is fine because the dispatching phase hands each reviewer a diff file outside the working tree

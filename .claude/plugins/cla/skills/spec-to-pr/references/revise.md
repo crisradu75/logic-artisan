@@ -91,7 +91,7 @@ On a resume, if you cannot tell whether the previous round's fixes touched a pro
 > Does this fix introduce the defect it fixed, somewhere else? Enumerate every other instance of the resource or shape the fix concerns.
 
 - **You name the resource** concretely ("every call site of `<function>`", "every place `<key>` is read from config"): you hold the finding and the remedy, an agent holds a diff.
-- **You grant repo search** for this question alone: read and grep the repository with `Read`, `Grep` and `Glob`, still no git command (`${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/subagent-brief-read-only.md`), since a sibling instance is outside the diff file.
+- **You grant repo search** for this question alone: read and grep the repository with `Read`, `Grep` and `Glob`, still no git command (`${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/subagent-brief-read-only.md`, "The diff-review rule"), since a sibling instance is outside the diff file.
 - **The return cites its search, then enumerates:** the `Grep` pattern and paths, then every other instance with a verdict each. Nothing found returns `enumerated: no other instance of <the named resource>; searched: <the Grep pattern and path>`: an empty enumeration is a stated result, never a skipped step. **An enumeration with no search behind it is missing, not empty.** Step 1 below checks each return.
 
 Skip the question on a round entered on an empty `PREV_FIX_SHA` or diff (the full-PR fallback) and on a rejection-only re-entry dispatched against open findings. It raises no cap.

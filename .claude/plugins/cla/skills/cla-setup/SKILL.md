@@ -26,8 +26,8 @@ without a yes, bar the unasked writes the contract below names.
 
 A repo's overlay for this skill follows `${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/overlays.md`.
 Here that is `cla.io/overlays/cla-setup.md`, if present: it adds rules specific to this skill in this
-repo, such as a proposal of its own for item 12. Item 9 still reads and sorts it like any other
-overlay.
+repo, such as a proposal of its own for item 12. Read it at the start of the run, so a rule it adds
+to an earlier item applies there; item 9 still sorts it like any other overlay.
 
 **The `pre-push` hook is a step you do by hand.** A plugin cannot install a git hook. Copy the
 plugin's `hooks/git/pre-push` to the repo's hooks folder and make it executable when no hook is

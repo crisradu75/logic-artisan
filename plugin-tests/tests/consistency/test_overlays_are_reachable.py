@@ -175,6 +175,8 @@ _STANDARD_OVERLAY_LINE = (
     "A repo's overlay for this skill follows "
     "`${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/overlays.md`."
 )
+
+
 def _shipped_skills() -> list[str]:
     return sorted(p.name for p in _SKILLS.iterdir()
                   if p.is_dir() and not p.name.startswith("_") and (p / "SKILL.md").is_file())

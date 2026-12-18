@@ -50,5 +50,5 @@ A grant for one of the "unless this brief asks you to" exceptions goes in **slot
 that needs it** (`commit the migration once the suite is green`); a grant nowhere in slot 2 does not
 exist. **A blocked gate is a `blocked` return, not a licence:** a stale cache or a stuck watcher the
 agent did not start is an obstacle to name, not one to clear. Where the agent is read-only, prefer
-the mechanical form ("What the brief cannot do" in `subagent-brief.md`): a `tools:` allowlist makes
+the mechanical form ("What the brief cannot do" in `${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/subagent-brief.md`): a `tools:` allowlist makes
 these commands impossible rather than merely forbidden.
