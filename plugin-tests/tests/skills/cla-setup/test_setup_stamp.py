@@ -234,6 +234,29 @@ def test_a_crash_in_check_exits_2_not_checked_never_1(tmp_path: Path, monkeypatc
 
 
 # requirement: cla-setup / Setup records the plugin version it ran from
+def test_a_failed_replace_keeps_the_old_stamp_and_names_a_temp_file_it_could_not_remove(
+        tmp_path: Path, monkeypatch) -> None:
+    sys.path.insert(0, str(_SCRIPTS))
+    try:
+        import setup_stamp
+    finally:
+        sys.path.remove(str(_SCRIPTS))
+    target = tmp_path / "setup-stamp.json"
+    target.write_bytes(_stamp_bytes("2.6.0"))
+
+    def refuse(*_a, **_k):
+        raise PermissionError("locked")
+
+    monkeypatch.setattr(setup_stamp.os, "replace", refuse)
+    monkeypatch.setattr(setup_stamp.os, "unlink", refuse)
+    with pytest.raises(setup_stamp.Problem) as caught:
+        setup_stamp._replace(target, _stamp_bytes("2.7.0"))
+    assert "cannot move the new stamp into place (locked)" in str(caught.value)
+    assert "could not be removed (locked)" in str(caught.value)
+    assert target.read_bytes() == _stamp_bytes("2.6.0")
+
+
+# requirement: cla-setup / Setup records the plugin version it ran from
 def test_write_refuses_a_directory_at_the_stamp_or_a_junctioned_folder(tmp_path: Path) -> None:
     plugin = _plugin(tmp_path / "plugin")
     root = _repo(tmp_path, plugin)

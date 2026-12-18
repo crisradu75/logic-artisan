@@ -36,8 +36,9 @@ written through or over it, as ``render_economy_rules.py`` does for ``.claude/``
 a linked stamp as unreadable, so the warning names it.
 
 THE WRITE goes to a new, uniquely named temporary file in ``cla.io/``, which then replaces the
-stamp in one step (``os.replace``); on any failure the temporary file is removed and an existing
-stamp is left whole. ``cla.io/`` is created when absent (item 1 normally made it).
+stamp in one step (``os.replace``); on any failure the temporary file is removed, or the report
+names it when it cannot be, and an existing stamp is left whole. ``cla.io/`` is created when
+absent (item 1 normally made it).
 
 OUTPUT, one line on stdout.
   check:  ``setup stamp current: ...`` | ``setup stamp ahead: ...`` (exit 0)
@@ -101,7 +102,7 @@ def running_version(manifest: Path | None = None) -> tuple[str, tuple[int, ...]]
         data = json.loads(path.read_text(encoding="utf-8-sig"))
     except FileNotFoundError:
         raise Problem(f"the plugin manifest {path.as_posix()} is missing") from None
-    except (OSError, ValueError) as exc:  # UnicodeDecodeError and JSONDecodeError are ValueErrors
+    except (OSError, ValueError, RecursionError) as exc:  # decode errors are ValueErrors
         raise Problem(f"the plugin manifest {path.as_posix()} cannot be read ({exc})") from None
     version = data.get("version") if isinstance(data, dict) else None
     parsed = _parse(version)
@@ -129,7 +130,7 @@ def read_stamp(root: Path) -> tuple[str, str | None, tuple[int, ...] | None, byt
         return f"unreadable: {exc}", None, None, None
     try:
         data = json.loads(raw.decode("utf-8"))
-    except (UnicodeDecodeError, ValueError):  # JSONDecodeError is a ValueError, as is a huge number
+    except (ValueError, RecursionError):  # JSONDecodeError is a ValueError; deep nesting recurses
         return "unreadable: it is not JSON", None, None, raw
     version = data.get("plugin_version") if isinstance(data, dict) else None
     parsed = _parse(version)
@@ -180,12 +181,17 @@ def _replace(target: Path, data: bytes) -> None:
         os.chmod(tmp, mode)
         os.replace(tmp, str(target))
     except BaseException as exc:
+        left = ""
         try:
             os.unlink(tmp)
-        except OSError:
-            pass  # the original error is the one to report
+        except FileNotFoundError:
+            pass
+        except OSError as unlink_exc:  # report the original error, and say the temp file stayed
+            left = f"; the temporary file {Path(tmp).as_posix()} could not be removed ({unlink_exc})"
         if isinstance(exc, OSError):
-            raise Problem(f"cannot move the new stamp into place ({exc})") from None
+            raise Problem(f"cannot move the new stamp into place ({exc}){left}") from None
+        if left:
+            print(f"{LABEL}: {left[2:]}", file=sys.stderr)
         raise
 
 
@@ -276,8 +282,8 @@ def main(argv: list[str] | None = None) -> int:
     except Problem as exc:
         print(f"{LABEL}: NOT written, {exc}")
         return 1
-    except (OSError, ValueError) as exc:
-        print(f"{LABEL}: NOT written, {exc}")
+    except (OSError, ValueError, RecursionError) as exc:
+        print(f"{LABEL}: NOT written, {type(exc).__name__}: {exc}")
         return 1
     print(line)
     return 0
