@@ -24,6 +24,11 @@ Run it once at onboarding (marketplace install → `/cla:cla-setup` → install 
 again whenever a skill reports missing or stale facts. A re-run on a set-up repo changes nothing
 without a yes, bar the unasked writes the contract below names.
 
+A repo's overlay for this skill follows `${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/overlays.md`.
+Here that is `cla.io/overlays/cla-setup.md`, if present: it adds rules specific to this skill in this
+repo, such as a proposal of its own for item 12. Read it at the start of the run, so a rule it adds
+to an earlier item applies there; item 9 still sorts it like any other overlay.
+
 **The `pre-push` hook is a step you do by hand.** A plugin cannot install a git hook. Copy the
 plugin's `hooks/git/pre-push` to the repo's hooks folder and make it executable when no hook is
 there yet (the folder may be a tracked one such as `.husky`), and compare one that is:
@@ -54,7 +59,7 @@ placeholder literally, and Bash does not expand it: an unset variable runs the c
 the absolute path of any plugin file you have read, cut at `.../plugins/cla`.
 If neither works, say so and stop. Detail: `${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/plugin-root.md`.
 
-**Step detail lives in `references/`.** Items 5, 6, 7, 7a, 7b, 9 to 12, "Where a fact goes" and "The
+**Step detail lives in `references/`.** Items 5, 6, 7, 7a, 7b, 9 to 11, "Where a fact goes" and "The
 spec map scaffold" each name the reference to read before running the step.
 
 ## Repo-root resolution
@@ -239,11 +244,11 @@ docs, `README.md`, and `openspec/specs/**` if the repo uses OpenSpec.
 
 ### 9. Read the existing state
 
-Read `cla.io/project-facts.md` (a reconcile when present), every `cla.io/overlays/*.md` except the
-`*.local.md` files, `cla.io/project-tokens.local.md` and `cla.io/terminology.md`, sorting each overlay
+Read `cla.io/project-facts.md` (a reconcile when present), `cla.io/terminology.md`, and every
+`cla.io/overlays/*.md` except the `*.local.md` files, sorting each overlay
 line into fact, rule, incident, duplicate or scaffolding. When unsure whether a line is a rule, call it
 one. Reads only; nothing is written until item 13. **Read `references/overlay-reconcile.md` first**
-(items 9 to 12 are all in it).
+(items 9 to 11 are all in it).
 
 ### 10. Draft the changes
 
@@ -256,12 +261,11 @@ legacy-location overlay (never edited), and the Test proof line. Detail in
 If the file exists, draft merges for near-duplicate or conflicting terms; absent file or no issues:
 skip silently. This skill writes no new entry. Detail in `references/overlay-reconcile.md`.
 
-### 12. Propose new `project-tokens.local.md` entries
+### 12. This repo's own proposals
 
-Only in the plugin's source repo, which holds `plugin-tests/scripts/check_no_project_tokens.py`;
-nothing reads the list anywhere else, so skip silently there. Draft additions for new distinctive
-compound repo-specific tokens only, never generic words, and grep the plugin tree for each candidate
-first. Detail in `references/overlay-reconcile.md`.
+Only when `cla.io/overlays/cla-setup.md` adds a proposal of its own: draft it as that overlay says,
+each with a one-line justification, for item 13 to show. No such overlay, or one that adds none:
+skip silently.
 
 ### 13. Confirm, write, check
 
@@ -273,7 +277,7 @@ Show the user, in order:
    stories moved to the lessons log, duplicates dropped (and where they are stated), files proposed
    for deletion.
 4. Migration recommendations for legacy-location overlays.
-5. Proposed `project-tokens.local.md` additions, each with its one-line justification.
+5. Item 12's proposals, each with its one-line justification.
 6. Any `cla.io/terminology.md` reconciliation from item 11.
 7. The spec map offer from "The spec map scaffold", when it applies, with its own yes and path.
 8. Test proof granularity, when `openspec/` exists and the facts file has no `## Test proof` line:

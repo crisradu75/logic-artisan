@@ -159,8 +159,8 @@ replaces step 3 with "The test gate before a merge" in its own `SKILL.md`.
    `cla.io/project-facts.md`. A green run this session on exactly `head_sha`, with the tree
    unchanged since, counts. Under `Full gate: final-commit-only` in `cla.io/project-facts.md`, the
    item's own Test phase ran smoke and touched tests only and then one full gate after Archive, and
-   its Handoff Test row names that run's commit `<gated>` (`full gate: green|red on <gated>`), which the step
-   "Record the head, then read the Handoff report" in `${CLAUDE_PLUGIN_ROOT}/skills/multi-pr/references/change-loop.md` recorded as `gated_sha` with its result in the item's run-notes row; read
+   its Handoff Test row names that run's commit `<gated>` (`full gate: green|red on <gated>`), which the
+   calling skill, on reading that Handoff report, recorded as `gated_sha` with its result in the item's run-notes row; read
    them from the notes, not from context. A missing record runs the gate. That run is reused, not
    repeated, when either holds:
    - `<gated>` equals `head_sha`; or

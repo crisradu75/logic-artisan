@@ -76,7 +76,7 @@ A skill SHALL apply its overlay `cla.io/overlays/<skill>.md` only to add rules o
 
 ### Requirement: Every skill applies its overlay
 
-Every skill the plugin ships, other than the setup skill, SHALL apply the repo's overlay for it when one is present, within the limits that bind every overlay.
+Every skill the plugin ships, the setup skill included, SHALL apply the repo's overlay for it when one is present, within the limits that bind every overlay.
 
 #### Scenario: An overlay for a skill that never read one
 

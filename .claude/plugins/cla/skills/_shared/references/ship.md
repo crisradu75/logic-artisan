@@ -1,6 +1,6 @@
 # ship — commit, push, open PR
 
-The Ship phase's procedure. **Run inline**: stage, commit, push and open the PR yourself, one base command per Bash call so the allowlist matches. Why: `${CLAUDE_PLUGIN_ROOT}/skills/spec-to-pr/references/design-tradeoffs.md` "Ship".
+The Ship phase's procedure. **Run inline**: stage, commit, push and open the PR yourself, one base command per Bash call so the allowlist matches, because handing the commit to another skill costs turns and writes commit and PR text nobody reads.
 
 ## 1. Branch preflight
 

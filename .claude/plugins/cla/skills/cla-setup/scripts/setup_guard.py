@@ -40,7 +40,7 @@ PROTECTED PATHS (repo-relative) and what may happen to each during a run:
   feedback notes     ``cla.io/feedback/notes.md``. Created when absent (item 3's seed); an existing
                      one is never changed or deleted, approved or not.
   local files        every ``*.local.md`` under ``cla.io/``. Any change, creation or deletion needs
-                     ``--approved`` (item 12 adds token-list entries on a yes).
+                     ``--approved`` (an item 12 proposal may write one on a yes).
   terminology        ``cla.io/terminology.md``. Never created, approved or not; a change or deletion
                      needs ``--approved`` (item 11 reconciles it on a yes).
   overlays           ``cla.io/overlays/*.md`` other than ``*.local.md``. Never created, approved or

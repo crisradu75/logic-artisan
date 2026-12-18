@@ -35,7 +35,10 @@ One skill's own procedure stays in that skill's `references/`, however long it i
 | `chain-merge.md` | the bootstrap and merge procedure `multi-lite`, `multi-pr` and `autopilot` share: record the head, pre-merge checks, merge with `--match-head-commit` |
 | `instruction-files.md` | which instruction files a repo has (`CLAUDE.md`, `AGENTS.md`), the rule to read all of them, and which one a new rule is written to |
 | `ship.md` | the Ship procedure (branch preflight, hygiene scans, `Measured-by:` trailers, staging, PR); `spec-to-pr` runs it and `diagnose` cites its §2a |
-| `subagent-brief.md` | the five-slot brief every dispatched agent gets; `spec-to-pr`, `lite-pr` and `model-routing.md` all point at it |
+| `subagent-brief.md` | the five-slot brief every dispatched agent gets, and what a brief cannot do; `spec-to-pr`, `lite-pr` and `review-change` brief from it |
+| `subagent-brief-read-only.md` | the rest of the brief's slot 3: no repository-state changes, the diff-review rule every diff reviewer gets verbatim, and the read-only block for every other dispatch |
+| `subagent-brief-fix.md` | the fix-brief form (binding defect, checkable facts, rejectable remedy) and its three-status terminal contract, for a dispatch that remedies a defect |
+| `subagent-brief-returns.md` | what a delegate's return carries and how it is read: a gate that outlives the turn, evidence that cannot honestly be produced, correcting a reply |
 | `precheck.md` | the working-tree precheck (in-progress git op, then classify every dirty path); `spec-to-pr` runs it at start and `chain-merge.md` sends the three merging skills to `precheck.md`'s "classify every dirty path" |
 | `review-sweeps.md` | the doc-staleness sweeps and "Applying a round's fixes" (the rejected-alternatives check); `spec-to-pr` reads it in Review and `multi-spec`'s `review-gate.md` points at its fix-round rule |
 | `blocking-findings.md` | the one stakes filter (what blocks a merge, what goes to TODO.md) and what a protected-area fix buys (round 2, the by-hand mutation check); `spec-to-pr`, `lite-pr`, `review-change`, `multi-lite`, `multi-spec` and `autopilot` point at it |
