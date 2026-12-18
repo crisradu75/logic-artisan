@@ -56,9 +56,12 @@ def test_the_home_defines_both_rules_in_the_checklists_wording() -> None:
     assert "a spent round budget or the change needing to ship, because a finding closed without that evidence reads as reviewed and fixed" in flat
     assert "**INT-SYC (no sycophancy).**" in flat
     assert "so a READY verdict rests on your own grounded verifications, never on the change's self-description." in flat
-    # Revise's re-read of the corrected hunk, and "that's already handled" needing it, survive the merge.
-    assert ("a finding is recorded Applied only when a re-read of the corrected hunk shows the defect gone, "
-            "and \"that's already handled\" or \"the delegate fixed it\" needs the same read") in flat
+    # Revise's re-read of the corrected hunk, and "that's already handled" needing it, survive the merge,
+    # as the method of getting INT-CAP's quoted evidence and never as a weaker bar of its own.
+    assert ("**Under INT-CAP and INT-SYC, in spec-to-pr's Revise** (a code-review fix round)") in flat
+    assert ("a finding is recorded Applied only on INT-CAP's quoted evidence, taken from a re-read of the "
+            "corrected hunk that shows the defect gone, and \"that's already handled\" or \"the delegate "
+            "fixed it\" needs the same quoted read") in flat
 
 
 def test_no_shipped_file_but_the_home_defines_int_cap_or_int_syc() -> None:

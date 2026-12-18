@@ -30,7 +30,8 @@ six skills, and each touches a protected area (honesty claims; anything shipped 
 - Keep INT-CAP in the checklist and point Revise at it: a pre-implementation checklist is the wrong
   home for a code-review rule, and callers already disagreed on where it lived.
 - Revise's wording wins for INT-CAP: overruled by the owner; "re-read shows" is weaker than quoted
-  evidence.
+  evidence. Revise keeps the re-read only as the method of getting that evidence: its clause records
+  a finding Applied on INT-CAP's quoted evidence, taken from the re-read, never on the re-read alone.
 - Replace the inline protected-list copies with pointers: rejected by the owner; those copies are
   read in other repos where a pointer into the plugin does not resolve.
 - Change `model-routing.md` to lite-pr's wording: the routing file is the source; copies follow it.
