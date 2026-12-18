@@ -620,7 +620,7 @@ def test_fit_json_payload_measures_the_serialized_envelope_not_the_inner_text():
     Both dispatchers print JSON, so the cap applies to the SERIALIZED payload —
     envelope keys plus escaping — and clamping only the inner string left the
     printed total over the cap in both of them. The function ran on every
-    non-trivial dispatcher call, and `test_dispatch.py` asserts on the JSON they
+    non-trivial dispatcher call, and the `test_dispatch_*.py` files assert on the JSON they
     print — but nothing measured the SERIALIZED size, so a rewrite that
     pre-clamped `text` and skipped the re-measure loop passed the suite while
     re-opening that.
@@ -842,7 +842,7 @@ def test_hook_output_char_limit_is_the_documented_cap():
 def test_deadline_has_room_weighs_the_cost_rather_than_just_asking_if_time_is_up():
     """The REAL `Deadline.has_room`, which no test ever ASSERTED anything about.
 
-    It did run — `test_dispatch.py` drives both dispatchers through `main()` as
+    It did run — the `test_dispatch_*.py` files drive both dispatchers through `main()` as
     subprocesses, and each builds a real `Deadline` and calls `has_room` for
     every advisory hook. But the only `has_room` a reader could find in
     `hooks/tests/` was `_ExpiredDeadline`'s hardcoded `False`, and nothing

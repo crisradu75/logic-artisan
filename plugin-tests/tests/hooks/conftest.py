@@ -53,11 +53,11 @@ def _isolate_the_probe_cache(monkeypatch: pytest.MonkeyPatch,
     """Keep the interpreter probe's cache out of the developer's real HOME.
 
     `probe-python.sh` resolves its cache to `${CLA_PROBE_CACHE:-$HOME/.cache/cla/pyexe}`,
-    and `test_hooks_wiring.py`'s `_inherited_env` builds environments from
+    and `test_hooks_wiring_probe_run.py`'s `_inherited_env` builds environments from
     `dict(os.environ)` — so every test using it pointed the probe at the REAL
     `~/.cache/cla/pyexe` and, on a miss, wrote it.
 
-    Measured: `rm -f ~/.cache/cla/pyexe && pytest plugin-tests/tests/hooks/test_hooks_wiring.py`
+    Measured: `rm -f ~/.cache/cla/pyexe && pytest plugin-tests/tests/hooks/test_hooks_wiring_probe_run.py`
     recreates the file. Two costs, and the second is the one that bit. Writing a
     developer's home directory from a test suite is wrong on its own. Worse, it
     is ONE shared mutable file with several xdist workers reading and rewriting

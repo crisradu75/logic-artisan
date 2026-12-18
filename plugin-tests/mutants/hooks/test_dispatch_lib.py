@@ -26,12 +26,19 @@ SHELL = PLUGIN / "hooks" / "_shell_read.py"
 ASK = PLUGIN / "hooks" / "_destructive_git_rules.py"
 TARGETS = [
     DEV / "tests" / "hooks" / "test_dispatch_lib.py",
-    DEV / "tests" / "hooks" / "test_dispatch.py",
+    DEV / "tests" / "hooks" / "test_dispatch_routing.py",
+    DEV / "tests" / "hooks" / "test_dispatch_command_reading.py",
+    DEV / "tests" / "hooks" / "test_dispatch_loop.py",
 ]
 # `GitInvocation` (#526) is read by both git guards, so its mutants also run
 # their tests.
 GIT_TARGETS = TARGETS + [
-    DEV / "tests" / "hooks" / "test_ask_destructive_git.py",
+    DEV / "tests" / "hooks" / "test_ask_destructive_git_shapes.py",
+    DEV / "tests" / "hooks" / "test_ask_destructive_git_discards.py",
+    DEV / "tests" / "hooks" / "test_ask_destructive_git_matrix_and_stash.py",
+    DEV / "tests" / "hooks" / "test_ask_destructive_git_history.py",
+    DEV / "tests" / "hooks" / "test_ask_destructive_git_fork_point_and_probes.py",
+    DEV / "tests" / "hooks" / "test_ask_destructive_git_wrapped_commands.py",
     DEV / "tests" / "hooks" / "test_warn_stray_scratch_artifact.py",
 ]
 
@@ -495,7 +502,14 @@ MUTANTS = [
 # --- CLA_HOOK_T0, the measured pre-main window, and the shared ask reader ------
 # Added with the guard-shell-wrappers change. Killing tests are in
 # tests/hooks/test_dispatch_lib.py unless named otherwise.
-_HOOK_TARGETS = TARGETS + [DEV / "tests" / "hooks" / "test_ask_destructive_git.py"]
+_HOOK_TARGETS = TARGETS + [
+    DEV / "tests" / "hooks" / "test_ask_destructive_git_shapes.py",
+    DEV / "tests" / "hooks" / "test_ask_destructive_git_discards.py",
+    DEV / "tests" / "hooks" / "test_ask_destructive_git_matrix_and_stash.py",
+    DEV / "tests" / "hooks" / "test_ask_destructive_git_history.py",
+    DEV / "tests" / "hooks" / "test_ask_destructive_git_fork_point_and_probes.py",
+    DEV / "tests" / "hooks" / "test_ask_destructive_git_wrapped_commands.py",
+]
 MUTANTS += [
     ("a stamp is never read, so every run uses the fixed guess",
      LIB, '    raw = os.environ.get(HOOK_T0_ENV, "")', '    raw = ""', TARGETS),

@@ -1,0 +1,931 @@
+"""Tests for `ask-destructive-git.py`: the shapes that must prompt or stay silent (force-push, reset --hard, branch delete), the override environment variables, the `gh pr merge` ask and its narrow hatch, and the pre-push-skip and mirror pushes. One of the files split from `test_ask_destructive_git.py`; helpers are in `ask_destructive_git_harness.py`."""
+
+from __future__ import annotations
+from ask_destructive_git_harness import _reason, _run, hook  # noqa: F401
+import io
+import json
+import sys
+import pytest
+# The hook is four files, and `ask-destructive-git.py` imports only the names
+# its decision uses. A test reads every other name in the module that defines
+# it: the shell reading and its caps in `_shell_read`, the rule tables and
+# reasons in `_destructive_git_rules`, the git probes in
+# `_destructive_git_probes`. The probes look `_run_git`, `time` and their
+# helpers up in their own module, so a test that REPLACES one patches it there:
+# patching the hook's copy of a name would change nothing they call. All are on
+# `sys.path` once the hook has loaded, and are the same module objects the hook
+# imported.
+import _destructive_git_rules as rules  # noqa: E402
+
+
+# --------------------------------------------------------------------------- #
+# Shapes that must prompt
+# --------------------------------------------------------------------------- #
+
+
+# requirement: git-guards / A force-push, hard reset or forced branch delete asks first
+@pytest.mark.parametrize(
+    "command",
+    [
+        "git push --force origin feature/x",
+        "git push -f origin feature/x",
+        "git push origin feature/x --force",
+        # The gap block-direct-push-to-main leaves open: a force-push to a
+        # FEATURE branch is unprotected, and is the shape the unattended
+        # orchestrators actually produce.
+        "git -C /some/worktree push --force origin feature/x",
+        "git --git-dir /x/.git push -f origin feature/x",
+        # Backslash line continuation, at each separator position. These were a
+        # SILENT BYPASS of the force-push guard until `_SEP`/`_TAIL` replaced a
+        # plain `\s` and a flat `\n` exclusion — a multi-line invocation is
+        # ordinary, and a continued newline is a joined line, not a boundary.
+        "git push \\\n--force origin feature/x",
+        "git \\\npush --force origin feature/x",
+        "git push origin feature/x \\\n--force",
+        "git \\\npush origin +feat:feat",
+        "git push \\\r\n  --force origin feature/x",
+    ],
+)
+def test_force_push_shapes_prompt(command, monkeypatch, capsys):
+    payload = _run(command, monkeypatch, capsys)
+    assert payload is not None, f"expected an ask for: {command!r}"
+    assert "force-push" in _reason(payload)
+
+
+# requirement: git-guards / A force-push, hard reset or forced branch delete asks first
+@pytest.mark.parametrize(
+    "command",
+    [
+        "git reset --hard",
+        "git reset --hard HEAD~3",
+        "git -C /some/path reset --hard origin/main",
+        "git reset \\\n  --hard",
+        "git \\\n reset --hard HEAD~1",
+    ],
+)
+def test_reset_hard_shapes_prompt(command, monkeypatch, capsys):
+    payload = _run(command, monkeypatch, capsys)
+    assert payload is not None, f"expected an ask for: {command!r}"
+    assert "reset --hard" in _reason(payload)
+
+
+# requirement: git-guards / A force-push, hard reset or forced branch delete asks first
+@pytest.mark.parametrize(
+    "command",
+    [
+        "git branch -D feature/x",
+        "git branch -D feature/x feature/y",
+        # Bundled clusters, the same shape the force-push arm exists for.
+        "git branch -aD feature/x",
+        "git branch -Dr origin/feature/x",
+        # `-D` is only a SHORTCUT for `--delete --force` (git-branch(1)), so
+        # every decomposition of it destroys a commit just as thoroughly. A
+        # first cut matched only the shortcut and the long-long pair, leaving
+        # these five silent — 3 of 8 spellings covered.
+        "git branch -d -f feature/x",
+        "git branch -f -d feature/x",
+        "git branch -df feature/x",
+        "git branch -fd feature/x",
+        "git branch -d --force feature/x",
+        "git branch --delete -f feature/x",
+        # Long form, both orders — the two flags are matched independently, so
+        # order cannot smuggle one past.
+        "git branch --delete --force feature/x",
+        "git branch --force --delete feature/x",
+        # git accepts any UNAMBIGUOUS long-option abbreviation.
+        "git branch --dele --forc feature/x",
+        "git branch --d --forc feature/x",
+        # The flag may be the last token, so the boundary must admit end-of-
+        # string. The force-push block pins this; branch-delete did not, and a
+        # mutation dropping the `$` alternative survived every case.
+        "git branch feature/x -D",
+        # The shapes every other rule here is also tested against.
+        "git -C /some/path branch -D feature/x",
+        "git --git-dir /some/path/.git branch -D feature/x",
+        "git branch \\\n  -D feature/x",
+        "git \\\n branch -D feature/x",
+        "git branch \\\r\n  -D feature/x",
+        # The continuation with NO space before the backslash. The shell strips
+        # `\`+newline before word-splitting, so this really does force-delete
+        # (verified against git: `Deleted branch cont1`), and a terminator of
+        # `(?=\s|$)` alone rejected it because the `\` abuts the `D`.
+        "git branch -D\\\n  feature/x",
+        "git branch --delete\\\n  --force feature/x",
+        # Mirrored, so BOTH long terminators are load-bearing. Without this row
+        # a mutation reverting only `_FORCE_LONG`'s backslash survived: the case
+        # above puts the continuation after `--delete`, leaving `--force ` to
+        # match on an ordinary space.
+        "git branch --force\\\n  --delete feature/x",
+    ],
+)
+def test_force_branch_delete_shapes_prompt(command, monkeypatch, capsys):
+    payload = _run(command, monkeypatch, capsys)
+    assert payload is not None, f"expected an ask for: {command!r}"
+    assert "force-delete" in _reason(payload)
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "git.exe branch -D feature/x",
+        "git.cmd branch -D feature/x",
+        "GIT branch -D feature/x",
+        "Git.Exe branch -D feature/x",
+    ],
+)
+def test_branch_delete_fires_on_every_executable_spelling(
+    command, monkeypatch, capsys
+):
+    """The sibling force-push test exists because a rule once proved its FLAG
+    constant while nothing proved the command-shape composition. Branch-delete
+    shipped without this row, and a mutation swapping `_GIT_CMD` for a literal
+    lowercase `git` survived all nine positives — on the platform whose
+    tab-completion emits `git.exe`."""
+    payload = _run(command, monkeypatch, capsys)
+    assert payload is not None, f"expected an ask for: {command!r}"
+    assert "force-delete" in _reason(payload)
+
+
+def test_a_branch_delete_inside_a_quoted_string_does_not_prompt(monkeypatch, capsys):
+    """Quote-stripping is what stops the hook prompting about text that merely
+    MENTIONS a destructive command. Branch-delete shipped with no case pinning
+    it, and replacing `_strip_quoted_spans` with the identity function survived
+    every positive and negative in the block."""
+    assert _run('echo "never run git branch -D old here"', monkeypatch, capsys) is None
+    assert (
+        _run('git commit -m "drop it with git branch -D old"', monkeypatch, capsys)
+        is None
+    )
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        # A delete WITHOUT force: per git-branch(1) the branch must be "fully
+        # merged in its upstream branch, or in HEAD if no upstream was set",
+        # so git refuses the destructive case itself. Force is what overrides
+        # that refusal, which is why force is half the predicate.
+        "git branch -d feature/x",
+        "git branch --delete feature/x",
+        "git branch -d -r origin/feature/x",
+        # `--force` WITHOUT a delete flag. Excluded deliberately, but NOT
+        # because it is safe: git-branch(1) says `--force` resets an existing
+        # branch to a new start-point, so the old tip is orphaned exactly as a
+        # force-delete orphans it. Excluded because ref-moving is frequent
+        # enough that prompting on it would make the prompt routine. An earlier
+        # revision of this comment claimed it "does not destroy a commit",
+        # which is false — measured: `git branch --force keepme main` leaves
+        # the old tip unreachable from every ref.
+        "git branch --force feature/x main",
+        "git branch -f feature/x main",
+        "git branch -M old new",
+        "git branch -C old new",
+        # A branch NAME ending in capital D is not a flag cluster.
+        "git branch -d featureD",
+        "git branch featureD",
+        # `--format` shares a prefix with `--force`; only `--forc` is
+        # unambiguous, so the abbreviation arm must not reach this.
+        "git branch --format='%(refname)'",
+        "git branch -a --sort=-committerdate",
+        # An option's ARGUMENT shaped like a flag cluster. Each was run against
+        # real git and left the branch intact, so a prompt here is pure noise —
+        # and noise is what stops a checkpoint being read. The `-u` and `-t`
+        # values and the `--sort` key supply the letters; the alphabet filter is
+        # what rejects them, since `e`/`v`/`H` are not `git branch` options.
+        "git branch -uDev feature/x",
+        "git branch --sort -HEAD",
+        "git branch -f -tdirect newbranch main",
+        "git branch --sort -refname -d merged1",
+        "git branch --sort -committerdate -f main origin/main",
+        # The pairing that makes the `--forc`-not-`--fo` boundary load-bearing.
+        # With a delete flag present, a too-greedy force pattern reads
+        # `--format` as force and turns an ordinary non-force delete into a
+        # prompt. Measured: widening to `--fo[a-z]*` fails nothing WITHOUT this
+        # case, because a lone `--format` never satisfies the delete half.
+        "git branch -d --format='%(refname)' feature/x",
+        "git branch --delete --format='%(refname)' feature/x",
+        # Ordinary listing.
+        "git branch",
+        "git branch -a",
+        "git branch --list",
+    ],
+)
+def test_non_destructive_branch_shapes_stay_silent(command, monkeypatch, capsys):
+    assert _run(command, monkeypatch, capsys) is None, f"unexpected ask for: {command!r}"
+
+
+def test_a_branch_delete_flag_from_a_later_command_is_not_attributed(
+    monkeypatch, capsys
+):
+    """Same attribution bug the force-push rule was fixed for: a `-D` belonging
+    to a different command must not make an innocent `git branch` prompt."""
+    assert _run("git branch && rm -D /tmp/scratch", monkeypatch, capsys) is None
+
+
+def test_both_shapes_in_one_line_are_reported_together(monkeypatch, capsys):
+    payload = _run("git reset --hard && git push -f origin feature/x", monkeypatch, capsys)
+    reason = _reason(payload)
+    assert "force-push" in reason and "reset --hard" in reason
+
+
+def test_a_branch_delete_is_reported_alongside_another_cause(monkeypatch, capsys):
+    """`main()`'s escape-hatch advice keys off `found == [MERGE_REASON]`, an
+    equality that depends on `_reasons()`'s fixed append order. Inserting a
+    fourth reason is exactly the change the comment there asks to be
+    re-verified, and nothing pinned it."""
+    reason = _reason(
+        _run("git reset --hard && git branch -D feature/x", monkeypatch, capsys)
+    )
+    assert "reset --hard" in reason and "force-delete" in reason
+
+
+def test_a_branch_delete_with_a_merge_still_names_the_broad_hatch(monkeypatch, capsys):
+    """Two reasons where one is the merge: the advice must point at the broad
+    variable, since the narrow one would leave the branch guard armed."""
+    payload = _run("git branch -D feature/x && gh pr merge 27", monkeypatch, capsys)
+    reason = _reason(payload)
+    assert "force-delete" in reason
+    assert "ALLOW_DESTRUCTIVE_GIT" in json.dumps(payload)
+
+
+@pytest.mark.parametrize(
+    "command,expected",
+    [
+        ("git.exe push --force origin feature/x", "force-push"),
+        ("git.cmd push --force origin feature/x", "force-push"),
+        ("GIT.EXE push --force origin feature/x", "force-push"),
+        ("GIT push --force origin feature/x", "force-push"),
+        ("Git.Exe reset --hard HEAD~1", "reset --hard"),
+        ("git.exe -C /some/worktree push --force origin feature/x", "force-push"),
+    ],
+)
+def test_the_guard_itself_fires_on_every_executable_spelling(
+    command, expected, monkeypatch, capsys
+):
+    """`GIT_CMD` is pinned in `test_dispatch_lib.py`, but only as a REGEX.
+
+    Every case in THIS file hardcoded a bare lowercase `git` before these were
+    added (`git grep -c` over `main`'s copy: zero non-lowercase spellings). The
+    spellings do appear elsewhere in the tree — `_dispatch_lib.py`, the
+    `pre-push` hook and its test — but not in any guard's own test, so the
+    constant proved the pattern and nothing proved the GUARD, which is the thing
+    that emits the prompt. What is untested is the
+    COMPOSITION: `GIT_CMD` + `GIT_GLOBAL_OPTS` + the subcommand, which the
+    constant test never reaches. Reachable by ordinary use, not evasion —
+    PowerShell is a primary shell here and its tab-completion emits `git.exe`.
+    """
+    payload = _run(command, monkeypatch, capsys)
+    assert payload is not None, (
+        f"an alternative executable spelling must not walk past the guard: {command!r}"
+    )
+    # Asserting WHICH rule fired, not merely that something did: a bare
+    # `is not None` would stay green if the force-push rule misfired on the
+    # `reset --hard` case, which is the kind of mis-attribution a widened
+    # command-name pattern is most likely to cause.
+    assert expected in _reason(payload), (
+        f"{command!r} should be reported as {expected!r}, not as something else"
+    )
+
+
+def test_an_alternative_spelling_of_a_safe_command_still_stays_silent(monkeypatch, capsys):
+    """Non-vacuity: the case-folded command name must not turn the guard into
+    one that prompts on any line containing `git`.
+
+    `conftest.py` clears `ALLOW_DESTRUCTIVE_GIT` for every test in this scope.
+    Without that, this whole assertion is unfalsifiable — the hatch makes the
+    hook exit 0 having printed to stderr only, `_run` reads stdout and returns
+    `None`, and both lines below pass for any input at all.
+    """
+    assert _run("git.exe push origin feature/x", monkeypatch, capsys) is None
+    assert _run("GIT status", monkeypatch, capsys) is None
+    # The guarded form, in an alternative spelling — the widened pattern must
+    # not cost the safer habit its exemption.
+    assert _run("git.exe push --force-with-lease origin x", monkeypatch, capsys) is None
+
+
+# --------------------------------------------------------------------------- #
+# Shapes that must stay silent -- a prompt people learn to click through is
+# worth less than no prompt at all
+# --------------------------------------------------------------------------- #
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        # The guarded forms. These refuse to clobber an unseen remote update,
+        # which is the entire reason to prefer them — prompting here would
+        # punish the safer habit.
+        "git push --force-with-lease origin feature/x",
+        "git push --force-with-lease=feature/x origin feature/x",
+        "git push --force-if-includes origin feature/x",
+        # Ordinary operations.
+        "git push origin feature/x",
+        "git reset HEAD~1",
+        "git reset --soft HEAD~1",
+        "git status",
+        "ls -f",
+    ],
+)
+def test_benign_shapes_do_not_prompt(command, monkeypatch, capsys):
+    assert _run(command, monkeypatch, capsys) is None, f"unexpected ask for: {command!r}"
+
+
+def test_a_force_flag_belonging_to_a_later_command_is_not_attributed_to_the_push(
+    monkeypatch, capsys
+):
+    # The `[^&|;]*` tail stops at a shell separator. Without it, the `-f` of an
+    # unrelated later command would make an ordinary push look like a force-push.
+    assert _run("git push origin feature/x && rm -f /tmp/scratch", monkeypatch, capsys) is None
+
+
+def test_a_force_push_mentioned_inside_a_quoted_string_does_not_prompt(monkeypatch, capsys):
+    # Shared `strip_quoted_spans` behavior: a command quoted inside a commit
+    # message or an echoed string is not an invocation.
+    assert _run('echo "never run git push --force here"', monkeypatch, capsys) is None
+
+
+# --------------------------------------------------------------------------- #
+# Contract
+# --------------------------------------------------------------------------- #
+
+
+# requirement: git-guards / One override silences every git prompt
+def test_override_env_var_silences_the_prompt(monkeypatch, capsys):
+    monkeypatch.setenv("ALLOW_DESTRUCTIVE_GIT", "1")
+    assert _run("git push --force origin feature/x", monkeypatch, capsys) is None
+
+
+def test_the_override_announces_itself_on_a_command_it_suppressed(monkeypatch, capsys):
+    # The prompt is gone — that is what the override is for. But a force-push
+    # sailing through because of a switch exported weeks ago must not be
+    # indistinguishable from one the guard deliberately allowed.
+    monkeypatch.setenv("ALLOW_DESTRUCTIVE_GIT", "1")
+    monkeypatch.setattr(
+        sys, "stdin",
+        io.StringIO(json.dumps({"tool_input": {"command": "git push --force origin br"}})),
+    )
+    assert hook.main() == 0
+    err = capsys.readouterr().err
+    assert "DISABLED" in err and "ALLOW_DESTRUCTIVE_GIT" in err
+
+
+def test_the_override_stays_quiet_on_an_ordinary_command(monkeypatch, capsys):
+    # Otherwise every `ls` in the session carries the notice, which is how a
+    # channel stops being read.
+    monkeypatch.setenv("ALLOW_DESTRUCTIVE_GIT", "1")
+    monkeypatch.setattr(
+        sys, "stdin", io.StringIO(json.dumps({"tool_input": {"command": "git status"}}))
+    )
+    assert hook.main() == 0
+    assert capsys.readouterr().err.strip() == ""
+
+
+def test_malformed_payload_fails_open(monkeypatch, capsys):
+    monkeypatch.setattr(sys, "stdin", io.StringIO("not json at all"))
+    assert hook.main() == 0
+    assert capsys.readouterr().out.strip() == ""
+
+
+def test_missing_command_fails_open(monkeypatch, capsys):
+    monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps({"tool_input": {}})))
+    assert hook.main() == 0
+    assert capsys.readouterr().out.strip() == ""
+
+
+def test_reason_names_the_override_so_the_prompt_is_actionable(monkeypatch, capsys):
+    payload = _run("git push --force origin feature/x", monkeypatch, capsys)
+    reason = _reason(payload)
+    assert "ALLOW_DESTRUCTIVE_GIT" in reason
+    assert "ask-destructive-git.py" in reason
+
+
+# --------------------------------------------------------------------------- #
+# `gh pr merge` — authorization, which a hook cannot read
+#
+# Added after two PRs in one session were merged that the user had asked to be
+# BUILT, not shipped — once by carrying a "merge and clean" instruction forward
+# from an earlier, unrelated task. The prompt is unconditional by design.
+#
+# These go through `_run()` -> `main()` like every other test in this file, not
+# through the private `_reasons` helper: `main()` is what the dispatcher
+# consumes, and a first draft that stopped at `_reasons` would have stayed green
+# through any change to the emit block.
+# --------------------------------------------------------------------------- #
+
+
+# requirement: git-guards / A pull request merge asks first
+@pytest.mark.parametrize(
+    "command",
+    [
+        "gh pr merge 27",
+        "gh pr merge 27 --squash",
+        "gh pr merge --squash --delete-branch 27",
+        "gh pr merge 27 --repo owner/name --squash",
+        "gh --repo owner/name pr merge 27",
+        # A global-option VALUE beginning with `pr`. `(?!pr\b)` rejected the
+        # token (word boundary before the `-`), so it could neither be skipped
+        # nor complete the match, and this was a silent miss.
+        "gh --repo pr-tools/x pr merge 27",
+        # Ordinary spellings on this repo's primary platform; bare `\bgh\s`
+        # missed both entirely.
+        "gh.exe pr merge 27",
+        "gh.cmd pr merge 27",
+        "gh.bat pr merge 27",
+        "gh.ps1 pr merge 27",
+        # The extension group exists because Windows is the primary platform,
+        # and that shell resolves these case-insensitively — a case-sensitive
+        # group would have been the same inconsistency one more time.
+        "gh.EXE pr merge 27",
+        "gh.Cmd pr merge 27",
+        "gh.com pr merge 27",
+        "/usr/bin/gh pr merge 27",
+        "gh pr merge",
+        # An option value that IS exactly `pr`. The first fix used a lookahead
+        # that could not skip such a token, so this stayed a miss until the
+        # skip was made lazy instead.
+        "gh --repo pr pr merge 27",
+        "gh --repo o/n --hostname pr pr merge 27",
+        # Whitespace variants.
+        "gh\tpr\tmerge 27",
+        "gh   pr   merge   27",
+        # Backslash line continuation. Excluding the newline from the
+        # separators to stop the cross-command false positive ALSO broke this,
+        # briefly, in the first fix — a continuation is a joined line, not a
+        # new command, so it is a separator while a bare newline is not.
+        "gh \\\n  pr merge 27",
+        "gh --repo o/n \\\n  pr merge 27",
+        "gh pr merge 27 \\\n  --squash",
+        # Continuation BETWEEN `pr` and `merge`. The first `_SEP` pass covered
+        # the gh->token and token->token positions but left the subcommand pair
+        # as `[ \t]`, moving the identical bypass one token right — these were
+        # silent until `_SEP` was applied at every position.
+        "gh pr \\\n  merge 27",
+        "gh pr \\\n  merge 27 --squash",
+        "gh \\\n pr \\\n merge 27",
+        "gh \\\r\n pr \\\r\n merge",
+        "git status && gh pr merge 27",
+    ],
+)
+def test_a_pr_merge_asks(command, monkeypatch, capsys):
+    payload = _run(command, monkeypatch, capsys)
+    assert payload is not None, command
+    assert "PR merge" in _reason(payload), command
+
+
+def test_the_merge_prompt_names_the_narrow_variable_a_reader_can_actually_use(
+    monkeypatch, capsys
+):
+    """A merge-only prompt must name `ALLOW_PR_MERGE=1` — the variable honoured
+    from command text (`_every_merge_is_authorized`) — not `ALLOW_DESTRUCTIVE_GIT`,
+    which is env-only and silently no-ops as the inline prefix a reader would
+    naturally try. Regression test for the bug where the message recommended
+    the broad, unusable variable for the narrowest, highest-consequence reason.
+    """
+    reason = _reason(_run("gh pr merge 27", monkeypatch, capsys))
+    assert "ALLOW_PR_MERGE=1" in reason
+    assert "ALLOW_DESTRUCTIVE_GIT" not in reason
+    assert "ask-destructive-git.py" in reason
+
+
+def test_the_force_push_prompt_still_names_the_broad_env_only_variable(
+    monkeypatch, capsys
+):
+    """Force-push and `reset --hard` have no narrow, command-text-honoured
+    equivalent, so those prompts keep pointing at `ALLOW_DESTRUCTIVE_GIT`."""
+    reason = _reason(_run("git push --force origin feature/x", monkeypatch, capsys))
+    assert "ALLOW_DESTRUCTIVE_GIT" in reason
+    assert "ALLOW_PR_MERGE" not in reason
+
+
+def test_a_mixed_reason_prompt_names_the_broad_variable_not_the_narrow_one(
+    monkeypatch, capsys
+):
+    """`ALLOW_PR_MERGE=1` only ever silences the merge reason (see the
+    narrow-variable comment above `main()`), so a command that ALSO force-pushes
+    or reset --hards must not be told the narrow variable covers it."""
+    reason = _reason(
+        _run("git push --force origin feature/x && gh pr merge 27", monkeypatch, capsys)
+    )
+    assert "ALLOW_DESTRUCTIVE_GIT" in reason
+    assert "ALLOW_PR_MERGE" not in reason
+
+
+def test_a_reset_and_merge_mix_also_names_the_broad_variable(monkeypatch, capsys):
+    """Same rule as the force-push+merge mix, for the other non-narrow reason —
+    reset --hard has no narrow equivalent either, so the merge alongside it
+    must not make the prompt claim the narrow variable covers this command."""
+    reason = _reason(_run("git reset --hard && gh pr merge 27", monkeypatch, capsys))
+    assert "ALLOW_DESTRUCTIVE_GIT" in reason
+    assert "ALLOW_PR_MERGE" not in reason
+
+
+# requirement: git-guards / One override silences every git prompt
+def test_the_override_silences_the_merge_prompt_too(monkeypatch, capsys):
+    """The hatch is shared, so this is expected — pinned because a stale
+    exported var silencing the authorization guard is the worst silencing this
+    hook allows, and it should be a deliberate, visible property."""
+    monkeypatch.setenv("ALLOW_DESTRUCTIVE_GIT", "1")
+    assert _run("gh pr merge 27", monkeypatch, capsys) is None
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "gh pr view 27",
+        "gh pr create --title x",
+        "gh pr list --state open",
+        "gh pr checks 27",
+        "gh pr checkout 27",
+        "gh pr view 27 --json mergeable",
+        "gh pr edit 27 --add-label needs-merge",
+        # A real, read-only subcommand. `merge` ended at the hyphen and
+        # prompted on it; the rule now uses `merge(?![\w-])`.
+        "gh pr merge-queue status",
+        "gh run list",
+        "git merge main",
+        "git merge --no-ff feature/x",
+        "echo 'gh pr merge 27'",
+        'gh pr comment 27 --body "then gh pr merge it"',
+        # Names that merely start with or contain `gh` — the optional extension
+        # suffix must not turn these into matches.
+        "ghost pr merge 27",
+        "gh.exe.bak pr merge 27",
+        "mygh pr merge 27",
+        "gh-wrapper pr merge 27",
+        "gh.sh pr merge 27",
+    ],
+)
+def test_non_merge_gh_and_local_merge_do_not_ask(command, monkeypatch, capsys):
+    """A prompt that fires on `gh pr view` would be ignored within a day. Local
+    `git merge` is deliberately out of scope — not outward-facing, and
+    `warn-stacked-pr-merge` already covers the case that matters there."""
+    payload = _run(command, monkeypatch, capsys)
+    reason = "" if payload is None else _reason(payload)
+    assert "PR merge" not in reason, command
+
+
+def test_a_pr_merge_still_asks_alongside_another_destructive_shape(monkeypatch, capsys):
+    reason = _reason(
+        _run("git push --force origin x && gh pr merge 27 --squash", monkeypatch, capsys)
+    )
+    assert "force-push" in reason
+    assert "PR merge" in reason
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "gh pr view 27 && echo pr merge",
+        # A BARE newline ends the command. Separators are `_SEP` — horizontal
+        # whitespace or a backslash continuation — never `\s`, which matches a
+        # newline: with `\s` the skip walked across line breaks and
+        # `gh auth status` + newline + `echo pr merge` fired. Multi-line Bash is
+        # ordinary here, and `_PUSH`/`_RESET` exclude `\n` for the same reason.
+        # The continuation cases in `test_a_pr_merge_asks` are the other half:
+        # a joined line is NOT a command boundary and must still match.
+        "gh auth status\necho pr merge is guarded",
+        "gh run list\necho pr merge",
+        "gh release list\npr merge notes",
+    ],
+)
+def test_the_merge_match_does_not_span_a_shell_separator(command, monkeypatch, capsys):
+    payload = _run(command, monkeypatch, capsys)
+    reason = "" if payload is None else _reason(payload)
+    assert "PR merge" not in reason, command
+
+
+# --------------------------------------------------------------------------- #
+# ALLOW_PR_MERGE — the narrow hatch for skills that merge unattended
+#
+# `multi-pr` and `multi-lite` merge as an ordinary loop step of a long
+# unattended run, so the merge prompt would simply hang. An audit of every
+# mutating command those skills emit found the merge ask was the only NEW
+# obstacle; the broad ALLOW_DESTRUCTIVE_GIT would have cleared it at the cost of
+# disarming force-push and reset --hard for the same command.
+# --------------------------------------------------------------------------- #
+
+
+# requirement: git-guards / A pull request merge asks first
+def test_allow_pr_merge_silences_the_merge_prompt(monkeypatch, capsys):
+    monkeypatch.setenv("ALLOW_PR_MERGE", "1")
+    assert _run("gh pr merge 27 --squash --delete-branch", monkeypatch, capsys) is None
+
+
+def test_allow_pr_merge_does_NOT_silence_a_force_push(monkeypatch, capsys):
+    """The whole reason for a narrow variable: an unattended run that may merge
+    must not thereby lose its force-push guard."""
+    monkeypatch.setenv("ALLOW_PR_MERGE", "1")
+    reason = _reason(_run("git push --force origin feature/x", monkeypatch, capsys))
+    assert "force-push" in reason
+
+
+def test_allow_pr_merge_does_NOT_silence_a_reset_hard(monkeypatch, capsys):
+    monkeypatch.setenv("ALLOW_PR_MERGE", "1")
+    reason = _reason(_run("git reset --hard HEAD~1", monkeypatch, capsys))
+    assert "reset --hard" in reason
+
+
+def test_allow_pr_merge_does_NOT_silence_a_branch_force_delete(monkeypatch, capsys):
+    """`multi-pr` and `multi-lite` set this variable AND delete branches, so the
+    two meeting is an ordinary occurrence rather than a corner case."""
+    monkeypatch.setenv("ALLOW_PR_MERGE", "1")
+    reason = _reason(_run("git branch -D feature/x", monkeypatch, capsys))
+    assert "force-delete" in reason
+
+
+def test_the_allow_pr_merge_notice_names_branch_delete_as_still_armed(
+    monkeypatch, capsys
+):
+    """The note is the only place a human is TOLD what stays armed. It listed
+    force-push and reset --hard for one release after branch-delete was added,
+    so a reader was told, incorrectly, that this guard was off."""
+    monkeypatch.setenv("ALLOW_PR_MERGE", "1")
+    # Driven directly rather than through `_run`, which drains capsys.
+    monkeypatch.setattr(
+        sys, "stdin",
+        io.StringIO(json.dumps({"tool_input": {"command": "gh pr merge 27"}})),
+    )
+    assert hook.main() == 0
+    err = capsys.readouterr().err
+    assert "DISABLED" in err and "ALLOW_PR_MERGE" in err
+    for still_armed in ("Force-push", "reset --hard", "branch force-delete"):
+        assert still_armed in err, (
+            f"the ALLOW_PR_MERGE notice does not name {still_armed!r} among the "
+            "guards that stay armed, so it under-reports the hook's own scope"
+        )
+
+
+def test_allow_destructive_git_silences_a_branch_force_delete(monkeypatch, capsys):
+    monkeypatch.setenv("ALLOW_DESTRUCTIVE_GIT", "1")
+    # Driven directly rather than through `_run`, which drains capsys.
+    monkeypatch.setattr(
+        sys, "stdin",
+        io.StringIO(json.dumps({"tool_input": {"command": "git branch -D feature/x"}})),
+    )
+    assert hook.main() == 0
+    captured = capsys.readouterr()
+    assert captured.out.strip() == "", "the broad hatch must suppress the ask entirely"
+    assert "DISABLED" in captured.err, (
+        "a branch force-delete waved through by the broad hatch must still "
+        "announce itself, or it is indistinguishable from one nothing checked"
+    )
+
+
+def test_a_command_that_merges_AND_force_pushes_still_prompts_on_the_push(
+    monkeypatch, capsys
+):
+    """The precise boundary: one reason is dropped, the other survives, so the
+    prompt still appears and names only the thing still being guarded."""
+    monkeypatch.setenv("ALLOW_PR_MERGE", "1")
+    reason = _reason(
+        _run("git push --force origin x && gh pr merge 27", monkeypatch, capsys)
+    )
+    assert "force-push" in reason
+    assert "PR merge" not in reason
+
+
+def test_allow_pr_merge_announces_itself_on_a_merge_it_suppressed(monkeypatch, capsys):
+    """A merge sailing through because of a variable set earlier in the run must
+    not be indistinguishable from one the guard deliberately allowed."""
+    monkeypatch.setenv("ALLOW_PR_MERGE", "1")
+    monkeypatch.setattr(
+        sys, "stdin",
+        io.StringIO(json.dumps({"tool_input": {"command": "gh pr merge 27"}})),
+    )
+    assert hook.main() == 0
+    err = capsys.readouterr().err
+    assert "DISABLED" in err and "ALLOW_PR_MERGE" in err
+
+
+def test_allow_pr_merge_stays_quiet_on_an_ordinary_command(monkeypatch, capsys):
+    monkeypatch.setenv("ALLOW_PR_MERGE", "1")
+    monkeypatch.setattr(
+        sys, "stdin", io.StringIO(json.dumps({"tool_input": {"command": "git status"}}))
+    )
+    assert hook.main() == 0
+    assert capsys.readouterr().err.strip() == ""
+
+
+def test_without_the_variable_the_merge_still_prompts(monkeypatch, capsys):
+    """Non-vacuity: the tests above would all pass if the rule were simply gone."""
+    monkeypatch.delenv("ALLOW_PR_MERGE", raising=False)
+    assert "PR merge" in _reason(_run("gh pr merge 27", monkeypatch, capsys))
+
+
+def test_the_inline_prefix_form_actually_works(monkeypatch, capsys):
+    """The form the skills document. A PreToolUse hook runs BEFORE the command,
+    so an inline assignment never reaches os.environ — reading only the
+    environment made the documented usage silently do nothing. Caught by
+    running the documented command rather than the mechanism under it."""
+    monkeypatch.delenv("ALLOW_PR_MERGE", raising=False)
+    assert _run(
+        "ALLOW_PR_MERGE=1 gh pr merge 27 --squash --delete-branch", monkeypatch, capsys
+    ) is None
+
+
+def test_the_inline_prefix_does_not_silence_a_force_push(monkeypatch, capsys):
+    monkeypatch.delenv("ALLOW_PR_MERGE", raising=False)
+    reason = _reason(
+        _run("ALLOW_PR_MERGE=1 git push --force origin x", monkeypatch, capsys)
+    )
+    assert "force-push" in reason
+
+
+def test_the_prefix_must_sit_where_a_shell_would_treat_it_as_an_assignment(
+    monkeypatch, capsys
+):
+    """Mid-command occurrences must NOT authorize — otherwise merely mentioning
+    the variable in an echoed string would disarm the guard.
+
+    The original form of this test used `echo "set ALLOW_PR_MERGE=1 first"`,
+    where the token before the variable is `set` — not a shell separator. So it
+    passed without ever exercising the `(?:^|[&|;]\\s*)` anchor it claims to
+    test, and the anchor was in fact satisfiable by a separator inside a quoted
+    span. The cases below all put a REAL separator in front of the variable,
+    inside quotes, which is what the shell never evaluates as an assignment.
+    """
+    monkeypatch.delenv("ALLOW_PR_MERGE", raising=False)
+    reason = _reason(
+        _run('echo "set ALLOW_PR_MERGE=1 first" && gh pr merge 27', monkeypatch, capsys)
+    )
+    assert "PR merge" in reason
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        # separator + variable, both inside a quoted span the shell never evaluates
+        'gh pr merge 27 && echo "; ALLOW_PR_MERGE=1 done"',
+        'echo "; ALLOW_PR_MERGE=1 " && gh pr merge 123 --squash',
+        'gh pr merge 123 --squash && echo "done ; ALLOW_PR_MERGE=1 was not used"',
+        # the shape a session working on THIS hook actually writes
+        'git commit -m "fix hook; ALLOW_PR_MERGE=1 now bypasses it" && gh pr merge 27',
+        "gh pr merge 27 && echo '| ALLOW_PR_MERGE=1 '",
+    ],
+)
+def test_a_separator_inside_quotes_does_not_authorize(command, monkeypatch, capsys):
+    """The bypass this file shipped with: the anchor accepted a `;`/`&`/`|` that
+    sits INSIDE a quoted string, which bash treats as one literal. Every command
+    here silenced the prompt entirely before the fix — including a plain commit
+    message. Authorization is the one thing a hook cannot read, so a bypass that
+    fires on unrelated prose removes exactly the protection this guard adds."""
+    monkeypatch.delenv("ALLOW_PR_MERGE", raising=False)
+    assert "PR merge" in _reason(_run(command, monkeypatch, capsys)), command
+
+
+def test_the_genuine_inline_prefix_still_authorizes_after_quote_stripping(
+    monkeypatch, capsys
+):
+    """Non-vacuity partner for the test above: the fix scans quote-STRIPPED text,
+    so it must not also break the legitimate per-command form, which is unquoted
+    and therefore survives stripping intact."""
+    monkeypatch.delenv("ALLOW_PR_MERGE", raising=False)
+    payload = _run("ALLOW_PR_MERGE=1 gh pr merge 123 --squash", monkeypatch, capsys)
+    assert payload is None or "PR merge" not in _reason(payload)
+
+
+def test_the_prefix_is_honoured_after_a_shell_separator(monkeypatch, capsys):
+    monkeypatch.delenv("ALLOW_PR_MERGE", raising=False)
+    assert _run(
+        "git fetch --prune && ALLOW_PR_MERGE=1 gh pr merge 27", monkeypatch, capsys
+    ) is None
+
+
+# requirement: git-guards / A pull request merge asks first
+@pytest.mark.parametrize(
+    "command",
+    [
+        # a later, unrelated segment carrying the prefix
+        "gh pr merge 27 --squash; ALLOW_PR_MERGE=1 true",
+        "gh pr merge 27 && ALLOW_PR_MERGE=1 echo done",
+        # one prefixed merge must not carry an unprefixed second one
+        "ALLOW_PR_MERGE=1 gh pr merge 1 --squash && gh pr merge 2 --squash",
+        # the prefix on another command in the same segment chain
+        "ALLOW_PR_MERGE=1 git fetch && gh pr merge 27",
+    ],
+)
+def test_the_prefix_authorizes_only_the_merge_it_heads(command, monkeypatch, capsys):
+    """The prefix used to match after any separator, so the guarded agent could type its own
+    way past the merge checkpoint from an unrelated segment of the same command."""
+    monkeypatch.delenv("ALLOW_PR_MERGE", raising=False)
+    assert "PR merge" in _reason(_run(command, monkeypatch, capsys)), command
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "GH_REPO=o/r ALLOW_PR_MERGE=1 gh pr merge 27 --squash",
+        "ALLOW_PR_MERGE=1 GH_REPO=o/r gh pr merge 27 --squash",
+        "ALLOW_PR_MERGE=1 gh pr merge 1 --squash && ALLOW_PR_MERGE=1 gh pr merge 2 --squash",
+        "(ALLOW_PR_MERGE=1 gh pr merge 27 --squash)",
+        "ALLOW_PR_MERGE=1 \\\n  gh pr merge 27 --squash",  # a continued line is one command
+    ],
+)
+def test_the_prefix_still_authorizes_every_merge_it_heads(command, monkeypatch, capsys):
+    """Non-vacuity partner: other assignments beside the prefix, and every merge prefixed."""
+    monkeypatch.delenv("ALLOW_PR_MERGE", raising=False)
+    assert _run(command, monkeypatch, capsys) is None, command
+
+
+# requirement: git-guards / A push that skips the pre-push guard asks first
+@pytest.mark.parametrize(
+    "command",
+    [
+        "git push --no-verify origin main",
+        "git push --no-veri origin HEAD:main",
+        "git -c core.hooksPath=/dev/null push origin main",
+        "ALLOW_PUSH_TO_MAIN=1 git push origin main",
+        "git fetch && ALLOW_PUSH_TO_MAIN=1 git push",
+        # quoted values and a separator right after the value (review of #445)
+        'ALLOW_PUSH_TO_MAIN="1" git push origin main',
+        "ALLOW_PUSH_TO_MAIN='1' git push origin main",
+        "export ALLOW_PUSH_TO_MAIN=1;git push origin main",
+        # the pre-push guard's tag override, in the same value forms
+        "ALLOW_TAG_REWRITE=1 git push origin :refs/tags/v1",
+        "git fetch && ALLOW_TAG_REWRITE=1 git push --tags",
+        'ALLOW_TAG_REWRITE="1" git push origin v1',
+        "ALLOW_TAG_REWRITE='1' git push origin v1",
+        "export ALLOW_TAG_REWRITE=1;git push origin v1",
+        'bash -c "ALLOW_TAG_REWRITE=1 git push origin :refs/tags/v1"',
+        # PowerShell's form of either override, any case, spaces around `=`
+        "$env:ALLOW_TAG_REWRITE='1'; git push origin v1",
+        "$env:ALLOW_PUSH_TO_MAIN=1; git push origin main",
+        '$Env:allow_push_to_main = "1"; git push origin main',
+        # every other way to point git's hooks elsewhere for the push
+        'git -c "core.hooksPath=/dev/null" push origin main',
+        "GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.hooksPath GIT_CONFIG_VALUE_0=/x git push origin main",
+        "GIT_CONFIG_PARAMETERS=\"'core.hooksPath=/dev/null'\" git push origin main",
+        "git config core.hooksPath /dev/null && git push origin main",
+    ],
+)
+def test_a_push_that_skips_the_pre_push_guard_asks(command, monkeypatch, capsys):
+    """The pre-push hook is the only guard on the default branch, and these skip it with no
+    prompt: git honours `--no-verify` and `core.hooksPath`, and the hook its own override."""
+    monkeypatch.delenv("ALLOW_DESTRUCTIVE_GIT", raising=False)
+    assert "skips the pre-push guard" in _reason(_run(command, monkeypatch, capsys)), command
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "git push origin feature/x",
+        "git push --no-ver origin x",  # ambiguous: git refuses it, so nothing is skipped
+        'git commit -m "note: ALLOW_PUSH_TO_MAIN=1 is the override" && git push',
+        'git commit -m "note: ALLOW_TAG_REWRITE=1 is the override" && git push',
+        "ALLOW_TAG_REWRITE=0 git push origin v1",
+        "ALLOW_TAG_REWRITES=1 git push origin v1",
+        "$env:ALLOW_PUSH_TO_MAIN=0; git push origin main",
+        "$env:NOT_ALLOW_PUSH_TO_MAIN=1; git push origin x",
+        "git -c core.hooksPath=/dev/null commit -m x",
+    ],
+)
+def test_an_ordinary_push_does_not_ask_about_the_pre_push_guard(command, monkeypatch, capsys):
+    """Non-vacuity partner: a plain push, an ambiguous abbreviation, the override named only in
+    prose, and `core.hooksPath` on a command that is not a push."""
+    monkeypatch.delenv("ALLOW_DESTRUCTIVE_GIT", raising=False)
+    payload = _run(command, monkeypatch, capsys)
+    assert payload is None or "skips the pre-push guard" not in _reason(payload), command
+
+
+# requirement: git-guards / A mirror push asks first
+@pytest.mark.parametrize(
+    "command",
+    [
+        "git push --mirror",
+        "git push --mirror origin",
+        "git push --m origin",
+        "git push origin --mirror",
+        'git push "--mirror" origin',
+        'bash -c "git push --mirror"',
+        "eval 'git -C /some/repo push --mirror backup'",
+    ],
+)
+def test_a_mirror_push_asks(command, monkeypatch, capsys):
+    """A mirror push deletes every remote branch and tag the clone lacks, the
+    default branch included, and git never asks the pre-push guard about them."""
+    reason = _reason(_run(command, monkeypatch, capsys))
+    assert rules.MIRROR_REASON in reason, command
+    assert "force-push" not in reason, command
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "git clone --mirror https://example.com/x.git",
+        "git remote update --prune",
+        "git push origin main",
+        'git commit -m "do not push --mirror" && git push origin x',
+        "git push --mirrors origin",
+    ],
+)
+def test_a_mirror_clone_or_an_ordinary_push_does_not_ask_about_a_mirror(command, monkeypatch, capsys):
+    """Non-vacuity partner: `--mirror` on a clone, prose naming it, and a word
+    that only starts like it."""
+    payload = _run(command, monkeypatch, capsys)
+    assert payload is None or rules.MIRROR_REASON not in _reason(payload), command
+
+
+# requirement: git-guards / One override silences every git prompt
+def test_the_override_silences_the_push_skip_prompt_too(monkeypatch, capsys):
+    monkeypatch.setenv("ALLOW_DESTRUCTIVE_GIT", "1")
+    assert _run("git push --no-verify origin main", monkeypatch, capsys) is None

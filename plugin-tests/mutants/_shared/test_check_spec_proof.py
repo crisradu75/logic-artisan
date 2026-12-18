@@ -32,7 +32,12 @@ SCRIPT = PLUGIN / "skills" / "_shared" / "scripts" / "check_spec_proof.py"
 SCRIPT_NOTES = SCRIPT.with_name("spec_proof_notes.py")
 SCRIPT_PARSE = SCRIPT.with_name("spec_proof_parse.py")
 SCRIPT_BUDGET = SCRIPT.with_name("spec_proof_budget.py")
-TARGETS = [DEV / "tests" / "skills" / "_shared" / "test_check_spec_proof.py"]
+TARGETS = [
+    DEV / "tests" / "skills" / "_shared" / "test_check_spec_proof_coverage.py",
+    DEV / "tests" / "skills" / "_shared" / "test_check_spec_proof_limits.py",
+    DEV / "tests" / "skills" / "_shared" / "test_check_spec_proof_notes.py",
+    DEV / "tests" / "skills" / "_shared" / "test_check_spec_proof_manual_lines.py",
+]
 
 MUTANTS = [
     (

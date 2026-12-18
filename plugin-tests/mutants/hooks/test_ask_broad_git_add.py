@@ -35,7 +35,14 @@ GUARD = DEV / "tests" / "hooks" / "test_ask_broad_git_add.py"
 TARGETS = [GUARD]
 DISPATCHER = PLUGIN / "hooks" / "dispatch-bash-pretooluse.py"
 LIB = PLUGIN / "hooks" / "_dispatch_lib.py"
-DISPATCH_TARGETS = [DEV / "tests" / "hooks" / "test_dispatch.py", DEV / "tests" / "hooks" / "test_hooks_wiring.py"]
+DISPATCH_TARGETS = [
+    DEV / "tests" / "hooks" / "test_dispatch_routing.py",
+    DEV / "tests" / "hooks" / "test_dispatch_command_reading.py",
+    DEV / "tests" / "hooks" / "test_dispatch_loop.py",
+    DEV / "tests" / "hooks" / "test_hooks_wiring_config.py",
+    DEV / "tests" / "hooks" / "test_hooks_wiring_probe_source.py",
+    DEV / "tests" / "hooks" / "test_hooks_wiring_probe_run.py",
+]
 # The newline is read from the dispatcher's own bytes, so the run-order anchor
 # matches on an LF and a CRLF checkout alike (mutate.py, "KEEP \n OUT OF AN ANCHOR").
 _NL = "\r\n" if b"\r\n" in DISPATCHER.read_bytes() else "\n"

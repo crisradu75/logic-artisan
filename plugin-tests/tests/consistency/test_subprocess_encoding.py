@@ -201,7 +201,7 @@ def test_the_scan_reaches_the_places_the_first_version_missed():
         # It was deleted with the twelve-scope split; `plugin-tests/mutate.py`
         # takes its place as the dev tree's root-level runner.
         "plugin-tests/mutate.py",                          # a dev-tree root script
-        "plugin-tests/tests/hooks/test_dispatch.py",       # a tests/ dir
+        "plugin-tests/tests/hooks/test_dispatch_routing.py", # a tests/ dir
         "plugin-tests/tests/skills/spec-to-pr/conftest.py", # a conftest
         ".claude/plugins/cla/skills/spec-to-pr/scripts/probe_state.py", # a skill script
         ".claude/plugins/cla/hooks/_dispatch_lib.py",      # enforcing code

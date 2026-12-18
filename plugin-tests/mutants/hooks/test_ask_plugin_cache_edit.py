@@ -48,8 +48,12 @@ DISPATCHER = PLUGIN / "hooks" / "dispatch-edit-write-pretooluse.py"
 LIB = PLUGIN / "hooks" / "_dispatch_lib.py"
 DISPATCH_TARGETS = [
     GUARD,
-    DEV / "tests" / "hooks" / "test_dispatch.py",
-    DEV / "tests" / "hooks" / "test_hooks_wiring.py",
+    DEV / "tests" / "hooks" / "test_dispatch_routing.py",
+    DEV / "tests" / "hooks" / "test_dispatch_command_reading.py",
+    DEV / "tests" / "hooks" / "test_dispatch_loop.py",
+    DEV / "tests" / "hooks" / "test_hooks_wiring_config.py",
+    DEV / "tests" / "hooks" / "test_hooks_wiring_probe_source.py",
+    DEV / "tests" / "hooks" / "test_hooks_wiring_probe_run.py",
 ]
 
 MUTANTS = [

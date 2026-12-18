@@ -44,8 +44,14 @@ _FILES = [
     PLUGIN / "hooks" / "_destructive_git_probes.py",
     PLUGIN / "hooks" / "_shell_read.py",
 ]
-GUARD = DEV / "tests" / "hooks" / "test_ask_destructive_git.py"
-TARGETS = [GUARD]
+TARGETS = [
+    DEV / "tests" / "hooks" / "test_ask_destructive_git_shapes.py",
+    DEV / "tests" / "hooks" / "test_ask_destructive_git_discards.py",
+    DEV / "tests" / "hooks" / "test_ask_destructive_git_matrix_and_stash.py",
+    DEV / "tests" / "hooks" / "test_ask_destructive_git_history.py",
+    DEV / "tests" / "hooks" / "test_ask_destructive_git_fork_point_and_probes.py",
+    DEV / "tests" / "hooks" / "test_ask_destructive_git_wrapped_commands.py",
+]
 
 _RAW = HOOK.read_bytes()
 _NL = "\r\n" if b"\r\n" in _RAW else "\n"
