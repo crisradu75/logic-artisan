@@ -27,7 +27,8 @@ the pull request that made them. Releases before 2.0.0 are in the git tags;
   `diagnose` used to assume nobody was there. `autopilot`, `multi-pr` and `multi-lite` pass it, and
   read a sub-skill's new `Stopped:` line as a failed item, never a done one. `spec-to-pr` no longer
   names `multi-pr`'s internal tiers; `diagnose` gains `--no-commit`. Pointers into another file
-  quote a step's title instead of its number, and every skill but `cla-setup` now reads its overlay.
+  quote a step's title instead of its number, and every skill but `cla-setup` now reads its overlay
+  ([#628](https://github.com/crisradu75/logic-artisan/pull/628)).
 
 - **Shipped scripts start git and gh one way, and never wait on them without limit.** A new
   `_shared/scripts/_proc.py` runs every git and gh call the shipped scripts make (the guard hooks

@@ -68,3 +68,15 @@ Leftover review suggestions. The inbox is emptied by regular sweep PRs.
 - [Suggestion] .claude/plugins/cla/lib/log_run.py `_git_toplevel`: drops the `RootNotFound` reason; the caller's error could carry it.
 - [Suggestion] .claude/plugins/cla/skills/_shared/scripts/git_state.py: a hung git reads as "no branch"; the message could name the timeout. Its hang test covers `_current_branch` only.
 - [Suggestion] .claude/plugins/cla/skills/annotate/scripts/annotations_store.py `repo_root`: the new warning does not name the root the walk then chose; the server banner's "saving to" line shows it.
+
+## Deferred from PR #628 (skill-interfaces) — 2026-12-18
+
+**Suggestions** (low-priority PR-review residue):
+- [Suggestion] .claude/plugins/cla/skills/spec-to-pr/references/revise.md:163 and lite-pr/references/mutation-gate.md:12: the backup-and-restore mutant route is now keyed on `--unattended`, so an attended run takes the `git checkout -- <path>` route, which the destructive-git hook prompts on; an attended user can answer that prompt, but the old wording let the model avoid it.
+- [Suggestion][ suspected] .claude/plugins/cla/skills/diagnose/SKILL.md Interface: an auto-triggered `diagnose` in an autonomous session that passes no flag is now attended and may ask and stall; every in-plugin caller passes the flag (owner decision: no flag means attended).
+- [Suggestion][ suspected][ pre-existing] .claude/plugins/cla/skills/spec-to-pr/SKILL.md:24 `<arg>`: flags are stripped wherever they sit, so a description that names a flag (`add a --dry-run option`) loses the word and turns the flag on; consider taking flags only outside the description, or warning on a mid-text flag.
+- [Suggestion] .claude/plugins/cla/skills/spec-to-pr/SKILL.md Test escalation: the `confirmed cause:` line now lives in the Handoff Test row only (Ship's commit is subject-only), so it reaches neither git history nor the PR body; consider the run record or the PR-body mirror.
+- [Suggestion][ pre-existing] .claude/plugins/cla/skills/lite-pr/SKILL.md Ship: the hand-off to commit-push-pr does not name diagnose's `confirmed cause:` line; the rule lives only in references/diagnose-escalation.md.
+- [Suggestion][ pre-existing] .claude/plugins/cla/skills/multi-lite/references/candidate-loop.md "Classify the outcome": no bullet for a lite-pr run that ends with neither a PR nor a `Stopped:` line (a push or PR-create failure).
+- [Suggestion] .claude/plugins/cla/skills/multi-lite/references/bootstrap-and-tracking.md:15-21 and multi-lite/SKILL.md:45-47: the full quoted title plus `in candidate-loop.md` repeats several times per bullet; name the file once per paragraph.
+- [Suggestion] plugin-tests/tests/consistency/test_cross_file_pointers.py: a pointer whose file name does not resolve is skipped silently, so a misspelled target passes; report unresolved names, allowing an explicit list of external ones.
