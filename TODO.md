@@ -56,3 +56,15 @@ Leftover review suggestions. The inbox is emptied by regular sweep PRs.
 - [Suggestion] _dispatch_lib.py `run_hook_file` has no shipped caller left; only `test_dispatch_lib.py` uses it. Remove it or say it is kept for tests.
 - [Suggestion] plugin-tests/tests/hooks: untested: `declaration_from_source` last-wins and a later non-literal assignment unsetting a name; `extract_context` on a non-dict payload or `hookSpecificOutput`; the dispatcher's own firing-log entries; an enforcing guard crashing on a part under a spent budget; `HOOK_READS_COMMAND_ONLY` run counts for `ask-destructive-git` and the lossy-merge guard.
 - [Suggestion] plugin-tests/tests/hooks/test_hooks_wiring.py: `test_dispatcher_caps_its_output` reads `run_dispatch`'s source text; the behavioural cap tests in `test_dispatch.py` now cover it, so the source pin could go.
+
+## Deferred from PR #627 (proc-helper) — 2026-12-18
+
+**Suggestions** (low-priority PR-review residue, plus every finding the Stakes filter judged non-blocking):
+- [Important] .claude/plugins/cla/skills/spec-to-pr/SKILL.md:26 still says `scripts/_git_common.branch_name()`; the module moved to `_shared/scripts/` and `branch_name` now takes the root. Not edited here because the skill bodies belong to a later item; correct it to `_shared/scripts/_git_common.branch_name(change, root)`.
+- [Suggestion][ suspected] .claude/plugins/cla/skills/_shared/scripts/_proc.py: gh is still resolved with `shutil.which`, which on Windows searches the working directory first, so a `gh.cmd` at a repo root would run; `probe_state.py` and `chain_check.py` already did this before. git now starts by its bare name.
+- [Suggestion][ pre-existing] .claude/plugins/cla/skills/_shared/scripts/check_spec_proof.py: never sets `sys.dont_write_bytecode`, so its imports (`spec_proof_*`, now `_proc`) write bytecode into an installed plugin. `chain_check.py` never puts its own folder on `sys.path`, so under `python -I` its `ship_check` import fails.
+- [Suggestion] plugin-tests/tests/consistency/test_git_calls_go_through_proc.py: the scan sees only `subprocess.*` attribute calls; it misses `from subprocess import run`, `os.system`, `os.popen`, and a git started through a variable in the three exempted files. pytest's pythonpath includes `_shared/scripts`, so in-process tests cannot catch a wrong `parents[N]` (all checked by hand).
+- [Suggestion] .claude/plugins/cla/skills/cla-setup/scripts/check_fact_paths.py: its git degrade paths end in a silent `pass` (about line 199); say which check was skipped.
+- [Suggestion] .claude/plugins/cla/lib/log_run.py `_git_toplevel`: drops the `RootNotFound` reason; the caller's error could carry it.
+- [Suggestion] .claude/plugins/cla/skills/_shared/scripts/git_state.py: a hung git reads as "no branch"; the message could name the timeout. Its hang test covers `_current_branch` only.
+- [Suggestion] .claude/plugins/cla/skills/annotate/scripts/annotations_store.py `repo_root`: the new warning does not name the root the walk then chose; the server banner's "saving to" line shows it.

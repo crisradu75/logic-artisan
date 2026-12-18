@@ -26,9 +26,11 @@ the pull request that made them. Releases before 2.0.0 are in the git tags;
   (`ship_check.py` locally, `setup_guard.py`, `check_spec_proof.py`, `git_state.py`) now report a
   hung git as a check that could not run. `spec-to-pr`'s resume probe stops with git's reason
   instead of probing the working directory when git cannot find the repository; its helper
-  `_git_common.py` moved to `_shared/scripts/`. The retro's aggregator reads the ledger directory
-  and round-trigger list from `lib/log_run.py` instead of keeping copies. Each script keeps its
-  own exit codes and messages.
+  `_git_common.py` moved to `_shared/scripts/`. `/cla:annotate` now says so when git hangs or
+  cannot start while it looks for the repository root, as it already did when git refused. The
+  retro's aggregator reads the ledger directory and round-trigger list from `lib/log_run.py`
+  instead of keeping copies. Each script keeps its own exit codes and messages
+  ([#627](https://github.com/crisradu75/logic-artisan/pull/627)).
 
 - **`/cla:save-permissions` no longer saves a permission that can never match, and checks every
   save.** Its merge script refuses, writing nothing, a new entry of a form Claude Code's
