@@ -64,6 +64,15 @@ substitution can still slip a cd past it, but the common offenses
 
 from __future__ import annotations
 
+# What the dispatcher needs to know about this guard (`_dispatch_lib.read_declaration`).
+HOOK_CLASS = "block"
+# Pure text inspection, no subprocess.
+HOOK_WORST_CASE_SECONDS = 0.0
+# It polices the session shell's directory, which a wrapper's child shell
+# (`bash -c "cd sub && make"`) does not change. Named miss: `eval "cd x"`
+# does change it, and is not read.
+HOOK_READS_COMMAND_ONLY = True
+
 import json
 import os
 import re

@@ -11,8 +11,8 @@ switch over staged work).
 ONE DEADLINE FOR ALL OF THEM. `_reasons` builds one `_Probes` per command and
 every call below goes through its `git()`, which gives each call at most
 `GIT_TIMEOUT_SECONDS` and never more than is left of `_PROBE_BUDGET_SECONDS`
-(`HOOK_WORST_CASE_SECONDS["ask-destructive-git.py"]`), and starts none once it
-is gone. So that table entry is the deadline itself, however many call sites
+(the `HOOK_WORST_CASE_SECONDS` that `ask-destructive-git.py` declares), and starts
+none once it is gone. So that declared cost is the deadline itself, however many call sites
 there are. What a call that is never started returns is `None`, the "could not
 run" answer each caller already handles: the discard, clean and stash checks
 ask (fail closed), the history checks stay silent and say so on stderr (fail
@@ -40,7 +40,6 @@ if _HOOKS_DIR not in sys.path:
 
 from _dispatch_lib import Deadline  # noqa: E402
 from _dispatch_lib import GIT_TIMEOUT_SECONDS  # noqa: E402
-from _dispatch_lib import HOOK_WORST_CASE_SECONDS  # noqa: E402
 from _dispatch_lib import run_git as _run_git  # noqa: E402
 from _destructive_git_rules import (  # noqa: E402
     _BRANCH_CHANGE,
@@ -72,7 +71,8 @@ from _destructive_git_rules import (  # noqa: E402
 # frees 6s of the handler for another enforcing guard. The cost, named: on a
 # git slow enough to spend the deadline, a later fail-closed probe is never
 # started and its check asks as unchecked rather than running late.
-_PROBE_BUDGET_SECONDS = HOOK_WORST_CASE_SECONDS["ask-destructive-git.py"]
+# Equal to `ask-destructive-git.py`'s `HOOK_WORST_CASE_SECONDS`, which a test pins.
+_PROBE_BUDGET_SECONDS = 6.0
 
 
 class _Probes:

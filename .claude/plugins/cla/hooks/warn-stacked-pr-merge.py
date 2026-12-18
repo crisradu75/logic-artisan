@@ -30,6 +30,12 @@ silently — a warning hook must never disrupt the workflow or stall on network.
 
 from __future__ import annotations
 
+# What the dispatcher needs to know about this guard (`_dispatch_lib.read_declaration`).
+HOOK_CLASS = "warn"
+# 2 x _gh(4s): `pr view` then `pr list` on the explicit-PR-number path. The only
+# guard that leaves the machine, and the reason it stays a warning.
+HOOK_WORST_CASE_SECONDS = 8.0
+
 import json
 import re
 import shutil
@@ -98,7 +104,7 @@ def _current_branch(cwd: str | None = None) -> str | None:
     try:
         r = subprocess.run(
             ["git", *(["-C", cwd] if cwd else []), "rev-parse", "--abbrev-ref", "HEAD"],
-            # See `_dispatch_lib.HOOK_WORST_CASE_SECONDS`.
+            # Counted in this hook's `HOOK_WORST_CASE_SECONDS`.
             capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=3,
         )
     except (OSError, subprocess.SubprocessError):

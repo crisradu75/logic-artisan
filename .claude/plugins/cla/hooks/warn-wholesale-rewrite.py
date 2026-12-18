@@ -75,9 +75,9 @@ MIN_DROPPED_WORDS = 80
 # kill the handler, which is the "silently stopped guarding" shape this hook
 # exists to catch. At 3s the worst case is 9s, inside the budget.
 #
-# Not covered by `HOOK_WORST_CASE_SECONDS`: that table is asserted to contain no
-# entries for undispatched hooks, and this one is wired directly on PostToolUse.
-# So the bound has to be right here rather than caught by the wiring test.
+# It declares no `HOOK_WORST_CASE_SECONDS`: no dispatcher runs it, since it is
+# wired directly on PostToolUse, so the wiring test's budget sum never sees it
+# and the bound has to be right here.
 _GIT_TIMEOUT_SECONDS = 3
 
 

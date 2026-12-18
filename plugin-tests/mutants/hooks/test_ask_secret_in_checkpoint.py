@@ -17,8 +17,8 @@ and JWT shapes, the URL start, what follows `user:`, where the authority ends
 ends, each placeholder rule, the path scope, the scan, the new texts an Edit,
 Write or MultiEdit carries, the reason text, the input handling, the boundary
 between failing open and propagating a crash, and the ask payload. The
-dispatcher mutants re-break the hook's place in the list and its enforcing tier;
-one more breaks its budget entry. The adapter mutants re-break the key each tool
+dispatcher mutants re-break the hook's place in the list and its declared
+enforcing class; one more breaks its declared cost. The adapter mutants re-break the key each tool
 carries its text under, the type check and the denial's wording.
 
 Deliberately absent, because no correct input can tell them from the real code,
@@ -949,16 +949,16 @@ MUTANTS = [
     ),
     (
         "the hook is advisory, so a spent budget drops its ask",
-        DISPATCHER,
-        '_ADVISORY_HOOKS = frozenset({\n    "warn-comment-dates.py",\n})',
-        '_ADVISORY_HOOKS = frozenset({\n    "warn-comment-dates.py",\n    "ask-secret-in-checkpoint.py",\n})',
+        HOOK,
+        'HOOK_CLASS = "ask"',
+        'HOOK_CLASS = "warn"',
         DISPATCH_TARGETS,
     ),
     (
-        "the hook's budget entry claims a subprocess it does not run",
-        LIB,
-        '    "ask-secret-in-checkpoint.py": 0.0,',
-        '    "ask-secret-in-checkpoint.py": 3.0,',
+        "the hook's declared cost claims a subprocess it does not run",
+        HOOK,
+        "HOOK_WORST_CASE_SECONDS = 0.0",
+        "HOOK_WORST_CASE_SECONDS = 3.0",
         DISPATCH_TARGETS,
     ),
     # ---- the Copilot adapter -------------------------------------------------

@@ -531,11 +531,11 @@ MUTANTS += [
      LIB, 'or "A guard requested confirmation.")', 'or "")', TARGETS),
     # --- The Bash dispatcher hands each guard the parts `_shell_read` reads ---
     ("no guard reads a wrapper's body",
-     DISPATCH, "        inputs = [stdin_text] + ([] if filename in _READS_COMMAND_ONLY else part_inputs)",
+     LIB, "        inputs = [stdin_text] + ([] if declaration.reads_command_only else list(part_inputs))",
      "        inputs = [stdin_text]", TARGETS),
     ("the cd guard reads a wrapper's own shell",
-     DISPATCH, '_READS_COMMAND_ONLY = frozenset({"block-cd-in-bash.py", "ask-destructive-git.py", "warn-lossy-merge-resolution.py"})',
-     '_READS_COMMAND_ONLY = frozenset({"ask-destructive-git.py", "warn-lossy-merge-resolution.py"})', TARGETS),
+     LIB.parent / "block-cd-in-bash.py", "HOOK_READS_COMMAND_ONLY = True",
+     "HOOK_READS_COMMAND_ONLY = False", TARGETS),
     ("parts past the scan cap are read anyway",
      DISPATCH, "    if len(command) + sum(len(p) for p in extra) > MAX_SCANNED_COMMAND_CHARS:",
      "    if False:", TARGETS),
@@ -558,12 +558,11 @@ MUTANTS += [
      DISPATCH, "    return inputs, None if complete else _unread_parts_ask(",
      "    return [], None if complete else _unread_parts_ask(", TARGETS),
     ("an unread-parts ask is dropped",
-     DISPATCH, "    asks: list[str] = [unread_parts] if unread_parts else []",
+     LIB, "    asks: list[str] = [unread_parts] if unread_parts else []",
      "    asks: list[str] = []", TARGETS),
-    # `run_hook_file_each`
-    ("a hook that cannot load is not reported when it has parts",
-     LIB, '        yield run_hook_file(filename, stdin_texts[0] if stdin_texts else "")',
-     "        pass", TARGETS),
+    # `run_loaded_hook_each`
+    ("a hook that cannot load is not reported",
+     LIB, "        yield hook.load_error", "        pass", TARGETS),
     ("only the command is run, never a part",
      LIB, "    for text in stdin_texts:", "    for text in stdin_texts[:1]:", TARGETS),
     # `_shell_read`'s reading for the guards

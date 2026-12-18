@@ -10,7 +10,8 @@ never a test. The hook mutants re-break one line each: the subtree list, each
 plugins-root candidate and its resolution, path containment, the target's
 resolution, the empty-path and cwd fallbacks, the fail-open catch and the ask
 payload. The dispatcher mutants re-break the ask channel this change added (the hook's place in the list, ask
-extraction, the joined reason) and the hook's enforcing tier and budget entry.
+extraction, the joined reason, now in the loop `_dispatch_lib.py` shares) and the
+hook's declared enforcing class and cost.
 
 Deliberately absent, because no correct input can tell them from the real code:
 - `_fold`'s backslash-to-slash replace: it only changes a result on Windows,
@@ -284,16 +285,16 @@ MUTANTS = [
     ),
     (
         "the hook is advisory, so a spent budget drops its ask",
-        DISPATCHER,
-        '_ADVISORY_HOOKS = frozenset({\n    "warn-comment-dates.py",\n})',
-        '_ADVISORY_HOOKS = frozenset({\n    "warn-comment-dates.py",\n    "ask-plugin-cache-edit.py",\n})',
+        HOOK,
+        'HOOK_CLASS = "ask"',
+        'HOOK_CLASS = "warn"',
         DISPATCH_TARGETS,
     ),
     (
         "a hook's ask is dropped by the dispatcher",
-        DISPATCHER,
-        "        if ask:\n            asks.append(ask)",
-        "        if ask:\n            pass",
+        LIB,
+        "                asks.append(ask)",
+        "                pass",
         DISPATCH_TARGETS,
     ),
     (
@@ -321,30 +322,30 @@ MUTANTS = [
     ),
     (
         "only the enforcing-guard escalation reaches the prompt, as before",
-        DISPATCHER,
-        "    if asks:\n        print(_ask_json(compose_output(asks), merged))",
-        "    if errored_enforcing:\n        print(_ask_json(compose_output(asks), merged))",
+        LIB,
+        '    reason = compose_output(asks) if asks else ""',
+        '    reason = compose_output(asks) if errored_enforcing else ""',
         DISPATCH_TARGETS,
     ),
     (
         "only the first ask reaches the prompt",
-        DISPATCHER,
-        "        print(_ask_json(compose_output(asks), merged))",
-        "        print(_ask_json(asks[0], merged))",
+        LIB,
+        '    reason = compose_output(asks) if asks else ""',
+        '    reason = asks[0] if asks else ""',
         DISPATCH_TARGETS,
     ),
     (
         "the enforcing-guard escalation no longer joins the asks",
-        DISPATCHER,
+        LIB,
         "        asks.append(\n            \"an ENFORCING guard could not run on this call — \"",
         "        [].append(\n            \"an ENFORCING guard could not run on this call — \"",
         DISPATCH_TARGETS,
     ),
     (
-        "the hook's budget entry claims a subprocess it does not run",
-        LIB,
-        '    "ask-plugin-cache-edit.py": 0.0,',
-        '    "ask-plugin-cache-edit.py": 3.0,',
+        "the hook's declared cost claims a subprocess it does not run",
+        HOOK,
+        "HOOK_WORST_CASE_SECONDS = 0.0",
+        "HOOK_WORST_CASE_SECONDS = 3.0",
         DISPATCH_TARGETS,
     ),
 ]

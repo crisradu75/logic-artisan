@@ -840,29 +840,38 @@ what enforces it; read that code rather than a copy of it here.
    these four prefixes, so a guard with another name is not counted.
 2. **Put it in a dispatcher.** Add the file name to `_HOOK_FILES` in
    `hooks/dispatch-bash-pretooluse.py` (Bash and PowerShell) or
-   `hooks/dispatch-edit-write-pretooluse.py` (Edit and Write). A guard that can change the outcome
-   stays out of that file's `_ADVISORY_HOOKS`, which is what protects it from being skipped when
-   the budget runs short (in the Edit/Write dispatcher, order is not a backstop: its blocking guard
-   sits last). In the Bash dispatcher, also order it ahead of the advisory ones. A guard that only
-   warns goes in `_ADVISORY_HOOKS`, so budget pressure drops warnings before it drops a block. An
-   ask guard that is silent whenever its own check cannot run (best-effort, like
-   `ask-broad-git-add`) may go in the Bash dispatcher's `_BEST_EFFORT_HOOKS` instead: skipped like
-   a warning under budget pressure, its ask re-emitted otherwise; it can never block
-   (`test_best_effort_hooks_are_named_ask_hooks_the_dispatcher_runs`). In
-   `test_hooks_wiring.py`, `test_every_dispatcher_sibling_hook_exists` and
-   `test_no_outcome_changing_hook_is_marked_advisory` fail on a miss. A post-edit warning is wired
-   by hand: its own `PostToolUse` entry in `hooks/hooks.json` (as `warn-wholesale-rewrite.py` is).
-   So is a warning on a tool no dispatcher covers: the two Agent warnings
-   (`warn-agent-dispatch.py`, `warn-agent-reply-format.py`) each have their own `Agent` entry. A
-   hook wired by hand has no `HOOK_WORST_CASE_SECONDS` entry, so keep it free of subprocesses or
-   state its worst case in its own file.
-3. **Add its `HOOK_WORST_CASE_SECONDS` entry** in `hooks/_dispatch_lib.py`: the seconds it can spend
-   (git calls times their timeout; `0.0` for pure text inspection), with the arithmetic in a comment
-   on that entry. `test_the_budget_table_covers_every_dispatched_hook` and
-   `test_enforcing_hooks_fit_inside_the_handler_budget` fail on a missing entry or a sum over the
-   budget. They cannot tell whether the figure is right, so state it per entry. Room is left:
-   `ask-destructive-git`'s history probes share one 6 s deadline, so 6 s of the 12 s enforcing
-   budget is free for a new enforcing guard.
+   `hooks/dispatch-edit-write-pretooluse.py` (Edit and Write). Both run their list through the one
+   loop in `hooks/_dispatch_lib.py`, `run_dispatch()`; nothing else in the dispatcher changes. In
+   the Bash dispatcher, order a guard that can change the outcome ahead of the warning ones (in the
+   Edit/Write dispatcher, order is not a backstop: its blocking guard sits last). A post-edit
+   warning is wired by hand: its own `PostToolUse` entry in `hooks/hooks.json` (as
+   `warn-wholesale-rewrite.py` is). So is a warning on a tool no dispatcher covers: the two Agent
+   warnings (`warn-agent-dispatch.py`, `warn-agent-reply-format.py`) each have their own `Agent`
+   entry. A hook wired by hand declares nothing below, so keep it free of subprocesses or state its
+   worst case in its own file.
+3. **Declare what it is, in its own file**, as top-level literal assignments
+   (the "Guard declarations" section of `hooks/_dispatch_lib.py` defines them; the loop reads them
+   from the source when the guard fails to load):
+   - `HOOK_CLASS`: `"block"`, `"ask"` or `"warn"`, the strongest thing it does to the call. A
+     `warn` guard is skipped when the budget runs short, so budget pressure drops warnings before it
+     drops a block; a `block` or `ask` guard always runs, and its failure to run asks.
+   - `HOOK_WORST_CASE_SECONDS`: the seconds it can spend (git calls times their timeout; `0.0` for
+     pure text inspection), with the arithmetic in a comment beside it.
+     `test_enforcing_hooks_fit_inside_the_handler_budget` fails on a sum over the budget; it cannot
+     tell whether the figure is right, so state the arithmetic. Room is left:
+     `ask-destructive-git`'s history probes share one 6 s deadline, so 6 s of the 12 s enforcing
+     budget is free for a new enforcing guard.
+   - `HOOK_BEST_EFFORT = True`, optional, for an `ask` guard that is silent whenever its own check
+     cannot run (like `ask-broad-git-add`): skipped like a warning under budget pressure, its ask
+     re-emitted otherwise; it can never block
+     (`test_best_effort_hooks_are_named_ask_hooks_the_dispatcher_runs`).
+   - `HOOK_READS_COMMAND_ONLY = True`, optional, Bash only: run it on the command alone, never again
+     on each wrapper part. An enforcing guard that runs per part must cost `0.0`.
+
+   A missing or wrong declaration runs the guard as enforcing, once per command, and tells the agent
+   so on every call; `test_every_dispatched_guard_declares_sane_values`,
+   `test_each_guard_class_agrees_with_its_name` and
+   `test_no_outcome_changing_hook_is_marked_advisory` in `test_hooks_wiring.py` fail first.
 4. **Wire a new dispatcher or event, if you added one.** A new hook inside an existing dispatcher
    needs no change to `hooks/hooks.json`. A new dispatcher or event needs a `hooks.json` entry in
    the shape the existing ones use (the probe-python wiring, `timeout` equal to

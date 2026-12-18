@@ -867,11 +867,10 @@ def test_deadline_has_room_refuses_even_a_zero_cost_hook_once_overspent():
     """Pins what the `>=` actually does, against a docstring that used to
     promise otherwise.
 
-    Both dispatchers do `HOOK_WORST_CASE_SECONDS.get(filename, 0.0)`, so an
-    UNCOSTED hook arrives here as zero-cost — absence of data, not proof it is
-    free. Once `remaining()` is negative the handler is already late and the
-    refusal is right; recorded so a reader trusting the old wording does not
-    "restore" admission and re-open an overrun.
+    A zero cost is the guard's own declaration, not proof it is free. Once
+    `remaining()` is negative the handler is already late and the refusal is
+    right; recorded so a reader trusting the old wording does not "restore"
+    admission and re-open an overrun.
     """
     spent = lib.Deadline(budget_seconds=-1.0)
     assert spent.expired()
@@ -1162,10 +1161,91 @@ def test_an_explicit_budget_ignores_the_stamp(monkeypatch):
 
 
 @pytest.mark.parametrize("dispatcher", ["dispatch-bash-pretooluse.py", "dispatch-edit-write-pretooluse.py"])
-def test_both_dispatchers_use_the_shared_extract_ask(dispatcher):
+def test_both_dispatchers_use_the_shared_loop(dispatcher):
+    """One loop, so the two dispatchers cannot drift apart again in how they
+    read a guard's output."""
     source = (_LIB_PATH.parent / dispatcher).read_text(encoding="utf-8")
-    assert "from _dispatch_lib import extract_ask as _extract_ask" in source
-    assert "def _extract_ask" not in source, f"{dispatcher} carries its own copy again"
+    assert "run_dispatch(" in source
+    for own_copy in ("def _extract_ask", "def _extract_context", "Deadline(", "compose_output("):
+        assert own_copy not in source, f"{dispatcher} carries its own {own_copy!r} again"
+
+
+# --------------------------------------------------------------------------- #
+# Guard declarations
+# --------------------------------------------------------------------------- #
+
+
+@pytest.mark.parametrize(
+    "values, problem",
+    [
+        ({}, "HOOK_CLASS is missing"),
+        ({"HOOK_CLASS": "advisory", "HOOK_WORST_CASE_SECONDS": 0.0}, "HOOK_CLASS is 'advisory'"),
+        ({"HOOK_CLASS": "warn"}, "HOOK_WORST_CASE_SECONDS is missing"),
+        ({"HOOK_CLASS": "warn", "HOOK_WORST_CASE_SECONDS": True}, "HOOK_WORST_CASE_SECONDS is True"),
+        ({"HOOK_CLASS": "warn", "HOOK_WORST_CASE_SECONDS": "4"}, "HOOK_WORST_CASE_SECONDS is '4'"),
+        ({"HOOK_CLASS": "warn", "HOOK_WORST_CASE_SECONDS": -1.0}, "HOOK_WORST_CASE_SECONDS is -1.0"),
+        ({"HOOK_CLASS": "warn", "HOOK_WORST_CASE_SECONDS": float("nan")}, "HOOK_WORST_CASE_SECONDS is nan"),
+        ({"HOOK_CLASS": "warn", "HOOK_WORST_CASE_SECONDS": 16.0}, "HOOK_WORST_CASE_SECONDS is 16.0"),
+        ({"HOOK_CLASS": "ask", "HOOK_WORST_CASE_SECONDS": 0.0, "HOOK_BEST_EFFORT": 1}, "HOOK_BEST_EFFORT is 1"),
+        ({"HOOK_CLASS": "block", "HOOK_WORST_CASE_SECONDS": 0.0, "HOOK_BEST_EFFORT": True},
+         "HOOK_BEST_EFFORT is set on a guard whose HOOK_CLASS is not 'ask'"),
+        ({"HOOK_CLASS": "warn", "HOOK_WORST_CASE_SECONDS": 0.0, "HOOK_READS_COMMAND_ONLY": "yes"},
+         "HOOK_READS_COMMAND_ONLY is 'yes'"),
+    ],
+)
+def test_a_wrong_declaration_runs_the_guard_as_enforcing_and_once(values, problem):
+    declaration, problems = lib.read_declaration(values)
+    assert any(p.startswith(problem) for p in problems), problems
+    assert declaration == lib.UNDECLARED
+    assert not declaration.skippable and declaration.reads_command_only
+
+
+def test_a_sane_declaration_is_read_as_declared():
+    declaration, problems = lib.read_declaration(
+        {"HOOK_CLASS": "ask", "HOOK_WORST_CASE_SECONDS": 4, "HOOK_BEST_EFFORT": True}
+    )
+    assert problems == []
+    assert declaration == lib.HookDeclaration("ask", 4.0, True, False)
+    assert declaration.skippable
+    assert lib.read_declaration({"HOOK_CLASS": "warn", "HOOK_WORST_CASE_SECONDS": 15.0})[0].skippable
+    assert not lib.read_declaration({"HOOK_CLASS": "ask", "HOOK_WORST_CASE_SECONDS": 0})[0].skippable
+
+
+def test_the_source_reader_keeps_the_declarations_above_a_syntax_error(tmp_path):
+    """A guard that fails to load is classed from its source, so a typo further
+    down must not cost it its class."""
+    path = tmp_path / "warn-x.py"
+    path.write_text(
+        '"""HOOK_CLASS = "block" in a docstring does not count."""\n'
+        'HOOK_CLASS = "warn"  # a comment\n'
+        "HOOK_WORST_CASE_SECONDS = (\n    4.0\n)\n"
+        "def f():\n    HOOK_BEST_EFFORT = True\n"
+        "this is ) not ( valid python\n",
+        encoding="utf-8",
+    )
+    assert lib.declaration_from_source(path) == {"HOOK_CLASS": "warn", "HOOK_WORST_CASE_SECONDS": 4.0}
+
+
+def test_the_source_reader_of_a_missing_or_unreadable_file_is_empty(tmp_path):
+    assert lib.declaration_from_source(tmp_path / "absent.py") == {}
+    (tmp_path / "junk.py").write_text('HOOK_CLASS = "warn" + x\n"""unterminated', encoding="utf-8")
+    assert lib.declaration_from_source(tmp_path / "junk.py") == {}
+
+
+def test_a_guard_that_fails_to_load_is_classed_from_its_source(tmp_path, monkeypatch):
+    monkeypatch.setattr(lib, "_HOOKS_DIR", tmp_path)
+    import sys
+
+    monkeypatch.setattr(sys, "path", list(sys.path))  # loading puts the dir on it
+    (tmp_path / "warn-x.py").write_text(
+        'HOOK_CLASS = "warn"\nHOOK_WORST_CASE_SECONDS = 4.0\nthis is ) not ( valid\n', encoding="utf-8"
+    )
+    (tmp_path / "block-x.py").write_text("this is ) not ( valid\n", encoding="utf-8")
+    warn = lib.load_declared_hook("warn-x.py")
+    assert warn.module is None and warn.load_error.errored
+    assert "failed to load warn-x.py" in warn.load_error.stderr
+    assert warn.declaration == lib.HookDeclaration("warn", 4.0)
+    assert lib.load_declared_hook("block-x.py").declaration == lib.UNDECLARED
 
 
 def test_extract_ask_reads_only_an_ask():

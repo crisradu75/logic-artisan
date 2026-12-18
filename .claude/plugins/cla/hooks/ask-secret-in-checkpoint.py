@@ -78,6 +78,12 @@ runs no subprocess and does no file I/O.
 
 from __future__ import annotations
 
+# What the dispatcher needs to know about this guard (`_dispatch_lib.read_declaration`).
+# Enforcing: a secret it misses is committed into git history.
+HOOK_CLASS = "ask"
+# Regex scan of the new text of a briefing write; no subprocess, no file I/O.
+HOOK_WORST_CASE_SECONDS = 0.0
+
 import bisect
 import json
 import os

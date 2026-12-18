@@ -442,9 +442,9 @@ def test_the_wiring_matcher_is_write_only():
 
 
 def test_the_worst_case_subprocess_budget_fits_the_handler_timeout():
-    """This hook is wired DIRECTLY on PostToolUse, so it is excluded from
-    `HOOK_WORST_CASE_SECONDS` by design (that table is asserted to hold no
-    entries for undispatched hooks). Nothing else can catch a drift here.
+    """This hook is wired DIRECTLY on PostToolUse, so it declares no
+    `HOOK_WORST_CASE_SECONDS` by design (a hook no dispatcher runs is asserted
+    to declare none). Nothing else can catch a drift here.
 
     The outside-project path chains three subprocesses — `_repo_root_for`, the
     `git show`, then `_head_exists` — so at 5s each the worst case was 15s

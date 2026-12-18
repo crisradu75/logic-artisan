@@ -46,6 +46,12 @@ runs no subprocess; its only I/O is resolving paths.
 
 from __future__ import annotations
 
+# What the dispatcher needs to know about this guard (`_dispatch_lib.read_declaration`).
+# Enforcing: an install-copy edit it misses is lost with no trace.
+HOOK_CLASS = "ask"
+# Resolves the write target and the plugins roots with `realpath`; no subprocess.
+HOOK_WORST_CASE_SECONDS = 0.0
+
 import json
 import os
 import sys

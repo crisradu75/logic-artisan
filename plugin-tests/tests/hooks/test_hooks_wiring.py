@@ -17,6 +17,7 @@ which would mean the regex/parse silently matched nothing).
 from __future__ import annotations
 
 import ast
+import functools
 import importlib.util
 import json
 import re
@@ -354,30 +355,38 @@ def _load_dispatch_lib():
     return mod
 
 
+@functools.lru_cache(maxsize=None)
+def _declarations(dispatcher_path: Path) -> dict:
+    """What each guard a dispatcher runs declares about itself, read the way
+    `run_dispatch()` reads it (`load_declared_hook`). A guard that fails to load
+    or declares itself wrongly fails here, before any test reads a default."""
+    lib = _load_dispatch_lib()
+    out = {}
+    for name in _hook_files_list(dispatcher_path):
+        hook = lib.load_declared_hook(name)
+        assert hook.module is not None, f"{name} failed to load:\n{hook.load_error.stderr}"
+        assert not hook.problems, f"{name} declares itself wrongly: {hook.problems}"
+        out[name] = hook.declaration
+    return out
+
+
 def _named_collection(dispatcher_path: Path, name: str) -> set[str]:
-    """Extract a `NAME = frozenset({...})` / `NAME = [...]` literal via AST."""
-    tree = ast.parse(dispatcher_path.read_text(encoding="utf-8"))
-    for node in tree.body:
-        if isinstance(node, ast.Assign) and any(
-            isinstance(t, ast.Name) and t.id == name for t in node.targets
-        ):
-            value = node.value
-            # `frozenset({...})` — unwrap the call to reach the set literal.
-            if isinstance(value, ast.Call):
-                value = value.args[0]
-            return set(ast.literal_eval(value))
-    raise AssertionError(f"{name} not found in {dispatcher_path.name}")
+    """The guards of a dispatcher in one of the sets the dispatchers used to list
+    by hand, now read from each guard's own declaration."""
+    declared = _declarations(dispatcher_path)
+    return {
+        "_ADVISORY_HOOKS": {n for n, d in declared.items() if d.hook_class == "warn"},
+        "_READS_COMMAND_ONLY": {n for n, d in declared.items() if d.reads_command_only},
+    }[name]
 
 
 def _best_effort(dispatcher_path: Path) -> set[str]:
-    """`_BEST_EFFORT_HOOKS`, or the empty set for a dispatcher that declares none."""
-    tree = ast.parse(dispatcher_path.read_text(encoding="utf-8"))
-    declared = any(
-        isinstance(node, ast.Assign)
-        and any(isinstance(t, ast.Name) and t.id == "_BEST_EFFORT_HOOKS" for t in node.targets)
-        for node in tree.body
-    )
-    return _named_collection(dispatcher_path, "_BEST_EFFORT_HOOKS") if declared else set()
+    """The guards of a dispatcher that declare `HOOK_BEST_EFFORT`."""
+    return {n for n, d in _declarations(dispatcher_path).items() if d.best_effort}
+
+
+def _cost(dispatcher_path: Path, name: str) -> float:
+    return _declarations(dispatcher_path)[name].worst_case_seconds
 
 
 def test_hooks_json_timeouts_match_the_dispatcher_budget_constant():
@@ -417,19 +426,11 @@ def test_enforcing_hooks_fit_inside_the_handler_budget(dispatcher):
     advisory = _named_collection(dispatcher_path, "_ADVISORY_HOOKS")
     hook_files = _hook_files_list(dispatcher_path)
 
-    missing = [n for n in hook_files if n not in lib.HOOK_WORST_CASE_SECONDS]
-    assert not missing, (
-        f"{dispatcher} runs hook(s) with no HOOK_WORST_CASE_SECONDS entry: "
-        f"{missing}. Add the (call sites x timeout) product so the budget can "
-        "be checked."
-    )
-
     # Best-effort hooks are skipped under budget pressure like advisory ones
-    # (see `_BEST_EFFORT_HOOKS` in the Bash dispatcher), so they are not part of
-    # the never-skipped sum.
+    # (their `HOOK_BEST_EFFORT`), so they are not part of the never-skipped sum.
     skippable = advisory | _best_effort(dispatcher_path)
     enforcing = [n for n in hook_files if n not in skippable]
-    total = sum(lib.HOOK_WORST_CASE_SECONDS[n] for n in enforcing)
+    total = sum(_cost(dispatcher_path, n) for n in enforcing)
     budget = lib.HANDLER_TIMEOUT_SECONDS - lib._BUDGET_RESERVE_SECONDS
     assert total <= budget, (
         f"{dispatcher}'s enforcing hooks can spend {total}s but only {budget}s "
@@ -443,14 +444,14 @@ def test_per_part_enforcing_hooks_spawn_nothing():
     """The sum above counts each hook once, which holds only for a hook that
     runs once.
 
-    The Bash dispatcher runs every hook not in `_READS_COMMAND_ONLY` on the
-    command AND on each wrapper part `_shell_read.guard_parts` finds, and the
-    part count has no cap. A skippable hook is re-admitted against the deadline
-    before each part; an enforcing one is never skipped, so its real worst case
-    is its table entry times the part count, unbounded. The only figure that
-    stays inside the budget whatever the count is zero: no subprocess.
+    The Bash dispatcher runs every hook that does not declare
+    `HOOK_READS_COMMAND_ONLY` on the command AND on each wrapper part
+    `_shell_read.guard_parts` finds, and the part count has no cap. A skippable
+    hook is re-admitted against the deadline before each part; an enforcing one
+    is never skipped, so its real worst case is its declared cost times the part
+    count, unbounded. The only figure that stays inside the budget whatever the
+    count is zero: no subprocess.
     """
-    lib = _load_dispatch_lib()
     dispatcher_path = _HOOKS_DIR / "dispatch-bash-pretooluse.py"
     command_only = _named_collection(dispatcher_path, "_READS_COMMAND_ONLY")
     skippable = _named_collection(dispatcher_path, "_ADVISORY_HOOKS") | _best_effort(dispatcher_path)
@@ -460,14 +461,14 @@ def test_per_part_enforcing_hooks_spawn_nothing():
     ]
     assert per_part_enforcing, "no enforcing hook runs per part: this test checks nothing"
     costly = {
-        name: lib.HOOK_WORST_CASE_SECONDS[name]
+        name: _cost(dispatcher_path, name)
         for name in per_part_enforcing
-        if lib.HOOK_WORST_CASE_SECONDS[name] != 0.0
+        if _cost(dispatcher_path, name) != 0.0
     }
     assert not costly, (
         f"these enforcing hooks run once per wrapper part, with no cap on the "
-        f"part count, and spend time in subprocesses: {costly}. List one in "
-        "`_READS_COMMAND_ONLY` if it reads the command alone, or give it one "
+        f"part count, and spend time in subprocesses: {costly}. Declare "
+        "`HOOK_READS_COMMAND_ONLY` in one that reads the command alone, or give it one "
         "deadline shared across all its parts and make it best-effort."
     )
 
@@ -493,9 +494,9 @@ def test_every_advisory_hook_is_admissible_on_an_idle_budget(dispatcher):
     budget = lib.HANDLER_TIMEOUT_SECONDS - lib._BUDGET_RESERVE_SECONDS
 
     unrunnable = {
-        name: lib.HOOK_WORST_CASE_SECONDS[name]
+        name: _cost(dispatcher_path, name)
         for name in advisory | _best_effort(dispatcher_path)
-        if lib.HOOK_WORST_CASE_SECONDS[name] > budget
+        if _cost(dispatcher_path, name) > budget
     }
     assert not unrunnable, (
         f"{dispatcher}: these advisory hooks cost more than the entire {budget}s "
@@ -504,18 +505,64 @@ def test_every_advisory_hook_is_admissible_on_an_idle_budget(dispatcher):
     )
 
 
-def test_the_budget_table_covers_every_dispatched_hook():
-    """A table entry silently defaulting to 0.0 would make the sum meaningless."""
+def _dispatched() -> set[str]:
+    return {name for dispatcher in _DISPATCHERS for name in _hook_files_list(_HOOKS_DIR / dispatcher)}
+
+
+@pytest.mark.parametrize("dispatcher", _DISPATCHERS)
+def test_every_dispatched_guard_declares_sane_values(dispatcher):
+    """A guard with no declaration, or a wrong one, runs as an enforcing guard and
+    puts a notice in context on every call; it must never ship. `_declarations`
+    asserts it for every guard; this pins that the check runs on both lists."""
+    declared = _declarations(_HOOKS_DIR / dispatcher)
+    assert set(declared) == set(_hook_files_list(_HOOKS_DIR / dispatcher))
+
+
+def test_no_undispatched_hook_declares_itself():
+    """The old table had no entries for hooks nobody runs; a stale declaration in
+    a hook no dispatcher lists is the same drift."""
+    stale = sorted(
+        f.name for f in _HOOKS_DIR.glob("*.py")
+        if f.name not in _dispatched()
+        and re.search(r"^HOOK_CLASS\s*=", f.read_text(encoding="utf-8"), re.M)
+    )
+    assert not stale, f"hooks no dispatcher runs declare a HOOK_CLASS: {stale}"
+
+
+_PREFIX_CLASS = {"block-": {"block"}, "ask-": {"ask"}, "warn-": {"warn"}, "guard-": {"block", "ask"}}
+
+
+@pytest.mark.parametrize("dispatcher", _DISPATCHERS)
+def test_each_guard_class_agrees_with_its_name(dispatcher):
+    """The developer guide names a guard by what it does to the call; a `warn-`
+    file declared `block` (or a `block-` one declared `warn`) is a mislabel."""
+    for name, declaration in _declarations(_HOOKS_DIR / dispatcher).items():
+        allowed = next(v for p, v in _PREFIX_CLASS.items() if name.startswith(p))
+        assert declaration.hook_class in allowed, (name, declaration.hook_class)
+
+
+@pytest.mark.parametrize("name", sorted(_dispatched()))
+def test_the_source_reader_agrees_with_the_loaded_guard(name):
+    """A guard that fails to load is classed from the literals in its source. That
+    reading must give what the loaded module declares, or a broken warning guard
+    could ask on every call, or a broken enforcing one be skipped."""
     lib = _load_dispatch_lib()
-    dispatched = {
-        name
-        for dispatcher in _DISPATCHERS
-        for name in _hook_files_list(_HOOKS_DIR / dispatcher)
-    }
-    assert dispatched <= set(lib.HOOK_WORST_CASE_SECONDS)
-    # And the table must not accumulate entries for hooks nobody runs.
-    stale = set(lib.HOOK_WORST_CASE_SECONDS) - dispatched
-    assert not stale, f"HOOK_WORST_CASE_SECONDS has stale entries: {sorted(stale)}"
+    loaded = lib.load_declared_hook(name)
+    from_source, problems = lib.read_declaration(lib.declaration_from_source(_HOOKS_DIR / name))
+    assert not problems, problems
+    assert from_source == loaded.declaration
+
+
+def _fail_closed_source(dispatcher: str) -> str:
+    tree = ast.parse((_HOOKS_DIR / dispatcher).read_text(encoding="utf-8"))
+    node = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == "_fail_closed")
+    return ast.unparse(node)
+
+
+def test_both_dispatchers_carry_the_same_fail_closed():
+    """`_fail_closed` must work when `_dispatch_lib` is what failed, so each
+    dispatcher keeps its own stdlib-only copy; identical, so the two cannot drift."""
+    assert _fail_closed_source(_DISPATCHERS[0]) == _fail_closed_source(_DISPATCHERS[1])
 
 
 def test_powershell_runs_the_same_git_guards_as_bash():
@@ -661,7 +708,7 @@ def test_the_bash_dispatcher_runs_the_commit_message_hook_as_enforcing():
     assert name in _hook_files_list(dispatcher_path)
     assert name not in _named_collection(dispatcher_path, "_ADVISORY_HOOKS") | _best_effort(dispatcher_path)
     assert _can_block((_HOOKS_DIR / name).read_text(encoding="utf-8"))
-    assert _load_dispatch_lib().HOOK_WORST_CASE_SECONDS[name] == 0.0
+    assert _cost(dispatcher_path, name) == 0.0
 
 
 def test_the_bash_dispatcher_runs_the_text_guard_as_enforcing():
@@ -673,7 +720,7 @@ def test_the_bash_dispatcher_runs_the_text_guard_as_enforcing():
     assert "guard-bash-text.py" not in _named_collection(dispatcher_path, "_ADVISORY_HOOKS")
     assert "guard-bash-text.py" not in _best_effort(dispatcher_path)
     assert _changes_the_outcome((_HOOKS_DIR / "guard-bash-text.py").read_text(encoding="utf-8"))
-    assert _load_dispatch_lib().HOOK_WORST_CASE_SECONDS["guard-bash-text.py"] == 0.0
+    assert _cost(dispatcher_path, "guard-bash-text.py") == 0.0
 
 
 def test_the_edit_write_dispatcher_runs_the_plugin_cache_hook_as_enforcing():
@@ -684,7 +731,7 @@ def test_the_edit_write_dispatcher_runs_the_plugin_cache_hook_as_enforcing():
     assert "ask-plugin-cache-edit.py" not in _named_collection(dispatcher_path, "_ADVISORY_HOOKS")
     assert _best_effort(dispatcher_path) == set()
     assert _changes_the_outcome((_HOOKS_DIR / "ask-plugin-cache-edit.py").read_text(encoding="utf-8"))
-    assert _load_dispatch_lib().HOOK_WORST_CASE_SECONDS["ask-plugin-cache-edit.py"] == 0.0
+    assert _cost(dispatcher_path, "ask-plugin-cache-edit.py") == 0.0
 
 
 def test_the_edit_write_dispatcher_runs_the_checkpoint_secret_hook_as_enforcing():
@@ -697,7 +744,7 @@ def test_the_edit_write_dispatcher_runs_the_checkpoint_secret_hook_as_enforcing(
     assert "ask-secret-in-checkpoint.py" not in _named_collection(dispatcher_path, "_ADVISORY_HOOKS")
     assert _best_effort(dispatcher_path) == set()
     assert _changes_the_outcome((_HOOKS_DIR / "ask-secret-in-checkpoint.py").read_text(encoding="utf-8"))
-    assert _load_dispatch_lib().HOOK_WORST_CASE_SECONDS["ask-secret-in-checkpoint.py"] == 0.0
+    assert _cost(dispatcher_path, "ask-secret-in-checkpoint.py") == 0.0
 
 
 def test_the_outcome_detector_is_not_vacuous():
@@ -716,12 +763,19 @@ def test_dispatcher_caps_its_output(dispatcher):
     # The 10,000-char cap applies to what the PROCESS prints, and only the
     # dispatcher sees the concatenation of every hook's output, so this is the
     # one place it can be enforced. Structural: a dispatcher that stops routing
-    # through the shared helpers has re-opened the gap.
+    # through the shared loop, or a loop that stops routing through the shared
+    # helpers, has re-opened the gap.
     source = (_HOOKS_DIR / dispatcher).read_text(encoding="utf-8")
-    assert "compose_output" in source, (
-        f"{dispatcher} must route stderr through compose_output so the block "
-        "reason is budgeted ahead of advisory text"
+    assert "run_dispatch(" in source, f"{dispatcher} must run its guards through run_dispatch"
+    lib = ast.parse((_HOOKS_DIR / "_dispatch_lib.py").read_text(encoding="utf-8"))
+    loop = ast.unparse(next(
+        n for n in lib.body if isinstance(n, ast.FunctionDef) and n.name == "run_dispatch"
+    ))
+    assert "compose_output(preamble, must_keep=result.stderr)" in loop, (
+        "run_dispatch must route a block's stderr through compose_output so the "
+        "block reason is budgeted ahead of advisory text"
     )
+    assert "fit_json_payload(" in loop, "run_dispatch must cap its stdout payload"
 
 
 # --------------------------------------------------------------------------- #

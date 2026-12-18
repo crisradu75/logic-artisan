@@ -52,7 +52,7 @@ Best-effort, like the warn hooks. Unparseable input, no git, not a repository,
 `--git-dir`/`--work-tree`/`GIT_DIR=` in the add's own command segment (the repository cannot be named), a
 directory that does not exist, a git error or timeout, or any exception: exit 0
 silently. The hook never blocks on its own failure, so the dispatcher may also
-skip it when the handler budget is spent (`_BEST_EFFORT_HOOKS` there).
+skip it when the handler budget is spent (its `HOOK_BEST_EFFORT`).
 
 Linear time. The command is split into segments and whitespace tokens once, and
 a `git` token's global options are walked once: scanning resumes AFTER them, so
@@ -65,6 +65,17 @@ Exit codes:
 """
 
 from __future__ import annotations
+
+# What the dispatcher needs to know about this guard (`_dispatch_lib.read_declaration`).
+HOOK_CLASS = "ask"
+# `git status --porcelain --untracked-files=all` once per distinct broad
+# `git add`, ALL sharing one deadline (`STATUS_BUDGET_SECONDS`, pinned equal by
+# a test), however many invocations the command chains.
+HOOK_WORST_CASE_SECONDS = 4.0
+# Silent whenever its check cannot run, so skipping it for time is the same
+# outcome as its own probe timing out. It reads wrapper parts too, so making it
+# enforcing would first need one deadline across all its parts.
+HOOK_BEST_EFFORT = True
 
 import json
 import os
@@ -84,7 +95,7 @@ from _shell_text import strip_quoted_spans  # noqa: E402
 # Total wall time for every `git status` this hook runs on one call, shared
 # across them. `status` walks the working tree, so it gets the 4 s that
 # `warn-stray-scratch-artifact.py` gets rather than the 3 s of a `rev-parse`.
-# `_dispatch_lib.HOOK_WORST_CASE_SECONDS` records the same figure.
+# The `HOOK_WORST_CASE_SECONDS` above declares the same figure.
 STATUS_BUDGET_SECONDS = 4.0
 MAX_NAMED = 10
 

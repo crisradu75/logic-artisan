@@ -32,6 +32,12 @@ disrupt the workflow.
 
 from __future__ import annotations
 
+# What the dispatcher needs to know about this guard (`_dispatch_lib.read_declaration`).
+HOOK_CLASS = "warn"
+# 1 x `git status --porcelain`(4s): it walks the working tree, so it gets more
+# than a `rev-parse`.
+HOOK_WORST_CASE_SECONDS = 4.0
+
 import json
 import re
 import subprocess
@@ -75,8 +81,8 @@ def _porcelain_lines(cwd: str | None = None) -> list[str] | None:
             ["git", *(["-C", cwd] if cwd else []), "status", "--porcelain"],
             # 4s, not 2s like the `rev-parse` hooks: `status` walks the working
             # tree, so it is genuinely slower on a large repo. Still charged
-            # against the shared budget — see
-            # `_dispatch_lib.HOOK_WORST_CASE_SECONDS`.
+            # against the shared budget — see this hook's
+            # `HOOK_WORST_CASE_SECONDS`.
             capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=4,
         )
     except (OSError, subprocess.SubprocessError):

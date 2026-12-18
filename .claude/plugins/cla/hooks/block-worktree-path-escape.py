@@ -46,6 +46,11 @@ break normal work.
 
 from __future__ import annotations
 
+# What the dispatcher needs to know about this guard (`_dispatch_lib.read_declaration`).
+HOOK_CLASS = "block"
+# 2 x _run_git(3s): one combined `rev-parse`, then `--show-toplevel`.
+HOOK_WORST_CASE_SECONDS = 6.0
+
 import json
 import os
 import subprocess

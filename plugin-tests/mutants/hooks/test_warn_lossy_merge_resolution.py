@@ -194,23 +194,23 @@ MUTANTS = [
     # ---- wiring ----
     (
         "the hook runs once per wrapper part as well",
-        DISPATCH,
-        '"ask-destructive-git.py", "warn-lossy-merge-resolution.py"})',
-        '"ask-destructive-git.py"})',
+        HOOK,
+        "HOOK_READS_COMMAND_ONLY = True",
+        "HOOK_READS_COMMAND_ONLY = False",
         TARGETS,
     ),
     (
         "the hook is no longer advisory, so budget pressure cannot skip it",
-        DISPATCH,
-        '    "warn-heredoc-escape-mangling.py",' + _D + '    "warn-lossy-merge-resolution.py",' + _D + "})",
-        '    "warn-heredoc-escape-mangling.py",' + _D + "})",
+        HOOK,
+        'HOOK_CLASS = "warn"',
+        'HOOK_CLASS = "ask"',
         [WIRING],
     ),
     (
-        "the budget table understates the hook's shared deadline",
-        LIB,
-        '"warn-lossy-merge-resolution.py": 4.0,',
-        '"warn-lossy-merge-resolution.py": 0.0,',
+        "the declared cost understates the hook's shared deadline",
+        HOOK,
+        "HOOK_WORST_CASE_SECONDS = 4.0",
+        "HOOK_WORST_CASE_SECONDS = 0.0",
         TARGETS,
     ),
 ]

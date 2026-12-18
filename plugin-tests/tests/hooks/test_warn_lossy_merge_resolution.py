@@ -397,25 +397,11 @@ def test_the_dispatcher_delivers_the_warning_as_context(repo):
 # --------------------------------------------------------------------------- #
 
 
-def _dispatcher_set(name: str) -> set[str]:
-    import ast
-
-    tree = ast.parse((_HOOKS_DIR / "dispatch-bash-pretooluse.py").read_text(encoding="utf-8"))
-    for node in tree.body:
-        if isinstance(node, ast.Assign) and any(getattr(t, "id", None) == name for t in node.targets):
-            value = node.value.args[0] if isinstance(node.value, ast.Call) else node.value
-            return set(ast.literal_eval(value))
-    raise AssertionError(f"{name} not found")
-
-
 def test_the_dispatcher_runs_it_once_per_command():
     """The hook reads wrapper bodies itself; run per part as well, it would
     spend its git calls again for every part that holds a commit."""
-    assert _HOOK_FILE in _dispatcher_set("_READS_COMMAND_ONLY")
+    assert hook.HOOK_READS_COMMAND_ONLY is True
 
 
-def test_its_budget_entry_is_its_shared_deadline():
-    spec = importlib.util.spec_from_file_location("dispatch_lib_for_lossy", _HOOKS_DIR / "_dispatch_lib.py")
-    lib = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(lib)
-    assert lib.HOOK_WORST_CASE_SECONDS[_HOOK_FILE] == hook.GIT_BUDGET_SECONDS
+def test_its_declared_cost_is_its_shared_deadline():
+    assert hook.HOOK_WORST_CASE_SECONDS == hook.GIT_BUDGET_SECONDS

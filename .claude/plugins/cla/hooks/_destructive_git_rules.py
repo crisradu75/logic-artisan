@@ -580,7 +580,7 @@ STASH_UNCHECKED_REASON = (
 )
 
 # A deliberate skip, not a failure: probing every directory would break the
-# stated `HOOK_WORST_CASE_SECONDS`, so the hook asks instead. Saying "COULD NOT
+# `HOOK_WORST_CASE_SECONDS` it declares, so the hook asks instead. Saying "COULD NOT
 # BE RUN" here reported a fault that never happened.
 STASH_MULTI_DIR_REASON = (
     "`git stash` in more than one directory, which this hook did not probe "

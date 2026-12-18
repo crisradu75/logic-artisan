@@ -1503,7 +1503,7 @@ def _counting_probe(monkeypatch):
 def test_the_probe_count_stays_bounded_however_long_the_chain(
     dirty, monkeypatch, capsys
 ):
-    """The probes share one deadline (`HOOK_WORST_CASE_SECONDS["ask-destructive-git.py"]`),
+    """The probes share one deadline (the hook's declared `HOOK_WORST_CASE_SECONDS`),
     so a long chain cannot overrun the handler; what keeps it from spending
     that deadline on one probe per invocation, and then asking as unchecked on
     an ordinary chain, is the batching. Nothing else in the suite counts
@@ -2951,7 +2951,7 @@ def test_an_unnamed_repository_skips_only_its_own_invocation(
 
 def test_run_git_passes_a_shorter_timeout_through(monkeypatch):
     """The history probes depend on it: without it every call gets 3s and the
-    hook's shared deadline (its `HOOK_WORST_CASE_SECONDS` entry) is no longer true."""
+    hook's shared deadline (its declared `HOOK_WORST_CASE_SECONDS`) is no longer true."""
     import _dispatch_lib
 
     seen: list = []
@@ -3028,12 +3028,12 @@ def test_a_raise_in_the_history_check_keeps_the_other_guards_and_says_so(
 
 
 def test_the_history_probes_share_the_hook_budget(history, monkeypatch, capsys):
-    """`HOOK_WORST_CASE_SECONDS["ask-destructive-git.py"]` stays true only if
+    """The hook's declared `HOOK_WORST_CASE_SECONDS` stays true only if
     these probes spend what the four earlier ones left: each gets at most
     `GIT_TIMEOUT_SECONDS`, and less as the deadline nears."""
     import _dispatch_lib
 
-    assert gitprobes._PROBE_BUDGET_SECONDS == _dispatch_lib.HOOK_WORST_CASE_SECONDS["ask-destructive-git.py"]
+    assert gitprobes._PROBE_BUDGET_SECONDS == hook.HOOK_WORST_CASE_SECONDS
     # `_reasons` reads the clock once, then each probe once: two rev-parses, the
     # ancestry check, and the first rev-list, after which the 6s are spent.
     clock = iter([100.0, 100.0, 103.5, 104.0, 105.0, 106.5])
@@ -4387,7 +4387,7 @@ def test_an_inline_merge_authorization_is_read_from_the_stripped_text(monkeypatc
 
 
 # --- one deadline for every probe ------------------------------------------------
-# `HOOK_WORST_CASE_SECONDS["ask-destructive-git.py"]` holds only if the working-tree
+# The hook's declared `HOOK_WORST_CASE_SECONDS` holds only if the working-tree
 # and stash probes draw on the same deadline as the history ones. Each test below
 # starts the hook's clock at 100 and puts every later reading past the deadline:
 # a probe that shares it is never started and fails closed; one with a deadline
