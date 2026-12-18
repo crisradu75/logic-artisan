@@ -572,7 +572,8 @@ dated story behind a shared rule here, under a heading naming the rule. What mov
   `spec-to-pr/references/design-tradeoffs.md`, the one file read when revising a skill.
 - The `git add -A` rule is stated once, with both reasons, in `bash-discipline.md`; `ship.md`,
   `conflict-resolution.md`, `spec-to-pr`, `multi-pr`, `multi-lite` and `multi-spec` point to it.
-- The read-only block for a dispatched agent is kept once, in `subagent-brief.md` slot 3.
+- The read-only block for a dispatched agent is kept once, in `subagent-brief-read-only.md` (the
+  rest of the brief's slot 3).
   `review-change`'s three agent prompts inject it. The diff-review sentence is the exception: it
   stays verbatim in `lite-pr` Review and `spec-to-pr`'s `revise.md`, because for a reviewer that
   holds Bash and Edit it is the only restraint, and a skill keeps its own load-bearing rule inline.
@@ -756,7 +757,7 @@ The `routing.revise_findings_by_tier` telemetry is the standing check on that be
 
 ### A delegate's long gate runs in the foreground: the stalls behind the rule
 
-`subagent-brief.md`, "A gate that outlives your turn". In one chain four delegates backgrounded a long
+`subagent-brief-returns.md`, "A gate that outlives your turn". In one chain four delegates backgrounded a long
 gate and ended their turn; only one of the four ever returned again, and two returned a sentence
 saying they were standing by for a completion notification that could not reach them, because a
 dispatched agent's turn ending is its return. All four came from the same bait: when a long gate hits
@@ -767,7 +768,7 @@ the orchestrator classifies a return with no status token as `blocked`.
 
 ### A dispatched agent changes no repository state: the two losses
 
-`subagent-brief.md` slot 3. The forbidden git verbs split two ways. Moving HEAD (`checkout`, `switch`,
+`subagent-brief-read-only.md`, the rest of the brief's slot 3. The forbidden git verbs split two ways. Moving HEAD (`checkout`, `switch`,
 `branch`, `worktree add`) is recoverable: the orchestrator switches back. Overwriting or recording over
 tracked files (`checkout -- <path>`, `restore`, `reset`, `commit`, `push`, a direct edit or revert) is
 not: there is no reflog for content that was never committed, and the agent cannot see whether the

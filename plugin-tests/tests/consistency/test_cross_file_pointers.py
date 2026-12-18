@@ -6,8 +6,8 @@ numbered list item quotes the item's bold title instead ("Ensure the right base"
 `candidate-loop.md`), and this file checks both halves: no numbered form is left, and every quoted
 title names text that is really in the file it points at, so renaming a cited title fails here
 instead of leaving a pointer to nothing. A pointer to a numbered heading ("Phase 5", "§2a",
-"Step 2b") already cites a heading and is not checked here. `cla-setup`, `hooks/` and
-`_shared/references/subagent-brief.md` are owned by other work and left out.
+"Step 2b") already cites a heading and is not checked here. `cla-setup` and `hooks/` are owned
+by other work and left out.
 """
 
 from __future__ import annotations
@@ -17,7 +17,7 @@ from pathlib import Path
 
 _PLUGIN = Path(__file__).resolve().parents[3] / ".claude" / "plugins" / "cla"
 _SKILLS = _PLUGIN / "skills"
-_LEFT_OUT = ("skills/cla-setup/", "hooks/", "skills/_shared/references/subagent-brief.md")
+_LEFT_OUT = ("skills/cla-setup/", "hooks/")
 
 _NUMBERED_FORMS = [
     # "step 3 of `x.md`", "steps 6 and 7 of `x.md`", "step 8a in `x.md`"

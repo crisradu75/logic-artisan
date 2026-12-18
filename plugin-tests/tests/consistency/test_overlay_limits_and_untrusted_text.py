@@ -23,25 +23,65 @@ def test_overlays_reference_states_the_limit_and_the_follow_and_tell_rule():
 
 
 # requirement: repo-context / An overlay cannot relax a stop, a protected-area rule or a field another skill reads
+# Each report field overlays.md lists, the skill its row names as the reader, and where that reader
+# really reads it (file under skills/, step title). The shared file names only the reading skill, so
+# it never points into another skill's folder; this table keeps the field-to-reader link checked.
+_FIELD_READERS = (
+    ("branch name", "multi-lite", "multi-lite/references/candidate-loop.md", "Capture the real identifiers"),
+    ("surviving mutant", "multi-lite", "multi-lite/references/candidate-loop.md", "Capture the real identifiers"),
+    ("full gate: green|red on <sha>", "multi-pr", "multi-pr/references/change-loop.md",
+     "Record the head, then read the Handoff report"),
+    ("Deferred Known Issues", "multi-pr", "multi-pr/references/change-loop.md", "No-unresolved-issues enforcement"),
+    ("Rejected remedies, still open", "multi-pr", "multi-pr/references/change-loop.md",
+     "No-unresolved-issues enforcement"),
+    ("HONOURED / VIOLATED / NOT ADDRESSED", "multi-pr", "multi-pr/references/change-loop.md",
+     "Count the inherited-obligation verdict lines"),
+    ("Risk:", "spec-to-pr", "spec-to-pr/references/revise.md", "Round 1"),
+)
+
+
+# A path into a skill's folder: `<folder>/references/...`, `<folder>/SKILL.md` or `<folder>/scripts/...`.
+_SKILL_PATH = re.compile(r"([\w-]+)/(references/[\w.-]+|SKILL\.md|scripts/[\w.-]+)")
+
+
 def test_overlays_reference_pairs_each_field_with_its_real_reader():
     rows = (_REFS / "overlays.md").read_text(encoding="utf-8").splitlines()
     skills = _REFS.parent.parent
-    for field in (
-        "branch name",
-        "surviving mutant",
-        "full gate: green|red on <sha>",
-        "Deferred Known Issues",
-        "Rejected remedies, still open",
-        "HONOURED / VIOLATED / NOT ADDRESSED",
-        "Risk:",
-    ):
+    for field, skill, reader_file, step in _FIELD_READERS:
         row = next((r for r in rows if r.startswith("- ") and field in r), None)
         assert row, f"no row names {field!r}"
-        m = re.search(r'\(read by `\$\{CLAUDE_PLUGIN_ROOT\}/skills/([\w-]+/references/[\w.-]+)`, "([^"]+)"\)', row)
-        assert m, f"row for {field!r} cites no reader"
-        reader = " ".join((skills / m.group(1)).read_text(encoding="utf-8").split())
-        assert field in reader, f"{m.group(1)} does not contain {field!r}"
-        assert m.group(2) in reader, f"{m.group(1)} has no step {m.group(2)!r}"
+        m = re.search(r"\(read by `([\w-]+)`", row)
+        assert m, f"row for {field!r} names no reading skill"
+        assert m.group(1) == skill, f"row for {field!r} names {m.group(1)!r}, but {skill!r} reads it"
+        reader = " ".join((skills / reader_file).read_text(encoding="utf-8").split())
+        assert field in reader, f"{reader_file} does not contain {field!r}"
+        assert step in reader, f"{reader_file} has no step {step!r}"
+
+
+def test_no_shared_reference_points_into_a_skill_folder_but_the_kept_handoffs():
+    """A shared file states the shared rule; a skill's own reason stays in that skill. Two pointers
+    are kept: a command a shared step runs, whose script belongs to one skill, and the debug-tag
+    pattern's other home, which a rename starting from ship.md must also touch."""
+    kept = {("chain-merge.md", "cla-setup/scripts/setup_stamp.py"), ("ship.md", "diagnose/SKILL.md")}
+    found = set()
+    shared = _REFS.parent
+    for path in sorted(shared.rglob("*")):
+        if path.suffix not in {".md", ".py", ".json"} or not path.is_file():
+            continue
+        for m in re.finditer(_SKILL_PATH, path.read_text(encoding="utf-8")):
+            if m.group(1) != "_shared":
+                found.add((path.name, m.group(0)))
+    assert len(list(shared.rglob("*.md"))) >= 20, "the scan found too few shared files to mean anything"
+    assert found == kept, f"shared files point into a skill folder: {sorted(found - kept)}; gone: {sorted(kept - found)}"
+
+
+def test_the_pointer_scan_catches_the_shapes_it_exists_for():
+    for sample in ("`${CLAUDE_PLUGIN_ROOT}/skills/spec-to-pr/references/revise.md`",
+                   "`lite-pr`'s `diagnose/SKILL.md` Phase 6", "spec-to-pr/references/implement-delegate.md"):
+        m = re.search(_SKILL_PATH, sample)
+        assert m and m.group(1) != "_shared", sample
+    m = re.search(_SKILL_PATH, "`${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/ship.md`")
+    assert m and m.group(1) == "_shared", "a shared path must read as shared, not as a skill named `shared`"
 
 
 

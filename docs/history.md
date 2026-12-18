@@ -115,8 +115,8 @@ agents the plugin already requires: the copies claimed no token saving
 agent file's model (`cla.io/decisions/reviewer-agents-live-check-2026-10-12.md`), and the one recorded
 reviewer `git checkout` in this repo (`cla.io/lessons-learned/lessons-learned-archive.md`) was
 handled by a brief rule. **The cost, accepted by the owner:** the toolkit reviewers hold Bash and
-Edit, so the brief is the only safeguard, and nothing but the diff-review rule (`subagent-brief.md`
-slot 3, carried verbatim by `lite-pr` and `revise.md`, pinned by `test_reviewer_dispatch.py`) stands
+Edit, so the brief is the only safeguard, and nothing but the diff-review rule (`subagent-brief-read-only.md`,
+the brief's slot 3, carried verbatim by `lite-pr` and `revise.md`, pinned by `test_reviewer_dispatch.py`) stands
 between a reviewer and a state-changing command. Two peer repos recorded such incidents:
 market-distiller-mcp (a `code-reviewer` reverted 7 files) and claude-plugins (a `git checkout --`
 on about 344 uncommitted lines). If one recurs here, the removed agents are in git history at

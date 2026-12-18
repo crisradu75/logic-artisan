@@ -40,7 +40,7 @@ Pass `model:` on EVERY dispatch: the tier follows the diff's risk, which an agen
 `comment-analyzer` on `sonnet`. A per-call `model` overrides the agent file's. Either set gets the
 change the same way: the dispatching phase writes it to a diff file outside the working tree and
 names its absolute path in the prompt, beside the diff-review rule
-(`_shared/references/subagent-brief.md` slot 3). For a full-tool reviewer that rule is the only
+(`_shared/references/subagent-brief-read-only.md`). For a full-tool reviewer that rule is the only
 thing that stops a git command or an edit.
 
 ## Routing table
@@ -159,8 +159,7 @@ session), because the Agent tool has no value meaning "the session model", and a
   authoring to `Agent(subagent_type: "claude", model: "opus")`, giving it the same description/context
   Propose would otherwise pass to `Skill(openspec-propose)` and instructing it to run that same skill
   (or produce equivalent artifacts) itself, then report back. Continue inline once it returns.
-- **Review verdict seconding**: when the inline review (executed via
-  `${CLAUDE_PLUGIN_ROOT}/skills/review-change/references/checklist.md`) lands on a **RETHINK** verdict, or on a
+- **Review verdict seconding**: when the inline review (the `review-change` checklist) lands on a **RETHINK** verdict, or on a
   **FIX FIRST** verdict that carries at least one **Critical** finding, second it with one
   `Agent(subagent_type: "claude", model: "opus")` fed the context brief, the verdict and the findings, before committing
   to the verdict. The agent confirms or overturns the verdict and gives one short report. The trigger is the verdict

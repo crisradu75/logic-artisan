@@ -90,3 +90,10 @@ Leftover review suggestions. The inbox is emptied by regular sweep PRs.
 - [Suggestion][ suspected] setup_stamp.py `write`: a microsecond gap between the symlink and junction checks and the replace; `render_economy_rules.py` has the same gap.
 - [Suggestion][ suspected][ pre-existing] setup_stamp.py `read_stamp`: on Python 3.13 `Path.exists`/`is_symlink` swallow a permission error, so an unstat-able stamp is reported "missing" (still warned, wrong reason).
 - [Suggestion][ pre-existing] .claude/plugins/cla/skills/cla-setup/scripts/render_economy_rules.py `write`: `is_symlink()` does not see a Windows junction at `.claude/` or `.claude/rules/`; `setup_stamp.py` now refuses one for `cla.io/`.
+
+## Review of the merged version-stamp change (#629) — 2026-12-18
+
+- [test-gap, Suggestion] cla-setup `setup_stamp.py`: the RecursionError catches (manifest and stamp read) and the exception type name in `main`'s "NOT written" line are unpinned; removing either leaves the suite green.
+- [test-gap, Suggestion] cla-setup `setup_stamp.py`: a deeply nested stamp now gives "unreadable", exit 1 (was "not checked", exit 2); no test pins it.
+- [test-gap, Suggestion] cla-setup `setup_stamp.py` `_replace`: the stderr note for a non-OSError with a leftover temp file is untested.
+- [pre-existing, Suggestion] cla-setup `setup_stamp.py` `_replace`: a KeyboardInterrupt right after a successful `os.replace` reports an interrupt although the stamp was updated.

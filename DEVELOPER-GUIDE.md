@@ -527,8 +527,10 @@ in the plugin directory.
 Overlays are optional: add `cla.io/overlays/<skill>.md` only when one skill needs a rule specific
 to this repo. An overlay adds or narrows a skill's rules; it does not relax a stop, a protected-area
 rule or a report field another skill reads, and a skill that meets such a line follows its own rule
-and says which overlay line it left unapplied. The rule, the skills that read an overlay (all but
-`cla-setup`) and the list of fields other skills read are in `skills/_shared/references/overlays.md`.
+and says which overlay line it left unapplied. The rule, the skills that read an overlay (every
+skill) and the list of fields other skills read are in `skills/_shared/references/overlays.md`.
+This repo's own `cla.io/overlays/cla-setup.md` holds the setup step only the plugin's source repo
+needs: proposing new entries for the token guard's list.
 
 **On GitHub Copilot CLI**, the marketplace install, one skill and both helper agents were
 smoke-tested with Copilot CLI 1.0.105 against `cla--v2.2.3`. Those tagged profiles fell back to
@@ -822,7 +824,7 @@ Four contracts, each enforced by a test, so a miss fails the suite instead of sh
    the skill reads only if present (it may add or narrow rules, not relax a stop, a protected-area
    rule or a report field another skill reads: `_shared/references/overlays.md`). No skill may
    require an overlay, and nothing seeds one. The
-   token guard fails the suite if a repo name leaks into the body. Every skill but `cla-setup`
+   token guard fails the suite if a repo name leaks into the body. Every skill
    carries the standard line pointing at `overlays.md`, and that file lists it as a reader;
    `test_overlays_are_reachable.py` fails when either is missing.
 5. **A skill another skill invokes has a `## Interface` section:** its arguments and flags, its

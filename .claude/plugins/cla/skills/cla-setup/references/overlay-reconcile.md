@@ -1,4 +1,4 @@
-Detail for items 9 to 12 of `SKILL.md`. Nothing is written until item 13.
+Detail for items 9 to 11 of `SKILL.md`. Nothing is written until item 13.
 
 ### 9. Read the existing state
 
@@ -18,7 +18,6 @@ Detail for items 9 to 12 of `SKILL.md`. Nothing is written until item 13.
   that does not read it. In a repo that has not migrated yet, overlays may still sit at
   `${CLAUDE_PLUGIN_ROOT}/skills/*/references/project-context.md`; glob that too and say which you
   found.
-- `cla.io/project-tokens.local.md`, if present, for the conformance guard's current token list.
 - `cla.io/terminology.md`, if present — only for item 11.
 
 ### 10. Draft the changes
@@ -50,12 +49,3 @@ Detail for items 9 to 12 of `SKILL.md`. Nothing is written until item 13.
 If the file exists, scan it for near-duplicate terms (two entries naming the same concept with
 different words) or conflicting definitions (one term defined two ways), and draft a merge or reword
 for each. Absent file or no issues: skip silently.
-
-### 12. Propose new `project-tokens.local.md` entries
-
-Only in the plugin's source repo (it holds `plugin-tests/scripts/check_no_project_tokens.py`).
-
-If item 8 surfaced a new, distinctive app/package/service name (or other compound repo-specific
-token) not yet in `cla.io/project-tokens.local.md`, draft the addition — distinctive compound tokens
-only, never generic words that legitimately appear in portable prose; grep the plugin tree for each
-candidate before proposing it.

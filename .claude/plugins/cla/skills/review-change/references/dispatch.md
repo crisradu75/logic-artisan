@@ -33,7 +33,7 @@ Use the **Agent tool** to launch all three concurrently in a SINGLE message. Inc
 >
 > <shared: complete text>
 >
-> **Read only — never write to the working tree.** <inject: the read-only block from slot 3 of `${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/subagent-brief.md`, pasted verbatim with `<pr-base>` filled>
+> **Read only — never write to the working tree.** <inject: the read-only block from `${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/subagent-brief-read-only.md`, pasted verbatim with `<pr-base>` filled>
 >
 > **Change:** <name>
 > **Affected area:** <the specific paths from Step 2>
@@ -61,7 +61,7 @@ Use the **Agent tool** to launch all three concurrently in a SINGLE message. Inc
 >
 > <shared: complete text>
 >
-> **Read only — never write to the working tree.** <inject: the read-only block from slot 3 of `${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/subagent-brief.md`, pasted verbatim with `<pr-base>` filled>
+> **Read only — never write to the working tree.** <inject: the read-only block from `${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/subagent-brief-read-only.md`, pasted verbatim with `<pr-base>` filled>
 >
 > **Change:** <name>
 > **Affected area:** <the specific app/package + paths from Step 2>
@@ -97,7 +97,7 @@ Use the **Agent tool** to launch all three concurrently in a SINGLE message. Inc
 >
 > <shared: complete text>
 >
-> **Read only — never write to the working tree.** <inject: the read-only block from slot 3 of `${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/subagent-brief.md`, pasted verbatim with `<pr-base>` filled>
+> **Read only — never write to the working tree.** <inject: the read-only block from `${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/subagent-brief-read-only.md`, pasted verbatim with `<pr-base>` filled>
 >
 > **Change:** <name>
 > **Affected area:** <the specific app/package + paths from Step 2>
