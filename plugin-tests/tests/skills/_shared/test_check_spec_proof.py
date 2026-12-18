@@ -744,7 +744,7 @@ def test_validate_is_skipped_and_said_when_the_cli_is_absent(repo, capsys, monke
 
 
 def test_validate_failure_is_a_problem(repo, capsys, monkeypatch):
-    # Only openspec's lookup is faked: git resolves through `shutil.which` too (in `_proc.run`).
+    # Only openspec's lookup is faked; any other name keeps the real `shutil.which`.
     real_which = shutil.which
     monkeypatch.setattr(csp.shutil, "which", lambda name: sys.executable if name == "openspec" else real_which(name))
     monkeypatch.setattr(
