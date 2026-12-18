@@ -6,7 +6,7 @@ Run after the permissions check, before announcing the mode, so `/cla:spec-to-pr
 ```
 python3 ${CLAUDE_PLUGIN_ROOT}/skills/_shared/scripts/git_state.py
 ```
-Exit 0 → proceed. Exit 2 → an in-progress cherry-pick / merge / rebase / revert / bisect, named on stderr; `git status --porcelain` cannot see one on another branch, and it poisons every later `git add` and commit. Resolving it: `${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/conflict-resolution.md`. Ask the user in plain text (`${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/runtime-rules.md`, "Asking the user a question") with three options: (a) abort the op (`git cherry-pick --abort` / `git rebase --abort` / …) and proceed, (b) halt `/cla:spec-to-pr` so the user finishes it, (c) inspect first (`.git/CHERRY_PICK_HEAD` etc.). Do not proceed until the user picks: the in-progress operation is theirs to resolve, and an abort can discard work someone is in the middle of.
+Exit 0 → proceed. Exit 2 → an in-progress cherry-pick / merge / rebase / revert / bisect, named on stderr; `git status --porcelain` cannot see one on another branch, and it poisons every later `git add` and commit. Resolving it: `${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/conflict-resolution.md`. Ask the user in plain text (`${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/runtime-rules.md`, "Asking the user a question") with three options: (a) abort the op (`git cherry-pick --abort` / `git rebase --abort` / …) and proceed, (b) halt `/cla:spec-to-pr` so the user finishes it, (c) inspect first (`.git/CHERRY_PICK_HEAD` etc.). Do not proceed until the user picks: the in-progress operation is theirs to resolve, and an abort can discard work someone is in the middle of. A run passed `--unattended` asks nothing and ends with `Stopped: working tree — <the op>`.
 
 **Step 2 — classify every dirty path:**
 ```
@@ -23,4 +23,4 @@ Every dirty path in-scope, or a clean tree → proceed silently. (In existing-ch
 - **(b) Include them in this PR.** Ship adds each one by name to its `git add` beside the in-scope paths. For changes that are deliberately part of the same unit.
 - **(c) Stash and proceed.** `git stash push --include-untracked -m "spec-to-pr precheck stash for <change-name>"` before Propose; popping it later is the user's job.
 
-Recommend (a) when every path is under `.claude/`. Do not proceed until the user picks, because each option moves files the user owns.
+Recommend (a) when every path is under `.claude/`. Do not proceed until the user picks, because each option moves files the user owns. A run passed `--unattended` asks nothing and ends with `Stopped: working tree — <the out-of-scope paths>`.

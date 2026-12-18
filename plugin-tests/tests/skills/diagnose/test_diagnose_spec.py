@@ -62,6 +62,10 @@ def test_no_commit_leaves_the_fix_for_the_caller_and_reports_the_cause():
     assert "`confirmed cause: <one sentence>`" in interface
     phase6 = text.split("## Phase 6", 1)[1]
     assert "Under `--no-commit` make no commit: report the `confirmed cause:` line instead" in phase6
+    assert "(under `--no-commit`, the `confirmed cause:` line is reported instead)" in phase6
+    # spec-to-pr's Ship commit has no body, so the cause must land in its Handoff report instead.
+    handoff = _flat(_PLUGIN / "skills" / "spec-to-pr" / "references" / "handoff.md")
+    assert "**The Test row carries each `confirmed cause:` line**" in handoff
 
 
 # requirement: failure-diagnosis / The regression test fails before the fix

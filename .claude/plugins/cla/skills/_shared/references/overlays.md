@@ -21,6 +21,6 @@ Keep a field's spelling as written; the reader matches it. Each row ends with th
 - `spec-to-pr` Handoff Test row: the `full gate: green|red on <sha>` or `skipped (<reason>)` line (read by `${CLAUDE_PLUGIN_ROOT}/skills/multi-pr/references/change-loop.md`, "Record the head, then read the Handoff report").
 - `spec-to-pr` Handoff sections "Deferred Known Issues" and "Rejected remedies, still open" (read by `${CLAUDE_PLUGIN_ROOT}/skills/multi-pr/references/change-loop.md`, "No-unresolved-issues enforcement").
 - `spec-to-pr` Handoff `HONOURED / VIOLATED / NOT ADDRESSED` lines, one per inherited entry (read by `${CLAUDE_PLUGIN_ROOT}/skills/multi-pr/references/change-loop.md`, "Count the inherited-obligation verdict lines").
-- `spec-to-pr` Handoff `Stopped:` and `Scope finding:` lines, under `--unattended` (read by `${CLAUDE_PLUGIN_ROOT}/skills/multi-pr/references/change-loop.md`, "Record the head, then read the Handoff report").
-- `lite-pr` report's `Stopped:` line, under `--unattended` (read by `${CLAUDE_PLUGIN_ROOT}/skills/multi-lite/references/candidate-loop.md`, "Classify the outcome").
+- `spec-to-pr` Handoff `Stopped:` and `Scope finding:` lines, under `--unattended`, which `autopilot`'s "What the sub-skills would ask" also reads (read by `${CLAUDE_PLUGIN_ROOT}/skills/multi-pr/references/change-loop.md`, "Record the head, then read the Handoff report").
+- `lite-pr` report's `Stopped:` line, under `--unattended`, which `autopilot`'s "What the sub-skills would ask" also reads (read by `${CLAUDE_PLUGIN_ROOT}/skills/multi-lite/references/candidate-loop.md`, "Classify the outcome").
 - The `Risk:` line `spec-to-pr` Ship writes in the PR body (read by `${CLAUDE_PLUGIN_ROOT}/skills/spec-to-pr/references/revise.md`, "Round 1").

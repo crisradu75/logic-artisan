@@ -20,9 +20,8 @@ What a calling skill passes and reads. A caller relies on this section only.
 - **Arguments:** the topic, or nothing (inferred as above).
 - **Flags:** `--unattended` — nobody is there to answer. This skill runs attended only, because
   every decision in it is the user's answer: with the flag it asks nothing, writes nothing and
-  ends with `Stopped: shape-decision needs a person to answer`. Without it the run is attended,
-  whoever called it.
-- **Mode:** attended. Nothing is written without the user's explicit yes ("Decision Summary").
+  ends with `Stopped: shape-decision — needs a person to answer`.
+- **Mode:** attended unless `--unattended` is passed, which ends the run as above. Nothing is written without the user's explicit yes ("Decision Summary").
 - **Report fields:** the path of the decisions file written under `cla.io/decisions/`, or that
   nothing was written; and, unattended only, the `Stopped:` line.
 

@@ -133,7 +133,7 @@ def test_a_reviewer_reports_every_defect_tagged_and_leaves_filtering_to_the_call
     ("autopilot/SKILL.md", (
         "or a dispatched reviewer did not return at all (a reviewer shortfall)",
         "the PR was not reviewed, so write `review: unresolved`",
-        "Only a PR with `review: clean` goes on to merge",
+        "Only a PR with `review: clean`, from a run whose report carries no `Stopped:` line, goes on to merge",
         "is never merged either, because nobody reviewed it",
     )),
 ])

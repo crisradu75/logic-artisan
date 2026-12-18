@@ -52,9 +52,9 @@ below; this skill names no caller either.
 - **Report fields** (keep their spelling, since a caller matches it): the branch name and the pull
   request number Ship opened; each blocking finding the review agents reported, with its severity,
   file:line, the fix and any surviving mutant; `no diff reviewed` for a reviewer that did not
-  review, and a reviewer that did not return; the line saying how big the last fix commit is and
+  review, and the name of each reviewer that did not return; the line saying how big the last fix commit is and
   whether anyone reviewed it (Review "Say how big the last fix commit is"); and, unattended only,
-  the `Stopped:` line, first in the report.
+  the `Stopped:` line at the top of the report (a caller matches any line starting with `Stopped:`).
 
 ## Workflow phases
 
@@ -62,7 +62,7 @@ Order: Explore (optional) → Plan → Implement → Test → Ship → Review.
 
 ### Explore (optional)
 
-Skip when the description is already concrete (a clear single change, known files or behaviour), and always under `--unattended` ("Interface"). When the ask is open-ended (several viable approaches, unclear scope) or the user asks to explore first, invoke `Skill(shape-decision)` with `<description>` as the topic.
+Skip when the description is already concrete (a clear single change, known files or behaviour), and always under `--unattended` ("Interface"), where a description too open to plan ends the run with `Stopped: needs shaping` instead. When the ask is open-ended (several viable approaches, unclear scope) or the user asks to explore first, invoke `Skill(shape-decision)` with `<description>` as the topic.
 
 ### Plan
 
@@ -164,10 +164,10 @@ Suggestion-level and non-blocking findings, suspected and pre-existing ones incl
 
 ## Autonomy
 
-Continuous: no confirmation prompts between phases and no pre-push gate; every phase runs straight through from the posted plan. The run stops only at:
+Continuous: no confirmation prompts between phases and no pre-push gate; every phase runs straight through from the posted plan. The run stops only at the points below; under `--unattended` each ends with the `Stopped:` line "Interface" names, which also adds `no description` and `needs shaping`:
 
 - the Test-phase HALT on an unresolved failure (Test, "Halt on an unresolved failure");
-- the ask, or with nobody to answer the halt, for a labelled known-failing test (`red-gate.md`);
+- the ask, or under `--unattended` the halt, for a labelled known-failing test (`red-gate.md`);
 - the wait for a likely duplicate in Plan (a note in the PR body under `--unattended`);
 - the plain-text question halt when `git_state.py` exits non-zero in Ship.
 

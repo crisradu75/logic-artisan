@@ -30,7 +30,17 @@ _NUMBERED_FORMS = [
     re.compile(r"\b(?:phase \d+[a-z]?|§\d+[a-z]?|implement) steps? \d", re.I),
 ]
 
-_QUOTED_POINTER = re.compile(r'"([^"]{3,160})",? (?:in|of) `([^`]+\.md)`')
+# '"A", "B" and "C" in `x.md`': every quoted title in the run, not only the last.
+_QUOTED_POINTER = re.compile(r'((?:"[^"]{3,160}",? (?:and |or )?)+)(?:in|of) `([^`]+\.md)`')
+# The reversed forms: '`x.md`, "title"' and '`x.md`'s "title"'.
+_REVERSED_POINTER = re.compile(r'`([^`]+\.md)`(?:,|\'s) "([^"]{3,160})"')
+
+
+def _quoted_pointers(text: str) -> list[tuple[str, str]]:
+    """(title, cited file) for every title-pointer in either order."""
+    found = [(title, m.group(2)) for m in _QUOTED_POINTER.finditer(text)
+             for title in re.findall(r'"([^"]{3,160})"', m.group(1))]
+    return found + [(m.group(2), m.group(1)) for m in _REVERSED_POINTER.finditer(text)]
 
 
 def _shipped() -> list[Path]:
@@ -88,6 +98,8 @@ def test_the_numbered_forms_catch_the_shapes_they_exist_for():
                    "(`references/cleanup.md` step 3)", "(change-loop step 4a)", "(Phase 3 step 7)",
                    "`references/discover-and-gate.md` §1c step 4", "Read by Implement step 4 of `SKILL.md`"):
         assert any(form.search(sample) for form in _NUMBERED_FORMS), sample
+    pointers = _quoted_pointers('as "Aaa", "Bbb" and "Ccc" in `x.md` do; per `y.md`, "Ddd"; `SKILL.md`\'s "Eee"')
+    assert pointers == [("Aaa", "x.md"), ("Bbb", "x.md"), ("Ccc", "x.md"), ("Ddd", "y.md"), ("Eee", "SKILL.md")], pointers
     for heading_pointer in ("`/cla:diagnose` Phase 5", "`ship.md` §2a", "the checklist's Step 2b"):
         assert not any(form.search(heading_pointer) for form in _NUMBERED_FORMS), heading_pointer
 
@@ -95,12 +107,12 @@ def test_the_numbered_forms_catch_the_shapes_they_exist_for():
 def test_every_quoted_title_pointer_names_text_in_its_target():
     checked, missing = 0, []
     for path in _shipped():
-        for m in _QUOTED_POINTER.finditer(_flat(path)):
-            target = _resolve(path, m.group(2))
+        for title, cited in _quoted_pointers(_flat(path)):
+            target = _resolve(path, cited)
             if target is None:
-                continue
+                continue  # a file outside the plugin, or a name several skills share
             checked += 1
-            if m.group(1) not in _flat(target):
-                missing.append(f"{path.relative_to(_PLUGIN).as_posix()} cites {m.group(1)!r} in {m.group(2)}")
+            if title not in _flat(target):
+                missing.append(f"{path.relative_to(_PLUGIN).as_posix()} cites {title!r} in {cited}")
     assert checked >= 25, f"only {checked} quoted pointers resolved; the scan is not reading them"
     assert not missing, "a cited title is not in its target:\n" + "\n".join(missing)

@@ -179,7 +179,8 @@ never matched. Confirmed by [DEBUG-a3f1] logging both sides of the compare.
 ```
 
 **Done when:** the grep returns nothing and either the regression test passes
-and the commit message names the cause, or Phase 5 ended in a no-seam finding,
+and the commit message names the cause (under `--no-commit`, the `confirmed cause:` line is
+reported instead), or Phase 5 ended in a no-seam finding,
 which stands in place of the test.
 
 ## References

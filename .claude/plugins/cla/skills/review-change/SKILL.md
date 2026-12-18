@@ -23,8 +23,8 @@ A repo's overlay for this skill follows `${CLAUDE_PLUGIN_ROOT}/skills/_shared/re
 
 ## Interface
 
-What a calling skill passes and reads. A caller relies on this section only, never on the
-checklist's steps.
+What a calling skill passes and reads. A caller that invokes this skill relies on this section
+only; a skill that reads `references/checklist.md` directly (spec-to-pr's Review) reads its steps.
 
 - **Arguments:** the change name, or nothing (the checklist's Step 1 then infers or picks it).
 - **Flags:** `--unattended` — nobody is there to answer. Without it the run is **attended**,

@@ -101,7 +101,7 @@ def test_each_item_is_routed_by_what_it_touches():
 def test_an_unfixed_blocking_finding_or_unresolved_review_is_never_merged():
     _assert_all(_flat(_SKILL), [
         "A PR no sub-skill reviewed (`direct`, or one this skill opened itself) first gets one review pass",
-        "Only a PR with `review: clean` goes on to merge; any other is left open",
+        "Only a PR with `review: clean`, from a run whose report carries no `Stopped:` line, goes on to merge; any other is left open",
         "**A PR with an unfixed blocking finding is never merged, because this run merges unattended and "
         "the defect would ship with nobody having accepted it:** it stays open, with the reason in its row, "
         "and its dependents are skipped.",
@@ -125,7 +125,7 @@ def test_a_merge_needs_a_green_gate_on_the_exact_head():
         "`full gate unavailable` |",
         "| Touches a protected area | its own full run (smoke, then full) |",
         "Red → do not merge.",
-        "the test gate below replaces its \"The full Test gate is green on `head_sha`\". Every other check "
+        "the test gate below replaces its check \"The full Test gate is green on `head_sha`\". Every other check "
         "there applies as written.",
     ])
     # The protected-area row is matched before the targeted-tests row ("first line that matches").

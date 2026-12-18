@@ -67,6 +67,9 @@ def test_every_invoked_skill_states_arguments_mode_and_report_fields():
         for part in ("**Arguments:**", "**Mode:**", "**Report fields"):
             assert part in section, f"{skill}'s Interface has no {part}"
         assert "`--unattended`" in section, f"{skill}'s Interface does not name --unattended"
+    # spec-to-pr's Review reads review-change's checklist directly, so its Interface must allow that.
+    assert "a skill that reads `references/checklist.md` directly (spec-to-pr's Review) reads its steps" in \
+        _interface("review-change")
 
 
 # requirement: skill-interfaces / A skill another skill invokes states its interface
@@ -121,6 +124,18 @@ def test_spec_to_pr_names_every_unattended_outcome_and_no_callers_internals():
                   "(`investigation-first`)", "(`archive`", "(`flags`", "`Stopped: scope — <why>`"):
         assert point in section, point
     assert "`Scope finding: <finding>`" in section
+    # Each ask also names its stop where it fires, since the model meets the ask before any summary.
+    body = _flat(_SKILLS / "spec-to-pr" / "SKILL.md").split("## Interface ", 1)[0] + " " + \
+        _flat(_SKILLS / "spec-to-pr" / "SKILL.md").split("## Mode detection ", 1)[1]
+    for stop in ("`Stopped: git state — exit <n>`", "`Stopped: change —", "`Stopped: investigation-first —",
+                 "`Stopped: permissions —", "`Stopped: working tree —", "ends with `Stopped: archive`"):
+        assert stop in body, stop
+    archive = _flat(_SKILLS / "spec-to-pr" / "references" / "archive.md")
+    assert "`Stopped: archive — <the ✗ line>`" in archive and "`Stopped: archive — <the stray path>`" in archive
+    precheck = _flat(_SKILLS / "_shared" / "references" / "precheck.md")
+    assert precheck.count("A run passed `--unattended` asks nothing and ends with `Stopped: working tree") == 2
+    # A flag placed before the change name must not turn the name into a description.
+    assert "with every flag in \"Flags\" (and its value) taken out, wherever it sits" in body
     gate = _flat(_SKILLS / "spec-to-pr" / "SKILL.md").split("### Autonomy gate", 1)[1]
     assert "**Under `--unattended` none of these asks is put to anyone" in gate
     assert "an unattended run never goes past a point where an attended one would stop" in gate
@@ -132,16 +147,21 @@ def test_spec_to_pr_names_every_unattended_outcome_and_no_callers_internals():
 
 # requirement: skill-interfaces / An orchestrator that runs a skill unattended passes --unattended
 def test_every_orchestrator_invocation_and_diagnose_escalation_passes_the_flag():
-    seen = {name: 0 for name in _ORCHESTRATORS}
+    # Every call each orchestrator makes, and each escalation spec-to-pr and lite-pr make, must be
+    # seen at least once, so dropping a call's arguments cannot make the check pass vacuously.
+    seen = {("autopilot", "spec-to-pr"): 0, ("autopilot", "lite-pr"): 0, ("multi-pr", "spec-to-pr"): 0,
+            ("multi-lite", "lite-pr"): 0, ("spec-to-pr", "diagnose"): 0, ("lite-pr", "diagnose"): 0}
     for path, callee, args in _invocations():
         owner = path.relative_to(_SKILLS).parts[0]
-        if not args:
-            continue  # a mention such as `Skill(cla:lite-pr)` in prose, not a call with arguments
         if owner in _ORCHESTRATORS and callee in ("spec-to-pr", "lite-pr"):
+            if not args:
+                continue  # a prose mention such as `Skill(cla:spec-to-pr, …)`, not a call
             assert "--unattended" in args, f"{path.relative_to(_SKILLS)} runs {callee} without --unattended"
-            seen[owner] += 1
+            seen[(owner, callee)] += 1
         if callee == "diagnose" and owner in ("spec-to-pr", "lite-pr"):
+            # No prose-mention exemption here: a bare `Skill(cla:diagnose)` is the form this replaced.
             assert "--unattended" in args and "--no-commit" in args, f"{path.name}: {args!r}"
+            seen[(owner, callee)] += 1
     assert all(seen.values()), seen
     # lite-pr passes the flag only on its own unattended arm; attended, it offers the escalation.
     escalation = _flat(_SKILLS / "lite-pr" / "references" / "diagnose-escalation.md")
@@ -152,15 +172,23 @@ def test_every_orchestrator_invocation_and_diagnose_escalation_passes_the_flag()
 # requirement: skill-interfaces / A chain never counts a stopped run as done
 def test_each_chain_treats_a_stopped_line_as_failed_and_never_merges_it():
     autopilot = _flat(_SKILLS / "autopilot" / "SKILL.md")
-    assert ("**A report whose first line is `Stopped:` fails the item with that line as its reason, "
-            "and its PR, if any, is not merged**") in autopilot
+    assert ("**A report that carries a line starting with `Stopped:` fails the item with that line as its "
+            "reason, and its PR, if any, is not merged**") in autopilot
+    # The rule also sits in the per-item steps, where the merge decision is taken.
+    steps = autopilot.split("## 4. Each item", 1)[1].split("### The test gate", 1)[0]
+    assert "**A report that carries a line starting with `Stopped:` fails the item here**" in steps
+    assert "Only a PR with `review: clean`, from a run whose report carries no `Stopped:` line, goes on to merge" in steps
+    for path in (_SKILLS / "spec-to-pr" / "SKILL.md", _SKILLS / "lite-pr" / "SKILL.md"):
+        assert "a caller matches any" in _interface(path.parent.name), path.parent.name
     loop = _flat(_SKILLS / "multi-pr" / "references" / "change-loop.md")
-    assert "**Read the report's `Stopped:` and `Scope finding:` lines first**" in loop
+    assert "a `Stopped:` run gets `halted — <that line>` as its status, never `pr-open`" in loop
+    assert "**The report's `Stopped:` and `Scope finding:` lines**" in loop
     assert "`Stopped: scope` or `Stopped: investigation-first` → the change cannot be implemented as written: blocker (f)" in loop
     assert "Any other `Stopped:` line (`archive`, `git state`, `permissions`, `working tree`, `change`, `flags`) → Tier A" in loop
     candidate = _flat(_SKILLS / "multi-lite" / "references" / "candidate-loop.md")
     classify = candidate.split("**Classify the outcome.**", 1)[1].split("**Capture the real identifiers", 1)[0]
-    assert "`Stopped:` line" in classify and "Mark this candidate `failed`" in classify
+    assert "a line starting with `Stopped:`" in classify and "Mark this candidate `failed`" in classify
+    assert "first line" not in classify
     assert "`Stopped: git state — exit <n>`" in classify
 
 

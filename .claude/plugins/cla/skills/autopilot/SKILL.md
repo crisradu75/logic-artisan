@@ -102,8 +102,10 @@ found on GitHub have no recorded head, so they are left open.
    environment state (from the plan, or from the PR's own files, below).
 2. Update `<base-branch>` as "Ensure the right base" in `candidate-loop.md` does, including its dependency check.
 3. Run it:
-   - `spec-to-pr` → `Skill(cla:spec-to-pr, args="--unattended <change name or description>")`
-   - `lite-pr` → `Skill(cla:lite-pr, args="--unattended <one concrete line>")`
+   - `spec-to-pr` → `Skill(cla:spec-to-pr, args="<change name or description> --unattended")`
+   - `lite-pr` → `Skill(cla:lite-pr, args="--unattended <one concrete line>")`. **A report that carries a line
+     starting with `Stopped:` fails the item here**: write its row `failed` with that line as the
+     reason and skip steps 4 to 6 for it, leaving any PR it opened unmerged.
    - `direct` → bundle trivial edits into one small branch and PR. Make the edit, run the
      quickest test that reads the file, run `git_state.py`, commit the named paths, push, open the
      PR. A trivial edit never goes straight to `<base-branch>`. One may instead ride with a related
@@ -127,7 +129,7 @@ found on GitHub have no recorded head, so they are left open.
    `no diff reviewed` is a failed dispatch, not a review with no findings. Where one still stands
    after the retry, or a dispatched reviewer did not return at all (a reviewer shortfall), here or
    in a sub-skill's report, the PR was not reviewed, so write `review: unresolved`.
-6. Only a PR with `review: clean` goes on to merge; any other is left open (see the never-merge
+6. Only a PR with `review: clean`, from a run whose report carries no `Stopped:` line, goes on to merge; any other is left open (see the never-merge
    rules below). Merge it through "Pre-merge checks" to "If `gh pr merge` exits non-zero" in `chain-merge.md`,
    with one exception: the test gate below replaces its check "The full Test gate is green on `head_sha`". Every other check there applies as
    written.
@@ -169,12 +171,12 @@ section says how each of its asks settles:
 - `lite-pr`: pass a description concrete enough to plan without shaping. A likely duplicate is
   named in the PR body and the work goes on. A known-failing test ends the run with its `Stopped:`
   line. A diagnose escalation is invoked without asking.
-- `spec-to-pr`: never with `--gate-on-push` or `--interactive`. Its investigation-first and
-  scope-split asks are settled at the opening gate (an investigation the scope needs first becomes
-  its own earlier item). Each `Scope finding:` line its report carries goes under
+- `spec-to-pr`: never with `--gate-on-push` or `--interactive`. Its investigation-first ask is
+  settled at the opening gate (an investigation the scope needs first becomes its own earlier
+  item). Its scope-split ask settles inside the run: each `Scope finding:` line its report carries goes under
   `## Asked at the end`; the run went on at full scope.
-- Either one: its permission and working-tree asks were answered at the gate. **A report whose
-  first line is `Stopped:` fails the item with that line as its reason, and its PR, if any, is not
+- Either one: the opening gate settled the permissions and the working tree before the call, so
+  their stops should not fire. **A report that carries a line starting with `Stopped:` fails the item with that line as its reason, and its PR, if any, is not
   merged**, because the sub-skill stopped where an attended run would have asked. That covers a
   live spec still failing validation at Archive (`Stopped: archive`) and a non-zero `git_state.py`
   exit (`Stopped: git state`), which is also one of the stops above.
