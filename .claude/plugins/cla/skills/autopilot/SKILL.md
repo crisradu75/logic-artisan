@@ -15,6 +15,8 @@ Takes a scope (a plan, a list, a described goal) to done: every item merged or l
 It builds nothing itself beyond trivial edits: `/cla:lite-pr` and `/cla:spec-to-pr` do each item,
 and this skill owns the questions up front, the routing, the merging, the resume and the end report.
 
+A repo's overlay for this skill follows `${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/overlays.md`.
+
 ## Rules for the whole run
 
 - **Ask first, then run.** Every question that can be foreseen is asked at the opening gate, before
@@ -90,7 +92,7 @@ Update the file as each thing happens, not at the end. It is local, ignored work
 session shows its recorded answers and asks once to confirm them, drops any `merging stopped`
 header line (a host's refusal belongs to the session that met it), then picks up at the first
 unfinished item. An item with a `pr_number` is checked with `chain_check.py resume` before anything
-else touches it, per "Record the head" in `chain-merge.md`; the outcomes are those of step 2 of
+else touches it, per "Record the head" in `chain-merge.md`; the outcomes are those of "Resume check" in
 `${CLAUDE_PLUGIN_ROOT}/skills/multi-lite/references/candidate-loop.md`. A lost notes file means PRs
 found on GitHub have no recorded head, so they are left open.
 
@@ -98,10 +100,10 @@ found on GitHub have no recorded head, so they are left open.
 
 1. Skip it if anything it depends on did not merge, or if an unmerged change moves shared
    environment state (from the plan, or from the PR's own files, below).
-2. Update `<base-branch>` as step 3 of `candidate-loop.md` does, including its dependency check.
+2. Update `<base-branch>` as "Ensure the right base" in `candidate-loop.md` does, including its dependency check.
 3. Run it:
-   - `spec-to-pr` → `Skill(cla:spec-to-pr, args="<change name or description>")`
-   - `lite-pr` → `Skill(cla:lite-pr, args="<one concrete line>")`
+   - `spec-to-pr` → `Skill(cla:spec-to-pr, args="--unattended <change name or description>")`
+   - `lite-pr` → `Skill(cla:lite-pr, args="--unattended <one concrete line>")`
    - `direct` → bundle trivial edits into one small branch and PR. Make the edit, run the
      quickest test that reads the file, run `git_state.py`, commit the named paths, push, open the
      PR. A trivial edit never goes straight to `<base-branch>`. One may instead ride with a related
@@ -113,7 +115,7 @@ found on GitHub have no recorded head, so they are left open.
    `${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/model-routing.md`: `comment-analyzer` for a
    docs-only diff, `code-reviewer` otherwise, dispatched as `lite-pr`'s Review phase says: `cla:`
    when the diff touches no protected area, `pr-review-toolkit:` when it does or you are unsure.
-   Then, as steps 6 and 7 of `candidate-loop.md` do: count the blocking findings still open from
+   Then, as "Capture the real identifiers" and "Enforce `/cla:lite-pr`'s deferred review findings" in `candidate-loop.md` do: count the blocking findings still open from
    the reviewers' own reports (for `spec-to-pr`, its open and rejected-remedy findings too),
    counting the verdicts after the orchestrator check in `blocking-findings.md`, so a suspected or
    pre-existing row it relabelled blocking counts whatever tag the report carries; record them,
@@ -127,7 +129,7 @@ found on GitHub have no recorded head, so they are left open.
    in a sub-skill's report, the PR was not reviewed, so write `review: unresolved`.
 6. Only a PR with `review: clean` goes on to merge; any other is left open (see the never-merge
    rules below). Merge it through "Pre-merge checks" to "If `gh pr merge` exits non-zero" in `chain-merge.md`,
-   with one exception: the test gate below replaces its step 3. Every other check there applies as
+   with one exception: the test gate below replaces its check "The full Test gate is green on `head_sha`". Every other check there applies as
    written.
 
 ### The test gate before a merge
@@ -154,23 +156,28 @@ reason in its row, and its dependents are skipped. **A PR whose row says `review
 failed or missing reviewer) is never merged either, because nobody reviewed it:** it stays open the
 same way. A conflicting PR is left open too, not rebased.
 
-**Before marking any PR not merged**, whatever the reason, check what it really changes, as step 8a
-of `candidate-loop.md` does (`gh pr diff <pr> --name-only`), and record what the answer rests on. A
+**Before marking any PR not merged**, whatever the reason, check what it really changes, as "Should this candidate merge?"
+in `candidate-loop.md` does (`gh pr diff <pr> --name-only`), and record what the answer rests on. A
 migration, shared seed data or a provisioning script, or a failed command, means it moves shared
 environment state whatever the plan said: every later item is skipped.
 
 ### What the sub-skills would ask
 
-Nobody is there to answer, so:
+Nobody is there to answer, so every sub-skill runs with `--unattended`, and its "Interface"
+section says how each of its asks settles:
 
-- `lite-pr`: pass a description concrete enough that Explore is skipped. A likely duplicate is named
-  in the PR body and the work goes on. A known-failing test takes its "nobody to answer" branch and
-  the item fails. A diagnose escalation is invoked without asking.
-- `spec-to-pr`: run it unattended, with no `--gate-on-push`. Its investigation-first and scope-split
-  asks are settled at the opening gate, or by "A choice nobody covered". A live spec that still
-  fails validation at Archive after the fix rounds fails the item.
-- Either one: its permission and working-tree asks were answered at the gate. A non-zero
-  `git_state.py` exit is one of the stops above.
+- `lite-pr`: pass a description concrete enough to plan without shaping. A likely duplicate is
+  named in the PR body and the work goes on. A known-failing test ends the run with its `Stopped:`
+  line. A diagnose escalation is invoked without asking.
+- `spec-to-pr`: never with `--gate-on-push` or `--interactive`. Its investigation-first and
+  scope-split asks are settled at the opening gate (an investigation the scope needs first becomes
+  its own earlier item). Each `Scope finding:` line its report carries goes under
+  `## Asked at the end`; the run went on at full scope.
+- Either one: its permission and working-tree asks were answered at the gate. **A report whose
+  first line is `Stopped:` fails the item with that line as its reason, and its PR, if any, is not
+  merged**, because the sub-skill stopped where an attended run would have asked. That covers a
+  live spec still failing validation at Archive (`Stopped: archive`) and a non-zero `git_state.py`
+  exit (`Stopped: git state`), which is also one of the stops above.
 
 ## 5. Finish
 
@@ -183,7 +190,7 @@ of section 4.
    run happened; that is not green.
 2. Check that the docs match what merged and that no merged change is still listed in
    `openspec/changes/`. Fix a miss in a follow-up PR.
-3. Remove the worktrees and branches this run created and merged, by steps 2 and 3 of
+3. Remove the worktrees and branches this run created and merged, by "Plain-delete the merged leftover branches" and "Confirm no chain worktree is left" in
    `${CLAUDE_PLUGIN_ROOT}/skills/multi-pr/references/cleanup.md`. Leave those of open PRs, and
    everything the run did not create.
 4. Report: done or not done; each item as merged (with its PR) or not merged (with why); the final

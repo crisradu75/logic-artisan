@@ -47,6 +47,7 @@ is linked from no workflow step here, or a link points at a spec that does not e
 2. Run a batch of small changes without specs: [small-change-chains](specs/small-change-chains/spec.md)
 3. Keep chain run notes local: [run-ledgers](specs/run-ledgers/spec.md)
 4. Take a whole plan to merged, asking every question first and never releasing: [autopilot](specs/autopilot/spec.md)
+5. Run each sub-skill through its stated interface, unattended only by flag: [skill-interfaces](specs/skill-interfaces/spec.md)
 
 ### Keep specs and docs true
 
@@ -81,15 +82,15 @@ Each shipped skill and the specs that cover it.
 | Skill | Specs |
 |---|---|
 | `/cla:annotate` | [annotate](specs/annotate/spec.md) |
-| `/cla:autopilot` | [autopilot](specs/autopilot/spec.md) |
+| `/cla:autopilot` | [autopilot](specs/autopilot/spec.md), [skill-interfaces](specs/skill-interfaces/spec.md) |
 | `/cla:checkpoint` | [session-records](specs/session-records/spec.md) |
 | `/cla:cla-setup` | [cla-setup](specs/cla-setup/spec.md), [repo-context](specs/repo-context/spec.md), [spec-map](specs/spec-map/spec.md) |
 | `/cla:codify-learnings` | [session-learnings](specs/session-learnings/spec.md), [instruction-files](specs/instruction-files/spec.md), [run-ledgers](specs/run-ledgers/spec.md) |
-| `/cla:diagnose` | [failure-diagnosis](specs/failure-diagnosis/spec.md), [run-ledgers](specs/run-ledgers/spec.md) |
+| `/cla:diagnose` | [failure-diagnosis](specs/failure-diagnosis/spec.md), [run-ledgers](specs/run-ledgers/spec.md), [skill-interfaces](specs/skill-interfaces/spec.md) |
 | `/cla:feedback` | [session-records](specs/session-records/spec.md) |
-| `/cla:lite-pr` | [change-workflow](specs/change-workflow/spec.md), [review-agents](specs/review-agents/spec.md), [docs-currency](specs/docs-currency/spec.md) |
-| `/cla:multi-lite` | [small-change-chains](specs/small-change-chains/spec.md), [run-ledgers](specs/run-ledgers/spec.md) |
-| `/cla:multi-pr` | [change-chains](specs/change-chains/spec.md), [run-ledgers](specs/run-ledgers/spec.md) |
+| `/cla:lite-pr` | [change-workflow](specs/change-workflow/spec.md), [review-agents](specs/review-agents/spec.md), [docs-currency](specs/docs-currency/spec.md), [skill-interfaces](specs/skill-interfaces/spec.md) |
+| `/cla:multi-lite` | [small-change-chains](specs/small-change-chains/spec.md), [run-ledgers](specs/run-ledgers/spec.md), [skill-interfaces](specs/skill-interfaces/spec.md) |
+| `/cla:multi-pr` | [change-chains](specs/change-chains/spec.md), [run-ledgers](specs/run-ledgers/spec.md), [skill-interfaces](specs/skill-interfaces/spec.md) |
 | `/cla:multi-spec` | [change-chains](specs/change-chains/spec.md) |
 | `/cla:new-worktree` | [worktree-setup](specs/worktree-setup/spec.md) |
 | `/cla:project-review` | [project-review](specs/project-review/spec.md) |
@@ -98,5 +99,5 @@ Each shipped skill and the specs that cover it.
 | `/cla:right-model` | [model-advice](specs/model-advice/spec.md) |
 | `/cla:save-permissions` | [permission-saving](specs/permission-saving/spec.md) |
 | `/cla:shape-decision` | [session-records](specs/session-records/spec.md) |
-| `/cla:spec-to-pr` | [change-workflow](specs/change-workflow/spec.md), [spec-proof](specs/spec-proof/spec.md), [docs-currency](specs/docs-currency/spec.md), [review-agents](specs/review-agents/spec.md), [run-ledgers](specs/run-ledgers/spec.md) |
+| `/cla:spec-to-pr` | [change-workflow](specs/change-workflow/spec.md), [spec-proof](specs/spec-proof/spec.md), [docs-currency](specs/docs-currency/spec.md), [review-agents](specs/review-agents/spec.md), [run-ledgers](specs/run-ledgers/spec.md), [skill-interfaces](specs/skill-interfaces/spec.md) |
 | `/cla:spec-to-pr-retro` | [run-ledgers](specs/run-ledgers/spec.md) |

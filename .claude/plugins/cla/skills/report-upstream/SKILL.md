@@ -15,6 +15,8 @@ independently, and none of those fixes reaches the others.
 This skill moves **prose, not code**. It does not fix anything, here or upstream, and does not
 track resolution: it opens an issue, and a human upstream decides.
 
+A repo's overlay for this skill follows `${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/overlays.md`.
+
 ## The admission test — apply it before anything else
 
 > If the canonical source adopted this change, would **every** repo running the plugin be

@@ -1,4 +1,4 @@
-# review-change dispatch — Step 4 of `checklist.md` (large changes only)
+# review-change dispatch — `checklist.md`'s "Step 4: Launch three review agents" (large changes only)
 
 Read only when `checklist.md`'s Step 3 size gate grades the change **Large**. Step
 and section names below (Step 2, Step 2b, Step 5, §"Grounding contract") are

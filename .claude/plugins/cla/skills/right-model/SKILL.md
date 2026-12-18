@@ -19,6 +19,8 @@ bit better on Opus" does not. **Quality floor, not a race to the bottom:** cost 
 between tiers that would each meet the bar, because redoing a task or shipping a wrong answer costs
 more than the tokens saved.
 
+A repo's overlay for this skill follows `${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/overlays.md`.
+
 ## Step 1: Get the task description
 
 Use the one attached to the invocation. Otherwise ask for it; don't infer a task from vague context.

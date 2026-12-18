@@ -16,6 +16,8 @@ instead of continuing it.
 This writes it down. It is a capture skill, like `feedback`: it records state and
 decides nothing.
 
+A repo's overlay for this skill follows `${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/overlays.md`.
+
 ## What a checkpoint is not
 
 - **Not a summary of everything.** A transcript replay is as unusable as no notes.

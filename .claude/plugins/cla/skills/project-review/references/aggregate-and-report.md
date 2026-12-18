@@ -25,7 +25,7 @@ Wait for all five agents. Then:
 
 1. **Deduplicate:** If two agents found the same gap, keep the more specific version.
 2. **Merge mechanical + qualitative:** Combine FAIL items from Step 0 with agent findings. Build/lint/test FAILs count as gaps in Validation or Architecture.
-3. **Compute verdict:** per the rubric table in `SKILL.md` Step 3.
+3. **Compute verdict:** per the rubric table in `SKILL.md`, "Step 3: Aggregate and report".
 4. **Extract top recommendations:** the 3-5 highest-impact gaps, prioritized by: core-flow impact (the product's primary user path), real breakage risk (broken build, corrupted core calculations, missing translations, tenant-isolation holes) over aesthetics, and actionability.
 
 Print the full report:

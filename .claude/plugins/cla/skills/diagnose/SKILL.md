@@ -14,24 +14,33 @@ This skill holds the debugging method the two Test phases cite. It exists to sto
 the plausible edit: a change that makes the check pass without touching the
 defect, which no gate can tell apart from a fix.
 
-## Mode: attended or unattended
+A repo's overlay for this skill follows `${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/overlays.md`.
 
-Detect which, first, because the hypothesis gate below branches on it.
+## Interface
 
-**The discriminator is whether an invoker is present to answer, not which skill
-called** (`lite-pr` reaches this skill both ways). The first rule that applies settles it:
+What a calling skill passes and reads. A caller relies on this section only, never on the phases
+below.
 
-1. **The caller declared the mode.** `spec-to-pr`'s Test phase states it runs
-   this skill in unattended mode; take a caller at its word. → **unattended**
-2. **A user answered something to get here.** They typed `/cla:diagnose`, asked
-   in natural language, or accepted an offer from a Test phase. An answer is
-   proof of presence. → **attended**
-3. **Neither.** Assume nobody is there. → **unattended**
-
-Rule 3 errs safe: a wrong *attended* guess stalls a run on an unanswerable question; a wrong
-*unattended* guess costs one prune. **An unattended run inherits the parent's autonomy contract**
-and does not stop to ask. Either way, hypotheses are ranked, falsifiable, and written down before
-anything is touched; only who prunes them changes.
+- **Arguments:** what is failing, with the failure output to start from (the latest run's, not an
+  older one). Empty → infer it from the conversation.
+- **Flags:**
+  - `--unattended` — nobody is there to answer. Phase 3 proceeds on the top hypothesis without
+    asking. Without the flag the run is **attended**, whoever called it.
+  - `--no-commit` — leave the fix and its regression test uncommitted in the working tree and skip
+    Phase 6's commit, because the caller commits them on its own branch. Phase 6's tag grep still
+    runs.
+- **Mode:** attended unless `--unattended` is passed. Set the mode from the flag before Phase 1,
+  because the hypothesis gate in Phase 3 branches on it. An unattended run inherits the caller's
+  autonomy contract and does not stop to ask. Either way, hypotheses are ranked, falsifiable and
+  written down before anything is touched; only who prunes them changes.
+- **Report fields:**
+  - the ranked hypothesis list, each with its falsifier, always;
+  - `confirmed cause: <one sentence>` when Phase 4 confirmed one, which a `--no-commit` caller
+    puts in its own commit message;
+  - `no buildable loop`, `no correct seam` (with the `cla.io/feedback/` note's path), `every
+    hypothesis falsified`, `loop reproduces a different failure`, or `debug tags left: <paths>`,
+    in those words, when the run ends that
+    way, because a caller routes on them.
 
 ## Phase 1 — a deterministic pass/fail loop, before anything else
 
@@ -159,7 +168,8 @@ hook `${CLAUDE_PLUGIN_ROOT}/hooks/ask-staged-debug-tag.py`, or the other two sea
 for a string nothing writes.
 
 **The commit message states the confirmed hypothesis**, not the symptom and not
-the edit:
+the edit. Under `--no-commit` make no commit: report the `confirmed cause:` line instead, for the
+caller's commit message.
 
 ```
 fix: lower-case the literal before the collation-sensitive comparison

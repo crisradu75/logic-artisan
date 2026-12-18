@@ -321,6 +321,7 @@ benchmark run: step 6 of `plugin-tests/benchmarks/mnemo/README.md` gives the com
 - honesty | none found (text since 9cd5f32f 2026-10-08); a skipped full gate would read as tested | A smoke pass never skips the full gate
 - user's files | predates extraction (ee4034ad, 2026-07-23); archive.md: a bare `openspec/` sweeps sibling changes into the commit; the Archive stub points to the staging bullet since 2026-12-16 prompt diet | Archive stages only the change dirs and touched specs, never openspec/
 - honesty | #141 (3bccef73, 2026-08-24), issues #98, #100, #102: three chained changes dropped one inherited obligation | A non-empty <inherits> always runs checklist Step 2b, whatever the resume probe says
+- user's files | skill-interfaces 2026-12-18: an unattended run that settled its own ask would pass a halt nobody accepted | Under --unattended an ask ends the run with a Stopped: line; it never goes past a point where an attended run stops
 
 ## skills/spec-to-pr/references/design-tradeoffs.md
 - shipped to other repos | 016203d7 2026-10-08 cla-setup replaces cla-init; facts stay out of the shipped plugin (check_no_project_tokens.py); moved from past-offenses.md 2026-12-16 prompt diet | Repo-specific incidents go in the repo's lessons-learned folder, never in this shipped file
@@ -513,6 +514,7 @@ benchmark run: step 6 of `plugin-tests/benchmarks/mnemo/README.md` gives the com
 - user's files | review round 2 of the reviewer-agents-recall PR: a re-count by raw tag drops a confirmed row and merges it | The deferred count takes the orchestrator's relabels, not the reviewers' raw tags, and records each relabel for a resume
 
 ## skills/autopilot/SKILL.md
+- user's files | skill-interfaces 2026-12-18: a sub-skill that stopped where an attended run would ask has nothing anyone accepted | A sub-skill report whose first line is Stopped: fails the item, and its PR is not merged
 - shipped to other repos | the autopilot skill; same turn-liveness rule as the chains (#130) | An unattended run never ends a turn with nothing in flight
 - user's files | review round 2 of the reviewer-agents-recall PR: a re-count by raw tag drops a confirmed row and merges it | The open blocking count takes the orchestrator's relabels, not the reviewers' raw tags, and records each relabel
 - user's files | the autopilot skill, owner decision: no release or deploy in an unattended run; reason stated in line 2026-12-17 prompt diet | An unattended run never releases or deploys, even with an opening-gate approval, since nobody is watching; both are listed for the user

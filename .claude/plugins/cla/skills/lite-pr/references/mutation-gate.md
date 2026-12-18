@@ -1,6 +1,6 @@
-# Mutation gate for review fixes (SKILL.md's Review step 2; "step 3" is SKILL.md's Review step 3, the fix commit)
+# Mutation gate for review fixes (the "Mutation gate" of `SKILL.md`'s Review; "the fix commit" is its "Commit the fixes")
 
-2. **Mutation gate (by hand, not an automated mutation batch; required before the commit in step 3, for every fix of a blocking finding and every guard-hook rewrite, per `${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/blocking-findings.md`).** Such a fix
+2. **Mutation gate (by hand, not an automated mutation batch; required before the commit in "Commit the fixes" in `SKILL.md`, for every fix of a blocking finding and every guard-hook rewrite, per `${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/blocking-findings.md`).** Such a fix
    is a change like any other and earns the same evidence the original code needed —
    "the reviewer's finding is now handled" is not that evidence. Break **what the fix
    touches**, not only what it targets: correcting one return path routinely breaks another. Do each one by hand: edit the code so the defect is back, run the affected
@@ -9,7 +9,7 @@
    <path>`), then restore each mutant with `git checkout -- <path>`. Unstaged, that checkout
    discards the fix along with the mutant, and so does `git stash`. Re-stage after every further
    edit to the fix, or the next restore reverts that edit. The `ask-destructive-git` hook prompts
-   before this checkout, because the mutated file differs from the index. Unattended, take the
+   before this checkout, because the mutated file differs from the index. Under `--unattended`, take the
    other route. Back up the fixed file, before any mutant, to the session scratchpad. Copy it
    back after each mutant. Never put a backup anywhere else outside the checkout. A delegate
    briefed per `${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/subagent-brief.md` follows that brief's own mutation route instead. It mutates a

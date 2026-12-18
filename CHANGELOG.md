@@ -20,6 +20,15 @@ the pull request that made them. Releases before 2.0.0 are in the git tags;
 
 ### Changed
 
+- **Skills call each other through a stated interface.** Each skill another skill invokes
+  (`spec-to-pr`, `lite-pr`, `diagnose`, `review-change`, `shape-decision`) has a `## Interface`
+  section: the flags it accepts, its mode, and the report fields a caller reads. A new
+  `--unattended` flag is the only way to say nobody is there; a call without it is attended, where
+  `diagnose` used to assume nobody was there. `autopilot`, `multi-pr` and `multi-lite` pass it, and
+  read a sub-skill's new `Stopped:` line as a failed item, never a done one. `spec-to-pr` no longer
+  names `multi-pr`'s internal tiers; `diagnose` gains `--no-commit`. Pointers into another file
+  quote a step's title instead of its number, and every skill but `cla-setup` now reads its overlay.
+
 - **Shipped scripts start git and gh one way, and never wait on them without limit.** A new
   `_shared/scripts/_proc.py` runs every git and gh call the shipped scripts make (the guard hooks
   aside) with a required timeout and directory and UTF-8 decoding. The calls that had no bound

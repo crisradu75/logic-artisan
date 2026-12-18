@@ -61,7 +61,7 @@ correct whether or not that ordering holds. A
 non-empty directory git no longer tracks is never deleted; that is somebody's
 work, and the add fails instead so a human can look.
 
-Then continue with `SKILL.md`'s step 2 unchanged — the dependency install and env-file copy
+Then continue with "Fire off two independent steps in parallel" in `SKILL.md` unchanged — the dependency install and env-file copy
 are the same, run against the returned `worktree_path`.
 
 **One thing genuinely changes, and it must go in the final report.** A session

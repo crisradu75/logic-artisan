@@ -125,7 +125,8 @@ def test_a_merge_needs_a_green_gate_on_the_exact_head():
         "`full gate unavailable` |",
         "| Touches a protected area | its own full run (smoke, then full) |",
         "Red → do not merge.",
-        "the test gate below replaces its step 3. Every other check there applies as written.",
+        "the test gate below replaces its \"The full Test gate is green on `head_sha`\". Every other check "
+        "there applies as written.",
     ])
     # The protected-area row is matched before the targeted-tests row ("first line that matches").
     assert text.index("| Touches a protected area |") < text.index("| Has targeted tests:")

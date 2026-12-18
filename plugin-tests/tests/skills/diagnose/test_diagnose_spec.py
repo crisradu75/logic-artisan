@@ -38,14 +38,30 @@ def test_the_loop_is_built_and_confirmed_before_any_hypothesis_and_its_absence_s
 
 
 # requirement: failure-diagnosis / Causes are ranked and written down before any edit
-def test_hypotheses_are_ranked_falsifiable_and_pruned_only_by_a_present_user():
+def test_hypotheses_are_ranked_falsifiable_and_pruned_unless_the_caller_passes_the_flag():
     text = _flat()
     assert "Write 3–5 hypotheses" in text and "**what would prove it wrong**" in text
     assert "**Done when:** before the first `Edit`, the list exists in writing" in text
-    assert "**The discriminator is whether an invoker is present to answer, not which skill called**" in text
     assert "**Attended** — show the ranked list and let the user prune it" in text
     assert "**Unattended** — proceed on the top hypothesis without asking. Write the full ranked list into the report" in text
-    assert "The caller declared the mode." in text and "Neither.** Assume nobody is there. → **unattended**" in text
+    interface = text.split("## Interface", 1)[1].split("## Phase 1", 1)[0]
+    # The mode comes from the flag alone: a caller that omits it gets an attended run.
+    assert "`--unattended` — nobody is there to answer. Phase 3 proceeds on the top hypothesis without asking." in interface
+    assert "Without the flag the run is **attended**, whoever called it." in interface
+    assert "**Mode:** attended unless `--unattended` is passed." in interface
+    # The old guess and its "assume nobody is there" fallback are gone.
+    for gone in ("Assume nobody is there", "The caller declared the mode", "The discriminator is whether"):
+        assert gone not in text, gone
+
+
+# requirement: failure-diagnosis / The commit names the confirmed cause
+def test_no_commit_leaves_the_fix_for_the_caller_and_reports_the_cause():
+    text = _flat()
+    interface = text.split("## Interface", 1)[1].split("## Phase 1", 1)[0]
+    assert "`--no-commit` — leave the fix and its regression test uncommitted" in interface
+    assert "`confirmed cause: <one sentence>`" in interface
+    phase6 = text.split("## Phase 6", 1)[1]
+    assert "Under `--no-commit` make no commit: report the `confirmed cause:` line instead" in phase6
 
 
 # requirement: failure-diagnosis / The regression test fails before the fix

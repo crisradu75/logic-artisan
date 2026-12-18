@@ -23,10 +23,10 @@ If neither works, say so and stop. Detail: `${CLAUDE_PLUGIN_ROOT}/skills/_shared
 
 - **`<arg>`** = `$ARGUMENTS`, bound once. Every rule refers to `<arg>`, not the raw token, which would be pasted in at each mention.
 - **`<base-branch>`** — THIS repo's default branch, resolved once at the start of the run, never assumed: `git symbolic-ref --quiet refs/remotes/origin/HEAD` (the segment after the last `/`); if that is unset, whichever of `main` / `master` exists. Substitute it before running any command that names it.
-- **`<branch>`** — the feature branch this run creates and looks up, from `scripts/_git_common.branch_name()`: the `CLA_BRANCH_PREFIX` env var, else `cla.io/overlays/branch-prefix.local.md`, else `feature/`. `probe_state._resolve_branch` falls back to the one local branch whose final segment is the change name, says which it adopted, and refuses to guess when several match (`references/branch-and-pr-base.md`). Never spell `feature/<change-name>`. A repo's overlay for this skill follows `${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/overlays.md`.
+- **`<branch>`** — the feature branch this run creates and looks up, from `branch_name()` in `${CLAUDE_PLUGIN_ROOT}/skills/_shared/scripts/_git_common.py`: the `CLA_BRANCH_PREFIX` env var, else `cla.io/overlays/branch-prefix.local.md`, else `feature/`. `probe_state._resolve_branch` falls back to the one local branch whose final segment is the change name, says which it adopted, and refuses to guess when several match (`references/branch-and-pr-base.md`). Never spell `feature/<change-name>`. A repo's overlay for this skill follows `${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/overlays.md`.
 - **`<pr-base>`** — the branch this change is cut from and its PR opened against. Default `<base-branch>`, identical to it everywhere when no flag is passed. **`--pr-base <branch>`** (a stacked PR, built on a still-open parent) overrides it; then **read `references/branch-and-pr-base.md` before any phase**: it holds the rule for reading `<pr-base>` wherever a phase would use `<base-branch>`, and the stacked-child resume recount. Two points stay here. The `--base` of Ship's `ship_check.py preflight` call is always the literal default branch, and the parent goes in its `--pr-base`. `gh pr create` passes `--base <pr-base>` explicitly, and Handoff never prints a bare `gh pr merge` for a stacked child.
 
-**`<inherits>`** — obligations this change INHERITS from a change that shipped ahead of it in a chain: a stored field, column, response key or required behaviour an earlier change added *for this one to consume*, whose justification therefore lives nowhere in this change's own artifacts. Default: empty, and then nothing below changes. **`--inherits '<token> — <the failure if it is dropped>; <token> — <failure>'`** sets it, one `;`-separated entry per obligation. Only `/cla:multi-pr` passes it, built from what the prerequisite ACTUALLY became (the fields its own Review and fix rounds added), not from the batch as proposed. `<token>` is the literal string Review greps for, spelled as it appears in code. `;` separates entries, so it **may not appear in the failure half** — rewrite the sentence rather than escape it, or one entry silently becomes two. The flag creates one rule: **Review answers for every entry, by name, ahead of anything else it reports.** The procedure, the report section and the verdict effect live in the checklist's "Step 2b: Inherited obligations"; this file only passes the entries in. **The flag is not resumable-past** — see "Resume / dry-run".
+**`<inherits>`** — obligations this change INHERITS from a change that shipped ahead of it in a chain: a stored field, column, response key or required behaviour an earlier change added *for this one to consume*, whose justification therefore lives nowhere in this change's own artifacts. Default: empty, and then nothing below changes. **`--inherits '<token> — <the failure if it is dropped>; <token> — <failure>'`** sets it, one `;`-separated entry per obligation. A chaining caller passes it, built from what the prerequisite ACTUALLY became (the fields its own Review and fix rounds added), not from the batch as proposed. `<token>` is the literal string Review greps for, spelled as it appears in code. `;` separates entries, so it **may not appear in the failure half** — rewrite the sentence rather than escape it, or one entry silently becomes two. The flag creates one rule: **Review answers for every entry, by name, ahead of anything else it reports.** The procedure, the report section and the verdict effect live in the checklist's "Step 2b: Inherited obligations"; this file only passes the entries in. **The flag is not resumable-past** — see "Resume / dry-run".
 
 ## Skill-level rules (hoisted — read first)
 
@@ -57,9 +57,38 @@ These rules apply across every phase.
 | `--test-cmd "<cmd>"` | Test runs this literal command instead of discovery. |
 | `--narrow`, `--check-permissions` | See "Bootstrap permissions". |
 | `--no-tree-check` | Skips the working-tree precheck. |
+| `--unattended` | Nobody is there to answer: no question is asked and the run never waits ("Interface"). Without it the run is attended. |
 | `--dry-run` | See "Resume / dry-run". |
 
 **The two review flags read backwards from their names, so state the phase, not the flag.** `--review-rounds 0` skips reviewing the change *before* it is built; `--pr-rounds 0` skips reviewing the code *after*. A cap exhausted with findings unresolved marks the phase `warn`, carries them to the Handoff Issues section and continues to the next phase.
+
+## Interface
+
+What a calling skill passes and reads. A caller relies on this section only, never on the phases
+below; this skill names no caller's internals either.
+
+- **Arguments:** a change name, a description, or nothing ("Mode detection"), then any flag in
+  "Flags".
+- **Mode:** attended unless `--unattended` is passed. With it, every point where this skill would
+  ask settles as below, and the run never waits for an answer:
+  - **Ends the run there**, with `Stopped: <point> — <reason>` as the first line of the report
+    (after the report sections that phase reached): an empty argument that settles on no change
+    (`change`), a missing permission (`permissions`), a
+    non-zero `git_state.py` exit (`git state`), the working-tree precheck ask (`working tree`), an
+    investigation-first change (`investigation-first`), either of Archive's two halts (`archive`,
+    naming the `✗ spec/<cap>` line or the stray path), and `--gate-on-push` or `--interactive`
+    given with `--unattended` (`flags`, before Propose).
+  - **The scope-split ask:** a change that can still be built as written runs at full scope, and
+    each finding the ask would have raised becomes one `Scope finding: <finding>` line in the
+    report's Issues; a change that cannot be built as written ends before Implement with
+    `Stopped: scope — <why>`.
+  - A user interrupt still halts.
+- **Report fields** (the Handoff report, `references/handoff.md` §1; keep their spelling, since a
+  caller matches it): the PR URL and branch; the Test row's `full gate: green|red on <sha>` or
+  `full gate: skipped (<reason>)`; the "Deferred Known Issues" and "Rejected remedies, still open"
+  sections; one `HONOURED / VIOLATED / NOT ADDRESSED` line per `--inherits` entry; `revise fan-out
+  shortfall` for a reviewer that did not report; and, unattended only, the `Stopped:` and
+  `Scope finding:` lines.
 
 ## Mode detection
 
@@ -155,7 +184,7 @@ Each round, smoke first: a smoke failure → diagnose and fix, decrement, re-run
 
 **Diagnose means stating a cause before editing:** one sentence specific enough that the fix follows from it (not the symptom restated), read from the actual failure output, plus what the re-run should show, said before running it.
 
-**Two rounds on the SAME stated cause with the gate still red → escalate to `/cla:diagnose` via `Skill(cla:diagnose)`, before the budget exhausts, and add one to the run's `escalated_to_diagnose` count now, so Handoff reads it rather than recalling it.** Say in the invocation that it runs **unattended**, the declaration its mode block keys on. A confirmed cause resumes the loop with the remaining budget; a "no buildable loop" or "no correct seam" finding is a `warn` carrying that finding.
+**Two rounds on the SAME stated cause with the gate still red → escalate to `/cla:diagnose` via `Skill(cla:diagnose, args="--unattended --no-commit <the latest failure output>")`, before the budget exhausts, and add one to the run's `escalated_to_diagnose` count now, so Handoff reads it rather than recalling it.** Both flags always, attended run or not ("Interface" in its `SKILL.md`): this phase runs on without pausing, and Ship has not cut the feature branch yet, so a `diagnose` commit would land on the wrong branch; Ship commits its fix, with its `confirmed cause:` line in the message. A confirmed cause resumes the loop with the remaining budget; a "no buildable loop" or "no correct seam" finding is a `warn` carrying that finding.
 
 **No symptom fixes.** Loosening an assertion, widening a type or wrapping the failing call turns the gate green without touching the defect, and this phase warns and continues, so a suppression ships. If the only account of a fix is that it makes the check pass, record the round `warn` with the real failure. A test edit forced here follows `test-quality.md`.
 
@@ -173,10 +202,15 @@ The exceptions:
 - **Bootstrap permission decline** — halts before any phase.
 - **A non-zero `git_state.py` exit** — halts and asks in plain text (the `git_state` rule above), not a silent decision.
 - **Working-tree precheck ask** — exit 2 or an out-of-scope dirty path: one plain-text question with three paths before Propose ("Working-tree precheck").
-- **Archive's two halts** — `openspec validate --specs` prints `✗ spec/<cap>` (the live spec set is broken), or a staged path falls outside the archive's set: halt before the archive commit and ask in plain text (`references/archive.md`). Under `/cla:multi-pr` either is a Tier A structural halt, its blocker case (d), since Archive did not reach the PR.
+- **Archive's two halts** — `openspec validate --specs` prints `✗ spec/<cap>` (the live spec set is broken), or a staged path falls outside the archive's set: halt before the archive commit and ask in plain text (`references/archive.md`); under `--unattended`, `Stopped: archive` ("Interface").
 - **`--gate-on-push` / `--interactive`** — pause immediately before push and PR open. Decline → halt cleanly, Ship and Revise `skip` ("user declined gate", shown ✗ aborted, so no merge line), then the terminal report.
-- **Mid-flow scope-split ask** — Review finds the artifacts materially stale or the scope separable into several PRs: one plain-text question with 3–4 paths (tight / medium / full scope / halt) before Implement. Content-based: a large, coherent change needs no ask. Under `/cla:multi-pr` only its blocker case (f); otherwise a GitHub issue. Detail: `references/scope-asks.md`.
+- **Mid-flow scope-split ask** — Review finds the artifacts materially stale or the scope separable into several PRs: one plain-text question with 3–4 paths (tight / medium / full scope / halt) before Implement. Content-based: a large, coherent change needs no ask. Under `--unattended`, a `Scope finding:` line or `Stopped: scope` ("Interface"). Detail: `references/scope-asks.md`.
 - A user interrupt ("stop", "wait", Ctrl-C) halts.
+
+**Under `--unattended` none of these asks is put to anyone, because nobody is there to answer and a
+question would stall the caller:** each one ends the run with its `Stopped:` line or settles as
+"Interface" says. The halt itself is kept: an unattended run never goes past a point where an
+attended one would stop.
 
 **Revise is part of the flow.** "Merge and clean" is about cleanup after Archive, not a skip; only `--skip-review`, "no review" or `--pr-rounds 0` skips it. It dispatches every agent row the diff matches — no budget-based reduction.
 
