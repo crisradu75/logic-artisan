@@ -76,7 +76,7 @@ and invoked bare as `/release`.
 
 | Phase | Skill | Invoked by | What it does |
 |---|---|---|---|
-| **0. Bootstrap** (per repo; re-run when facts go stale) | `cla-setup` | **you only** | Create whatever is missing of `cla.io/`, seed OpenSpec authoring rules, write `.claude/rules/cla-economy.md` (the plugin owns it and replaces it on every run), and populate or reconcile `cla.io/project-facts.md` — the repo's facts (members, commands, ports, file maps) |
+| **0. Bootstrap** (per repo; re-run when facts go stale) | `cla-setup` | **you only** | Create whatever is missing of `cla.io/`, seed OpenSpec authoring rules, write `.claude/rules/cla-economy.md` (the plugin owns it and replaces it on every run) and the `cla.io/setup-stamp.json` stamp of the plugin version that ran (the chains and `spec-to-pr` warn when it is missing or older than the plugin), and populate or reconcile `cla.io/project-facts.md` — the repo's facts (members, commands, ports, file maps) |
 | | `save-permissions` | **you only** | Persist tool permissions granted this session to `.claude/settings.local.json`, in the rule forms Claude Code matches |
 | **1. Discover & shape** | `feedback` | you or Claude | Capture rough notes one at a time → a dated, grounded triage doc under `cla.io/feedback/` |
 | | `shape-decision` | you or Claude | Walk a decision option-by-option with pros/cons + a recommended pick |

@@ -34,6 +34,8 @@ _ECONOMY = _REFS / "orchestration-economy.md"
 _FRAME = _REFS / "economy-rules-file.md"
 _SOURCES = ("economy-rules-file.md", "orchestration-economy.md", "model-routing.md")
 _RENDER = _SKILLS / "cla-setup" / "scripts" / "render_economy_rules.py"
+_STAMP_SCRIPT = _SKILLS / "cla-setup" / "scripts" / "setup_stamp.py"
+_MANIFEST = _SKILLS.parent / ".claude-plugin" / "plugin.json"
 
 
 def _find_bash() -> str | None:
@@ -96,6 +98,10 @@ def _plugin(dest: Path, crlf: bool = False, edit=None) -> Path:
     scripts.mkdir(parents=True)
     shutil.copyfile(_SKILLS / "cla-setup" / "scripts" / "seed_openspec_rules.py", scripts / "seed_openspec_rules.py")
     shutil.copyfile(_RENDER, scripts / _RENDER.name)
+    # Item 7b's stamp script, and the manifest it reads the running version from.
+    shutil.copyfile(_STAMP_SCRIPT, scripts / _STAMP_SCRIPT.name)
+    (dest / ".claude-plugin").mkdir()
+    shutil.copyfile(_MANIFEST, dest / ".claude-plugin" / "plugin.json")
     for name in _SOURCES:
         text = (_REFS / name).read_bytes().decode("utf-8").replace("\r\n", "\n")
         if edit is not None:
@@ -192,8 +198,8 @@ def test_a_full_part_1_run_changes_no_existing_file_but_the_gitignore_and_the_ru
     after = _hashes(root)
     changed = {name for name in before if after.get(name) != before[name]}
     assert changed == {".gitignore", ".claude/rules/cla-economy.md"}
-    # Only the lessons log was missing; no overlay and nothing else is created.
-    assert set(after) - set(before) == {"cla.io/lessons-learned/lessons-learned.md"}
+    # Only the lessons log and the stamp were missing; no overlay and nothing else is created.
+    assert set(after) - set(before) == {"cla.io/lessons-learned/lessons-learned.md", "cla.io/setup-stamp.json"}
     assert not (root / "cla.io" / "overlays").exists()
     assert after["CLAUDE.md"] == before["CLAUDE.md"]
     assert (root / ".gitignore").read_text(encoding="utf-8").startswith("node_modules/\n")
@@ -315,6 +321,7 @@ def test_a_full_part_1_run_on_an_empty_repo_builds_the_tree_and_creates_no_overl
     assert files == {
         "cla.io/retro/spec-to-pr-runs.jsonl", "cla.io/feedback/notes.md",
         "cla.io/lessons-learned/lessons-learned.md", ".gitignore", ".claude/rules/cla-economy.md",
+        "cla.io/setup-stamp.json",
     }, files
     for directory in ("decisions", "feedback", "retro", "lessons-learned"):
         assert (root / "cla.io" / directory).is_dir()
