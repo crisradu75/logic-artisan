@@ -16,11 +16,13 @@ as Important in `TODO.md`:
   is clean and every other merge check passes, with `gate skipped: no source-affecting paths`
   recorded. "Not a pass" applies only to a pull request that changes source and whose gate has
   nothing to run (the "repo names no test commands" row). The table row and the sentence under it
-  are reworded so neither can be read the other way.
+  are reworded so neither can be read the other way. The gate names its path list (the PR's diff
+  against the base, since the tree is clean when it runs), an unreadable or empty list takes the
+  full run, and the end report shows the `gate skipped` note beside a merged item.
 - **Owner decision:** a pull request that conflicts with the base is left open, not rebased, with
-  the reason in its row, and its dependents are skipped. The skill's sentence gains the reason and
-  the row; dependents are already skipped by step 1 of "Each item" ("anything it depends on did not
-  merge").
+  the reason in its row, and its dependents are skipped. The skill's sentence gains the reason, the
+  row, and that a merge commit does not resolve it either; dependents are already skipped by
+  step 1 of "Each item" ("anything it depends on did not merge").
 - Two ADDED requirements in the `autopilot` spec, each pinned by a test in
   `plugin-tests/tests/skills/autopilot/`. The existing gate test is updated to the new wording.
 - `/cla:multi-lite` and `_shared/references/chain-merge.md` already state both rules the same way

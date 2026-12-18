@@ -2,6 +2,7 @@
 
 - [x] 1.1 `.claude/plugins/cla/skills/autopilot/SKILL.md` "The test gate before a merge": the no-source row says the gate does not hold the merge back; the sentence under the table states the docs-only merge and limits "not a pass" to a pull request that changes source.
 - [x] 1.2 Same file: the conflicting-PR sentence keeps "left open too, not rebased" and adds its reason, the `conflicts` reason in its row, and that its dependents are skipped.
+- [x] 1.3 Review fixes, same file: the gate names its path list (the PR's diff, not the clean tree) and an unreadable or empty list takes the full run; a merge commit does not resolve a conflict either; the end report shows the note beside a merged status.
 
 ## 2. Tests
 

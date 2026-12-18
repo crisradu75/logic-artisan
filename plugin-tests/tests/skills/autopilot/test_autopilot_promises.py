@@ -143,9 +143,19 @@ def test_a_pr_that_changes_no_source_merges_on_a_clean_review():
     )
     _assert_all(text, [
         no_source_row,
-        "**A PR that changes no source-affecting path is not held back by the gate, because it changes "
-        "nothing a test gate covers:** it merges once step 6 lets it go on (`review: clean`, no `Stopped:` "
-        "line) and every other merge check passes; `gate skipped` is not a failure.",
+        "**A PR that changes no source-affecting path is not held back by the gate, because the Test phase "
+        "counts it as changing nothing the tests build or run:** it merges once step 6 lets it go on "
+        "(`review: clean`, no `Stopped:` line) and every other merge check passes; `gate skipped` is not a "
+        "failure.",
+        # The path list comes from the PR's diff, never the clean working tree, and an unreadable or empty
+        # list cannot select the no-source row.
+        "The PR's whole diff is the path list `git diff --name-only <base-branch>...<head_sha>` prints, not "
+        "the working tree, which is clean here.",
+        "**A non-zero exit or an empty list takes the full run, because a list nobody could read does not "
+        "show that the PR changes no source.**",
+        # The end report shows the skipped gate beside the merged status.
+        "each item as merged (with its PR and any note beside its status, such as "
+        "`gate skipped: no source-affecting paths`)",
         # The skipped gate never stands in for the review: step 6 still holds every PR to `review: clean`.
         "Only a PR with `review: clean`, from a run whose report carries no `Stopped:` line, goes on to merge; "
         "any other is left open",
@@ -161,16 +171,18 @@ def test_a_conflicting_pr_is_left_open_not_rebased():
     text = _flat(_SKILL)
     sentence = (
         "**A PR that conflicts with `<base-branch>` (the `conflicts` reason in the merge checks) is left open "
-        "too, not rebased, because a rebase changes the code that was reviewed and tested:** the reason goes "
-        "in its row, and its dependents are skipped."
+        "too, neither rebased nor resolved with a merge commit, because either changes the code that was "
+        "reviewed and tested:** the reason goes in its row, and its dependents are skipped."
     )
     _assert_all(text, [
         sentence,
         # Its dependents are skipped by the item loop, since the PR did not merge.
         "Skip it if anything it depends on did not merge",
     ])
-    # No other autopilot sentence tells the run to rebase.
-    assert text.replace(sentence, "").lower().count("rebas") == 0
+    # No other autopilot sentence tells the run to rebase or to resolve a conflict with a merge commit.
+    rest = text.replace(sentence, "").lower()
+    assert rest.count("rebas") == 0
+    assert rest.count("merge commit") == 0
     # The shared merge checks give a conflicting PR the `conflicts` reason the sentence names.
     _assert_all(_flat(_CHAIN_MERGE), ["`DIRTY` → the reason is `conflicts`."])
 
@@ -232,7 +244,8 @@ def test_the_end_report_says_what_is_done_and_what_is_not():
         "Run the full test gate once on the updated `<base-branch>`.",
         "Still red → the run ends as **not done**, and the report says so first.",
         "No test commands named → say that no final run happened; that is not green.",
-        "Report: done or not done; each item as merged (with its PR) or not merged (with why); the final "
+        "Report: done or not done; each item as merged (with its PR and any note beside its status, such as "
+        "`gate skipped: no source-affecting paths`) or not merged (with why); the final "
         "run's result; every decision taken without asking; deferred findings; left-over branches; and the "
         "open questions, irreversible steps first.",
     ])

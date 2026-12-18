@@ -17,6 +17,15 @@ source. Why: the old single sentence named no case, so it read as covering both 
   the Test phase defines as not affecting the build.
 - Rejected: delete "not a pass". It still guards a source change in a repo with no test commands.
 
+### The gate reads the PR's diff, and an unreadable list runs everything
+
+The gate runs on a clean tree, so the Test phase's working-tree path list would be empty and read as
+docs-only. The gate names `git diff --name-only` against the base instead; a failed or empty list
+takes the full run. Why: an empty list now leads to a merge, so it must never pass for docs-only.
+
+- Rejected: `gh pr diff --name-only`. It needs the host; the local diff of the recorded head does
+  not.
+
 ### Two ADDED requirements, the existing gate requirement unchanged
 
 Why: the existing heading is scoped to a pull request that changes source, so the docs-only case is

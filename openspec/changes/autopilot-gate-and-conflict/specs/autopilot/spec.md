@@ -7,7 +7,12 @@
 #### Scenario: A docs-only pull request with a clean review
 
 - **WHEN** a pull request changes only documentation, its review is clean and its other merge checks pass
-- **THEN** it is merged, with its test gate recorded as skipped for changing no source
+- **THEN** it is merged, and the end report shows its test gate as skipped for changing no source
+
+#### Scenario: A change list that cannot be read
+
+- **WHEN** the run cannot read which files a pull request changes, or reads none
+- **THEN** the pull request is treated as changing source and gets a full test run
 
 #### Scenario: A docs-only pull request with an open blocking finding
 
@@ -16,14 +21,14 @@
 
 ### Requirement: A pull request that conflicts with the base is left open, not rebased
 
-`/cla:autopilot` SHALL leave open, with the conflict as the reason in its row, a pull request that conflicts with the default branch when its merge is checked, SHALL not rebase it, and SHALL skip the items that depend on it.
+`/cla:autopilot` SHALL leave a pull request that conflicts with the default branch when its merge is checked open, with the conflict as the reason in its row, SHALL NOT rebase it or resolve the conflict with a merge commit, and SHALL skip the items that depend on it.
 
 #### Scenario: A conflicting pull request
 
 - **WHEN** a pull request conflicts with the default branch when its merge is checked
-- **THEN** it stays open with the conflict as its reason and its branch is not rebased
+- **THEN** it stays open with the conflict as its reason, and its branch is neither rebased nor given a merge commit
 
 #### Scenario: An item that depends on a conflicting pull request
 
 - **WHEN** a later item depends on a pull request left open because it conflicts
-- **THEN** that item is skipped with a reason, and items that do not depend on it still run
+- **THEN** that item is skipped with a reason
