@@ -51,15 +51,17 @@ _environment_errors: list[str] = []
 
 def _run(cmd: list[str], cwd: Path | None = None, check: bool = False) -> subprocess.CompletedProcess[str]:
     """Run a child process, degrading to a synthetic non-zero result rather than
-    raising. Nothing here may raise: the caller parses this script's stdout as
-    JSON, so an uncaught exception yields NO output at all — strictly worse than
-    a reported failure."""
+    raising. No failure of the child may raise: the caller parses this script's
+    stdout as JSON, so an uncaught exception yields NO output at all — strictly
+    worse than a reported failure. The one exception is a programming error: a
+    probe started without `main()` resolving `REPO_ROOT` raises `ValueError`.
+    `check` applies to openspec only; git and gh results are read by exit code."""
     target_cwd = cwd if cwd is not None else REPO_ROOT
+    if target_cwd is None:
+        raise ValueError("probe_state: REPO_ROOT is not set; main() resolves it before probing")
     try:
-        if target_cwd is None:
-            raise ValueError("probe_state: REPO_ROOT is not set; main() resolves it before probing")
         if cmd and cmd[0] in _proc.TOOLS:
-            # git and gh: the shared runner (required directory and timeout, UTF-8, `which`).
+            # git and gh: the shared runner (required directory and timeout, UTF-8).
             return _proc.run(cmd[0], cmd[1:], cwd=target_cwd, timeout=_TIMEOUT_SECONDS)
         # Anything else (openspec). Resolve the executable ourselves: on Windows
         # `subprocess` without a shell does not apply PATHEXT to a bare name, so an
@@ -436,7 +438,7 @@ def main(argv: list[str]) -> int:
         try:
             REPO_ROOT = _repo_root(Path.cwd())
         except (_proc.RootNotFound, OSError) as exc:
-            print(f"probe_state: {exc}; run it inside the repository", file=sys.stderr)
+            print(f"probe_state: {exc}; nothing was probed", file=sys.stderr)
             return 2
     result = probe(argv[0])
     json.dump(result, sys.stdout, indent=2)

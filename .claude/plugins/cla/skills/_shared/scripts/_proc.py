@@ -11,8 +11,11 @@ choices that used to differ per script are made once:
   process working directory by design passes `Path.cwd()` itself.
 - **Output is captured and decoded as UTF-8 with `errors="replace"`,** never with the ambient
   locale, which on Windows raises in subprocess's reader thread and leaves `stdout` as None.
-- **The executable is resolved with `shutil.which`,** which applies PATHEXT on Windows, so a `.cmd`
-  shim starts; when nothing is found the bare name is used and the start fails as usual.
+- **git starts by its bare name; only gh is resolved with `shutil.which`.** On Windows `which`
+  searches the working directory first and applies PATHEXT, so for git it would let a `git.cmd`
+  or `git.bat` committed at a repo's root run in place of git; the bare name finds only a
+  `git.exe`, as every git call did before this module. gh is often a `.cmd` shim, which only
+  `which` finds; when nothing is found the bare name is used and the start fails as usual.
 
 `run()` does not decide what a failure means. `OSError` (git or gh missing, an unusable directory)
 and `subprocess.TimeoutExpired` propagate unchanged, and each script maps them to its own exit code
@@ -66,7 +69,7 @@ def run(
         raise ValueError(f"_proc.run: timeout must be a positive number of seconds, got {timeout!r}")
     if via_c_flag and tool != "git":
         raise ValueError("_proc.run: via_c_flag is for git only")
-    argv = [shutil.which(tool) or tool]
+    argv = [(shutil.which(tool) or tool) if tool == "gh" else tool]
     if via_c_flag:
         argv += ["-C", str(cwd)]
     argv += list(args)

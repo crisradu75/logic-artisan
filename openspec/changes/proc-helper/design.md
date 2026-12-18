@@ -27,9 +27,12 @@ file), 10 s for `git_state.py`. A timeout there now reports as could-not-run (ex
 `git_state.py`'s fail-closed exit 1).
 - Rejected: one module-wide default; it hides the bound from the reader of the call.
 
-**`run()` resolves the executable with `shutil.which`.** `probe_state.py` and `chain_check.py`
-already did, so an npm or scoop `.cmd` shim starts on Windows. Every git or gh call now gets it.
-- Rejected: leaving it per caller; the shim failure would stay in the callers that lack it.
+**`run()` resolves gh with `shutil.which` and starts git by its bare name.** `probe_state.py` and
+`chain_check.py` already resolved gh that way, so an npm or scoop `.cmd` shim starts on Windows.
+git keeps the bare name every other git call used: on Windows `which` searches the working
+directory first and applies PATHEXT, so it would let a `git.cmd` committed at a repo's root run
+in place of git.
+- Rejected: `which` for both; review found it widens that exposure to every git call.
 
 **`_git_common.py` moves to `_shared/scripts/` and keeps its name.** Its branch-prefix helpers take
 the root from the caller, so `probe_state.py` resolves the root once and a failure stops the probe
@@ -44,7 +47,8 @@ works under `python -I` and writes nothing into an installed plugin.
   copies, and tests that patch `subprocess.run` would still reach both, so it buys nothing.
 
 **The aggregator imports `lib/log_run.py`.** `_runs_dir` and `ROUND_TRIGGERS` come from the writer,
-so the reader cannot drift. `log_run.py` has no import-time side effects.
+so the reader cannot drift. Importing `log_run.py` runs nothing but its path setup (`_shared/scripts` on `sys.path`,
+bytecode writing off).
 - Rejected: keeping the copies with their drift tests; the brief asks for one source.
 
 **Hooks are out of scope.** They load through the dispatcher and a later change owns them.

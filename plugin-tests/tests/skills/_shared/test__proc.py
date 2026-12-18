@@ -86,11 +86,14 @@ def test_a_timeout_and_a_failed_start_reach_the_caller_unchanged(monkeypatch, tm
         _proc.run("gh", ["pr", "view"], cwd=tmp_path, timeout=1)
 
 
-def test_the_executable_is_resolved_with_which(monkeypatch, tmp_path):
-    """A `.cmd` shim starts on Windows only when PATHEXT is applied, which `which` does."""
+def test_only_gh_is_resolved_with_which(monkeypatch, tmp_path):
+    """A gh `.cmd` shim starts on Windows only when PATHEXT is applied, which `which` does.
+    git keeps its bare name: on Windows `which` looks in the working directory first, so a
+    `git.cmd` committed at a repo's root would otherwise run in place of git."""
     shim = r"C:\tools\gh.CMD"
     seen = []
-    monkeypatch.setattr(_proc.shutil, "which", lambda name: shim if name == "gh" else None)
+    planted = {"gh": shim, "git": r".\git.CMD"}
+    monkeypatch.setattr(_proc.shutil, "which", lambda name: planted.get(name))
     monkeypatch.setattr(_proc.subprocess, "run",
                         lambda argv, **kw: seen.append(argv) or subprocess.CompletedProcess(argv, 0, "", ""))
     _proc.run("gh", ["auth", "status"], cwd=tmp_path, timeout=5)

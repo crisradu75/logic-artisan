@@ -278,9 +278,9 @@ def _runs_dir() -> Path:
     """The in-repo, git-synced ledger dir: <repo-root>/cla.io/retro/.
 
     Raises on a non-absolute override or an unresolvable repo root rather than
-    guessing a path: the reader, the spec-to-pr aggregator, resolves independently
-    with identical logic, so a silently-wrong path here would make logged runs
-    vanish from the retro with no error.
+    guessing a path: the reader, the spec-to-pr aggregator, imports this very
+    function, so a silently-wrong path here would send writer and reader to the
+    same wrong place and logged runs would vanish from the retro with no error.
     """
     override = os.environ.get("CLAUDE_RETRO_DIR")
     if override and override.strip():  # set-but-blank/whitespace → treat as unset

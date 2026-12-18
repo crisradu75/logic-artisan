@@ -1,6 +1,6 @@
 ## 1. The helper
 
-- [x] 1.1 Add `_shared/scripts/_proc.py`: `run()` for git or gh with a required directory and timeout, UTF-8 with `errors="replace"`, captured output, `shutil.which` resolution, `via_c_flag`; `toplevel()` raising `RootNotFound` with git's reason. Unit tests cover each refusal and each error path.
+- [x] 1.1 Add `_shared/scripts/_proc.py`: `run()` for git or gh with a required directory and timeout, UTF-8 with `errors="replace"`, captured output, `shutil.which` resolution for gh only, `via_c_flag`; `toplevel()` raising `RootNotFound` with git's reason. Unit tests cover each refusal and each error path.
 - [x] 1.2 Move `_git_common.py` to `_shared/scripts/`: `repo_root()` takes a start directory and raises instead of falling back; `overlay_path`, `branch_prefix` and `branch_name` take the root. Its tests move to `tests/skills/_shared/`.
 
 ## 2. Migrate the wrappers
@@ -20,4 +20,4 @@
 
 ## 4. Docs
 
-- [x] 4.1 docs and spec map: `DEVELOPER-GUIDE.md` (§11 script table: `_proc.py` row, `_git_common.py` row moved), `CHANGELOG.md` (Unreleased entry); none affected: `README.md`, `CLAUDE.md`, `.claude/plugins/cla/README.md`, `docs/rule-ledger.md` (no line guards these scripts), `openspec/spec-map.md` (it links specs, not requirements), after a grep for the moved names finds nothing to change.
+- [x] 4.1 docs and spec map: `DEVELOPER-GUIDE.md` (§11 script table: `_proc.py` row, `_git_common.py` row moved), `CHANGELOG.md` (Unreleased entry); none affected: `README.md`, `CLAUDE.md`, `.claude/plugins/cla/README.md`, `docs/rule-ledger.md` (no line guards these scripts), `openspec/spec-map.md` (it links specs, not requirements). A grep for the moved names finds one stale line this change may not edit: `spec-to-pr/SKILL.md:26` still says `scripts/_git_common.branch_name()`; the skill bodies belong to a later change, which corrects it to `_shared/scripts/_git_common.branch_name(change, root)`.
