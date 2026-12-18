@@ -16,7 +16,7 @@ the pull request that made them. Releases before 2.0.0 are in the git tags;
   "A gate with nothing to run is not a pass" now applies only to a pull request that changes
   source. A pull request that conflicts with the base is left open, not rebased, with the reason
   in its row, and its dependents are skipped. The `autopilot` spec gains a requirement for each,
-  each pinned by a test.
+  each pinned by a test. ([#633](https://github.com/crisradu75/logic-artisan/pull/633))
 
 ## [2.8.0] — 2026-12-18
 
