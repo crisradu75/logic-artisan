@@ -151,7 +151,9 @@ import traceback
 from pathlib import Path
 
 # The checker's parts sit beside it. Put this folder on `sys.path` first: a test loads this file by path under
-# its own module name, and `python -I` leaves the script's folder off the path.
+# its own module name, and `python -I` leaves the script's folder off the path. Importing them writes no
+# bytecode into the installed plugin.
+sys.dont_write_bytecode = True
 _HERE = str(Path(__file__).resolve().parent)
 if _HERE not in sys.path:
     sys.path.insert(0, _HERE)

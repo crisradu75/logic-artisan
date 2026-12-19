@@ -264,14 +264,11 @@ def shape_problem(value: object, shape: tuple) -> str | None:
     return "; ".join(shape_problems(value, shape)) or None
 
 
-def _git_toplevel() -> Path | None:
+def _git_toplevel() -> Path:
     """Repo root via git (location-independent — works from the plugin, unlike a
-    `.claude`-ancestor walk). None if git is unavailable."""
-    try:
-        # The process cwd, passed on purpose: the ledger belongs to the repo the skill runs in.
-        return _proc.toplevel(Path.cwd(), timeout=10)
-    except (_proc.RootNotFound, OSError):
-        return None
+    `.claude`-ancestor walk). Raises `_proc.RootNotFound` carrying git's reason."""
+    # The process cwd, passed on purpose: the ledger belongs to the repo the skill runs in.
+    return _proc.toplevel(Path.cwd(), timeout=10)
 
 
 def _runs_dir() -> Path:
@@ -288,12 +285,10 @@ def _runs_dir() -> Path:
         if not path.is_absolute():
             raise ValueError(f"CLAUDE_RETRO_DIR must be an absolute path, got {override!r}")
         return path
-    root = _git_toplevel()
-    if root is None:
-        raise RuntimeError(
-            "could not resolve the repo root via `git rev-parse --show-toplevel`; "
-            "set CLAUDE_RETRO_DIR to an absolute path"
-        )
+    try:
+        root = _git_toplevel()
+    except (_proc.RootNotFound, OSError) as exc:
+        raise RuntimeError(f"{exc}; set CLAUDE_RETRO_DIR to an absolute path") from None
     return root / "cla.io" / "retro"
 
 

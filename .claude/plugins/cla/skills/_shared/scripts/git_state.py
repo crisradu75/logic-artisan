@@ -104,20 +104,25 @@ def _detect_in_progress(git_dir: Path) -> str | None:
     return None
 
 
-def _current_branch(repo_root: Path) -> str | None:
-    """Resolve current branch name. Returns None when `git rev-parse` fails
-    (corrupt repo, git binary missing, permission denied, no answer within
-    GIT_TIMEOUT) — callers MUST treat None as fail-closed. A detached-HEAD
-    checkout returns the string `"HEAD"`, which is a valid (if unusual) state,
-    NOT a failure.
+def _current_branch(repo_root: Path) -> tuple[str | None, str]:
+    """Resolve current branch name, as `(branch, reason)`. The branch is None
+    when `git rev-parse` fails (corrupt repo, git binary missing, permission
+    denied, no answer within GIT_TIMEOUT), and the reason then says which —
+    callers MUST treat None as fail-closed. A detached-HEAD checkout returns the
+    string `"HEAD"`, which is a valid (if unusual) state, NOT a failure.
     """
+    what = "git rev-parse --abbrev-ref HEAD"
     try:
         result = _proc.run("git", ["rev-parse", "--abbrev-ref", "HEAD"], cwd=repo_root, timeout=GIT_TIMEOUT)
-    except (OSError, subprocess.TimeoutExpired):
-        return None
+    except subprocess.TimeoutExpired:
+        return None, f"{what} did not finish in {GIT_TIMEOUT}s"
+    except OSError as exc:
+        return None, f"{what} could not run ({exc})"
     if result.returncode != 0:
-        return None
-    return (result.stdout or "").strip() or None
+        said = " ".join((result.stderr or "").split())
+        return None, f"{what} failed (exit {result.returncode})" + (f": {said}" if said else "")
+    branch = (result.stdout or "").strip()
+    return (branch, "") if branch else (None, f"{what} printed no branch")
 
 
 def main() -> int:
@@ -147,15 +152,15 @@ def main() -> int:
         print(f"git-state: cannot resolve .git at {repo_root}", file=sys.stderr)
         return 1
 
-    branch = _current_branch(repo_root)
+    branch, why = _current_branch(repo_root)
     if branch is None:
         print(json.dumps({
             "no_in_progress_op": False,
-            "error": "git rev-parse --abbrev-ref HEAD failed",
+            "error": why,
             "current_branch": None,
             "expected_branch": args.expect_branch,
         }))
-        print("git-state: could not resolve current branch", file=sys.stderr)
+        print(f"git-state: could not resolve current branch: {why}", file=sys.stderr)
         return 1
 
     in_progress = _detect_in_progress(git_dir)

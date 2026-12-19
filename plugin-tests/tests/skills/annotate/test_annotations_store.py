@@ -100,6 +100,7 @@ def test_repo_root_says_why_git_gave_no_answer(repo, monkeypatch, capsys, failur
     said = capsys.readouterr().out
     assert "git could not resolve the repo root" in said
     assert ("15s" in said) if failure == "hang" else ("not found" in said)
+    assert said.rstrip().endswith("; using %s" % repo), "the warning names the root the walk chose"
 
 
 # ---------------------------------------------------------------- the merge rule

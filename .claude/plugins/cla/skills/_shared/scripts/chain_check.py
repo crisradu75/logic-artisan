@@ -118,8 +118,12 @@ from dataclasses import dataclass
 from pathlib import Path
 
 # The sibling ship_check.py holds the git plumbing both scripts share, and `_proc.py` starts gh.
-# Importing them writes no bytecode into the installed plugin.
+# Their folder goes on `sys.path` because `python -I` leaves it off, and importing them writes no
+# bytecode into the installed plugin.
 sys.dont_write_bytecode = True
+_HERE = str(Path(__file__).resolve().parent)
+if _HERE not in sys.path:
+    sys.path.insert(0, _HERE)
 from ship_check import (  # noqa: E402
     REMOTE,
     REMOTE_TIMEOUT,
@@ -131,7 +135,7 @@ from ship_check import (  # noqa: E402
     _require_repo,
     _rev,
 )
-import _proc  # noqa: E402  (after ship_check, which puts this folder on sys.path)
+import _proc  # noqa: E402
 
 NOTES_DIR = "cla.io/retro"
 _SHA = re.compile(r"^(?:[0-9a-f]{40}|[0-9a-f]{64})$")

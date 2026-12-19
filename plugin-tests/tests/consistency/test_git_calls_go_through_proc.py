@@ -45,21 +45,43 @@ def _shipped() -> list[Path]:
     )
 
 
+def _is_os_spawn(attr: str) -> bool:
+    return attr in {"system", "popen", "startfile"} or attr.startswith(("exec", "spawn", "posix_spawn"))
+
+
 def _spawns(tree: ast.AST) -> list[ast.Call]:
-    return [
-        n for n in ast.walk(tree)
-        if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute)
-        and n.func.attr in _SPAWNERS and isinstance(n.func.value, ast.Name)
-        and n.func.value.id in {"subprocess", "_sp", "sp"}
-    ]
+    """Every process start: `subprocess.X` under any alias, a bare `X` imported from subprocess,
+    and `os.system`, `os.popen` and the `os.exec*` / `os.spawn*` family."""
+    modules, bare = {"subprocess", "_sp", "sp"}, set()
+    for n in ast.walk(tree):
+        if isinstance(n, ast.Import):
+            modules |= {a.asname or a.name for a in n.names if a.name == "subprocess"}
+        elif isinstance(n, ast.ImportFrom) and n.module == "subprocess":
+            bare |= {a.asname or a.name for a in n.names if a.name in _SPAWNERS}
+    found = []
+    for n in ast.walk(tree):
+        if not isinstance(n, ast.Call):
+            continue
+        f = n.func
+        if isinstance(f, ast.Name) and f.id in bare:
+            found.append(n)
+        elif isinstance(f, ast.Attribute) and isinstance(f.value, ast.Name) and (
+                (f.value.id in modules and f.attr in _SPAWNERS) or (f.value.id == "os" and _is_os_spawn(f.attr))):
+            found.append(n)
+    return found
 
 
 def _names_git(call: ast.Call) -> bool:
-    """True when the spawn's program is a literal "git" or "gh"."""
-    if not call.args or not isinstance(call.args[0], (ast.List, ast.Tuple)) or not call.args[0].elts:
+    """True when the spawn's program is a literal "git" or "gh", as a list's first item or a command string's first word."""
+    if not call.args:
         return False
-    first = call.args[0].elts[0]
-    return isinstance(first, ast.Constant) and first.value in {"git", "gh"}
+    first = call.args[0]
+    if isinstance(first, ast.Constant) and isinstance(first.value, str):
+        return first.value.split()[:1] in (["git"], ["gh"])
+    if not isinstance(first, (ast.List, ast.Tuple)) or not first.elts:
+        return False
+    head = first.elts[0]
+    return isinstance(head, ast.Constant) and head.value in {"git", "gh"}
 
 
 # requirement: plugin-distribution / A shipped script never waits on git or gh without limit
@@ -95,6 +117,13 @@ def test_each_named_exception_still_spawns_something():
     ("subprocess.run(['git', 'status'], cwd=r, timeout=5)", True),
     ("subprocess.run(['gh', 'pr', 'view'])", True),
     ("subprocess.run([exe, 'validate'])", False),
+    ("from subprocess import run\nrun(['git', 'status'])", True),
+    ("from subprocess import check_output as co\nco(['gh', 'api'])", True),
+    ("import subprocess as proc\nproc.Popen(['git', 'fetch'])", True),
+    ("os.system('git push')", True),
+    ("os.popen('gh pr view')", True),
+    ("os.execvp('git', ['git', 'status'])", True),
+    ("os.system('openspec validate')", False),
 ])
 def test_the_scan_tells_a_git_spawn_from_another(source, expected):
     (call,) = _spawns(ast.parse(source))
@@ -166,7 +195,10 @@ def test_a_hung_git_reports_could_not_run(git_hangs, tmp_path, capsys, rel, argv
 
 # requirement: plugin-distribution / A shipped script never waits on git or gh without limit
 def test_a_hung_git_is_fail_closed_in_git_state(git_hangs, tmp_path):
-    """git_state's caller halts on any non-zero exit; a hang is the `None` that leads to exit 1."""
+    """git_state's caller halts on any non-zero exit; a hang is the `None` that leads to exit 1,
+    and the reason it carries names the timeout rather than reading as "no branch"."""
     module = _load("skills/_shared/scripts/git_state.py", "_hang_git_state")
-    assert module._current_branch(tmp_path) is None
+    branch, why = module._current_branch(tmp_path)
+    assert branch is None
+    assert why == f"git rev-parse --abbrev-ref HEAD did not finish in {module.GIT_TIMEOUT}s"
     assert git_hangs

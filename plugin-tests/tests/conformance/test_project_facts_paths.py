@@ -866,6 +866,17 @@ def test_main_exits_two_when_the_repo_root_cannot_be_resolved(monkeypatch, capsy
     assert "could not resolve the repo root" in captured.err
 
 
+def test_a_failed_git_root_lookup_says_why_and_which_root_it_checks_instead(monkeypatch, tmp_path, capsys):
+    # Outside any repo git cannot answer; the `.claude` walk from this vendored
+    # plugin then picks its repo. Both steps are said, never a silent fallback.
+    monkeypatch.setenv("GIT_CEILING_DIRECTORIES", str(tmp_path.parent))
+    monkeypatch.chdir(tmp_path)
+    root = _checker._repo_root_from_here()
+    err = capsys.readouterr().err
+    assert "not a git repository" in err.lower() and str(tmp_path) in err
+    assert f"checking {root} instead" in err
+
+
 def test_iterdir_fallback_inside_a_real_git_repo_is_reported(monkeypatch, tmp_path, capsys):
     # SUGGESTION-9: `_tracked_top_level_names` returns `None` on ANY git
     # failure, not only the expected "this isn't a git repo" case, silently
