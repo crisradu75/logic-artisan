@@ -123,4 +123,4 @@ def test_the_output_table_does_not_limit_the_body_update_to_issues() -> None:
     row = next(line for line in _SKILL.read_text(encoding="utf-8").splitlines() if line.startswith("| PR body update (Handoff"))
     assert "only when issues exist" not in row
     assert "after any Revise fix round" in row and "`Risk:` and `Checks:` clauses" in row
-    assert "when issues exist" in row
+    assert "when issues or a Test-phase `confirmed cause:` line exist" in row
