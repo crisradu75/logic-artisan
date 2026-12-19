@@ -185,7 +185,7 @@ def _pre_main_seconds() -> float | None:
 # while `Deadline.has_room(its cost)`. Gating on `expired()` alone was not
 # enough: it let a 9 s guard start with 0.1 s left, and the handler was killed
 # anyway. Every other guard is ENFORCING and always runs, so
-# `test_hooks_wiring.py` asserts each dispatcher's enforcing costs sum to no
+# `test_hooks_wiring_config.py` asserts each dispatcher's enforcing costs sum to no
 # more than the budget, and that an enforcing guard run per wrapper part costs
 # 0.0. Literal values, because a guard that fails to load is classed by reading
 # them from its source (`declaration_from_source`).
@@ -211,7 +211,7 @@ class HookDeclaration(NamedTuple):
 # What a guard whose declarations cannot be read runs as: enforcing (never
 # skipped, and a failure asks) and once per command, so it cannot multiply its
 # cost across wrapper parts. A loaded guard that needs it also makes the call
-# ask, because the wrapper parts it was not run on went unchecked. The wiring
+# ask when the command has wrapper parts, because those went unchecked. The wiring
 # tests fail on any guard that needs it.
 UNDECLARED = HookDeclaration("block", 0.0, best_effort=False, reads_command_only=True)
 
@@ -482,19 +482,31 @@ def extract_ask(stdout_text: str) -> str | None:
     silently downgraded to an allow. Shared by both dispatchers, which carried
     identical copies.
     """
-    stdout_text = stdout_text.strip()
-    if not stdout_text:
-        return None
-    try:
-        payload = json.loads(stdout_text)
-    except json.JSONDecodeError:
-        return None
-    if not isinstance(payload, dict):
-        return None
-    nested = payload.get("hookSpecificOutput")
-    if not isinstance(nested, dict) or nested.get("permissionDecision") != "ask":
-        return None
-    return str(nested.get("permissionDecisionReason") or "A guard requested confirmation.")
+    for payload in _json_values(stdout_text):
+        if not isinstance(payload, dict):
+            continue
+        nested = payload.get("hookSpecificOutput")
+        if not isinstance(nested, dict) or nested.get("permissionDecision") != "ask":
+            continue
+        return str(nested.get("permissionDecisionReason") or "A guard requested confirmation.")
+    return None
+
+
+def _json_values(text: str):
+    """Yield each JSON value printed one after another in `text`, stopping at the
+    first point that is not JSON. A guard's stdout is meant to be one object, but
+    a second object or trailing text must not hide an ask printed before it."""
+    decoder = json.JSONDecoder()
+    text = text.strip()
+    at = 0
+    while at < len(text):
+        try:
+            value, at = decoder.raw_decode(text, at)
+        except json.JSONDecodeError:
+            return
+        yield value
+        while at < len(text) and text[at].isspace():
+            at += 1
 
 
 # --- Bounded git subprocess helpers -----------------------------------------
@@ -647,18 +659,6 @@ def _load_failure(filename: str) -> HookResult:
     return HookResult(0, "", err.getvalue(), errored=True)
 
 
-def run_hook_file(filename: str, stdin_text: str, argv: list[str] | None = None) -> HookResult:
-    """Load a sibling hook file and run it, isolating a LOAD failure (bad edit,
-    syntax error, file lock) to just this one hook — so it can't prevent the
-    dispatcher from still evaluating the rest of the hooks in its list, the
-    way an independent per-hook process always could."""
-    try:
-        mod = load_hook(filename)
-    except Exception:
-        return _load_failure(filename)
-    return run_hook(mod, stdin_text, argv=argv)
-
-
 class LoadedHook(NamedTuple):
     """A dispatched guard, loaded once per call, with what it declares.
 
@@ -674,11 +674,14 @@ class LoadedHook(NamedTuple):
 
 
 def load_declared_hook(filename: str) -> LoadedHook:
-    """Load a sibling guard and read its declarations, isolating a load failure
-    to this one guard as `run_hook_file` does."""
+    """Load a sibling guard and read its declarations, isolating a LOAD failure
+    (bad edit, syntax error, file lock) to this one guard, so it cannot stop the
+    dispatcher running the rest of its list. `SystemExit` is a load failure too:
+    a guard calling `sys.exit()` at import would otherwise end the dispatcher
+    there, with that exit code and no guard after it run."""
     try:
         mod = load_hook(filename)
-    except Exception:
+    except (Exception, SystemExit):
         error = _load_failure(filename)
         declaration, _ = read_declaration(declaration_from_source(_HOOKS_DIR / filename))
         return LoadedHook(filename, None, declaration, [], error)
@@ -766,7 +769,8 @@ def run_dispatch(
     deadline: Deadline | None = None,
 ) -> tuple[int, bool]:
     """Run `hook_files`, in order, on one tool call, print the one answer, and
-    return `(exit code, an enforcing guard could not run)`.
+    return `(exit code, a guard could not check all of the call)`: an enforcing
+    guard failed to load or crashed, or a misdeclared guard skipped wrapped parts.
 
     `read_parts(stdin_text)`, when given, returns the hook input for each extra
     part of the command and an ask reason (or None) for what it could not read;
@@ -787,8 +791,11 @@ def run_dispatch(
         only the first line of stderr.
       - A guard that failed to load or crashed is reported as context; when it is
         ENFORCING its check did not happen, so the call asks too. A loaded guard
-        that declares itself wrongly runs as enforcing on the command only, so
-        the call asks as well; both set the returned flag.
+        that declares itself wrongly runs as enforcing on the command only and is
+        reported as context; when the command has wrapped parts, which it then
+        did not check, the call asks as well. Each ask of these sets the
+        returned flag, and the dispatcher's own asks come before the guards'
+        asks, so a cap on the asks cuts a guard's words, not why the call asks.
       - A skippable guard with too little budget left for its declared cost is
         skipped and named in the debug log only: designed degradation, not a
         defect, and routine notices on the hottest path train the channel to be
@@ -801,12 +808,14 @@ def run_dispatch(
     part_inputs, unread_parts = read_parts(stdin_text) if read_parts else ([], None)
     warnings: list[str] = []
     contexts: list[str] = []
-    asks: list[str] = [unread_parts] if unread_parts else []
+    # The guards' asks; the dispatcher's own are put ahead of them at the end.
+    asks: list[str] = []
     skipped: list[str] = []
     skipped_best_effort = False
     errored = False
     errored_enforcing: list[str] = []
-    # Loaded guards that run as `UNDECLARED`: their check may be incomplete.
+    # Loaded guards that run as `UNDECLARED` on a command with wrapped parts:
+    # they skipped those parts, so their check may be incomplete.
     misdeclared: list[str] = []
     # The hooks that asked or warned, logged after this call's answer is written.
     fired: list[str] = []
@@ -821,7 +830,9 @@ def run_dispatch(
             continue
         if hook.problems:
             warnings.append(_undeclared_notice(filename, hook.problems))
-            misdeclared.append(filename)
+            # With no wrapped parts it ran on all there was: the notice is enough.
+            if part_inputs:
+                misdeclared.append(filename)
 
         inputs = [stdin_text] + ([] if declaration.reads_command_only else list(part_inputs))
         # This guard's own texts, so a warning or ask it repeats on several parts
@@ -878,8 +889,12 @@ def run_dispatch(
         print(_skip_notice(skipped, skipped_best_effort), file=sys.stderr)
     if errored:
         warnings.append(_ERRORED_NOTICE)
+    # The dispatcher's own asks lead: `compose_output` keeps the head when the
+    # asks overflow the cap, so a guard's long ask cannot push out why the call
+    # is unguarded.
+    own: list[str] = [unread_parts] if unread_parts else []
     if errored_enforcing:
-        asks.append(
+        own.append(
             "an ENFORCING guard could not run on this call — "
             + ", ".join(sorted(errored_enforcing))
             + ". Its check did NOT happen, so this call is unguarded rather than "
@@ -887,7 +902,8 @@ def run_dispatch(
             "`claude --debug` for the traceback."
         )
     if misdeclared:
-        asks.append(_misdeclared_ask(misdeclared))
+        own.append(_misdeclared_ask(misdeclared))
+    asks = own + asks
     # For `claude --debug` only: Claude never sees stderr from an exit-0 hook.
     if warnings:
         print(compose_output(warnings), file=sys.stderr)

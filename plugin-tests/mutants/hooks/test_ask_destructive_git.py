@@ -1,4 +1,4 @@
-"""Mutant batch for `tests/hooks/test_ask_destructive_git.py` -- the ask-severity
+"""Mutant batch for `tests/hooks/test_ask_destructive_git_*.py` -- the ask-severity
 guard over destructive git operations, in `ask-destructive-git.py`.
 
 Run:
@@ -915,8 +915,8 @@ MUTANTS.append((
 # --- shell wrappers and expansions (guard-shell-wrappers) ----------------------
 # One mutant per changed line that a correct input can tell apart. Killing tests
 # are the `wrapped`, `expansion`, `quoted_or_partly_expanded`, `cap`,
-# `scan_cap`, `work_cap` and `measured_handler` tests at the end of
-# tests/hooks/test_ask_destructive_git.py. Deliberately absent, because no input
+# `scan_cap`, `work_cap` and `measured_handler` tests in
+# tests/hooks/test_ask_destructive_git_wrapped_commands.py. Deliberately absent, because no input
 # tells them from the real code:
 # - the early `return lines, True` inside `_rewrites` (the `_expand` line cap
 #   asks for the same commands, it is there to stop work sooner), `_scan`'s

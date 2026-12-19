@@ -23,19 +23,24 @@ def _drop_declarations(path: Path) -> None:
     path.write_text("".join(kept), encoding="utf-8")
 
 
-def test_an_undeclared_guard_runs_as_enforcing_and_says_so(tmp_path):
+@pytest.mark.parametrize("command, asks", [("bash -c 'ls'", True), ("ls", False)])
+def test_an_undeclared_guard_runs_as_enforcing_and_says_so(tmp_path, command, asks):
     """A guard with no declaration is never skipped and never multiplied across
-    wrapper parts, and the agent is told which guard is undeclared."""
+    wrapper parts, and the agent is told which guard is undeclared. The call asks
+    only when there were wrapped parts it did not check."""
     hooks_dir = _hooks_copy(tmp_path)
     _drop_declarations(hooks_dir / "warn-heredoc-escape-mangling.py")
     r = _run_copy(hooks_dir, "dispatch-bash-pretooluse.py",
-                  {"tool_input": {"command": "ls"}, "cwd": str(tmp_path)}, tmp_path)
+                  {"tool_input": {"command": command}, "cwd": str(tmp_path)}, tmp_path)
     assert r.returncode == 0
-    context = json.loads(r.stdout)["hookSpecificOutput"]["additionalContext"]
-    assert "warn-heredoc-escape-mangling.py does not declare itself correctly" in context
-    assert "HOOK_CLASS is missing" in context
-    reason = json.loads(r.stdout)["hookSpecificOutput"]["permissionDecisionReason"]
-    assert "warn-heredoc-escape-mangling.py" in reason and "not on each wrapped part" in reason
+    nested = json.loads(r.stdout)["hookSpecificOutput"]
+    assert "warn-heredoc-escape-mangling.py does not declare itself correctly" in nested["additionalContext"]
+    assert "HOOK_CLASS is missing" in nested["additionalContext"]
+    if asks:
+        reason = nested["permissionDecisionReason"]
+        assert "warn-heredoc-escape-mangling.py" in reason and "not on each wrapped part" in reason
+    else:
+        assert "permissionDecision" not in nested
 
 
 def test_an_undeclared_guard_that_fails_to_load_asks(tmp_path):
@@ -249,6 +254,68 @@ def test_a_misdeclared_blocking_guard_runs_once_asks_and_raises_the_flag(monkeyp
     assert guard in nested["permissionDecisionReason"]
     assert "not on each wrapped part" in nested["permissionDecisionReason"]
     assert mod.GUARD_NOT_RUN is True
+
+
+def _misdeclare(monkeypatch, mod, guard: str) -> list[str]:
+    """Make `guard` load as misdeclared; return the list the firing log writes to."""
+    import _dispatch_lib as lib
+
+    real_load = lib.load_declared_hook
+
+    def load(filename):
+        hook = real_load(filename)
+        if filename == guard:
+            return hook._replace(declaration=lib.UNDECLARED, problems=["HOOK_CLASS is missing"])
+        return hook
+
+    logged: list[str] = []
+    _patch_loop(monkeypatch, mod, "load_declared_hook", load)
+    _patch_loop(monkeypatch, mod, "log_firing", logged.append)
+    return logged
+
+
+@pytest.mark.parametrize("dispatcher, tool_input", [
+    ("dispatch-bash-pretooluse.py", {"command": "ls"}),
+    ("dispatch-edit-write-pretooluse.py", {"file_path": "x.md", "content": "x\n"}),
+])
+def test_a_misdeclared_guard_with_no_wrapped_parts_only_says_so(monkeypatch, dispatcher, tool_input):
+    """It ran on all there was, so the call does not ask, the flag stays down
+    (Copilot does not deny it), and the dispatcher logs no ask of its own."""
+    mod = _load_dispatcher(dispatcher)
+    logged = _misdeclare(monkeypatch, mod, mod._HOOK_FILES[0])
+    rc, out, _ = _main_output(monkeypatch, mod, tool_input)
+    assert rc == 0
+    nested = json.loads(out)["hookSpecificOutput"]
+    assert "permissionDecision" not in nested
+    assert f"{mod._HOOK_FILES[0]} does not declare itself correctly" in nested["additionalContext"]
+    assert mod.GUARD_NOT_RUN is False
+    assert not any(name.endswith(dispatcher) for name in logged)
+
+
+def test_the_dispatchers_own_asks_come_before_the_guards_asks(monkeypatch):
+    """When the asks overflow the cap the tail is cut, so a guard's long ask
+    must not push out why the call is unguarded."""
+    import _dispatch_lib as lib
+
+    mod = _load_dispatcher("dispatch-bash-pretooluse.py")
+    logged = _misdeclare(monkeypatch, mod, "block-unsafe-recursive-delete.py")
+
+    def fake(filename, stdin_text):
+        if filename == "block-dishonest-commit.py":
+            return lib.HookResult(0, _ask_json("planted guard ask " + "g" * 30_000), "")
+        if filename == "guard-bash-text.py":
+            return lib.HookResult(0, "", "", errored=True)
+        return lib.HookResult(0, "", "")
+
+    _patch_loop(monkeypatch, mod, "run_loaded_hook_each", _fake_runs(fake))
+    rc, out, _ = _main_output(monkeypatch, mod, {"command": "bash -c 'ls'"})
+    assert rc == 0
+    reason = json.loads(out)["hookSpecificOutput"]["permissionDecisionReason"]
+    enforcing = reason.index("an ENFORCING guard could not run on this call — guard-bash-text.py")
+    misdeclared = reason.index("a guard does not declare itself correctly — block-unsafe-recursive-delete.py")
+    assert enforcing < misdeclared < reason.index("planted guard ask")
+    assert mod.GUARD_NOT_RUN is True
+    assert any(name.endswith("dispatch-bash-pretooluse.py") for name in logged)
 
 
 def test_an_ask_matching_the_guards_own_warning_still_asks(monkeypatch):

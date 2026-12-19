@@ -61,7 +61,7 @@ MUTANTS = [
     ("a guard that declares itself wrongly runs without a word",
      LIB, "            warnings.append(_undeclared_notice(filename, hook.problems))", "            pass", [D("test_an_undeclared_guard_runs_as_enforcing_and_says_so")]),
     ("a guard that declares itself wrongly no longer asks",
-     LIB, "        asks.append(_misdeclared_ask(misdeclared))", "        pass",
+     LIB, "        own.append(_misdeclared_ask(misdeclared))", "        pass",
      [D("test_a_misdeclared_blocking_guard_runs_once_asks_and_raises_the_flag")]),
     ("a guard that declares itself wrongly leaves the flag down",
      LIB, "    return 0, bool(errored_enforcing or misdeclared)", "    return 0, bool(errored_enforcing)",

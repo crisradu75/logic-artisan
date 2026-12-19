@@ -21,9 +21,9 @@ Deliberately absent, because no correct input can tell them from the real code:
 - dropping `or not cwd` from the cwd fallback. An empty cwd joins to the bare
   path, which `realpath` resolves against the process cwd: the same directory
   the fallback picks.
-- dropping `if not stdout_text: return None` in `_dispatch_lib.extract_ask`.
-  `json.loads("")` raises the `JSONDecodeError` the next line already maps to
-  None.
+- dropping the `while at < len(text)` bound in `_dispatch_lib._json_values`.
+  Empty text makes `raw_decode` raise the `JSONDecodeError` the loop already
+  maps to no value.
 
 Removed, because the code they broke is gone: the seven mutants on the
 `$CLAUDE_PLUGIN_ROOT` rule (the rule dropped; the root not resolved through
@@ -341,7 +341,7 @@ MUTANTS = [
     (
         "the enforcing-guard escalation no longer joins the asks",
         LIB,
-        "        asks.append(\n            \"an ENFORCING guard could not run on this call — \"",
+        "        own.append(\n            \"an ENFORCING guard could not run on this call — \"",
         "        [].append(\n            \"an ENFORCING guard could not run on this call — \"",
         DISPATCH_TARGETS,
     ),

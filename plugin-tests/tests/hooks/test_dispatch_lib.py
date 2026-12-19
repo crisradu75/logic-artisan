@@ -92,21 +92,43 @@ def test_run_hook_system_exit_non_int_code_is_loud_fail_open():
 
 
 # --------------------------------------------------------------------------- #
-# run_hook_file: load-failure isolation
+# load_declared_hook: load-failure isolation
 # --------------------------------------------------------------------------- #
 
-def test_run_hook_file_isolates_load_failure():
-    result = lib.run_hook_file("this-file-does-not-exist.py", "{}")
+def _run_once(filename: str, stdin_text: str):
+    return next(lib.run_loaded_hook_each(lib.load_declared_hook(filename), [stdin_text]))
+
+
+def test_a_missing_hook_file_is_an_isolated_load_failure():
+    result = _run_once("this-file-does-not-exist.py", "{}")
     assert result.code == 0
     assert result.errored is True
     assert "this-file-does-not-exist.py" in result.stderr
 
 
-def test_run_hook_file_loads_and_runs_a_real_sibling():
-    # Sanity check the happy path still works end-to-end through run_hook_file.
-    result = lib.run_hook_file("warn-stray-scratch-artifact.py", '{"tool_input": {"command": "ls"}}')
+def test_a_real_sibling_loads_and_runs():
+    result = _run_once("warn-stray-scratch-artifact.py", '{"tool_input": {"command": "ls"}}')
     assert result.errored is False
     assert result.code == 0
+
+
+@pytest.mark.parametrize("code", [0, 2, None])
+def test_a_guard_exiting_at_import_is_an_isolated_load_failure(tmp_path, monkeypatch, code):
+    """`sys.exit()` at import raises `SystemExit`, not an `Exception`: it must
+    still be one guard's load failure, classed from its source, not the end of
+    the dispatcher."""
+    monkeypatch.setattr(lib, "_HOOKS_DIR", tmp_path)
+    import sys
+
+    monkeypatch.setattr(sys, "path", list(sys.path))  # loading puts the dir on it
+    (tmp_path / "block-x.py").write_text(
+        f'import sys\nHOOK_CLASS = "block"\nHOOK_WORST_CASE_SECONDS = 0.0\nsys.exit({code})\n',
+        encoding="utf-8",
+    )
+    hook = lib.load_declared_hook("block-x.py")
+    assert hook.module is None and hook.load_error.errored
+    assert "failed to load block-x.py" in hook.load_error.stderr
+    assert hook.declaration == lib.HookDeclaration("block", 0.0)
 
 
 # --------------------------------------------------------------------------- #
@@ -1226,6 +1248,18 @@ def test_the_source_reader_keeps_the_declarations_above_a_syntax_error(tmp_path)
     assert lib.declaration_from_source(path) == {"HOOK_CLASS": "warn", "HOOK_WORST_CASE_SECONDS": 4.0}
 
 
+def test_the_source_reader_takes_the_last_assignment_as_the_module_would(tmp_path):
+    """A later literal replaces an earlier one; a later non-literal unsets the
+    name, since its value cannot be read without running the file."""
+    path = tmp_path / "warn-x.py"
+    path.write_text(
+        'HOOK_CLASS = "block"\nHOOK_CLASS = "warn"\n'
+        "HOOK_WORST_CASE_SECONDS = 1.0\nHOOK_WORST_CASE_SECONDS = 2.0 * x\n",
+        encoding="utf-8",
+    )
+    assert lib.declaration_from_source(path) == {"HOOK_CLASS": "warn"}
+
+
 def test_the_source_reader_of_a_missing_or_unreadable_file_is_empty(tmp_path):
     assert lib.declaration_from_source(tmp_path / "absent.py") == {}
     (tmp_path / "junk.py").write_text('HOOK_CLASS = "warn" + x\n"""unterminated', encoding="utf-8")
@@ -1258,3 +1292,22 @@ def test_extract_ask_reads_only_an_ask():
     for other in ("", "x", "[]", '{"hookSpecificOutput": 1}',
                   json.dumps({"hookSpecificOutput": {"permissionDecision": "deny"}})):
         assert lib.extract_ask(other) is None, other
+
+
+def test_extract_ask_keeps_an_ask_beside_other_output():
+    """A second object or trailing text after a guard's ask used to drop it,
+    which turned the ask into an allow."""
+    ask = json.dumps({"hookSpecificOutput": {"permissionDecision": "ask", "permissionDecisionReason": "why"}})
+    other = json.dumps({"hookSpecificOutput": {"additionalContext": "note"}})
+    assert lib.extract_ask(ask + "\n" + other) == "why"
+    assert lib.extract_ask(other + "\n" + ask) == "why"
+    assert lib.extract_ask(ask + "\ntrailing text") == "why"
+    assert lib.extract_ask("[]" + ask) == "why"
+    assert lib.extract_ask("text first " + ask) is None
+
+
+def test_extract_context_reads_only_a_context_object():
+    assert lib.extract_context(json.dumps({"hookSpecificOutput": {"additionalContext": "note"}})) == "note"
+    for other in ("", "x", "[]", '"a string"', "3", '{"hookSpecificOutput": "note"}',
+                  '{"hookSpecificOutput": ["note"]}', '{"hookSpecificOutput": {"additionalContext": ""}}'):
+        assert lib.extract_context(other) is None, other

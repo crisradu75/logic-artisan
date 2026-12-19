@@ -134,7 +134,7 @@ covered by one line. A repo with a change in progress that holds the older form 
 and gets a ``NOTE`` suggesting the new one. ``waiting:`` lines read the same two forms.
 
 The unit tests live in the canonical source repo's development tree, at
-``plugin-tests/tests/skills/_shared/test_check_spec_proof.py``; they are not
+``plugin-tests/tests/skills/_shared/test_check_spec_proof_*.py``; they are not
 shipped.
 """
 

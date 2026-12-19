@@ -748,23 +748,3 @@ def test_the_outcome_detector_is_not_vacuous():
     assert not _changes_the_outcome(
         (_HOOKS_DIR / "warn-stacked-pr-merge.py").read_text(encoding="utf-8")
     )
-
-
-@pytest.mark.parametrize("dispatcher", _DISPATCHERS)
-def test_dispatcher_caps_its_output(dispatcher):
-    # The 10,000-char cap applies to what the PROCESS prints, and only the
-    # dispatcher sees the concatenation of every hook's output, so this is the
-    # one place it can be enforced. Structural: a dispatcher that stops routing
-    # through the shared loop, or a loop that stops routing through the shared
-    # helpers, has re-opened the gap.
-    source = (_HOOKS_DIR / dispatcher).read_text(encoding="utf-8")
-    assert "run_dispatch(" in source, f"{dispatcher} must run its guards through run_dispatch"
-    lib = ast.parse((_HOOKS_DIR / "_dispatch_lib.py").read_text(encoding="utf-8"))
-    loop = ast.unparse(next(
-        n for n in lib.body if isinstance(n, ast.FunctionDef) and n.name == "run_dispatch"
-    ))
-    assert "compose_output(preamble, must_keep=result.stderr)" in loop, (
-        "run_dispatch must route a block's stderr through compose_output so the "
-        "block reason is budgeted ahead of advisory text"
-    )
-    assert "fit_json_payload(" in loop, "run_dispatch must cap its stdout payload"

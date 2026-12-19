@@ -44,7 +44,7 @@ GIT_TARGETS = TARGETS + [
 
 MUTANTS = [
     (
-        # Killed by the substitution ask-cases in test_dispatch.py and
+        # Killed by the substitution ask-cases in test_dispatch_command_reading.py and
         # test_strip_quoted_spans_keeps_executed_substitution_bodies_visible.
         "double-quoted spans are blanked whole again, hiding $(...) and "
         "backtick bodies the shell executes",
@@ -572,8 +572,8 @@ MUTANTS += [
      DISPATCH, "    return inputs, None if complete else _unread_parts_ask(",
      "    return [], None if complete else _unread_parts_ask(", TARGETS),
     ("an unread-parts ask is dropped",
-     LIB, "    asks: list[str] = [unread_parts] if unread_parts else []",
-     "    asks: list[str] = []", TARGETS),
+     LIB, "    own: list[str] = [unread_parts] if unread_parts else []",
+     "    own: list[str] = []", TARGETS),
     # `run_loaded_hook_each`
     ("a hook that cannot load is not reported",
      LIB, "        yield hook.load_error", "        pass", TARGETS),
