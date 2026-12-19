@@ -430,7 +430,6 @@ _DEAD = {
     "Bash(command:rm *)": "use Bash(rm *)",
     "Bash( command : rm *)": "use Bash(rm *)",
     "Bash(command:)": "use Bash(<command>)",
-    "PowerShell(command:Get-Item *)": "use PowerShell(Get-Item *)",
     "Bash(command:a && b)": "use Bash(a) and Bash(b)",
     "bash(command:rm *)": "use Bash(rm *)",
 }
@@ -441,10 +440,10 @@ _DEAD = {
 # in another case is settled only for Bash and Read, so `edit(./x)` and `webfetch` stay open.
 _LIVE = [
     "Read(C:/Users/a/**)", "Bash(command:*)", "Bash(command : *)", "edit(./x)", "webfetch", "Bash(timeout 5 a)",
-    # Separators with nothing on one side: Claude Code does not split such a line.
+    # Separators with nothing on one side: this script finds an empty part and leaves them.
     "Bash(&& a)", "Bash(a ||)", "WebSearch( * )",
     "Bash", "Bash(*)", "Bash(ls *)", "Bash(cat:*)", "Bash(git commit -m \"fix (x)\")", "Bash(R=1; echo $R)",
-    "Bash(command:*)", "PowerShell(command:*)", "WebFetch( domain:example.com)",
+    "Bash(command:*)", "PowerShell(command:*)", "PowerShell(command:Get-Item *)", "WebFetch( domain:example.com)",
     "PowerShell(Get-ChildItem *)", "Read", "Read(//c/x/**)", "Read(~/dir/**)", "Read(./Finance (2024)/**)",
     "Edit(./**)", "Edit(C:\\Users\\a\\**)", "Write", "Write(*)", "Glob", "Grep", "Grep(*)", "NotebookEdit",
     "mcp__s", "mcp__s__t", "mcp__s__get_*", "mcp__plugin_github_github__*", "WebFetch", "WebFetch(*)",

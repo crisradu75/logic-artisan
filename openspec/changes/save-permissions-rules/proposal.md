@@ -21,7 +21,7 @@ them against a control rule that matched and a no-rule run that was denied.
 
 - Newly refused as dead, each naming the form to use (itself checked, so a dead form is never
   suggested): `Bash` or `Read` written in another case, with or without a specifier; a `Bash` or
-  `PowerShell` rule on the `command:` parameter other than `command:*` (the docs also say it is
+  `Bash` rule on the `command:` parameter other than `command:*` (the docs also say it is
   ignored).
 - Recorded as live, where the code decides: a drive-letter path rule, in either slash form, and a
   compound suggestion whose part starts with a wrapper such as `timeout 5`.

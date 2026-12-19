@@ -36,7 +36,7 @@ because Claude Code splits a command at ``&&``, ``||``, ``;``, ``|``, ``|&`` and
 each subcommand on its own. It also flags ``Read`` or ``Edit`` with ``path:`` or ``file_path:``,
 which their gitignore syntax reads as a folder literally named that. Two forms are flagged on a
 test's evidence: ``Bash`` or ``Read`` written in another case, such as ``bash(ls)`` or a bare
-``bash``, and a ``Bash`` or ``PowerShell`` rule on the ``command:`` parameter, such as
+``bash``, and a ``Bash`` rule on the ``command:`` parameter, such as
 ``Bash(command:rm *)``.
 
 A form neither settles is not flagged, because a wrong flag would block a valid grant, which is
@@ -46,7 +46,7 @@ worse than a dead entry kept:
     reading by Claude Code is undocumented or may differ from this script's small tokenizer;
   * another tool's name in another case, such as ``edit(./x)``: only ``Bash`` and ``Read`` were
     tested;
-  * ``Bash(command:*)`` and ``PowerShell(command:*)``: also the legacy prefix form for commands
+  * ``PowerShell(command:...)``, which no run tested, and ``Bash(command:*)``: also the legacy prefix form for commands
     starting ``command``, whose reading is open.
 
 A path rule with a drive letter, such as ``Read(C:\\...)`` or ``Read(C:/...)``, is live and not
@@ -237,7 +237,7 @@ def dead_reason(entry: str) -> str | None:
                         canon + entry[len(name):])
     if spec is None:
         return None
-    if name in ("Bash", "PowerShell") and _COMMAND_PARAM.match(spec):
+    if name == "Bash" and _COMMAND_PARAM.match(spec):
         rest = spec.split(":", 1)[1].strip()
         if rest != "*":
             return _instead("Claude Code ignores a rule on the command parameter",
