@@ -10,6 +10,12 @@ the pull request that made them. Releases before 2.0.0 are in the git tags;
 
 ### Changed
 
+- **Flags around the description, and the confirmed cause in what ships.** `/cla:spec-to-pr` reads
+  its flags only before or after the change name or description, so a description that names a
+  flag (`add a --dry-run option`) keeps the word and turns nothing on. A cause `/cla:diagnose`
+  confirms during Test now lands in spec-to-pr's PR body and in lite-pr's commit message, not only
+  in the session report. The mutation gate's prompt-free backup route is open to attended runs too.
+
 - **Review and brief wording tidies.** lite-pr's fix round now closes a finding only as the shared
   no-capitulation rule allows, not on the edit alone, and the review-change checklist points at the
   no-sycophancy rule before its verification checks. The per-reviewer model line also names the

@@ -134,8 +134,6 @@ def test_spec_to_pr_names_every_unattended_outcome_and_no_callers_internals():
     assert "`Stopped: archive — <the ✗ line>`" in archive and "`Stopped: archive — <the stray path>`" in archive
     precheck = _flat(_SKILLS / "_shared" / "references" / "precheck.md")
     assert precheck.count("A run passed `--unattended` asks nothing and ends with `Stopped: working tree") == 2
-    # A flag placed before the change name must not turn the name into a description.
-    assert "with every flag in \"Flags\" (and its value) taken out, wherever it sits" in body
     gate = _flat(_SKILLS / "spec-to-pr" / "SKILL.md").split("### Autonomy gate", 1)[1]
     assert "**Under `--unattended` none of these asks is put to anyone" in gate
     assert "an unattended run never goes past a point where an attended one would stop" in gate
@@ -201,6 +199,50 @@ def test_spec_to_pr_states_every_option_and_refuses_unattended_with_a_pause():
         assert f"`{flag}`" in flags, flag
     assert ("and `--gate-on-push` or `--interactive` given with `--unattended` (`flags`, before Propose)"
             in _interface("spec-to-pr"))
+
+
+# requirement: change-workflow / Flags are read only around the description
+def test_spec_to_pr_reads_flags_only_before_or_after_the_description():
+    text = _flat(_SKILLS / "spec-to-pr" / "SKILL.md")
+    placeholders = text.split("## Placeholders ", 1)[1].split(" ## ", 1)[0]
+    # A flag before the change name must not turn the name into a description, and one after it
+    # must still be read; a flag name in the middle of a description is part of the description.
+    assert "taken off its start and its end" in placeholders
+    assert "the run of flags before the change name or description and the run after it" in placeholders
+    assert "A flag name inside a description (`add a --dry-run option`) stays part of the description and turns nothing on." in placeholders
+    assert "wherever it sits" not in placeholders
+    assert "before or after it, never inside a description" in _interface("spec-to-pr")
+    # Every in-plugin call puts its flags after the change name, which the rule still reads.
+    calls = [(p, a) for p, callee, a in _invocations() if callee == "spec-to-pr" and a]
+    assert len(calls) >= 3, calls
+    for path, args in calls:
+        first_flag = args.index("--")
+        assert args[:first_flag].strip().startswith("<"), f"{path.name}: {args!r}"
+        assert re.fullmatch(r"(?:\s*--[a-z-]+(?:\s+(?:'[^']*'|[^-\s]\S*))?)+(?:\s*\.\.\.)?\s*", args[first_flag:]), \
+            f"{path.name} puts something other than flags after its first flag: {args!r}"
+
+
+# requirement: change-workflow / A cause found by a test escalation reaches what ships
+def test_a_confirmed_cause_reaches_the_pr_body_or_the_commit():
+    handoff = _flat(_SKILLS / "spec-to-pr" / "references" / "handoff.md")
+    mirror = handoff.split("## 2. ", 1)[1].split("## 3. ", 1)[0]
+    assert "**A `confirmed cause:` line from Test goes in the body too**" in mirror
+    assert "**No issues, a confirmed cause only:**" in mirror
+    assert "in the PR body instead, word for word" in _flat(_SKILLS / "spec-to-pr" / "SKILL.md")
+    ship = _flat(_SKILLS / "lite-pr" / "SKILL.md").split("### Ship ", 1)[1].split("### Review ", 1)[0]
+    assert "reported a `confirmed cause:` line, hand that line over word for word for the commit message" in ship
+
+
+def test_the_mutation_gate_backup_route_is_open_to_an_attended_run_too():
+    """Keying the prompt-free backup route on `--unattended` alone sent every attended run through
+    the checkout that the destructive-git hook prompts on."""
+    for path in (_SKILLS / "spec-to-pr" / "references" / "revise.md",
+                 _SKILLS / "lite-pr" / "references" / "mutation-gate.md"):
+        text = _flat(path)
+        assert ("The backup route needs no prompt, so take it under `--unattended`, where nobody can answer "
+                "one, and attended whenever you would rather not stop on it") in text, path.name
+        assert "Under `--unattended`, take the other route" not in text, path.name
+    assert "unattended route" not in _flat(_SKILLS / "lite-pr" / "SKILL.md")
 
 
 # requirement: change-workflow / A labelled failure ships only by a person's choice

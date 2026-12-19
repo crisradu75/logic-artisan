@@ -11,7 +11,7 @@ From your working memory of each phase, as rendered Markdown in the assistant tu
 - PR URL + branch + mode + caps. When `<inherits>` was non-empty: one verdict line per supplied entry, `HONOURED` ones included, here ahead of the phase table, even on a resumed run that skipped Review.
 - Phases table: one row per phase — glyph (`✓` / `⚠` / `✗` / `–`), phase name, the one-line summary you held for it.
 - **The Test row names the full gate's commit** under `Full gate: final-commit-only`: `full gate: green on <sha>` or `full gate: red on <sha>` when the post-Archive run happened, else `full gate: skipped (<reason>)`, so a chain's merge step can read it. It is the `<sha>` the run passed or failed on, so it is written before this phase's own commits. The merge-line gating (§4) is unchanged.
-- **The Test row carries each `confirmed cause:` line** a `/cla:diagnose` escalation reported, word for word, because Ship's subject-only commit has no room for it.
+- **The Test row carries each `confirmed cause:` line** a `/cla:diagnose` escalation reported, word for word, because Ship's subject-only commit has no room for it; §2 also puts it in the PR body, so it outlives this report.
 - **The Revise row says what base drift did:** merged (with each resolved conflicted file), merged locally, not pushed, no overlapping change found, not checked (review skipped, a stacked child, or the fetch, compare or git state check failed, and why), or found but not merged (and why).
 - Counts at a glance: the ✓/⚠/✗/– tally; Critical/Important/Suggestion remaining; failing test names, if any.
 - Issues encountered: every `warn`/`fail` outcome from any phase, and each `Scope finding:` line an unattended scope-split ask produced. Also, always when they apply: a missing, unreadable or unknown-level `Risk:` line treated as high, and each Revise round whose fixes were not reviewed again. When `--skip-review` or `--pr-rounds 0` skipped the docs currency check (`revise.md`, "Docs currency"; where it applies), state that docs currency was not checked.
@@ -32,9 +32,12 @@ From your working memory of each phase, as rendered Markdown in the assistant tu
 
 **When a Revise fix round ran,** check that the PR body still describes the branch as it is now and that its `Risk:` and `Checks:` clauses are current, because the fix rounds may have changed both. Update only those two clauses within the one-liner (`Risk: <level> — <reason>; reviewers: <list>.`, the format `revise.md` reads). Keep the rest of the one-liner verbatim, including any "Stacked on #N." and "Closes openspec/changes/<name>/.", and add no log of the review.
 
+**A `confirmed cause:` line from Test goes in the body too**, word for word, after the `Risk:` clause (`Confirmed cause: <sentence>.`), because neither the subject-only commit nor this session's report reaches whoever reads the PR later.
+
 With issues or rejected remedies, mirror them, "Rejected remedies, still open" first (one line per finding with the delegate's reason, the most severe thing the body carries):
-- **Few short issues:** `gh pr edit <#> --body "[Stacked on #<parent>. ]Closes openspec/changes/<name>/. Checks: <the checks that ran>. Risk: <level> — <reason>; reviewers: <list>. Known issues: <comma-separated brief list>."`.
-- **Long or multi-line:** write `temp/spec-to-pr-issues-<change-name>.md` (one fixed file, overwritten on re-run): the one-liner as refreshed above, keeping its refreshed `Risk:` and `Checks:` clauses, plus a `## Known issues` section, one bullet per issue, then `gh pr edit <#> --body-file temp/spec-to-pr-issues-<change-name>.md`.
+- **Few short issues:** `gh pr edit <#> --body "[Stacked on #<parent>. ]Closes openspec/changes/<name>/. Checks: <the checks that ran>. Risk: <level> — <reason>; reviewers: <list>.[ Confirmed cause: <sentence>.] Known issues: <comma-separated brief list>."`.
+- **Long or multi-line:** write `temp/spec-to-pr-issues-<change-name>.md` (one fixed file, overwritten on re-run): the one-liner as refreshed above, keeping its refreshed `Risk:` and `Checks:` clauses and any `Confirmed cause:` sentence, plus a `## Known issues` section, one bullet per issue, then `gh pr edit <#> --body-file temp/spec-to-pr-issues-<change-name>.md`.
+- **No issues, a confirmed cause only:** `gh pr edit <#> --body` with the one-liner plus its `Confirmed cause:` sentence.
 
 ## 3. Persist to TODO.md
 

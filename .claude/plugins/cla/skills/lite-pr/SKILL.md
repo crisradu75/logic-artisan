@@ -46,7 +46,7 @@ below; this skill names no caller either.
   - a stalled Test phase → `/cla:diagnose` is invoked without asking (`references/diagnose-escalation.md`);
   - the Test-phase HALT → `Stopped: test — <failing check>`; a non-zero `git_state.py` exit in
     Ship → `Stopped: git state — exit <n>`;
-  - the mutation gate restores a mutant by its unattended route (`references/mutation-gate.md`).
+  - the mutation gate restores a mutant by its backup route, which needs no prompt (`references/mutation-gate.md`).
 
   A user interrupt still halts.
 - **Report fields** (keep their spelling, since a caller matches it): the branch name and the pull
@@ -138,7 +138,7 @@ Then hand off entirely:
 Skill(commit-commands:commit-push-pr)
 ```
 
-Before it opens the PR, make the risk call from the diff and put one line in the PR body: `Risk: <level> — <reason>; reviewers: <list>.` Keep the Risk line on one line with no `\n#`. Next to it put one `Checks:` line naming the checks that ran, each skipped check with its reason (a docs-only change: the test gate skipped because it is docs-only), and any known-failing, suspected-flake, likely-duplicate or no-seam (`no regression test: no correct seam for <cause>`) note. The level and reviewers come from "Review sizing by risk" in `${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/model-routing.md`; unsure means high. Use `commit-push-pr`'s own branch and message conventions; hand it the `Measured-by:` trailers and the session-attribution lines as one block of the message it writes (layout in `measured-by.md`).
+Before it opens the PR, make the risk call from the diff and put one line in the PR body: `Risk: <level> — <reason>; reviewers: <list>.` Keep the Risk line on one line with no `\n#`. Next to it put one `Checks:` line naming the checks that ran, each skipped check with its reason (a docs-only change: the test gate skipped because it is docs-only), and any known-failing, suspected-flake, likely-duplicate or no-seam (`no regression test: no correct seam for <cause>`) note. The level and reviewers come from "Review sizing by risk" in `${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/model-routing.md`; unsure means high. Use `commit-push-pr`'s own branch and message conventions; when Test escalated to `/cla:diagnose` and it reported a `confirmed cause:` line, hand that line over word for word for the commit message (`references/diagnose-escalation.md`); hand it the `Measured-by:` trailers and the session-attribution lines as one block of the message it writes (layout in `measured-by.md`).
 
 ### Review
 
