@@ -214,7 +214,7 @@ For open exploration first, use `opsx:explore`.
    step, apply review fixes, archive the change, open the PR. It always stops before merge. A
    change in a protected area lists its rejected alternatives in `design.md`; if the build departs
    from a requirement on purpose, the spec delta is edited in the same commit. After the fix rounds,
-   Handoff refreshes only the PR body's `Risk:` and `Checks:` lines; the rule for the post-Archive
+   Handoff refreshes the PR body's `Risk:` and `Checks:` lines and adds a confirmed cause and any open issues; the rule for the post-Archive
    full gate is the Test-row bullet in `spec-to-pr/references/handoff.md`, section 1.
 
    ```
