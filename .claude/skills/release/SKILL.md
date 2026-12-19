@@ -87,9 +87,10 @@ only sets the proposal and still needs this question. It shows:
 - the `CHANGELOG.md` section that will move under the new version heading (the `[Unreleased]`
   entries, or the entry Step 3 will write from that log when `[Unreleased]` is empty).
 
-Only the user's own reply that names a version (`patch`, `minor`, `major` or the number) approves
-the release at that version, because a release cannot be taken back. A bare "yes" or "ok" gets
-the question once more; a second one stops. Run as a delegated agent, return the question to the
+Only the user's own reply approves the release, because a release cannot be taken back: either it
+names a version (`patch`, `minor`, `major` or the number), or it is a "yes" to a question that
+named exactly one version and its tag. Any other bare "yes" or "ok" gets the question once more;
+a second one stops. Run as a delegated agent, return the question to the
 user rather than answering it, and accept a relayed reply only when it quotes the user's own words.
 "Don't release", or any other answer, stops: nothing is edited,
 branched, pushed, merged or tagged. Once a version is chosen, Step 3 and Step 4 run without another
@@ -214,7 +215,9 @@ default branch's catalogs still name the previous tag. Leave the PR open, hand t
 this step's commands and the merge below, and report the release as not done.
 
 **2. Merge the PR with a merge commit, pinned to the tagged commit.** `ask-destructive-git`
-asks the user before this command unless `ALLOW_PR_MERGE=1` prefixes it. **If the user
+asks the user before this command unless `ALLOW_PR_MERGE=1` prefixes it. Never add that prefix
+yourself, in a release or any other hand-run merge, because it removes the user's last check;
+only a `/cla:multi-*` chain sets it. **If the user
 says no, do not merge.** The tag is already published, so this version is used up: close
 the PR, leave the tag, restart at the next patch version as described below, and say so
 in the report.

@@ -2,6 +2,14 @@
 
 <!-- Rolling log written by /cla:codify-learnings, which prepends each report. Newest entries at the top. -->
 
+## 2026-12-19 — codify-learnings
+- APPLIED 1. Leave the merge prompt on during a release (`.claude/skills/release/SKILL.md`, doc)
+- APPLIED 2. Accept a "yes" to a question naming one version (`.claude/skills/release/SKILL.md`, doc)
+- APPLIED 3. Check references before calling files obsolete (memory `feedback_leave_no_debris.md`, doc)
+- Re-offense: memory `feedback_never_route_around_a_guard.md` → release SKILL.md (lateral, same rung)
+
+---
+
 ## 2026-11-19 — codify-learnings
 - APPLIED 1. Gate every mutation batch's preflight (`plugin-tests/tests/consistency/test_mutation_batches_preflight.py`, script)
 - APPLIED 2. Derive the scan set instead of pinning a count (`plugin-tests/tests/conformance/test_no_hardcoded_plugin_paths.py`, script)
