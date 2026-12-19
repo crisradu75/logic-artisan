@@ -178,7 +178,7 @@ replaces step 3 with "The test gate before a merge" in its own `SKILL.md`.
    - Green → continue.
    - Red → do not merge; the reason is `full gate red: <failing check>`. Do not re-run it hoping
      for green. A flaky gate is a finding for the user, not a retry.
-   - `cla.io/project-facts.md` names no test commands and the PR changes source-affecting paths (as `/cla:lite-pr`'s Test phase defines them) on the list above → do not merge; the reason is `full gate unavailable`. A merge cannot treat this as a warning, because nothing would have tested the merged code.
+   - `cla.io/project-facts.md` names no test commands and the PR changes source (a source-affecting path, as `/cla:lite-pr`'s Test phase defines them, on the list above, or any case that counts as changing source) → do not merge; the reason is `full gate unavailable`. A merge cannot treat this as a warning, because nothing would have tested the merged code.
    - The list above was read after a successful fetch and diff, is not empty, and holds no
      source-affecting path → nothing to gate. Record
      `gate skipped: no source-affecting paths` beside the status and continue.

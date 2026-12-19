@@ -257,7 +257,8 @@ def test_the_merge_gate_reads_the_fetched_diff_and_counts_an_unread_list_as_sour
             ) in step_3
     no_source = next(line for line in checks.splitlines() if "is not empty, and holds no" in line)
     assert "read after a successful fetch and diff" in no_source
-    assert ("changes source-affecting paths (as `/cla:lite-pr`'s Test phase defines them) on the list above "
+    assert ("changes source (a source-affecting path, as `/cla:lite-pr`'s Test phase defines them, on the list above, "
+            "or any case that counts as changing source) "
             "→ do not merge; the reason is `full gate unavailable`.") in step_3
     # The reuse of an earlier green run and the never-re-run of a red one are unchanged.
     assert "A recorded red result means do not merge, and do not run the gate again." in step_3
