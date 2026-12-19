@@ -10,6 +10,12 @@ the pull request that made them. Releases before 2.0.0 are in the git tags;
 
 ### Changed
 
+- **`/cla:save-permissions` settles more rule forms by test.** Headless runs of Claude Code showed
+  that `Bash` or `Read` written in another case (`bash(ls)`, a bare `bash`) and a `Bash(command:rm *)`
+  rule never match, so the script now refuses them and names the form to use. A drive-letter path
+  rule (`Read(C:\...)`) and a wrapper-led rule (`Bash(timeout 5 a)`) did match, so they stay
+  allowed. With nothing new to save, the skill still shows the dead entries before it stops.
+
 - **Shipped-script fixes.** On Windows the shared process helper no longer runs a `gh.cmd` that sits
   in the working directory: it looks gh up on PATH's absolute entries only. `chain_check.py` now
   starts under `python -I`, and `check_spec_proof.py` writes no bytecode into an installed plugin.

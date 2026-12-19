@@ -10,7 +10,7 @@ What the save-permissions skill writes to the project's local settings.
 
 ### Requirement: Only new permissions are listed
 
-`/cla:save-permissions` SHALL list the tool permissions granted in the conversation that the project's local settings do not already allow, and when there are none SHALL say so and write nothing.
+`/cla:save-permissions` SHALL list the tool permissions granted in the conversation that the project's local settings do not already allow, and when there are none SHALL say so and write nothing, after showing any entry already saved that can never match, unless the user accepts a replacement for one.
 
 #### Scenario: Nothing new
 
@@ -70,7 +70,7 @@ What the save-permissions skill writes to the project's local settings.
 
 ### Requirement: A permission that can never match is not saved
 
-`/cla:save-permissions` SHALL refuse to save any new entry of a form Claude Code's documentation says never matches a tool call, SHALL then write nothing, and SHALL name each such entry with the form that matches; a form the documentation leaves open SHALL NOT be refused.
+`/cla:save-permissions` SHALL refuse to save any new entry of a form that Claude Code's documentation, or a recorded test of Claude Code, shows never matches a tool call, SHALL then write nothing, and SHALL name each such entry with the form that matches; a form neither settles SHALL NOT be refused.
 
 #### Scenario: A write rule with a path
 

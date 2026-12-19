@@ -58,8 +58,11 @@ def _left(path: Path) -> list[str]:
 def test_the_skill_lists_only_new_entries_and_stops_when_there_are_none():
     text = _flat()
     assert "list the NEW permissions (the ones not already in the file)" in text
-    assert "If there are none, say so and stop" in text
     assert "pass ONLY the new entries from step 3" in text
+    # The stop comes after the dead entries are listed, so with nothing new they are still shown.
+    step3 = text[text.index("3. **Present the diff**"):text.index("4. **Merge and write")]
+    stop = step3.index("If there are no new permissions and the user accepts no replacement, say so and stop")
+    assert step3.index("list each dead entry from step 2") < stop, step3
 
 
 # requirement: permission-saving / Only new permissions are listed
@@ -408,22 +411,45 @@ _DEAD = {
     "Bash(grep \"a|b\" x && echo 'c;d')": "use Bash(grep \"a|b\" x) and Bash(echo 'c;d')",
     # A quoted ` and ` inside a subcommand stays in that subcommand's rule.
     "Bash(git commit -m \"add x and y\" && git push)": "use Bash(git commit -m \"add x and y\") and Bash(git push)",
+    # A quoted `; use ` stays in the suggestion: the reason holds `; use ` once, before the form.
+    "Bash(echo \"; use x\" && b)": "use Bash(echo \"; use x\") and Bash(b)",
+    # A wrapper-led rule is kept whole: a headless run matched `Bash(timeout 5 touch probe.txt)`
+    # against `timeout 5 touch probe.txt`.
+    "Bash(timeout 5 a && b)": "use Bash(timeout 5 a) and Bash(b)",
+    # Headless runs: `read(...)`, `bash(...)` and a bare `bash` matched nothing where the same rule
+    # in its exact case matched. The suggestion is itself judged, so a dead one is never named.
+    "bash(ls)": "use Bash(ls)",
+    "bash": "use Bash",
+    "BASH": "use Bash",
+    "read(./x)": "use Read(./x)",
+    "READ(path:x)": "use Read(<path>)",
+    "bash(a && b)": "use Bash(a) and Bash(b)",
+    "bash(ls": "use Bash(<what to allow>)",
+    # The docs say a rule on the command parameter is ignored, and a headless allow run with
+    # `Bash(command:touch *)` matched nothing.
+    "Bash(command:rm *)": "use Bash(rm *)",
+    "Bash( command : rm *)": "use Bash(rm *)",
+    "Bash(command:)": "use Bash(<command>)",
+    "Bash(command:a && b)": "use Bash(a) and Bash(b)",
+    "bash(command:rm *)": "use Bash(rm *)",
 }
 
-# Live forms, and forms the docs leave open, which must never be flagged. `Bash(command:*)` is the
-# legacy trailing `:*` prefix form on an allow list, not the ignored parameter form. `Bash(command:rm *)`
-# is in neither list: the docs say it is ignored only as a deny or ask parameter rule, and say
-# nothing settled about it on an allow list. A drive-letter path rule and a tool name in another
-# case are left open too: the docs settle neither.
+# Live forms, and forms neither the docs nor a test settle, which must never be flagged.
+# `Bash(command:*)` is also the legacy trailing `:*` prefix form, whose reading is open. A
+# drive-letter path rule matched in a headless run, in backslash and forward-slash form. A tool name
+# in another case is settled only for Bash and Read, so `edit(./x)` and `webfetch` stay open.
 _LIVE = [
+    "Read(C:/Users/a/**)", "Bash(command:*)", "Bash(command : *)", "edit(./x)", "webfetch", "Bash(timeout 5 a)",
+    # Separators with nothing on one side: this script finds an empty part and leaves them.
+    "Bash(&& a)", "Bash(a ||)", "WebSearch( * )",
     "Bash", "Bash(*)", "Bash(ls *)", "Bash(cat:*)", "Bash(git commit -m \"fix (x)\")", "Bash(R=1; echo $R)",
-    "Bash(command:*)", "PowerShell(command:*)", "WebFetch( domain:example.com)",
+    "Bash(command:*)", "PowerShell(command:*)", "PowerShell(command:Get-Item *)", "WebFetch( domain:example.com)",
     "PowerShell(Get-ChildItem *)", "Read", "Read(//c/x/**)", "Read(~/dir/**)", "Read(./Finance (2024)/**)",
     "Edit(./**)", "Edit(C:\\Users\\a\\**)", "Write", "Write(*)", "Glob", "Grep", "Grep(*)", "NotebookEdit",
     "mcp__s", "mcp__s__t", "mcp__s__get_*", "mcp__plugin_github_github__*", "WebFetch", "WebFetch(*)",
     "WebFetch(domain:example.com)", "WebFetch(domain:*.example.com)", "WebFetch(domain:*)", "WebSearch",
     "WebSearch(*)", "Skill", "Skill(cla:lite-pr)", "Skill(review-pr *)", "Agent", "Agent(Explore)",
-    "AskUserQuestion", "TaskCreate", "Read(C:\\Users\\a\\**)", "bash(ls)", "read(./x)",
+    "AskUserQuestion", "TaskCreate", "Read(C:\\Users\\a\\**)",
     # Separators the tokenizer cannot judge with certainty: quoted, escaped, beside a wildcard, an
     # expansion, a grouping, a redirect or a comment, or inside a shell construct; a trailing one.
     "Bash(grep \"a|b\" x)", "Bash(echo 'a && b')", "Bash(find . -exec rm {} \\;)", "Bash(git add * && git commit *)",
@@ -437,7 +463,7 @@ _LIVE = [
     "Bash(echo `a` && b)", "Bash(a < f && b)", "Bash(a > f && b)", "Bash(a\r&& b)", "Bash(a\n&& b)",
     "Bash(echo $HOME && b)", "Bash(a && b (c)", "Bash(a && b c))", "Bash(a && b {c)", "Bash(a && b c})",
     # A colon in the first word: a parameter or legacy prefix form, whose allow-rule reading is open.
-    "Bash(command:a && b)", "Bash(git-lfs:x && y)", "Bash(Cmd:x && y)",
+    "Bash(git-lfs:x && y)", "Bash(Cmd:x && y)",
     # Each shell keyword leading a segment.
     *(f"Bash({kw} a && b)" for kw in
       "! [[ case coproc do done elif else esac fi for function if in select then time until while".split()),
@@ -455,10 +481,12 @@ def test_dead_reason_flags_the_documented_dead_forms_and_no_live_one():
     # Every reason names a form to use, and every concrete form it names is itself live.
     for entry in _DEAD:
         reason = dead_reason(entry)
-        assert "; use " in reason, (entry, reason)
-        suggestion = reason.rsplit("; use ", 1)[1].split(", such as ")[0]
+        assert reason.count("; use ") >= 1, (entry, reason)
+        # The fixed text before the form holds `; use ` once, so the first one starts the form; a
+        # subcommand quoted in the form may hold another.
+        suggestion = reason.split("; use ", 1)[1].split(", such as ")[0]
         compound = "compound command" in reason
-        # A compound suggestion is split where the skill splits it, at `) and Bash(`: a subcommand
+        # A compound suggestion is split where the skill splits it, between `)` and ` and Bash(`: a subcommand
         # holds no parenthesis, but may hold a quoted ` and `.
         candidates = re.split(r"(?<=\)) and (?=Bash\()" if compound else r" or | and ", suggestion)
         forms = [f for f in candidates if re.fullmatch(r"[^\s(]+(\([^()]*\))?", f)]
@@ -558,10 +586,12 @@ def test_a_compound_refusal_is_saved_as_one_entry_per_subcommand_never_the_joine
     step3 = text[text.index("3. **Present the diff**"):text.index("4. **Merge and write")]
     step4 = text[text.index("4. **Merge and write"):text.index("5. **Check the write")]
     assert "Offer each as its own entry, all of them, and never the joined text as one entry" in step3
-    assert "split only at `) and Bash(`, never at a bare ` and `, which a quoted subcommand can hold" in step3
+    assert ("split only between a `)` and the ` and Bash(` after it, never at a bare ` and `, "
+            "which a quoted subcommand can hold") in step3
     assert "from the allowlist read in step 2, as JSON decodes it, rather than cutting the line at ` -- `" in step3
     assert "A replacement the user accepts joins the new entries step 4 saves" in step3
-    assert ("one `Bash(...)` rule per subcommand joined by ` and `, split only at `) and Bash(` as step 3 says, "
+    assert ("one `Bash(...)` rule per subcommand joined by ` and `, split only between a `)` and the "
+            "` and Bash(` after it as step 3 says, "
             "each to be passed as its own argument, never the joined text as one") in step4
 
 

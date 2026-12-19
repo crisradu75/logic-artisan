@@ -24,8 +24,9 @@ WHAT IT DOES, in this order:
      file that is gone counts as empty), or a file that no longer reads, exits 1 with a message
      starting ``written but not confirmed:``.
 
-DEAD ENTRIES. ``dead_reason`` flags only the forms Claude Code's permissions documentation says
-never match or are skipped on load: a path rule on ``Write``, ``NotebookEdit``, ``MultiEdit``,
+DEAD ENTRIES. ``dead_reason`` flags only the forms Claude Code's permissions documentation, or a
+recorded headless test of Claude Code, shows never match or are skipped on load: a path rule on
+``Write``, ``NotebookEdit``, ``MultiEdit``,
 ``Glob`` or ``Grep`` other than ``*``; an ``mcp__`` rule with parentheses; a tool-name wildcard not
 anchored at ``mcp__<server>__``; a rule that does not end at its closing parenthesis; a
 ``WebFetch`` rule without ``domain:`` (``WebFetch(*)`` excepted); a ``WebSearch`` rule with a
@@ -33,21 +34,27 @@ specifier other than ``*`` (the tools reference names a bare ``WebSearch`` as th
 ``Bash`` rule for a whole compound command, such as ``Bash(git add . && git commit -m x)``,
 because Claude Code splits a command at ``&&``, ``||``, ``;``, ``|``, ``|&`` and ``&`` and matches
 each subcommand on its own. It also flags ``Read`` or ``Edit`` with ``path:`` or ``file_path:``,
-which their gitignore syntax reads as a folder literally named that.
+which their gitignore syntax reads as a folder literally named that. Two forms are flagged on a
+test's evidence: ``Bash`` or ``Read`` written in another case, such as ``bash(ls)`` or a bare
+``bash``, and a ``Bash`` rule on the ``command:`` parameter, such as
+``Bash(command:rm *)``.
 
-A form the documentation leaves open is not flagged, because a wrong flag would block a valid
-grant, which is worse than a dead entry kept:
+A form neither settles is not flagged, because a wrong flag would block a valid grant, which is
+worse than a dead entry kept:
   * a compound ``Bash`` rule holding a wildcard, an expansion, a grouping, a redirect, a comment, a
     backslash, a line break, a quote left open, a shell keyword or a colon in its first word, whose
     reading by Claude Code is undocumented or may differ from this script's small tokenizer;
-  * a path rule with a drive letter or backslashes, such as ``Read(C:\\...)``: the docs say the
-    path of a call is normalised to POSIX form (drive ``C:`` becomes ``/c``), not how such a rule
-    is read, so the skill writes ``//c/...`` and this script leaves an old one alone;
-  * a tool name in another case, such as ``bash(ls)``: the docs ask for the exact names but do
-    not say a name in another case never matches;
-  * a rule on a tool's content field, such as ``Bash(command:rm *)``: the docs say Claude Code
-    ignores it in a passage on deny and ask rules, and say allow rules keep each tool's own
-    syntax, under which ``Bash(command:*)`` is the legacy prefix form.
+  * another tool's name in another case, such as ``edit(./x)``: only ``Bash`` and ``Read`` were
+    tested;
+  * ``PowerShell(command:...)``, which no run tested, and ``Bash(command:*)``: also the legacy prefix form for commands
+    starting ``command``, whose reading is open.
+
+A path rule with a drive letter, such as ``Read(C:\\...)`` or ``Read(C:/...)``, is live and not
+flagged: a headless test matched both against a read of that folder. The skill still writes
+``//c/...``, the form the docs show.
+
+A rule for a subcommand led by a wrapper Claude Code strips, such as ``Bash(timeout 5 a)``, is
+live: a headless test matched it against ``timeout 5 a``, so a compound suggestion keeps it whole.
 
 ``--list-dead`` (the one option besides ``-h``; it must be the only argument and names no file)
 prints one line per dead entry already in ``permissions.allow``, or a line saying there is none,
@@ -126,6 +133,14 @@ _UNJUDGED_BASH = frozenset("*$`(){}<>#\\\n\r")
 # A segment starting with one of these is part of a shell construct, not a simple command.
 _SHELL_KEYWORDS = frozenset(
     "! [[ case coproc do done elif else esac fi for function if in select then time until while".split())
+# Tool names a rule matches only in this exact case. Headless runs of Claude Code 2.1.353, with the
+# same rule in this case as the control that matched, found ``read(//c/...)``, ``bash(touch x)``
+# and a bare ``bash`` matching nothing. Other tools were not tested, so their names stay open.
+_CASE_TESTED = ("Bash", "Read")
+# A rule on the command parameter. The docs say Claude Code ignores ``Bash(command:rm *)``, in a
+# passage on deny and ask rules; a headless allow run with ``Bash(command:touch *)`` matched nothing
+# where ``Bash(touch probe.txt)`` matched. ``command:*`` is excluded (see the module docstring).
+_COMMAND_PARAM = re.compile(r"\s*command\s*:")
 
 
 class Stop(Exception):
@@ -134,6 +149,7 @@ class Stop(Exception):
 
 def _form_for(name: str) -> str:
     """The rule form that can match for tool ``name``, with placeholders, never itself dead."""
+    name = _canonical(name) or name
     if not name.strip():
         return "<Tool>(<what to allow>)"
     if "*" in name and not _ANCHORED_MCP_GLOB.match(name):
@@ -151,6 +167,20 @@ def _form_for(name: str) -> str:
     return f"{name}(<what to allow>)"
 
 
+def _canonical(name: str) -> str | None:
+    """The tested tool name ``name`` spells in another case, else None."""
+    return next((t for t in _CASE_TESTED if name != t and name.lower() == t.lower()), None)
+
+
+def _instead(why: str, fixed: str) -> str:
+    """``why``, then ``fixed`` as the form to use, or, when ``fixed`` is dead too, its own reason.
+
+    The chained text never quotes ``fixed``, so the reason holds ``; use `` once, before the form.
+    """
+    inner = dead_reason(fixed)
+    return f"{why}; use {fixed}" if inner is None else f"{why}, and {inner}"
+
+
 def _compound_parts(spec: str) -> list[str] | None:
     """The subcommands of a Bash spec that is surely a compound command, else None.
 
@@ -158,8 +188,8 @@ def _compound_parts(spec: str) -> list[str] | None:
     ``|``, ``|&`` or ``&`` outside quotes counts; anything this cannot read with certainty is None,
     because a wrong answer would refuse a live rule.
     """
-    # A first word holding a colon may be the parameter or legacy prefix form (``command:x``,
-    # ``git-lfs:x``), whose allow-rule reading is open.
+    # A first word holding a colon may be a parameter or the legacy prefix form (``git-lfs:x``),
+    # whose allow-rule reading is open; ``command:`` is judged before this is called.
     if _UNJUDGED_BASH.intersection(spec) or re.match(r"\s*[^\s:]+:", spec):
         return None
     parts: list[str] = []
@@ -201,8 +231,17 @@ def dead_reason(entry: str) -> str | None:
         return "a tool-name wildcard is skipped unless it starts with mcp__<server>__; use mcp__<server>__* or the exact tool name"
     if name.startswith("mcp__") and spec is not None:
         return f"Claude Code skips an mcp__ rule with parentheses; use {name}"
+    canon = _canonical(name)
+    if canon:
+        return _instead(f"a tool name matches only in its exact case, and {name} is not {canon}",
+                        canon + entry[len(name):])
     if spec is None:
         return None
+    if name == "Bash" and _COMMAND_PARAM.match(spec):
+        rest = spec.split(":", 1)[1].strip()
+        if rest != "*":
+            return _instead("Claude Code ignores a rule on the command parameter",
+                            f"{name}({rest or '<command>'})")
     if name in _PATH_RULE_USES and spec.strip() != "*":
         path = "<path>" if _PARAM_SPEC.match(spec) else spec
         return f"a {name}(path) rule never matches; use {_PATH_RULE_USES[name]}({path})"
@@ -215,6 +254,7 @@ def dead_reason(entry: str) -> str | None:
     if name == "Bash":
         parts = _compound_parts(spec)
         if parts:
+            # A wrapper-led part (``timeout 5 a``) is kept whole: such a rule matched in a test.
             rules = " and ".join(f"Bash({p})" for p in parts)
             return f"Claude Code matches each subcommand of a compound command on its own, so a rule for the whole line never matches; use {rules}"
     return None
