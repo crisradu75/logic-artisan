@@ -29,6 +29,22 @@ the pull request that made them. Releases before 2.0.0 are in the git tags;
   neither rebased nor resolved with a merge commit, with the reason in its row, and its dependents
   are skipped. The `autopilot` spec gains a requirement for each, each pinned by a test. ([#633](https://github.com/crisradu75/logic-artisan/pull/633))
 
+- **The chains' merge gate reads the pull request's own diff, and a failed fetch takes the full
+  run.** The shared merge checks (`chain-merge.md`, followed by `/cla:multi-lite` and
+  `/cla:multi-pr`) now name the path list their test gate reads: the paths
+  `git diff --name-only --no-renames origin/<base-branch>...<head_sha>` prints after
+  `git fetch origin <base-branch>`, never the working tree, which the merge checks leave clean and
+  which therefore read as docs-only. A failed fetch, a failed diff or an empty list counts as
+  changing source. A pull request that changes no source skips the full gate in both chains, and
+  `multi-pr`'s merge requirement moves to a new heading with that exception. `/cla:autopilot`
+  sends a pull request read after a failed fetch to the full run, and its reviewer choice keeps
+  the risk call of "Review sizing by risk", judging "docs" on the gate's path list.
+  `/cla:multi-lite` leaves a conflicting pull request open with no rebase and no merge commit,
+  fails a candidate whose run opened no pull request and named no stop
+  (`failed — no pull request opened`), and its trigger phrase now names the decisions doc. The
+  `change-chains`, `small-change-chains` and `autopilot` specs carry each rule, each pinned by a
+  test.
+
 ## [2.8.0] — 2026-12-18
 
 ### Added

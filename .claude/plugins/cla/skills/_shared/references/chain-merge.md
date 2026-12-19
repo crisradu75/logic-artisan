@@ -154,8 +154,16 @@ replaces step 3 with "The test gate before a merge" in its own `SKILL.md`.
 2. **A local head mismatch gets one more try.** When the only `PROBLEM` line is `local-head`, run
    `git checkout <branch>`, then `git pull`, then step 1's command once more. Still not exit 0 → do
    not merge, with the reason it prints.
-3. **The full Test gate is green on `head_sha`.** Every merge needs this, because review fixes are
-   committed after the item's own Test phase. Run the full gate the skill names, from
+3. **The full Test gate is green on `head_sha`.** Every merge of a PR that changes source needs this,
+   because review fixes are committed after the item's own Test phase. **The paths the PR changes
+   are the ones `git diff --name-only --no-renames origin/<base-branch>...<head_sha>` prints after
+   `git fetch origin <base-branch>`, never the working tree, because step 1 left the tree clean and
+   a list read from it is always empty.** `--no-renames` lists both sides of a moved file. Both arms
+   below that read the PR's paths, the no-test-commands arm and the no-source arm, read this list.
+   **A failed fetch, a failed diff or an empty list counts as changing source, because a list read
+   against a stale base, or not read at all, does not show that the PR changes no source.** Read the
+   list first: a PR that changes no source-affecting path takes the no-source arm without running
+   the gate. Otherwise run the full gate the skill names, from
    `cla.io/project-facts.md`. A green run this session on exactly `head_sha`, with the tree
    unchanged since, counts. Under `Full gate: final-commit-only` in `cla.io/project-facts.md`, the
    item's own Test phase ran smoke and touched tests only and then one full gate after Archive, and
@@ -170,8 +178,9 @@ replaces step 3 with "The test gate before a merge" in its own `SKILL.md`.
    - Green → continue.
    - Red → do not merge; the reason is `full gate red: <failing check>`. Do not re-run it hoping
      for green. A flaky gate is a finding for the user, not a retry.
-   - `cla.io/project-facts.md` names no test commands and the PR changes source-affecting paths (as `/cla:lite-pr`'s Test phase defines them) → do not merge; the reason is `full gate unavailable`. A merge cannot treat this as a warning, because nothing would have tested the merged code.
-   - The PR changes no source-affecting paths → nothing to gate. Record
+   - `cla.io/project-facts.md` names no test commands and the PR changes source-affecting paths (as `/cla:lite-pr`'s Test phase defines them) on the list above → do not merge; the reason is `full gate unavailable`. A merge cannot treat this as a warning, because nothing would have tested the merged code.
+   - The list above was read after a successful fetch and diff, is not empty, and holds no
+     source-affecting path → nothing to gate. Record
      `gate skipped: no source-affecting paths` beside the status and continue.
 4. **Remote checks have finished.** Run `gh pr checks <pr> --json name,bucket` and read the result:
    - Any `pending` → in one message, start `gh pr checks <pr> --watch --interval 60` as

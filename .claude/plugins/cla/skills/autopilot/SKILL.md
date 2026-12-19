@@ -99,7 +99,9 @@ found on GitHub have no recorded head, so they are left open.
 ## 4. Each item, one at a time, in dependency order
 
 1. Skip it if anything it depends on did not merge, or if an unmerged change moves shared
-   environment state (from the plan, or from the PR's own files, below).
+   environment state (from the plan, or from the PR's own files, below). Write the skip reason in
+   its row, naming what blocked it: `skipped — dependency <id> not merged`, or `skipped —
+   shared-state change <id> not merged`.
 2. Update `<base-branch>` as "Ensure the right base" in `candidate-loop.md` does, including its dependency check.
 3. Run it:
    - `spec-to-pr` → `Skill(cla:spec-to-pr, args="<change name or description> --unattended")`
@@ -116,8 +118,11 @@ found on GitHub have no recorded head, so they are left open.
 4. Record `branch`, `pr_number` and `head_sha` ("Record the head").
 5. Settle the review. A PR no sub-skill reviewed (`direct`, or one this skill opened itself) first
    gets one review pass, sized by "Review sizing by risk" in
-   `${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/model-routing.md`: `comment-analyzer` for a
-   docs-only diff, `code-reviewer` otherwise, dispatched as `lite-pr`'s Review phase says: `cla:`
+   `${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/model-routing.md`, whose risk call stands:
+   `comment-analyzer` only for its "Low risk, docs" row, with docs judged on the path list that
+   "The test gate before a merge" below names; a failed or empty list never counts as docs, and
+   high-risk prose keeps the high-risk reviewers. Every reviewer is
+   dispatched as `lite-pr`'s Review phase says: `cla:`
    when the diff touches no protected area, `pr-review-toolkit:` when it does or you are unsure.
    Then, as "Capture the real identifiers" and "Enforce `/cla:lite-pr`'s deferred review findings" in `candidate-loop.md` do: count the blocking findings still open from
    the reviewers' own reports (for `spec-to-pr`, its open and rejected-remedy findings too),
@@ -139,12 +144,16 @@ found on GitHub have no recorded head, so they are left open.
 ### The test gate before a merge
 
 Run it on exactly `head_sha`, with the tree clean, using the commands `lite-pr`'s Test phase reads.
-The PR's whole diff is the path list `git fetch origin <base-branch>`, then
-`git diff --name-only --no-renames origin/<base-branch>...<head_sha>`, print. It is not the working
-tree, which is clean here, nor the local `<base-branch>`, which can be stale and pad the list with
-earlier items' files; `--no-renames` lists both sides of a moved file. **A failed command or an
-empty list counts as changing source, because a list nobody could read does not show that the PR
-changes no source:** skip the first row. Take the first line that matches the PR's whole diff:
+The PR's whole diff is the paths `git diff --name-only --no-renames origin/<base-branch>...<head_sha>`
+prints after `git fetch origin <base-branch>`. It is not the working tree, which is clean here, nor
+the local `<base-branch>`, which can be stale and pad the list with earlier items' files;
+`--no-renames` lists both sides of a moved file. **A failed command or an empty list counts as
+changing source, because a list nobody could read does not show that the PR changes no source:**
+skip the first row. **A failed fetch counts as changing source and takes the full run, because a
+diff against a stale `origin/<base-branch>` can list files the PR did not change:** skip the
+no-source row and the targeted-tests row, and write `full run: fetch failed` beside the row's
+status; the no-test-commands row still applies. Take the first line that matches the PR's whole
+diff:
 
 | The PR | Run |
 |---|---|

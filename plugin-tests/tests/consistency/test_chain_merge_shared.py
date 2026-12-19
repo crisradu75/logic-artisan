@@ -76,7 +76,7 @@ def test_the_merge_command_scanner_is_not_vacuous() -> None:
     assert not _MERGE_COMMAND.search("ALLOW_PR_MERGE=1 alone, or `gh pr merge` named in prose")
 
 
-# requirement: change-chains / An OpenSpec change chain merges only a later change's prerequisite, on the head it checked
+# requirement: change-chains / A change chain merges only a prerequisite another change needs, at the head its review and gate covered
 def test_multi_pr_merges_only_the_checked_head() -> None:
     """The guards multi-pr adopted: the head is recorded when the PR opens, the
     checks read the remote checks and the head, and the merge passes that head."""
@@ -97,7 +97,7 @@ def test_multi_pr_merges_only_the_checked_head() -> None:
     assert "`head moved since review`" in step_1
 
 
-# requirement: change-chains / An OpenSpec change chain merges only a later change's prerequisite, on the head it checked
+# requirement: change-chains / A change chain merges only a prerequisite another change needs, at the head its review and gate covered
 def test_multi_pr_step_4_checks_its_commit_and_records_the_head() -> None:
     """A fix multi-pr commits, and a spec-to-pr re-run, both move the head. Step 4
     must prove the commit and record the head again, or the merge refuses it."""
@@ -192,7 +192,7 @@ def test_multi_pr_gives_the_hooks_reason_for_never_setting_allow_destructive_git
     assert "for the whole command" not in flat
 
 
-# requirement: change-chains / An OpenSpec change chain merges only a later change's prerequisite, on the head it checked
+# requirement: change-chains / A change chain merges only a prerequisite another change needs, at the head its review and gate covered
 def test_multi_pr_halts_when_a_needed_merge_fails() -> None:
     step_5 = _between(_read(_PR_LOOP), "5. **Merge", "6. **Capture a real end timestamp**")
     halt = next(line for line in step_5.splitlines() if "**Any other reason, or a host refusal**" in line)
@@ -237,6 +237,33 @@ def test_the_shared_file_keeps_the_rules_the_move_dropped() -> None:
     assert "runs the step 3 test gate again on the resolved tree" in " ".join(checks.split())
     dirty = next(line for line in checks.splitlines() if "`DIRTY` →" in line)
     assert "Never rebase or force-push" in dirty
+
+
+# requirement: change-chains / A chain skips the merge test gate only for a pull request its fetched diff shows changes no source
+def test_the_merge_gate_reads_the_fetched_diff_and_counts_an_unread_list_as_source() -> None:
+    """Step 1 leaves the tree clean, so a path list read from the working tree is always empty and
+    would skip the gate for every PR. Step 3 reads the PR's diff against the fetched base instead,
+    and a list it could not read, or read empty, never selects the no-source arm."""
+    checks = _between(_read(_SHARED), "3. **The full Test gate is green on `head_sha`.**",
+                      "4. **Remote checks have finished.**")
+    step_3 = " ".join(checks.split())
+    assert ("**The paths the PR changes are the ones "
+            "`git diff --name-only --no-renames origin/<base-branch>...<head_sha>` prints after "
+            "`git fetch origin <base-branch>`, never the working tree") in step_3
+    assert ("Both arms below that read the PR's paths, the no-test-commands arm and the no-source arm, "
+            "read this list.") in step_3
+    assert ("**A failed fetch, a failed diff or an empty list counts as changing source, because a list "
+            "read against a stale base, or not read at all, does not show that the PR changes no source.**"
+            ) in step_3
+    no_source = next(line for line in checks.splitlines() if "is not empty, and holds no" in line)
+    assert "read after a successful fetch and diff" in no_source
+    assert ("changes source-affecting paths (as `/cla:lite-pr`'s Test phase defines them) on the list above "
+            "→ do not merge; the reason is `full gate unavailable`.") in step_3
+    # The reuse of an earlier green run and the never-re-run of a red one are unchanged.
+    assert "A recorded red result means do not merge, and do not run the gate again." in step_3
+    assert "That run is reused, not repeated, when either holds:" in step_3
+    # The working tree is never the source of the list.
+    assert "git status" not in checks
 
 
 def test_multi_pr_reports_every_note_and_open_reason() -> None:
