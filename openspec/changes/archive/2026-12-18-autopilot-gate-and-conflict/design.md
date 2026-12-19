@@ -27,7 +27,6 @@ leads to a merge, so it must never pass for docs-only.
 - Rejected: diff against the local `<base-branch>`. It goes stale in a worktree and pads the list
   with earlier items' files (the shared chain-merge reference forbids it).
 - Rejected: rename detection on. A file moved out of a source folder lists only its new path.
-
 - Rejected: `gh pr diff --name-only`. It lists the PR's head on the host, not the recorded
   `head_sha` the gate runs on.
 

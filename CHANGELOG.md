@@ -10,6 +10,14 @@ the pull request that made them. Releases before 2.0.0 are in the git tags;
 
 ### Changed
 
+- **`/cla:autopilot` reports progress and checks once.** At least once an hour the run reports what
+  is done, in progress and left, with an approximate percent complete and the wall-clock time
+  remaining, on one background timer it stops when the run ends. It skips a check that costs more
+  than it can catch and repeats no sub-skill review and no green full run on the same commit, but
+  never drops the one review or the green test gate a merge needs. The `autopilot` spec now also
+  states the queued-merge, reviewed-branch, run-notes, sub-skill-stop and refused-merge rules, each
+  pinned by a test.
+
 - **`/cla:save-permissions` settles more rule forms by test.** Headless runs of Claude Code showed
   that `Bash` or `Read` written in another case (`bash(ls)`, a bare `bash`) and a `Bash(command:rm *)`
   rule never match, so the script now refuses them and names the form to use. A drive-letter path
