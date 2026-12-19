@@ -104,15 +104,25 @@ def test_the_numbered_forms_catch_the_shapes_they_exist_for():
         assert not any(form.search(heading_pointer) for form in _NUMBERED_FORMS), heading_pointer
 
 
+# Files a pointer may name that live outside the plugin, in the repo that installs it: its facts
+# file and an OpenSpec change's design.md. Any other name that resolves to no single shipped file
+# is a misspelled target, which would otherwise pass unchecked.
+_UNRESOLVED_OK = frozenset({"cla.io/project-facts.md", "design.md"})
+
+
 def test_every_quoted_title_pointer_names_text_in_its_target():
-    checked, missing = 0, []
+    checked, missing, unresolved = 0, [], set()
     for path in _shipped():
         for title, cited in _quoted_pointers(_flat(path)):
             target = _resolve(path, cited)
             if target is None:
-                continue  # a file outside the plugin, or a name several skills share
+                if cited not in _UNRESOLVED_OK:
+                    unresolved.add(f"{path.relative_to(_PLUGIN).as_posix()} -> {cited}")
+                continue
             checked += 1
             if title not in _flat(target):
                 missing.append(f"{path.relative_to(_PLUGIN).as_posix()} cites {title!r} in {cited}")
     assert checked >= 25, f"only {checked} quoted pointers resolved; the scan is not reading them"
     assert not missing, "a cited title is not in its target:\n" + "\n".join(missing)
+    assert not unresolved, ("a pointer names a file that resolves to no single shipped file; fix the name, "
+                            "or add it to _UNRESOLVED_OK if it is outside the plugin:\n" + "\n".join(sorted(unresolved)))

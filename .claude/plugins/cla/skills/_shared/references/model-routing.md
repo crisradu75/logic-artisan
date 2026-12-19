@@ -37,7 +37,7 @@ roles and models. It covers pull-request reviews; `project-review` reviews no ch
 
 Pass `model:` on EVERY dispatch: the tier follows the diff's risk, which an agent file cannot know.
 `code-reviewer` runs on `sonnet` at low risk and `opus` at high, `silent-failure-hunter` on `opus`,
-`comment-analyzer` on `sonnet`. A per-call `model` overrides the agent file's. Either set gets the
+`comment-analyzer`, `pr-test-analyzer` and `type-design-analyzer` on `sonnet`. A per-call `model` overrides the agent file's. Either set gets the
 change the same way: the dispatching phase writes it to a diff file outside the working tree and
 names its absolute path in the prompt, beside the diff-review rule
 (`_shared/references/subagent-brief-read-only.md`). For a full-tool reviewer that rule is the only

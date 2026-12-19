@@ -10,6 +10,15 @@ the pull request that made them. Releases before 2.0.0 are in the git tags;
 
 ### Changed
 
+- **Review and brief wording tidies.** lite-pr's fix round now closes a finding only as the shared
+  no-capitulation rule allows, not on the edit alone, and the review-change checklist points at the
+  no-sycophancy rule before its verification checks. The per-reviewer model line also names the
+  narrow reviewers (`pr-test-analyzer`, `type-design-analyzer` on Sonnet). The editing block given to
+  a building agent now forbids `git clean` and rewriting a file whole from an earlier read; a
+  builder's scope must hold the files its `done` evidence writes; multi-spec's grouping dispatch and
+  `/cla:right-model`'s task launch carry the repository-state wording. The plugin README's
+  protected-area example names the always-protected floor.
+
 - **Setup stamp follow-ups.** `/cla:cla-setup`'s stamp write now reports a broken
   `render_economy_rules.py` (missing names, or an unexpected error) as `NOT written` instead of a
   traceback, and a stamp that cannot be looked at (a permission error) as unreadable with the

@@ -77,6 +77,10 @@ editing block" pastes this one:
 > no `git restore`, no `git reset` — the tree may hold uncommitted work, in your files as
 > well as others', and a "temporary" revert destroys it while your report still reads as
 > success. To undo an edit you made, edit that change back by hand.
+> Do NOT run `git clean` or delete an untracked file you did not create, because an untracked
+> file may be someone's uncommitted work. Edit an in-scope file in place rather than rewriting it
+> whole from an earlier read: another party may have changed it since, and a whole-file write
+> erases that change.
 > Do NOT run `git commit` or `git push` unless this brief asks you to: the
 > orchestrator may have staged work of its own, and a commit sweeps it in.
 > Two non-git resources are shared the same way. Do NOT kill, restart or clean up a

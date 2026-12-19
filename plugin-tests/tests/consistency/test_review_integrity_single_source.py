@@ -34,11 +34,12 @@ _DEFINING_PHRASES = (
 
 def definitions(text: str) -> list[str]:
     """Each place in `text` that defines INT-CAP or INT-SYC rather than citing it."""
-    flat = " ".join(text.split())
+    # Case-folded, so a definition re-capitalised at the start of a sentence still counts.
+    flat = " ".join(text.split()).casefold()
     # Pair per paragraph, so a stray `**` (a glob, `**kwargs`) elsewhere cannot shift the pairing.
     paragraphs = (" ".join(p.split()) for p in re.split(r"\n\s*\n", text))
     labels = [span for p in paragraphs for span in _BOLD_SPAN.findall(p) if _RULE_NAME.search(span)]
-    return labels + [p for p in _DEFINING_PHRASES if p in flat]
+    return labels + [p for p in _DEFINING_PHRASES if p.casefold() in flat]
 
 
 def _shipped() -> dict[str, str]:
@@ -76,6 +77,7 @@ def test_no_shipped_file_but_the_home_defines_int_cap_or_int_syc() -> None:
     "review-change/references/checklist.md",
     "spec-to-pr/references/revise.md",
     "multi-spec/references/review-gate.md",
+    "lite-pr/SKILL.md",
     "_shared/references/subagent-brief.md",
     "_shared/references/runtime-rules.md",
 ])
@@ -94,6 +96,7 @@ def test_the_shared_readme_lists_the_home() -> None:
     "- **INT-SYC (no sycophancy).** Claims are hypotheses.",
     "What the author asserts is a hypothesis to verify against source with checks 1 and 0a–0l.",
     "A finding closes on quoted evidence the defect is\ngone, never on an edit.",
+    "Every claim IS A HYPOTHESIS TO VERIFY AGAINST SOURCE before the verdict.",
     "**Done needs defect-gone evidence.** A Critical/Important is **Applied** only when a re-read of the "
     "corrected hunk shows the defect gone.",
 ])

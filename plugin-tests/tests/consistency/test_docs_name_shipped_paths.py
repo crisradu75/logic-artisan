@@ -152,9 +152,9 @@ _MIN_RETIRED_NAMES = 4
 #
 # Measured per document at 13 / 2 / 14 (plugin README, README, DEVELOPER-GUIDE)
 # by the command in the block above. The root README's floor is deliberately 1
-# rather than a larger round number: it genuinely names almost no plugin paths in
-# PROSE, and its real coverage is its tree diagram, floored separately. A floor
-# is a tripwire for an extraction that died, not a target for how much a document
+# rather than a larger round number: it genuinely names almost no plugin paths,
+# and it carries no tree diagram (it links to DEVELOPER-GUIDE's layout tree, so it
+# is not in `_DIAGRAM_FLOORS` below). A floor is a tripwire for an extraction that died, not a target for how much a document
 # should say.
 #
 # `CLAUDE.md` is checked (every plugin path it names must ship) but carries NO

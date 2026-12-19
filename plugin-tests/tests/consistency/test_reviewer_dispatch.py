@@ -177,9 +177,9 @@ def test_the_second_pass_dispatches_also_carry_the_model_the_diff_file_and_the_r
 def test_each_site_gives_the_model_of_each_reviewer() -> None:
     """An agent file cannot know the diff's risk, so the site must say which model each reviewer gets."""
     flat = _flat(_SITES["Revise"].read_text(encoding="utf-8"))
-    assert "`silent-failure-hunter` `opus`" in flat
-    assert "`comment-analyzer` `sonnet`" in flat
-    assert "`code-reviewer` `sonnet`" in flat and "`opus`" in flat
+    # The whole sentence, pinned: a fragment check let "`opus`" anywhere satisfy the high-risk half.
+    assert ("`code-reviewer` `sonnet` at low risk and `opus` at high, `silent-failure-hunter` `opus`, "
+            "`comment-analyzer` `sonnet`.") in flat
 
 
 def _routing_sets_and_models() -> tuple[str, str, str]:
@@ -201,7 +201,8 @@ def test_lite_pr_states_the_reviewer_sets_and_models_as_model_routing_does() -> 
     assert ordinary.count("`cla:") == 5 and protected.count("`pr-review-toolkit:") == 5
     # The literal pin: without it, model-routing.md and lite-pr could drift together unnoticed.
     assert models == ("`code-reviewer` runs on `sonnet` at low risk and `opus` at high, "
-                      "`silent-failure-hunter` on `opus`, `comment-analyzer` on `sonnet`.")
+                      "`silent-failure-hunter` on `opus`, `comment-analyzer`, `pr-test-analyzer` and "
+                      "`type-design-analyzer` on `sonnet`.")
     lite = _flat(_SITES["lite-pr Review"].read_text(encoding="utf-8"))
     assert f"It does not: dispatch from {ordinary} (" in lite, "lite-pr's read-only set differs from model-routing.md"
     assert f"It does, or you are unsure: dispatch from {protected} (" in lite, (
