@@ -113,15 +113,16 @@ def test_gh_comes_from_path_never_from_the_working_directory(monkeypatch, tmp_pa
     assert seen == [[str(real), "auth", "status"], ["git", "status"]]
 
 
-def test_gh_missing_from_path_starts_by_its_bare_name(monkeypatch, tmp_path):
+def test_gh_missing_from_path_starts_nothing(monkeypatch, tmp_path):
     _plant_gh(tmp_path / "repo")
     monkeypatch.chdir(tmp_path / "repo")
     monkeypatch.setenv("PATH", ".")
     seen = []
     monkeypatch.setattr(_proc.subprocess, "run",
                         lambda argv, **kw: seen.append(argv) or subprocess.CompletedProcess(argv, 0, "", ""))
-    _proc.run("gh", ["auth", "status"], cwd=tmp_path, timeout=5)
-    assert seen == [["gh", "auth", "status"]]
+    with pytest.raises(FileNotFoundError):
+        _proc.run("gh", ["auth", "status"], cwd=tmp_path, timeout=5)
+    assert seen == []
 
 
 def test_toplevel_names_the_root_from_a_nested_folder(tmp_path):

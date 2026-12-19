@@ -44,9 +44,10 @@ class RootNotFound(RuntimeError):
 
 
 def _find_gh() -> str:
-    """gh's full path from PATH's absolute entries, with PATHEXT on Windows; else the bare name.
+    """gh's full path from PATH's absolute entries, with PATHEXT on Windows.
 
-    Not `shutil.which`, which on Windows looks in the working directory before PATH.
+    Not `shutil.which`, which on Windows looks in the working directory before PATH. Raises
+    `FileNotFoundError` when none holds it: a bare "gh" would be searched for there too.
     """
     exts = [""]
     if os.name == "nt":
@@ -59,7 +60,7 @@ def _find_gh() -> str:
             candidate = os.path.join(entry, "gh" + ext)
             if os.path.isfile(candidate) and os.access(candidate, os.X_OK):
                 return candidate
-    return "gh"
+    raise FileNotFoundError("gh was not found in any absolute directory on PATH")
 
 
 def run(

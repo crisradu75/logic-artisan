@@ -287,7 +287,7 @@ def _runs_dir() -> Path:
         return path
     try:
         root = _git_toplevel()
-    except _proc.RootNotFound as exc:
+    except (_proc.RootNotFound, OSError) as exc:
         raise RuntimeError(f"{exc}; set CLAUDE_RETRO_DIR to an absolute path") from None
     return root / "cla.io" / "retro"
 

@@ -194,7 +194,7 @@ def _repo_root_from_here() -> Path | None:
     try:
         # The process cwd, passed on purpose: it is the consuming repo (above).
         return _proc.toplevel(Path.cwd(), timeout=10)
-    except _proc.RootNotFound as exc:
+    except (_proc.RootNotFound, OSError) as exc:
         # Say why git was skipped: the walk below may pick another root, and the caller's
         # message for no root at all does not carry git's reason.
         print(f"{_PROG}: {exc}", file=sys.stderr)
