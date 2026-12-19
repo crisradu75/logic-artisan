@@ -108,8 +108,8 @@ def repo_root(start=None):
     the caller passed nothing — so a caller always gets a path rather than an
     exception it has no way to act on.
 
-    When git refuses, its reason is printed, and so is a git that hangs past
-    its 15 seconds or cannot be started. "detected dubious ownership", a
+    When git refuses, its reason is printed with the root the walk chose, and
+    so is a git that hangs past its 15 seconds or cannot be started. "detected dubious ownership", a
     corrupt index and "not a repository" are different problems with the same
     silent consequence: the fallback relocates the corpus, `read_all` finds
     nothing there, and the banner says "no annotations yet; this is the first
@@ -117,24 +117,29 @@ def repo_root(start=None):
     """
     start = os.path.abspath(start or os.getcwd())
     base = start if os.path.isdir(start) else os.path.dirname(start)
+    why = None
     try:
         out = _proc.run("git", ["rev-parse", "--show-toplevel"], cwd=base, via_c_flag=True, timeout=15)
         if out.returncode == 0 and out.stdout.strip():
             return os.path.abspath(out.stdout.strip())
-        if out.stderr.strip():
-            print("git could not resolve the repo root: %s" % out.stderr.strip())
+        why = out.stderr.strip() or None
     except subprocess.TimeoutExpired:
-        print("git could not resolve the repo root: no answer in 15s")
+        why = "no answer in 15s"
     except (OSError, subprocess.SubprocessError) as exc:
-        print("git could not resolve the repo root: %s" % exc)
+        why = str(exc)
     cur = base
     while True:
         if os.path.exists(os.path.join(cur, ".git")):
-            return cur
+            root = cur
+            break
         parent = os.path.dirname(cur)
         if parent == cur:
-            return base
+            root = base
+            break
         cur = parent
+    if why:
+        print("git could not resolve the repo root: %s; using %s" % (why, root))
+    return root
 
 
 def rel_to_root(doc_path, root):

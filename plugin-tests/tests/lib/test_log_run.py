@@ -221,6 +221,17 @@ def test_blank_override_is_treated_as_unset(scratch_repo: Path) -> None:
     assert written.is_relative_to(scratch_repo), f"escaped the scratch repo: {written}"
 
 
+def test_outside_a_repo_the_refusal_carries_gits_reason(tmp_path: Path, monkeypatch) -> None:
+    outside = tmp_path / "not-a-repo"
+    outside.mkdir()
+    monkeypatch.setenv("GIT_CEILING_DIRECTORIES", str(tmp_path))
+    r = _run(_rec(), None, cwd=outside)
+    assert r.returncode == 1
+    assert "not a git repository" in r.stderr.lower() and str(outside) in r.stderr
+    assert "CLAUDE_RETRO_DIR" in r.stderr
+    assert not (outside / "cla.io").exists()
+
+
 def test_relative_override_is_rejected_loudly(tmp_path: Path) -> None:
     # Silently guessing would make logged runs vanish from the retro, which
     # resolves the same path independently.

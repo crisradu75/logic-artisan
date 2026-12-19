@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import subprocess
 from pathlib import Path
 
@@ -86,19 +87,41 @@ def test_a_timeout_and_a_failed_start_reach_the_caller_unchanged(monkeypatch, tm
         _proc.run("gh", ["pr", "view"], cwd=tmp_path, timeout=1)
 
 
-def test_only_gh_is_resolved_with_which(monkeypatch, tmp_path):
-    """A gh `.cmd` shim starts on Windows only when PATHEXT is applied, which `which` does.
-    git keeps its bare name: on Windows `which` looks in the working directory first, so a
-    `git.cmd` committed at a repo's root would otherwise run in place of git."""
-    shim = r"C:\tools\gh.CMD"
+def _plant_gh(folder: Path) -> Path:
+    """An executable gh in `folder`: a `.CMD` shim on Windows, where PATHEXT must find it."""
+    folder.mkdir()
+    gh = folder / ("gh.CMD" if os.name == "nt" else "gh")
+    gh.write_text("", encoding="utf-8")
+    gh.chmod(0o755)
+    return gh
+
+
+def test_gh_comes_from_path_never_from_the_working_directory(monkeypatch, tmp_path):
+    """A gh `.cmd` shim is found through PATHEXT, but a gh committed at a repo's root is not run:
+    the working directory and relative PATH entries are skipped. git keeps its bare name."""
+    repo = tmp_path / "repo"
+    _plant_gh(repo)
+    real = _plant_gh(tmp_path / "tools")
+    monkeypatch.chdir(repo)
+    monkeypatch.setenv("PATH", os.pathsep.join([".", "", str(tmp_path / "tools")]))
+    monkeypatch.setenv("PATHEXT", ".EXE;.CMD")
     seen = []
-    planted = {"gh": shim, "git": r".\git.CMD"}
-    monkeypatch.setattr(_proc.shutil, "which", lambda name: planted.get(name))
+    monkeypatch.setattr(_proc.subprocess, "run",
+                        lambda argv, **kw: seen.append(argv) or subprocess.CompletedProcess(argv, 0, "", ""))
+    _proc.run("gh", ["auth", "status"], cwd=repo, timeout=5)
+    _proc.run("git", ["status"], cwd=repo, timeout=5)
+    assert seen == [[str(real), "auth", "status"], ["git", "status"]]
+
+
+def test_gh_missing_from_path_starts_by_its_bare_name(monkeypatch, tmp_path):
+    _plant_gh(tmp_path / "repo")
+    monkeypatch.chdir(tmp_path / "repo")
+    monkeypatch.setenv("PATH", ".")
+    seen = []
     monkeypatch.setattr(_proc.subprocess, "run",
                         lambda argv, **kw: seen.append(argv) or subprocess.CompletedProcess(argv, 0, "", ""))
     _proc.run("gh", ["auth", "status"], cwd=tmp_path, timeout=5)
-    _proc.run("git", ["status"], cwd=tmp_path, timeout=5)
-    assert seen == [[shim, "auth", "status"], ["git", "status"]]
+    assert seen == [["gh", "auth", "status"]]
 
 
 def test_toplevel_names_the_root_from_a_nested_folder(tmp_path):

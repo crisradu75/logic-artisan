@@ -11,11 +11,13 @@ choices that used to differ per script are made once:
   process working directory by design passes `Path.cwd()` itself.
 - **Output is captured and decoded as UTF-8 with `errors="replace"`,** never with the ambient
   locale, which on Windows raises in subprocess's reader thread and leaves `stdout` as None.
-- **git starts by its bare name; only gh is resolved with `shutil.which`.** On Windows `which`
-  searches the working directory first and applies PATHEXT, so for git it would let a `git.cmd`
-  or `git.bat` committed at a repo's root run in place of git; the bare name finds only a
-  `git.exe`, as every git call did before this module. gh is often a `.cmd` shim, which only
-  `which` finds; when nothing is found the bare name is used and the start fails as usual.
+- **git starts by its bare name; gh is looked up on PATH's absolute entries only.** On Windows
+  `shutil.which` searches the working directory first and applies PATHEXT, so it would let a
+  `git.cmd` or `gh.cmd` committed at a repo's root run in place of the real tool. git keeps its
+  bare name, which finds only a `git.exe`, as every git call did before this module. gh is often
+  a `.cmd` shim, which a bare name does not find, so `_find_gh` applies PATHEXT itself but skips
+  the working directory and every relative PATH entry; when nothing is found the bare name is
+  used and the start fails as usual.
 
 `run()` does not decide what a failure means. `OSError` (git or gh missing, an unusable directory)
 and `subprocess.TimeoutExpired` propagate unchanged, and each script maps them to its own exit code
@@ -30,7 +32,6 @@ installed plugin. Standard library only.
 from __future__ import annotations
 
 import os
-import shutil
 import subprocess
 from pathlib import Path
 from typing import Mapping, Sequence
@@ -40,6 +41,25 @@ TOOLS = ("git", "gh")
 
 class RootNotFound(RuntimeError):
     """git could not name the repository root; the message carries git's reason."""
+
+
+def _find_gh() -> str:
+    """gh's full path from PATH's absolute entries, with PATHEXT on Windows; else the bare name.
+
+    Not `shutil.which`, which on Windows looks in the working directory before PATH.
+    """
+    exts = [""]
+    if os.name == "nt":
+        exts = [e for e in (os.environ.get("PATHEXT") or ".COM;.EXE;.BAT;.CMD").split(os.pathsep) if e]
+    for entry in os.environ.get("PATH", "").split(os.pathsep):
+        entry = entry.strip('"')
+        if not os.path.isabs(entry):
+            continue
+        for ext in exts:
+            candidate = os.path.join(entry, "gh" + ext)
+            if os.path.isfile(candidate) and os.access(candidate, os.X_OK):
+                return candidate
+    return "gh"
 
 
 def run(
@@ -69,7 +89,7 @@ def run(
         raise ValueError(f"_proc.run: timeout must be a positive number of seconds, got {timeout!r}")
     if via_c_flag and tool != "git":
         raise ValueError("_proc.run: via_c_flag is for git only")
-    argv = [(shutil.which(tool) or tool) if tool == "gh" else tool]
+    argv = [_find_gh() if tool == "gh" else tool]
     if via_c_flag:
         argv += ["-C", str(cwd)]
     argv += list(args)

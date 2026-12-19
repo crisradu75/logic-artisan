@@ -193,17 +193,18 @@ def _repo_root_from_here() -> Path | None:
     """
     try:
         # The process cwd, passed on purpose: it is the consuming repo (above).
-        out = _proc.run("git", ["rev-parse", "--show-toplevel"], cwd=Path.cwd(), timeout=10)
-        if out.returncode == 0 and out.stdout.strip():
-            return Path(out.stdout.strip())
-    except (OSError, subprocess.SubprocessError):
-        pass
+        return _proc.toplevel(Path.cwd(), timeout=10)
+    except _proc.RootNotFound as exc:
+        # Say why git was skipped: the walk below may pick another root, and the caller's
+        # message for no root at all does not carry git's reason.
+        print(f"{_PROG}: {exc}", file=sys.stderr)
     # Fallback for a non-git checkout: the `.claude` walk, but never accepting
     # the user's global `~/.claude` — that match is the defect above, not a
     # repo, and returning home silently disables the guard.
     home_claude = (Path.home() / ".claude").resolve()
     for parent in Path(__file__).resolve().parents:
         if parent.name == ".claude" and parent.resolve() != home_claude:
+            print(f"{_PROG}: checking {parent.parent} instead, the repo the plugin sits in", file=sys.stderr)
             return parent.parent
     # Nothing resolved. This used to return `Path.cwd()` as a last resort, which
     # made an unresolved root report as a trivial CLEAN pass over whatever

@@ -10,6 +10,14 @@ the pull request that made them. Releases before 2.0.0 are in the git tags;
 
 ### Changed
 
+- **Shipped-script fixes.** On Windows the shared process helper no longer runs a `gh.cmd` that sits
+  in the working directory: it looks gh up on PATH's absolute entries only. `chain_check.py` now
+  starts under `python -I`, and `check_spec_proof.py` writes no bytecode into an installed plugin.
+  Failed git lookups say why: `log_run.py`'s refusal carries git's reason, `git_state.py`'s error
+  names a timeout or git's message, `check_fact_paths.py` says why git was skipped and which root it
+  checks instead, and annotate's warning names the root it falls back to. The process-spawn scan now
+  also sees `from subprocess import`, aliased `subprocess` and `os.system`-style calls.
+
 - **Guard dispatcher fixes.** A guard that calls `sys.exit()` while loading is now that guard's load
   failure (an enforcing one asks), instead of ending the dispatcher with the other guards unrun. A guard
   that prints a second JSON object or trailing text after its ask still asks; that text used to
