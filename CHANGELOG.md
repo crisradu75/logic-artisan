@@ -8,6 +8,8 @@ the pull request that made them. Releases before 2.0.0 are in the git tags;
 
 ## [Unreleased]
 
+## [2.8.1] — 2026-12-19
+
 ### Changed
 
 - **Flags around the description, and the confirmed cause in what ships.** `/cla:spec-to-pr` reads
