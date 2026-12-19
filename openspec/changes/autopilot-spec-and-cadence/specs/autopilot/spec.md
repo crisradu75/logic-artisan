@@ -71,7 +71,7 @@
 
 ### Requirement: Checks are neither repeated nor oversized
 
-`/cla:autopilot` SHALL skip, with a one-line reason, a check that cannot plausibly catch more than it costs, and SHALL not repeat a review a sub-skill already did or a full test run already green on the same commit, without ever dropping the one review or the passing test gate a merge needs.
+`/cla:autopilot` SHALL skip, with a one-line reason, an extra check that cannot plausibly catch more than it costs, and SHALL not repeat a review a sub-skill already did or a full test run already green on the same commit, without ever dropping a check a merge needs.
 
 #### Scenario: A pull request a sub-skill reviewed
 

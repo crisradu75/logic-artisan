@@ -393,8 +393,9 @@ def test_progress_is_reported_at_least_once_an_hour():
         "remaining",
         "When it fires, report and re-arm it.",
         "so only one progress timer runs at a time.",
-        "Stop it when the run ends, so it wakes nothing.",
+        "Stop it when the run ends or halts on a question, so it wakes nothing.",
         "A report is status text, so the same message carries the next tool call.",
+        "**This timer is not the pending event that lets a turn end, because it moves no work on",
     ])
     # The timer uses the non-prompting `python3` form and fires within the hour.
     m = re.search(r'python3 -c \\"import time; time\.sleep\((\d+)\)\\"", run_in_background: true', rules)
@@ -406,14 +407,14 @@ def test_progress_is_reported_at_least_once_an_hour():
 def test_checks_are_neither_repeated_nor_oversized():
     rules = _rules()
     _assert_all(rules, [
-        "Skip a check that cannot plausibly catch more than it costs, and write the one-line reason in the "
-        "run notes.",
+        "Skip an extra check, one that neither this skill nor a file it cites requires, when it cannot "
+        "plausibly catch more than it costs, and write the one-line reason in the run notes.",
         "Do not repeat a review a sub-skill already did, and do not run a full test run again on a commit it "
         "already passed on in this run.",
         # The carve-out keeps the merge's own review and gate, with its reason in the same sentence.
-        "**This never removes the one review a merge needs (step 5 of \"Each item\") or the green test gate on "
-        "the commit being merged (\"The test gate before a merge\"), because those two are what let a merge "
-        "nobody watches ship.**",
+        "**This never removes the one review a merge needs (step 5 of \"Each item\"), the green test gate on "
+        "the commit being merged (\"The test gate before a merge\"), any other merge check or the final run on "
+        "`<base-branch>` (\"Finish\"), because those are what let a merge nobody watches ship.**",
     ])
     # The two checks the carve-out names are still required where they live.
     _assert_all(_flat(_SKILL), [

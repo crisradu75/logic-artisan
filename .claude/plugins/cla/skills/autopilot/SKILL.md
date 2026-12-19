@@ -32,14 +32,16 @@ A repo's overlay for this skill follows `${CLAUDE_PLUGIN_ROOT}/skills/_shared/re
   `Bash(command: "python3 -c \"import time; time.sleep(3000)\"", run_in_background: true)`. When it
   fires, report and re-arm it. A finished item is also a good moment to report; then stop the old
   timer (`TaskStop`) before arming the next, so only one progress timer runs at a time. Stop it when
-  the run ends, so it wakes nothing. A report is status text, so the same message carries the next
-  tool call.
-- **Check once, sized to what it can catch.** Skip a check that cannot plausibly catch more than it
-  costs, and write the one-line reason in the run notes. Do not repeat a review a sub-skill already
+  the run ends or halts on a question, so it wakes nothing. A report is status text, so the same
+  message carries the next tool call. **This timer is not the pending event that lets a turn end,
+  because it moves no work on: at every seam the next tool call is still due.**
+- **Check once, sized to what it can catch.** Skip an extra check, one that neither this skill nor a
+  file it cites requires, when it cannot plausibly catch more than it costs, and write the one-line
+  reason in the run notes. Do not repeat a review a sub-skill already
   did, and do not run a full test run again on a commit it already passed on in this run. **This
-  never removes the one review a merge needs (step 5 of "Each item") or the green test gate on the
-  commit being merged ("The test gate before a merge"), because those two are what let a merge
-  nobody watches ship.**
+  never removes the one review a merge needs (step 5 of "Each item"), the green test gate on the
+  commit being merged ("The test gate before a merge"), any other merge check or the final run on
+  `<base-branch>` ("Finish"), because those are what let a merge nobody watches ship.**
 - **A choice nobody covered:** when it is reversible, take the option you would recommend, write it
   under `## Decisions made` in the run notes, and go on. When it is irreversible or costs money
   (deleting data, spending, a force push), skip that item and its dependents and ask at the end,
