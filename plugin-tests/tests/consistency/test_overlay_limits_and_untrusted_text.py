@@ -59,6 +59,7 @@ def test_overlays_reference_pairs_each_field_with_its_real_reader():
         assert m.group(1) == skill, f"row for {field!r} names {m.group(1)!r}, but {skill!r} reads it"
         raw = (skills / reader_file).read_text(encoding="utf-8")
         assert step in raw, f"{reader_file} has no step {step!r}"
+        assert reader_file.startswith(skill + "/"), f"{reader_file} is not in the folder of {skill!r}"
         # The step's own text, up to the next numbered step or heading, so a field named
         # elsewhere in the file does not count as read by this step.
         start = raw.index(step)
