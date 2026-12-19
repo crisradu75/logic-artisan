@@ -28,7 +28,8 @@ Three companion files hold the parts a dispatch needs only in its own case:
 
 `src/auth/` and `tests/auth/`, not "the auth module". A directory is checkable; a
 description is a matter of interpretation, and two agents can each believe a shared
-file is theirs.
+file is theirs. A builder's scope also holds every file its `done` evidence writes, such as the
+`tasks.md` it ticks and its regression-test files, or the editing block forbids its own report.
 
 ### 2. Task — one sentence, one deliverable
 
@@ -92,9 +93,10 @@ A dispatch using slot 2's fix-brief form uses the fix-brief terminal contract in
 
 **A brief that names a gate or asks for evidence also carries the wording in
 `${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/subagent-brief-returns.md`: read it before
-writing this slot,** its "A gate that outlives your turn" and "When the evidence cannot honestly be
-produced" (the file's "Correcting a reply" is the orchestrator's own step, not brief text), because a delegate that backgrounds its gate returns a stall shaped like a
-finish, and one asked for evidence that does not exist may invent it.
+writing this slot.** The brief carries that file's "A gate that outlives your turn" and "When the
+evidence cannot honestly be produced", because a delegate that backgrounds its gate returns a stall
+shaped like a finish, and one asked for evidence that does not exist may invent it. The file's
+"Correcting a reply" is the orchestrator's own step, not brief text.
 
 ---
 

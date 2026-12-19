@@ -73,6 +73,9 @@ Ask a short yes/no in plain text; when there is a real branch to choose, give ea
 - **Self-contained task** → launch it with `Agent`, `model` set to the recommendation. Pass the
   recommended effort too, as the `Agent` tool's per-call `effort` (this skill is the explicit ask
   that parameter requires; capability table: `${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/model-routing.md`). Don't use `Workflow` as a workaround.
+  The prompt carries the repository-state wording
+  `${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/subagent-brief-read-only.md` sets for what the
+  task does: the read-only block for a task that only reads, the editing block for one that edits.
 - **Task that needs this conversation** → only the user can switch the session's model and effort
   (e.g. `/model`; check the current mechanism). The model is visible to you, the effort usually is
   not. Tell them what to set, and proceed as soon as they confirm.

@@ -8,7 +8,7 @@ Phase 3 is in `authoring-brief.md` and Phase 4 in `review-gate.md`.
 
 **Fallback: group by judgment.** With no such section, read every numbered decision and the Decision Summary table and group them into coherent, dependency-ordered changes: decisions that share a data model, a component or an explicit "depends on" belong in one change or in order across changes.
 
-**Escalate-up on a session below Opus.** This grouping sets every change's scope, so dispatch it to an `opus` `Agent` per the escalate-up rule in `${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/model-routing.md`.
+**Escalate-up on a session below Opus.** This grouping sets every change's scope, so dispatch it to an `opus` `Agent` per the escalate-up rule in `${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/model-routing.md`. It only reads, so its prompt carries the read-only block from `${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/subagent-brief-read-only.md`.
 
 **Sort by path, before anything is authored.** For each change, decide `spec` or `lite`: `spec` when it touches a protected area or behaviour shipped to other repos, read against `${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/blocking-findings.md` "What is protected", `lite` otherwise. A path the owner stated for a change wins. Give each change a one-line Stakes reason. A `lite` change gets no proposal, branch or commit: it goes to `lite_items` in the plan and to the report. Phases 2 to 5 run over the `spec` changes only. **Zero `spec` changes:** write no plan file, create no branch, open no PR, and end with the report (lite items only). A re-run re-derives the sort, which costs one grouping pass.
 

@@ -49,8 +49,8 @@ def _before(text: str, marker: str) -> str:
 def test_slot_5_tells_a_gated_brief_to_carry_the_return_wording() -> None:
     slot_5 = _between(_flat("subagent-brief.md"), "### 5. Done when", "## What the brief cannot do")
     assert (f"**A brief that names a gate or asks for evidence also carries the wording in "
-            f"`{_ROOT}subagent-brief-returns.md`: read it before writing this slot,** its "
-            f'"A gate that outlives your turn" and "When the evidence cannot honestly be produced"') in slot_5
+            f"`{_ROOT}subagent-brief-returns.md`: read it before writing this slot.** The brief carries "
+            f'that file\'s "A gate that outlives your turn" and "When the evidence cannot honestly be produced"') in slot_5
 
 
 # requirement: change-workflow / A helper that builds or fixes edits only its own files
@@ -110,6 +110,8 @@ def test_the_editing_block_allows_only_its_scope_and_keeps_every_other_ban() -> 
             "Do NOT revert, restore or reset any file, your own included, through git or by overwriting it from another copy: "
             "no `git checkout -- <path>`, no `git restore`, no `git reset`",
             "To undo an edit you made, edit that change back by hand.",
+            "Do NOT run `git clean` or delete an untracked file you did not create",
+            "Edit an in-scope file in place rather than rewriting it whole from an earlier read",
             "Do NOT delete, wipe or rebuild from scratch a build, cache or dependency directory you did not create, "
             "because another run may rely on it.",
             "The tests and builds your task runs may add to an untracked one.",

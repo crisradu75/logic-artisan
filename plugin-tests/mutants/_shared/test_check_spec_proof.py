@@ -1,4 +1,4 @@
-"""Mutation batch for test_check_spec_proof.py.
+"""Mutation batch for the `check_spec_proof.py` tests, `tests/skills/_shared/test_check_spec_proof_*.py`.
 
 Status: this batch was extended to 67 mutants but not run to completion, by owner decision on
 2026-10-14 (mutation testing is opt-in; see docs/evidence.md). It has not been run
