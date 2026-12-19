@@ -248,6 +248,23 @@ def test_every_merge_runs_the_full_gate_first():
     assert "do not merge" in unavailable
 
 
+# requirement: small-change-chains / What a small-change chain merges
+def test_the_full_gate_is_skipped_only_for_a_pr_its_fetched_diff_shows_changes_no_source():
+    """The hoisted rule names the no-source skip, and the shared step it points at holds that arm
+    with the path list it reads: the PR's diff against the fetched base, never the clean tree."""
+    skill = " ".join(_read(_SKILL / "SKILL.md").split())
+    assert ("They include the full Test gate on the exact head being merged, because `/cla:lite-pr` commits "
+            "its review fixes after its own Test phase, except for a PR whose diff against the freshly fetched "
+            "base changes no source, which skips the gate (the path list of \"The full Test gate is green on "
+            "`head_sha`\" in `chain-merge.md`).") in skill
+    step_8b = " ".join(_section(_read(_CHAIN_MERGE), *_STEP_8B).split())
+    step_3 = step_8b.split("3. **The full Test gate is green on `head_sha`.**", 1)[1].split("4. **Remote checks", 1)[0]
+    assert ("`git diff --name-only --no-renames origin/<base-branch>...<head_sha>` prints after "
+            "`git fetch origin <base-branch>`, never the working tree") in step_3
+    assert ("The list above was read after a successful fetch and diff, is not empty, and holds no "
+            "source-affecting path → nothing to gate. Record `gate skipped: no source-affecting paths`") in step_3
+
+
 def test_only_mergeable_states_proceed():
     step_8b = _section(_read(_CHAIN_MERGE), *_STEP_8B)
     # Only the states listed before the arrow proceed; the explanation after it

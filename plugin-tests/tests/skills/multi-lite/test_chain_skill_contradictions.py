@@ -33,6 +33,71 @@ def test_a_lite_pr_git_state_halt_halts_the_whole_chain():
     assert "one deliberate halt" not in loop
 
 
+def _between(text: str, start: str, end: str) -> str:
+    """The text from `start` to `end`; each must occur exactly once."""
+    for marker in (start, end):
+        assert text.count(marker) == 1, f"{marker!r} occurs {text.count(marker)} times"
+    return text.split(start, 1)[1].split(end, 1)[0]
+
+
+# requirement: small-change-chains / A small-change pull request that conflicts with the base is left open, not rebased
+def test_a_conflicting_pr_is_left_open_neither_rebased_nor_merged_into():
+    loop = _flat("multi-lite/references/candidate-loop.md")
+    step_8 = _between(loop, "8. **Merge per the confirmed policy", "Move to the next candidate")
+    assert ("Never rebase a `conflicts` PR nor resolve it with a merge commit, because either changes the "
+            "code that was tested and reviewed and this run merges unattended: it is left open, with its "
+            "status set as 8b says (`open — conflicts` for a candidate that need not merge before a later "
+            "one, `failed-merge — conflicts` with its downstream quarantined for one that must).") in step_8
+    # 8b gives the status the sentence names, and quarantines the downstream of a must-merge candidate.
+    step_8b = _between(step_8, "**8b. Pre-merge checks", "The chain continues with whatever is not quarantined.")
+    assert ("Any reason, on a candidate that need not merge before a later one → set `open — <reason>`"
+            ) in step_8b
+    assert ("Any reason, on a candidate that must → set `failed-merge — <reason>` and quarantine as defined "
+            "at the top of step 8.") in step_8b
+    assert "A `depends_on` edge → quarantine its downstream subtree (`blocked-by-upstream-failure`)." in step_8
+    # The shared merge checks give a conflicting PR the `conflicts` reason.
+    assert "`DIRTY` → the reason is `conflicts`." in _flat("_shared/references/chain-merge.md")
+
+
+# requirement: small-change-chains / A failed small change skips its dependents
+def test_a_run_that_opens_no_pr_fails_the_candidate_and_skips_its_dependents():
+    loop = _flat("multi-lite/references/candidate-loop.md")
+    classify = _between(loop, "**Classify the outcome.**", "**Capture the real identifiers")
+    arm = _between(classify, "**No PR and no `Stopped:` line.**", "**PR opened.**")
+    assert "mark this candidate `failed — no pull request opened`" in arm
+    assert "mark everything transitively downstream `blocked-by-upstream-failure`" in arm
+    assert "**continue with the next independent candidate**" in arm
+    # The arm sits before "PR opened", so a run with neither a PR nor a stop never reaches step 6.
+    assert classify.index("**No PR and no `Stopped:` line.**") < classify.index("**PR opened.**")
+    # Every list of failure reasons names it: the report, the ledger and the hoisted rules.
+    assert "`failed — no pull request opened`" in _flat("multi-lite/references/phase4-and-log.md")
+    assert "`failed — no pull request opened`" in _flat("multi-lite/references/bootstrap-and-tracking.md")
+    skill = _flat("multi-lite/SKILL.md")
+    fails_by = _between(skill, "A candidate fails by", "An unmerged candidate that moves shared")
+    assert "by a run that ends with no PR and no `Stopped:` line (`no pull request opened`)" in fails_by
+
+
+# requirement: small-change-chains / A resumed small-change chain merges only the head it checked
+def test_a_resume_merges_only_through_step_8b_and_its_no_source_arm():
+    loop = _flat("multi-lite/references/candidate-loop.md")
+    step_2 = _between(loop, "2. **Resume check", "3. **Ensure the right base.**")
+    assert "**`OK resume open`, `review` is `clean`, any other `status`** → re-enter step 8." in step_2
+    assert "Step 8 runs every check again from scratch." in step_2
+    step_8b = _between(loop, "**8b. Pre-merge checks", "Move to the next candidate")
+    assert ("Run them as `${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/chain-merge.md` states, from "
+            "\"Pre-merge checks\" through \"If `gh pr merge` exits non-zero\".") in step_8b
+    shared = _flat("_shared/references/chain-merge.md")
+    step_3 = _between(shared, "3. **The full Test gate is green on `head_sha`.**", "4. **Remote checks have finished.**")
+    assert "`git diff --name-only --no-renames origin/<base-branch>...<head_sha>` prints after" in step_3
+    assert "holds no source-affecting path → nothing to gate." in step_3
+
+
+def test_multi_lite_triggers_name_the_decisions_doc():
+    skill = (_SKILLS / "multi-lite" / "SKILL.md").read_text(encoding="utf-8")
+    assert "'work through these small fixes from my decisions doc'" in skill
+    assert "'work through these small fixes'" not in skill
+
+
 def test_right_model_does_not_deny_the_dispatches_multi_pr_makes():
     right = _flat("right-model/SKILL.md")
     multi_pr = _flat("multi-pr/SKILL.md")

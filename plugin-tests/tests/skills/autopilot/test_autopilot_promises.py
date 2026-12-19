@@ -149,12 +149,14 @@ def test_a_pr_that_changes_no_source_merges_on_a_clean_review():
         "failure.",
         # The path list comes from the PR's diff, never the clean working tree, and an unreadable or empty
         # list cannot select the no-source row.
-        "The PR's whole diff is the path list `git fetch origin <base-branch>`, then "
-        "`git diff --name-only --no-renames origin/<base-branch>...<head_sha>`, print. It is not the working "
-        "tree, which is clean here, nor the local `<base-branch>`, which can be stale",
+        "The PR's whole diff is the paths `git diff --name-only --no-renames origin/<base-branch>...<head_sha>` "
+        "prints after `git fetch origin <base-branch>`. It is not the working tree, which is clean here, nor "
+        "the local `<base-branch>`, which can be stale",
         "`--no-renames` lists both sides of a moved file.",
         "**A failed command or an empty list counts as changing source, because a list nobody could read "
         "does not show that the PR changes no source:** skip the first row.",
+        # A list read after a failed fetch cannot select the no-source row either.
+        "**A failed fetch counts as changing source and takes the full run",
         # The end report shows the skipped gate beside the merged status.
         "each item as merged (with its PR and any note beside its status, such as "
         "`gate skipped: no source-affecting paths`)",
@@ -166,6 +168,41 @@ def test_a_pr_that_changes_no_source_merges_on_a_clean_review():
     assert text.index(no_source_row) < text.index("| Changes source, and the repo names no test commands |")
     # "Not a pass" is scoped to a PR that changes source, never stated bare.
     assert "A gate with nothing to run is not a pass" not in text
+
+
+# requirement: autopilot / A pull request read after a failed fetch gets the full test run
+def test_a_failed_fetch_takes_the_full_run():
+    text = _flat(_SKILL)
+    failed_fetch = (
+        "**A failed fetch counts as changing source and takes the full run, because a diff against a stale "
+        "`origin/<base-branch>` can list files the PR did not change:** skip the no-source row and the "
+        "targeted-tests row, and write `full run: fetch failed` beside the row's status; the no-test-commands "
+        "row still applies."
+    )
+    _assert_all(text, [
+        failed_fetch,
+        # The full run is the table's last row, which the sentence sends the PR to.
+        "| Anything else: no targeted test exists, or you cannot tell which tests cover it | the full run |",
+        # The no-test-commands row it keeps leaves the PR open.
+        "| Changes source, and the repo names no test commands | nothing, and do not merge: "
+        "`full gate unavailable` |",
+    ])
+    # The rule sits before the table it steers, so "first line that matches" reads it first.
+    assert text.index(failed_fetch) < text.index("Take the first line that matches the PR's whole diff:")
+
+
+def test_the_reviewer_choice_keeps_the_risk_call_and_reads_the_gates_list():
+    """One path list sizes both the gate and the reviewer, and the sizing table's risk call stands:
+    a docs-only diff that rewords a protected rule still gets the high-risk reviewers."""
+    step_5 = _section("4. Each item").split("5. Settle the review.", 1)[1].split("6. Only a PR", 1)[0]
+    _assert_all(step_5, [
+        "sized by \"Review sizing by risk\" in `${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/model-routing.md`, "
+        "whose risk call stands: `comment-analyzer` only for its \"Low risk, docs\" row, with docs judged on the "
+        "path list that \"The test gate before a merge\" below names; a failed or empty list never counts as docs, "
+        "and high-risk prose keeps the high-risk reviewers.",
+    ])
+    # The old shortcut that sent every docs-only diff to comment-analyzer is gone.
+    assert "`comment-analyzer` for a docs-only diff" not in step_5
 
 
 # requirement: autopilot / A pull request that conflicts with the base is left open, not rebased
@@ -210,6 +247,9 @@ def test_dependents_of_an_unmerged_item_are_skipped():
         "## 4. Each item, one at a time, in dependency order",
         "Skip it if anything it depends on did not merge, or if an unmerged change moves shared "
         "environment state",
+        # The skip reason names what blocked the item, so the end report can say why.
+        "Write the skip reason in its row, naming what blocked it: `skipped — dependency <id> not merged`, "
+        "or `skipped — shared-state change <id> not merged`.",
         "**Before marking any PR not merged**, whatever the reason, check what it really changes",
         "A migration, shared seed data or a provisioning script, or a failed command, means it moves shared "
         "environment state whatever the plan said: every later item is skipped.",

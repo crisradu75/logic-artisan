@@ -279,7 +279,10 @@ ALLOW_PR_MERGE=1 gh pr merge <#> --squash --delete-branch --match-head-commit <h
 The prefix drops *only* the PR-merge confirmation, for that one command; a force-push or
 `reset --hard` still prompts. Before each merge the chainer checks the PR again: the full test gate
 is green on the exact head being merged, the head has not moved since review, and GitHub reports no
-conflicts or failing checks. A re-run after an interruption never merges commits pushed after
+conflicts or failing checks. The gate is skipped only for a PR that changes no source, judged on the
+paths `git diff --name-only --no-renames origin/<base>...<head>` prints after
+`git fetch origin <base>`, never the working tree; a failed fetch, a failed diff or an empty list
+counts as changing source. A re-run after an interruption never merges commits pushed after
 review; those PRs stay open for you. Nothing merges unless you chose to run a chainer or `autopilot`.
 
 `multi-lite` asks for its merge policy at the plan gate:
@@ -303,7 +306,9 @@ whatever the allowlist says. Either chainer then stops merging for the rest of t
 comes from the conversation). It reads all of it, asks every question up front, then sends each item
 down the path its stakes call for: `spec-to-pr`, `lite-pr`, or a direct edit for a typo or a doc
 line. It merges **every** PR that passes, protected areas included, through the chainers' pre-merge
-checks with one difference: before a merge it runs only the tests that cover the changed files. A
+checks with one difference: before a merge it runs only the tests that cover the changed files. It
+reads those files from the same fetched path list as the chainers, skips the gate for a PR that
+changes no source, and takes the full run when the fetch failed. A
 change to a protected area gets its own full run, and so does one with no such tests; one more full
 run closes the whole scope, and a failure there gets a fix PR. A PR with a blocking finding it
 could not fix in two rounds stays open, and what depends on it is skipped. It finishes with a

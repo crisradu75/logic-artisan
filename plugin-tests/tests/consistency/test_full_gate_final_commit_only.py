@@ -90,7 +90,7 @@ def test_multi_pr_reads_the_full_gate_line_before_recording_the_head() -> None:
     assert step.index("full-gate line") < step.index("then record this change")
 
 
-# requirement: change-chains / An OpenSpec change chain merges only a later change's prerequisite, on the head it checked
+# requirement: change-chains / A change chain merges only a prerequisite another change needs, at the head its review and gate covered
 def test_chain_merge_reuses_the_gate_only_on_the_gated_commit_or_the_two_handoff_commits() -> None:
     text = _flat(_SITES["chain-merge"])
     step = text.split("3. **The full Test gate is green on `head_sha`.**", 1)[1].split("4. **Remote checks", 1)[0]

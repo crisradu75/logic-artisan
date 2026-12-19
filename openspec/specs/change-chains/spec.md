@@ -97,25 +97,6 @@ A chain confirmed at its start SHALL keep running without the user until every c
 - **WHEN** one change finishes and another is still to run
 - **THEN** the chain starts the next change without waiting for the user
 
-### Requirement: An OpenSpec change chain merges only a later change's prerequisite, on the head it checked
-
-`/cla:multi-pr` SHALL merge a pull request only when the merges were confirmed at the start of the run and a later change needs it merged, and only when its head is the commit its review and full test suite covered, or that commit followed only by the change's own closing commits touching nothing but its TODO list and run log, and the host reports it merged rather than queued, leaving every other pull request open for the user and stopping the chain when a needed merge cannot happen.
-
-#### Scenario: A change later in the order
-
-- **WHEN** one change depends on another in the batch, and the other's head is the commit its full test suite covered or that commit followed only by its own closing commits
-- **THEN** the dependency is merged before the dependent starts
-
-#### Scenario: An independent change
-
-- **WHEN** a change that nothing later depends on, and that moves no shared environment state, is done
-- **THEN** its pull request is left open for the user to merge
-
-#### Scenario: Commits pushed after review
-
-- **WHEN** a change a later change needs merged has a pull request head other than the one its review and full test suite covered, and a commit after that one is not its own closing commit or touches another file
-- **THEN** it is not merged and no later change starts
-
 ### Requirement: A chain checks a pull request's head before it merges it
 
 Before a chain merges a pull request, the chain check's `before-merge` SHALL exit 1 with the reason the chain records when the run notes hold no head for it, it is not on the branch the run recorded or comes from a fork, it targets another base, it is not open, its head or the remote branch differs from the recorded head, or the checkout is on another commit or has uncommitted changes, and SHALL exit 2, never 0, when it cannot ask the host or the remote.
@@ -209,3 +190,42 @@ An author SHALL name in its report whatever overrun it could not cut, and `/cla:
 
 - **WHEN** the budget checker cannot run on the change
 - **THEN** the report says the budget was not checked, and never that the change fits
+
+### Requirement: A chain skips the merge test gate only for a pull request its fetched diff shows changes no source
+
+Before `/cla:multi-lite` or `/cla:multi-pr` merges a pull request, it SHALL skip the full test gate only when the files the pull request changes, read from its whole diff against a freshly fetched default branch, include no source file, and SHALL otherwise require a green full gate on its head, counting the list as source when it cannot be read, is empty, or was read after the fetch failed.
+
+#### Scenario: A docs-only pull request
+
+- **WHEN** a pull request changes only documentation and the fetch and the diff both succeed
+- **THEN** the full test gate is skipped, and the run notes record the gate as skipped for changing no source
+
+#### Scenario: A source change on a clean checkout
+
+- **WHEN** a pull request changes source and the checkout holds no uncommitted change when its merge is checked
+- **THEN** it merges only on a green full gate on its head, run then or an earlier green run the chain may reuse, and a recorded red run leaves it open without running the gate again
+
+#### Scenario: A failed fetch or an unreadable change list
+
+- **WHEN** the default branch cannot be fetched, or the list of changed files cannot be read or is empty
+- **THEN** the pull request is treated as changing source, so it merges only on a green full gate
+- **AND** it is left open when the repo names no test command
+
+### Requirement: A change chain merges only a prerequisite another change needs, at the head its review and gate covered
+
+`/cla:multi-pr` SHALL merge a pull request only when merges were confirmed at the start and a later change needs it merged, its head is the commit its review and, unless it changes no source, its full test suite covered, or that commit followed only by the change's own closing commits touching only its TODO list and run log, and the host reports it merged, not queued; it SHALL leave every other pull request open and stop the chain when a needed merge cannot happen.
+
+#### Scenario: A change later in the order
+
+- **WHEN** one change depends on another in the batch, and the other's head is the commit its full test suite covered or that commit followed only by its own closing commits
+- **THEN** the dependency is merged before the dependent starts
+
+#### Scenario: An independent change
+
+- **WHEN** a change that nothing later depends on, and that moves no shared environment state, is done
+- **THEN** its pull request is left open for the user to merge
+
+#### Scenario: Commits pushed after review
+
+- **WHEN** a change a later change needs merged has a pull request head other than the one its review and full test suite covered, and a commit after that one is not its own closing commit or touches another file
+- **THEN** it is not merged and no later change starts
