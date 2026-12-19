@@ -122,8 +122,18 @@ turn `## [Unreleased]` into `## [<new>] — <date>` and leave an empty `## [Unre
 change a consumer notices, with its PR number, under Added, Changed or Fixed. No test pins the
 changelog, so this step is the only thing that keeps it current.
 
+**The repo's setup stamp goes in the same commit too.** `cla.io/setup-stamp.json` records the plugin
+version that last set this repo up, and the chains and `spec-to-pr` warn "stale" whenever it is
+older than the running plugin. Step 3's command block refreshes it from the bumped manifest with the
+repo's own `setup_stamp.py write`, after the five-file edit, so the release does not leave every run
+here warning. It writes only when `.claude/rules/cla-economy.md` already holds the plugin's text. On
+`NOT written` (exit 1) the stamp is left as it was and the release goes on, because a stale stamp
+only warns; Step 5 reports the line. Do not hand-edit the stamp instead: the script writes it only
+once the rules file is current, and a hand edit skips that check.
+
 Then re-run the suite — the version-agreement test, the two manifest tests and the doc-fact
-test are what confirm the five copies agree — and commit the five files plus `CHANGELOG.md` together:
+test are what confirm the five copies agree — and commit the five files plus `CHANGELOG.md` and the
+setup stamp together:
 
 **Branch BEFORE committing.** Step 1 put you on the default branch; committing there and
 branching afterwards leaves the local default branch carrying a commit `origin` does not
@@ -132,10 +142,11 @@ default branch never moves:
 
 ```bash
 git checkout -b release/<new>
+python3 .claude/plugins/cla/skills/cla-setup/scripts/setup_stamp.py write --root .
 pytest plugin-tests -q -n 4 --dist loadfile
 openspec validate --specs --strict
 python3 .claude/skills/release/scripts/check_shipped_tree.py
-git add -- .claude/plugins/cla/.claude-plugin/plugin.json .claude/plugins/cla/plugin.json .claude-plugin/marketplace.json .github/plugin/marketplace.json CLAUDE.md CHANGELOG.md
+git add -- .claude/plugins/cla/.claude-plugin/plugin.json .claude/plugins/cla/plugin.json .claude-plugin/marketplace.json .github/plugin/marketplace.json CLAUDE.md CHANGELOG.md cla.io/setup-stamp.json
 git commit -m "release: <new>"
 ```
 
@@ -258,7 +269,9 @@ merge being checked.
 Report success only after Step 4's `check_catalog_tags.py` exited 0. If it did not, report
 the release as not done, with its output and the commands still to run.
 
-State: the version cut, the five files bumped plus `CHANGELOG.md`, the tag pushed and confirmed, and the
+State: the version cut, the five files bumped plus `CHANGELOG.md`, the setup stamp's line from Step 3
+(on `NOT written`, its reason and "run /cla:cla-setup in a PR"), the tag pushed and
+confirmed, and the
 commands a consumer runs to pick it up (`claude plugin marketplace update cris-logic-artisan`, then
 `claude plugin update cla@cris-logic-artisan` and a restart, for Claude Code; for
 GitHub Copilot CLI, which is untested, `copilot plugin marketplace update` then

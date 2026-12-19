@@ -509,6 +509,27 @@ def test_a_rules_path_that_is_not_the_plugin_file_is_refused_and_left_alone(tmp_
 
 
 # requirement: cla-setup / Setting up a repo's cla.io tree and economy rules file
+def test_a_junction_at_either_folder_is_refused_and_nothing_is_written_through_it(tmp_path: Path, capsys) -> None:
+    try:
+        import _winapi
+        create = _winapi.CreateJunction
+    except (ImportError, AttributeError):
+        pytest.skip("directory junctions exist only on Windows")
+    render = _load_render(_plugin(tmp_path / "plugin"))
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    for name, folder in ((".claude", Path(".claude")), (".claude/rules", Path(".claude") / "rules")):
+        root = tmp_path / f"repo-{len(folder.parts)}"
+        root.mkdir()
+        (root / folder).parent.mkdir(parents=True, exist_ok=True)
+        create(str(outside), str(root / folder))
+        assert render.main(["--root", str(root)]) == 1
+        out = capsys.readouterr().out
+        assert out == f".claude/rules/cla-economy.md: NOT written, {name} resolves elsewhere (a link or junction); left as it is\n"
+        assert list(outside.iterdir()) == [], "a folder or file was made through the junction"
+
+
+# requirement: cla-setup / Setting up a repo's cla.io tree and economy rules file
 @_needs_tools
 @pytest.mark.skipif(os.name == "nt", reason="a symlink needs a privilege on Windows")
 def test_a_symlink_at_the_file_or_either_folder_is_refused_and_its_target_left_alone(tmp_path: Path) -> None:
