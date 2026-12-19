@@ -13,10 +13,12 @@ Leftovers from the skill-interfaces change, verified against the tree:
 ## What Changes
 
 - `spec-to-pr` reads flags only before or after the change name or description (owner decision);
-  a flag name inside a description stays text. Every in-plugin caller (`autopilot`, `multi-pr`'s
+  a flag name inside a description stays text and the Mode line names it; a flag at the very start
+  or end still counts as a flag. Every in-plugin caller (`autopilot`, `multi-pr`'s
   change loop) puts its flags after the name, so all still work; a test checks each call's shape.
-- The backup route is open to attended runs too; `lite-pr` and `multi-lite` call it the backup route.
-- `spec-to-pr` Handoff writes a `Confirmed cause:` sentence into the PR body; `lite-pr` Ship hands
+- The backup route is open to attended runs too, and its backup is re-copied after each further edit to the fix; `lite-pr` and `multi-lite` call it the backup route.
+- `spec-to-pr` Handoff writes a `Confirmed cause:` sentence into the PR body, always via
+  `--body-file` so the copied text never runs in the shell; `lite-pr` Ship hands
   the line to `commit-push-pr` for the commit message.
 - `<branch>` names `branch_name(<change-name>, <repo root>)`.
 

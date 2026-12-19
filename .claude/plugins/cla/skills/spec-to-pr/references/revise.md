@@ -161,7 +161,7 @@ Skip the question on a round entered on an empty `PREV_FIX_SHA` or diff (the ful
    Re-stage after every further edit to the fix, or the next restore reverts that edit. The
    `ask-destructive-git` hook prompts before this checkout, because the mutated file differs from
    the index. The backup route needs no prompt, so take it under `--unattended`, where nobody can answer one, and attended whenever you would rather not stop on it: back up the fixed file, before any mutant, to the
-   session scratchpad, and copy it back after each mutant. Put a backup nowhere else outside the
+   session scratchpad, copy it back after each mutant, and re-copy the backup after every further edit to the fix, or the next copy-back reverts that edit. Put a backup nowhere else outside the
    checkout, because that space holds the user's other files. A delegate briefed per `${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/subagent-brief-read-only.md` mutates a scratchpad copy,
    never the live file, so its result is unverified: run the mutant yourself before committing.
    **A failing test is not thereby correct:

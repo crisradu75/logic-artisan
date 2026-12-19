@@ -2,12 +2,17 @@
 
 ### Requirement: Flags are read only around the description
 
-`/cla:spec-to-pr` SHALL read its flags only before or after the change name or description it is given, so a flag name inside a description stays part of the description and turns nothing on.
+`/cla:spec-to-pr` SHALL read its flags only before or after the change name or description it is given, so a flag name inside a description stays part of the description, turns nothing on and is named in the run's first line, while a flag at the very start or end of the text counts as a flag.
 
 #### Scenario: A description that names a flag
 
 - **WHEN** a user runs `/cla:spec-to-pr add a --dry-run option to the export`
-- **THEN** the description keeps `--dry-run` and the run is not a dry run
+- **THEN** the description keeps `--dry-run`, the run is not a dry run, and its first line names `--dry-run` as kept as text
+
+#### Scenario: A description ending in a flag name
+
+- **WHEN** a user runs `/cla:spec-to-pr add a --dry-run`
+- **THEN** `--dry-run` is read as a flag and the run is a dry run
 
 #### Scenario: Flags after a change name
 

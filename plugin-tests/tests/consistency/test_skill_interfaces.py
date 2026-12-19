@@ -209,9 +209,15 @@ def test_spec_to_pr_reads_flags_only_before_or_after_the_description():
     # must still be read; a flag name in the middle of a description is part of the description.
     assert "taken off its start and its end" in placeholders
     assert "the run of flags before the change name or description and the run after it" in placeholders
-    assert "A flag name inside a description (`add a --dry-run option`) stays part of the description and turns nothing on." in placeholders
+    assert "A flag name inside a description (`add a --dry-run option`) stays part of the description and turns nothing on, and the Mode line names it" in placeholders
     assert "wherever it sits" not in placeholders
+    assert "A flag at the very start or end of the text counts as a flag" in placeholders
     assert "before or after it, never inside a description" in _interface("spec-to-pr")
+    # A flag-shaped token kept as text is announced on the Mode line, never silently dropped,
+    # and the announcement neither asks nor stops, attended or not.
+    mode = text.split("## Mode detection ", 1)[1].split(" ## ", 1)[0]
+    assert "that line also names each one: `Kept as text, not flags: <tokens>`" in mode
+    assert "This is an announcement only, attended or under `--unattended`: the run neither asks nor stops for it." in mode
     # Every in-plugin call puts its flags after the change name, which the rule still reads.
     calls = [(p, a) for p, callee, a in _invocations() if callee == "spec-to-pr" and a]
     assert len(calls) >= 3, calls
@@ -228,6 +234,10 @@ def test_a_confirmed_cause_reaches_the_pr_body_or_the_commit():
     mirror = handoff.split("## 2. ", 1)[1].split("## 3. ", 1)[0]
     assert "**A `confirmed cause:` line from Test goes in the body too**" in mirror
     assert "**No issues, a confirmed cause only:**" in mirror
+    # The cause is copied word for word, so it must never sit inside a double-quoted --body.
+    assert "passed with `--body-file`, never as a double-quoted `--body`,**" in mirror
+    short = mirror.split("**Few short issues:**", 1)[1].split("- **", 1)[0]
+    assert "Confirmed cause" not in short and "only when there is no confirmed cause" in short
     assert "in the PR body instead, word for word" in _flat(_SKILLS / "spec-to-pr" / "SKILL.md")
     ship = _flat(_SKILLS / "lite-pr" / "SKILL.md").split("### Ship ", 1)[1].split("### Review ", 1)[0]
     assert "reported a `confirmed cause:` line, hand that line over word for word for the commit message" in ship
@@ -242,6 +252,7 @@ def test_the_mutation_gate_backup_route_is_open_to_an_attended_run_too():
         assert ("The backup route needs no prompt, so take it under `--unattended`, where nobody can answer "
                 "one, and attended whenever you would rather not stop on it") in text, path.name
         assert "Under `--unattended`, take the other route" not in text, path.name
+        assert "e-copy the backup after every further edit to the fix" in text, path.name
     assert "unattended route" not in _flat(_SKILLS / "lite-pr" / "SKILL.md")
 
 
