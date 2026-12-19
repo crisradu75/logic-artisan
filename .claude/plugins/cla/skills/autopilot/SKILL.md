@@ -25,6 +25,23 @@ A repo's overlay for this skill follows `${CLAUDE_PLUGIN_ROOT}/skills/_shared/re
 - **Never end a turn with nothing in flight, or the run stops silently:** put status text and the
   next tool call in the same message. A finished sub-skill's final report is not the end of this
   run. Full rule: `${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/turn-liveness.md`.
+- **Report progress at least once an hour while the run lasts.** Each report says what is done, what
+  is in progress and what is left, with an approximate percent complete and the wall-clock time
+  remaining, both estimated from the items finished so far and how long they took. When the first
+  item starts, arm one progress timer in the watchdog form `turn-liveness.md` gives:
+  `Bash(command: "python3 -c \"import time; time.sleep(3000)\"", run_in_background: true)`. When it
+  fires, report and re-arm it. A finished item is also a good moment to report; then stop the old
+  timer (`TaskStop`) before arming the next, so only one progress timer runs at a time. Stop it when
+  the run ends or halts on a question, so it wakes nothing. A report is status text, so the same
+  message carries the next tool call. **This timer is not the pending event that lets a turn end,
+  because it moves no work on: at every seam the next tool call is still due.**
+- **Check once, sized to what it can catch.** Skip an extra check, one that neither this skill nor a
+  file it cites requires, when it cannot plausibly catch more than it costs, and write the one-line
+  reason in the run notes. Do not repeat a review a sub-skill already
+  did, and do not run a full test run again on a commit it already passed on in this run. **This
+  never removes the one review a merge needs (step 5 of "Each item"), the green test gate on the
+  commit being merged ("The test gate before a merge"), any other merge check or the final run on
+  `<base-branch>` ("Finish"), because those are what let a merge nobody watches ship.**
 - **A choice nobody covered:** when it is reversible, take the option you would recommend, write it
   under `## Decisions made` in the run notes, and go on. When it is irreversible or costs money
   (deleting data, spending, a force push), skip that item and its dependents and ask at the end,
@@ -91,7 +108,7 @@ Update the file as each thing happens, not at the end. It is local, ignored work
 **Resume.** Before the opening gate, look for an unfinished notes file for this scope and reuse it. A new
 session shows its recorded answers and asks once to confirm them, drops any `merging stopped`
 header line (a host's refusal belongs to the session that met it), then picks up at the first
-unfinished item. An item with a `pr_number` is checked with `chain_check.py resume` before anything
+unfinished item; a merged item is not redone. An item with a `pr_number` is checked with `chain_check.py resume` before anything
 else touches it, per "Record the head" in `chain-merge.md`; the outcomes are those of "Resume check" in
 `${CLAUDE_PLUGIN_ROOT}/skills/multi-lite/references/candidate-loop.md`. A lost notes file means PRs
 found on GitHub have no recorded head, so they are left open.

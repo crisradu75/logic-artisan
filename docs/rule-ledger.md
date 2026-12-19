@@ -540,6 +540,7 @@ benchmark run: step 6 of `plugin-tests/benchmarks/mnemo/README.md` gives the com
 - user's files | owner decision 2026-12-18 (autopilot-gate-and-conflict): a docs-only PR's merge was ambiguous | A PR that changes source merges only on a green test gate; one that changes no source-affecting path is not held back by the gate and merges on a clean review
 - user's files | review of autopilot-gate-and-conflict: a clean tree gives an empty path list that would read as docs-only; owner decision 2026-12-19 (merge-gates): a stale base can list files the PR did not change | The gate's path list is the PR's diff against the fetched remote base, renames split; an unreadable or empty list counts as changing source, and a failed fetch takes the full run
 - user's files | owner decision 2026-12-18 (autopilot-gate-and-conflict), same rule as the shared chain-merge reference | A PR that conflicts with the base is left open, neither rebased nor resolved with a merge commit, with the reason in its row; its dependents are skipped
+- user's files | owner request 2026-12-19 (autopilot-spec-and-cadence): no over-validation or duplicate checks | Skipping a costly or repeated check never removes the one review a merge needs or the green test gate on the commit being merged
 
 ## skills/multi-spec/SKILL.md
 - shipped to other repos | a5d451d6 2026-08-10, stop assuming the plugin lives in the repo it runs in | <base-branch> is resolved, never assumed

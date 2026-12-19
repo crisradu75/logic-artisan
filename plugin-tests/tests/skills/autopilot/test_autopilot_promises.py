@@ -13,6 +13,8 @@ from pathlib import Path
 _SKILLS = Path(__file__).resolve().parents[4] / ".claude" / "plugins" / "cla" / "skills"
 _SKILL = _SKILLS / "autopilot" / "SKILL.md"
 _CHAIN_MERGE = _SKILLS / "_shared" / "references" / "chain-merge.md"
+_CLEANUP = _SKILLS / "multi-pr" / "references" / "cleanup.md"
+_LITE_PR = _SKILLS / "lite-pr" / "SKILL.md"
 
 
 def _flat(path: Path) -> str:
@@ -110,7 +112,15 @@ def test_an_unfixed_blocking_finding_or_unresolved_review_is_never_merged():
         "A reviewer's `no diff reviewed` is a failed dispatch, not a review with no findings.",
         "Where one still stands after the retry, or a dispatched reviewer did not return at all (a reviewer "
         "shortfall), here or in a sub-skill's report, the PR was not reviewed, so write `review: unresolved`.",
-        "**Two fix rounds per item, at most**",
+    ])
+
+
+def test_fix_rounds_are_capped_per_item():
+    """A cost cap, not a spec outcome: the spec says only that a finding left after the fix rounds
+    keeps the PR open."""
+    _assert_all(_flat(_SKILL), [
+        "**Two fix rounds per item, at most**, counting review findings and a red gate together.",
+        "Stop after the first if the same failure comes back.",
     ])
 
 
@@ -163,6 +173,11 @@ def test_a_pr_that_changes_no_source_merges_on_a_clean_review():
         # The skipped gate never stands in for the review: step 6 still holds every PR to `review: clean`.
         "Only a PR with `review: clean`, from a run whose report carries no `Stopped:` line, goes on to merge; "
         "any other is left open",
+    ])
+    # "Source-affecting" is the lite-pr Test phase's term, and that phase sends every path not clearly
+    # docs to the gate, so an unknown kind of file never selects the no-source row.
+    _assert_all(_flat(_LITE_PR), [
+        "Treat any path not clearly docs as source-affecting, whatever its suffix",
     ])
     # "Take the first line that matches": the no-source row is read before every row that runs a gate.
     assert text.index(no_source_row) < text.index("| Changes source, and the repo names no test commands |")
@@ -244,7 +259,6 @@ def test_a_moved_head_is_never_merged():
 # requirement: autopilot / Dependents of an unmerged item are skipped
 def test_dependents_of_an_unmerged_item_are_skipped():
     _assert_all(_flat(_SKILL), [
-        "## 4. Each item, one at a time, in dependency order",
         "Skip it if anything it depends on did not merge, or if an unmerged change moves shared "
         "environment state",
         # The skip reason names what blocked the item, so the end report can say why.
@@ -262,7 +276,7 @@ def test_a_stopped_run_resumes_from_its_run_notes():
         "Update the file as each thing happens, not at the end. It is local, ignored working state.",
         "Before the opening gate, look for an unfinished notes file for this scope and reuse it.",
         "A new session shows its recorded answers and asks once to confirm them",
-        "then picks up at the first unfinished item.",
+        "then picks up at the first unfinished item; a merged item is not redone.",
         "An item with a `pr_number` is checked with `chain_check.py resume` before anything else touches it",
         "A lost notes file means PRs found on GitHub have no recorded head, so they are left open.",
     ])
@@ -277,6 +291,16 @@ def test_cleanup_removes_only_what_the_run_created_and_merged():
     _assert_all(_section("5. Finish"), [
         "Remove the worktrees and branches this run created and merged",
         "Leave those of open PRs, and everything the run did not create.",
+        "by \"Plain-delete the merged leftover branches\" and \"Confirm no chain worktree is left\" in "
+        "`${CLAUDE_PLUGIN_ROOT}/skills/multi-pr/references/cleanup.md`",
+    ])
+    # The shared steps it follows delete only a branch whose PR merged at the branch's own tip, and
+    # leave open, unmerged and other people's worktrees alone.
+    _assert_all(_flat(_CLEANUP), [
+        "Only `MERGED` with a matching head qualifies. A branch whose PR is still open or closed unmerged, "
+        "or whose head does not match (an older PR, or local commits never pushed), is left alone",
+        "any worktree of a change that did not merge, and any worktree the user set up for reasons outside "
+        "this chain — don't touch those.",
     ])
 
 
@@ -290,4 +314,110 @@ def test_the_end_report_says_what_is_done_and_what_is_not():
         "`gate skipped: no source-affecting paths`) or not merged (with why); the final "
         "run's result; every decision taken without asking; deferred findings; left-over branches; and the "
         "open questions, irreversible steps first.",
+    ])
+
+
+# requirement: autopilot / A pull request queued to merge later does not count as merged
+def test_a_queued_merge_does_not_count_as_merged():
+    # autopilot merges through the shared steps up to the non-zero-exit arms, which hold the
+    # confirmation that a queued or auto-merge PR is not merged.
+    _assert_all(_flat(_SKILL), [
+        "Merge it through \"Pre-merge checks\" to \"If `gh pr merge` exits non-zero\" in `chain-merge.md`",
+        "Skip it if anything it depends on did not merge",
+    ])
+    chain = _flat(_CHAIN_MERGE)
+    queued = (
+        "the reason is `queued: merges later outside this run`. It is not merged now, so it does not count as "
+        "merged; the skill's final report says plainly that it will merge on its own."
+    )
+    _assert_all(chain, ["**An exit code of 0 does not prove a merge.**", queued])
+    assert chain.index("## Pre-merge checks") < chain.index(queued) < chain.index("### If `gh pr merge` exits")
+
+
+# requirement: autopilot / Nothing unrelated is added to a reviewed branch
+def test_nothing_unrelated_is_added_to_a_reviewed_branch():
+    _assert_all(_section("4. Each item"), [
+        "One may instead ride with a related item that has not run yet",
+        "Once a branch has been reviewed, nothing unrelated is added to it.",
+    ])
+
+
+# requirement: autopilot / The run does not start while its notes could be committed
+def test_the_run_stops_when_its_notes_are_not_ignored():
+    gate = _section("2. Opening gate")
+    _assert_all(gate, [
+        "Its run-notes check here is `git check-ignore -q --no-index cla.io/retro/autopilot-run-notes-x.md`; "
+        "non-zero → stop: \"run /cla:cla-setup first\".",
+    ])
+    # The stop comes before the questions, so the run asks nothing first.
+    assert gate.index("non-zero → stop") < gate.index("Then show the plan and ask")
+
+
+# requirement: autopilot / A sub-skill that stops fails its item
+def test_a_sub_skill_stop_fails_its_item():
+    text = _flat(_SKILL)
+    _assert_all(text, [
+        "**A `spec-to-pr` or `lite-pr` report that carries a line starting with `Stopped:` fails the item "
+        "here**: write its row `failed` with that line as the reason",
+        "A known-failing test ends the run with its `Stopped:` line.",
+        "That covers a live spec still failing validation at Archive (`Stopped: archive`)",
+    ])
+    # lite-pr itself stops, unattended, on a test that was failing before the change.
+    _assert_all(_flat(_LITE_PR), ["`Stopped: known failing — <test>`"])
+
+
+# requirement: autopilot / A merge the host refuses stops merging for the session
+def test_a_refused_merge_stops_merging_for_the_session():
+    _assert_all(_flat(_CHAIN_MERGE), [
+        "Do NOT hunt for a flag spelling that gets through",
+        "Append `merging stopped: host refused merge of <id>` to the run notes header.",
+        "every later merge this run is skipped without an attempt, with the reason "
+        "`merge refused earlier in the run`.",
+    ])
+    # A new session tries again: autopilot's resume drops the header line.
+    _assert_all(_section("3. Run notes"), [
+        "drops any `merging stopped` header line (a host's refusal belongs to the session that met it)",
+    ])
+
+
+def _rules() -> str:
+    return _section("Rules for the whole run")
+
+
+# requirement: autopilot / Progress is reported at least once an hour
+def test_progress_is_reported_at_least_once_an_hour():
+    rules = _rules()
+    _assert_all(rules, [
+        "**Report progress at least once an hour while the run lasts.** Each report says what is done, what "
+        "is in progress and what is left, with an approximate percent complete and the wall-clock time "
+        "remaining",
+        "When it fires, report and re-arm it.",
+        "so only one progress timer runs at a time.",
+        "Stop it when the run ends or halts on a question, so it wakes nothing.",
+        "A report is status text, so the same message carries the next tool call.",
+        "**This timer is not the pending event that lets a turn end, because it moves no work on",
+    ])
+    # The timer uses the non-prompting `python3` form and fires within the hour.
+    m = re.search(r'python3 -c \\"import time; time\.sleep\((\d+)\)\\"", run_in_background: true', rules)
+    assert m, "the progress timer command is gone or no longer in the python3 watchdog form"
+    assert int(m.group(1)) <= 3600
+
+
+# requirement: autopilot / Checks are neither repeated nor oversized
+def test_checks_are_neither_repeated_nor_oversized():
+    rules = _rules()
+    _assert_all(rules, [
+        "Skip an extra check, one that neither this skill nor a file it cites requires, when it cannot "
+        "plausibly catch more than it costs, and write the one-line reason in the run notes.",
+        "Do not repeat a review a sub-skill already did, and do not run a full test run again on a commit it "
+        "already passed on in this run.",
+        # The carve-out keeps the merge's own review and gate, with its reason in the same sentence.
+        "**This never removes the one review a merge needs (step 5 of \"Each item\"), the green test gate on "
+        "the commit being merged (\"The test gate before a merge\"), any other merge check or the final run on "
+        "`<base-branch>` (\"Finish\"), because those are what let a merge nobody watches ship.**",
+    ])
+    # The two checks the carve-out names are still required where they live.
+    _assert_all(_flat(_SKILL), [
+        "A PR no sub-skill reviewed (`direct`, or one this skill opened itself) first gets one review pass",
+        "**A PR that changes source merges only on a green gate",
     ])

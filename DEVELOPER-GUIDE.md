@@ -314,7 +314,10 @@ run closes the whole scope, and a failure there gets a fix PR. A PR with a block
 could not fix in two rounds stays open, and what depends on it is skipped. It finishes with a
 cleanup of its own branches and a report of what it decided on its own and what it left for you. It
 never releases or deploys, even with your approval at its opening questions; it lists any release
-or deploy the scope named in its final report. Run it again after an interruption and it resumes from its run notes. On
+or deploy the scope named in its final report. At least once an hour it reports what is done, in
+progress and left, with a percent complete and the time it expects remains. It skips checks that
+cost more than they can catch, repeats no review a sub-skill already did and no green full run on
+the same commit, but never skips the review or test gate a merge needs. Run it again after an interruption and it resumes from its run notes. On
 GitHub Copilot it works in a
 degraded, untested form: one item at a time, no independent reviewers.
 
