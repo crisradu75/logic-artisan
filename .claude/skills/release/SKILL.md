@@ -21,7 +21,7 @@ Two consequences this skill enforces rather than advises:
 
 - Start only from the default branch, and only from work that has been reviewed and
   merged. A tag on unreviewed work cannot be withdrawn. The tag goes on the release
-  commit, whose only change over that reviewed branch is the version bump, and the
+  commit, whose only change over that reviewed branch is the version bump, the changelog and the setup stamp, and the
   release PR is merged with a merge commit so the tagged commit itself lands on it.
 - Tag before merging. The merge is what makes the catalogs name the new tag, so the tag
   is on `origin` first and the catalogs never name a tag that is missing.
@@ -282,7 +282,7 @@ precondition was waived — it should not have been — say so prominently.
 
 - To fix a release that is already published. Cut the next version instead.
 - To tag work sitting on a feature branch or an open PR. The one PR this skill tags is
-  its own release PR, whose only change is the version bump.
+  its own release PR, whose only change is the version bump, the changelog and the setup stamp.
 - To bump a version without releasing it: the five-file edit exists to be atomic with
   the tag, and splitting them is what leaves the catalog advertising a tag that does
   not exist.
