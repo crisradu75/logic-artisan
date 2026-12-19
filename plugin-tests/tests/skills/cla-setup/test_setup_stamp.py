@@ -304,6 +304,103 @@ def test_check_reads_a_symlinked_stamp_as_unreadable(tmp_path: Path) -> None:
     assert out.returncode == 1 and out.stdout.startswith("setup stamp unreadable: "), out.stdout
 
 
+def _import_stamp():
+    sys.path.insert(0, str(_SCRIPTS))
+    try:
+        import setup_stamp
+    finally:
+        sys.path.remove(str(_SCRIPTS))
+    return setup_stamp
+
+
+# requirement: cla-setup / Setup records the plugin version it ran from
+@pytest.mark.parametrize("sibling", [
+    "LABEL = 'x'\n",  # loads, but has no RULES and no render
+    "LABEL = 'x'\nRULES = 'r'\nclass NotWritten(Exception): pass\n"
+    "def render():\n    raise RuntimeError('render broke')\n",
+], ids=["missing names", "render raises another error"])
+def test_a_broken_render_script_is_a_not_written_line_not_a_traceback(tmp_path: Path, sibling: str) -> None:
+    plugin = _plugin(tmp_path / "plugin")
+    root = _repo(tmp_path, plugin)
+    _set_stamp(root, _stamp_bytes("2.6.0"))
+    (plugin / "skills" / "cla-setup" / "scripts" / "render_economy_rules.py").write_text(sibling, encoding="utf-8")
+    out = _run(plugin, "write", root)
+    assert out.returncode == 1 and "Traceback" not in out.stderr, out.stdout + out.stderr
+    assert out.stdout.startswith("cla.io/setup-stamp.json: NOT written, the economy rules text cannot be rendered ("), out.stdout
+    assert (root / _STAMP).read_bytes() == _stamp_bytes("2.6.0")
+
+
+# requirement: cla-setup / A run warns when the repo's setup is stale
+def test_a_deeply_nested_stamp_is_unreadable_and_a_deep_manifest_is_not_checked(tmp_path: Path) -> None:
+    deep = "[" * 100000 + "]" * 100000
+    plugin = _plugin(tmp_path / "plugin")
+    root = _repo(tmp_path, plugin, rules=False)
+    _set_stamp(root, deep.encode())
+    out = _run(plugin, "check", root)
+    assert (out.returncode, out.stdout.strip()) == (
+        1, "setup stamp unreadable: cla.io/setup-stamp.json: it is not JSON; run /cla:cla-setup"), out.stderr
+    deep_manifest = _plugin(tmp_path / "deep", manifest=deep)
+    out = _run(deep_manifest, "check", root)
+    assert out.returncode == 2 and out.stdout.startswith("setup stamp not checked: the plugin manifest "), out.stdout
+    assert "cannot be read" in out.stdout
+
+
+# requirement: cla-setup / A run warns when the repo's setup is stale
+def test_a_stamp_that_cannot_be_looked_at_is_unreadable_with_the_reason_not_missing(
+        tmp_path: Path, monkeypatch) -> None:
+    setup_stamp = _import_stamp()
+    plugin = _plugin(tmp_path / "plugin")
+    root = _repo(tmp_path, plugin, rules=False)
+    _set_stamp(root, _stamp_bytes("2.7.0"))
+    real_stat, real_lstat = os.stat, os.lstat
+
+    def deny(real):
+        def call(path, *a, **k):
+            if os.fspath(path).endswith("setup-stamp.json"):
+                raise PermissionError(13, "denied")
+            return real(path, *a, **k)
+        return call
+
+    monkeypatch.setattr(setup_stamp.os, "stat", deny(real_stat))
+    monkeypatch.setattr(setup_stamp.os, "lstat", deny(real_lstat))
+    code, line = setup_stamp.check(root, plugin / ".claude-plugin" / "plugin.json")
+    assert (code, line) == (1, "setup stamp unreadable: cla.io/setup-stamp.json: [Errno 13] denied; run /cla:cla-setup")
+
+
+# requirement: cla-setup / Setup records the plugin version it ran from
+def test_an_unexpected_os_error_in_write_names_its_type(tmp_path: Path, monkeypatch, capsys) -> None:
+    setup_stamp = _import_stamp()
+
+    def boom(*_a, **_k):
+        raise PermissionError("locked")
+
+    monkeypatch.setattr(setup_stamp, "write", boom)
+    assert setup_stamp.main(["write", "--root", str(tmp_path)]) == 1
+    assert capsys.readouterr().out == "cla.io/setup-stamp.json: NOT written, PermissionError: locked\n"
+
+
+# requirement: cla-setup / Setup records the plugin version it ran from
+def test_a_non_os_error_during_replace_names_a_temp_file_it_could_not_remove(
+        tmp_path: Path, monkeypatch, capsys) -> None:
+    setup_stamp = _import_stamp()
+    target = tmp_path / "setup-stamp.json"
+    target.write_bytes(_stamp_bytes("2.6.0"))
+
+    def interrupted(*_a, **_k):
+        raise KeyboardInterrupt
+
+    def refuse(*_a, **_k):
+        raise PermissionError("locked")
+
+    monkeypatch.setattr(setup_stamp.os, "replace", interrupted)
+    monkeypatch.setattr(setup_stamp.os, "unlink", refuse)
+    with pytest.raises(KeyboardInterrupt):
+        setup_stamp._replace(target, _stamp_bytes("2.7.0"))
+    err = capsys.readouterr().err
+    assert err.startswith("cla.io/setup-stamp.json: the temporary file ") and "could not be removed (locked)" in err, err
+    assert target.read_bytes() == _stamp_bytes("2.6.0")
+
+
 # ---------------------------------------------------------------- the prose that runs it
 
 
@@ -321,6 +418,9 @@ def test_each_start_step_runs_check_warns_and_goes_on(path: Path) -> None:
     assert "Exit 2 → print" in text and "which starts `setup stamp not checked:`" in text
     assert "`setup stamp not checked: <the last stderr line>`. Never say it is current, because" in text
     assert "the run goes on" in text
+    # The no-output case comes first, so a crash's exit 1 with only a traceback is not read as a
+    # stale warning.
+    assert text.index("no stdout line") < text.index("Exit 1 → print"), "the no-output case must come first"
 
 
 # requirement: cla-setup / A run warns when the repo's setup is stale

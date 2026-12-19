@@ -313,6 +313,28 @@ def test_the_skill_expects_the_merge_prompt_and_restarts_on_a_no():
 
 
 
+# requirement: plugin-distribution / A release refreshes the source repo's setup stamp
+def test_step_3_refreshes_the_setup_stamp_and_commits_it_with_the_bump():
+    """Without the write, every chain here warns "stale" after each release until someone runs
+    /cla:cla-setup. It runs after the branch (so the bumped manifest is what it reads) and before
+    the commit, the stamp is in the path-scoped `git add`, and a NOT written goes on."""
+    body = _SKILL_MD.read_text(encoding="utf-8")
+    step_3_text = _section(body, "## Step 3", "## Step 4")
+    step_3 = _bash_lines(step_3_text)
+    write = "python3 .claude/plugins/cla/skills/cla-setup/scripts/setup_stamp.py write --root ."
+    assert write in step_3, "Step 3 no longer refreshes the setup stamp"
+    assert (_REPO_ROOT / write.split()[1]).is_file(), "Step 3 names a stamp script that is not there"
+    branch = step_3.index("git checkout -b release/<new>")
+    commit = next(i for i, line in enumerate(step_3) if line.startswith("git commit"))
+    adds = [line for line in step_3 if line.startswith("git add")]
+    assert branch < step_3.index(write) < commit
+    assert len(adds) == 1 and " cla.io/setup-stamp.json" in adds[0], adds
+    flat = " ".join(step_3_text.split())
+    assert "On `NOT written` (exit 1) the stamp is left as it was and the release goes on" in flat
+    step_5 = " ".join(body.split("## Step 5", 1)[1].split("## When NOT", 1)[0].split())
+    assert "the setup stamp's line from Step 3" in step_5
+
+
 def test_step_1_names_the_server_side_tag_guard_without_making_it_a_precondition():
     """`pre-push` guards only the clones that installed it; the GitHub web UI, the API and an
     unhooked clone can still move a tag. Step 1 names the tag ruleset as the server-side guard,

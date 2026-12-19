@@ -10,6 +10,14 @@ the pull request that made them. Releases before 2.0.0 are in the git tags;
 
 ### Changed
 
+- **Setup stamp follow-ups.** `/cla:cla-setup`'s stamp write now reports a broken
+  `render_economy_rules.py` (missing names, or an unexpected error) as `NOT written` instead of a
+  traceback, and a stamp that cannot be looked at (a permission error) as unreadable with the
+  reason instead of missing. The economy rules file write refuses a Windows junction at `.claude/`
+  or `.claude/rules/`, as the stamp write already did for `cla.io/`. The chains and `spec-to-pr`
+  now read "no output" first, so a crash's exit 1 is not taken for a stale warning. In this repo,
+  `/release` refreshes `cla.io/setup-stamp.json` in the release commit.
+
 - **`/cla:autopilot` reports progress and checks once.** At least once an hour the run reports what
   is done, in progress and left, with an approximate percent complete and the wall-clock time
   remaining, on one background timer it stops when the run ends. It skips a check that costs more

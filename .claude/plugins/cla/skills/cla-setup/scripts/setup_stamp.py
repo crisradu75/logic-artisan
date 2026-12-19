@@ -59,6 +59,7 @@ import argparse
 import json
 import os
 import re
+import stat
 import sys
 import tempfile
 from pathlib import Path
@@ -118,11 +119,19 @@ def render(version: str) -> bytes:
 def read_stamp(root: Path) -> tuple[str, str | None, tuple[int, ...] | None, bytes | None]:
     """(state, version text, parsed version, raw bytes); state is ``missing``, ``unreadable: <why>`` or ``ok``."""
     target = root / STAMP
-    if target.is_symlink() or (root / STAMP.parent).is_symlink():
-        return "unreadable: it or cla.io/ is a symbolic link", None, None, None
-    if not target.exists():
+    # os.lstat, not Path.exists/is_symlink: those return False on a permission error, which would
+    # report a stamp that cannot be looked at as missing.
+    try:
+        modes = [os.lstat(root / STAMP.parent).st_mode]
+        if not stat.S_ISLNK(modes[0]):
+            modes.append(os.lstat(target).st_mode)
+    except (FileNotFoundError, NotADirectoryError):
         return "missing", None, None, None
-    if not target.is_file():
+    except OSError as exc:
+        return f"unreadable: {exc}", None, None, None
+    if any(stat.S_ISLNK(mode) for mode in modes):
+        return "unreadable: it or cla.io/ is a symbolic link", None, None, None
+    if not stat.S_ISREG(modes[-1]):
         return "unreadable: it is not a regular file", None, None, None
     try:
         raw = target.read_bytes()
@@ -205,12 +214,13 @@ def _rules_file_is_current(root: Path) -> None:
             raise Problem(f"render_economy_rules.py cannot be loaded ({type(exc).__name__}: {exc}); "
                           "the stamp is left as it was") from None
         render_economy_rules = module
-    rel = render_economy_rules.LABEL
     try:
+        rel = render_economy_rules.LABEL
+        target = root / render_economy_rules.RULES
         fresh = render_economy_rules.render()
-    except render_economy_rules.NotWritten as exc:
-        raise Problem(f"the economy rules text cannot be rendered ({exc}); the stamp is left as it was") from None
-    target = root / render_economy_rules.RULES
+    except Exception as exc:  # noqa: BLE001 - its NotWritten, a missing name or a crash: nothing was compared
+        raise Problem(f"the economy rules text cannot be rendered ({type(exc).__name__}: {exc}); "
+                      "the stamp is left as it was") from None
     try:
         current = None if target.is_symlink() or not target.is_file() else target.read_bytes()
     except OSError as exc:

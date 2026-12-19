@@ -24,7 +24,9 @@ CHECKS BEFORE WRITING, each a ``NOT written`` refusal:
 SYMBOLIC LINKS. A symbolic link at ``.claude/``, at ``.claude/rules/`` or at the file is refused
 ("is a symbolic link") and nothing is written through it or over it, before any folder is made:
 writing through one could land outside the repo, and replacing one turns a link the user set up
-into a plain file. ``save-permissions``'s ``merge_permissions.py`` follows the same rule for
+into a plain file. A ``.claude/`` or ``.claude/rules/`` that resolves anywhere but its own place
+in the repo (a Windows junction, which is not a symbolic link to ``is_symlink()``) is refused the
+same way. ``save-permissions``'s ``merge_permissions.py`` follows the same rule for
 ``.claude/`` and its settings file.
 
 THE WRITE. An existing file whose bytes, with carriage returns dropped, equal the text is left
@@ -150,9 +152,15 @@ def write(root: Path, ref: Path = REF) -> list[str]:
     target = root / RULES
     rules_dir = target.parent
     # Checked before mkdir, so no folder is made through a link.
+    real_root = os.path.realpath(root)
     for link, name in ((rules_dir.parent, ".claude"), (rules_dir, ".claude/rules")):
         if link.is_symlink():
             raise NotWritten(f"{name} is a symbolic link; left as it is")
+        # A Windows junction is not a symbolic link to is_symlink(); refuse a folder that resolves
+        # anywhere but its own place in the repo, so nothing is written through it.
+        expected = os.path.normcase(os.path.join(real_root, *Path(name).parts))
+        if link.exists() and os.path.normcase(os.path.realpath(link)) != expected:
+            raise NotWritten(f"{name} resolves elsewhere (a link or junction); left as it is")
     try:
         rules_dir.mkdir(parents=True, exist_ok=True)
     except OSError:
