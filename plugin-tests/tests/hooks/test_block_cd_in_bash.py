@@ -447,7 +447,7 @@ def test_long_whitespace_runs_are_fast_and_keep_their_verdict(monkeypatch, capsy
 #
 # The tests above call `mod.main()` and read its return value. A guard blocks by
 # what its process prints and exits with, and the dispatcher reads it through
-# `_dispatch_lib.run_hook_file`: stdin in, a `HookResult` (exit code, stdout,
+# `_dispatch_lib.run_loaded_hook_each`: stdin in, a `HookResult` (exit code, stdout,
 # stderr) out. These run the hook that way and then through the real dispatcher
 # process, so the decision, the exit code and the message the agent is shown are
 # all asserted, not just a helper's return.
@@ -463,7 +463,8 @@ def _as_the_dispatcher_runs_it(command, **fields):
     import _dispatch_lib
 
     payload = {"tool_name": "Bash", "tool_input": {"command": command}, **fields}
-    return _dispatch_lib.run_hook_file("block-cd-in-bash.py", _json.dumps(payload))
+    hook = _dispatch_lib.load_declared_hook("block-cd-in-bash.py")
+    return next(_dispatch_lib.run_loaded_hook_each(hook, [_json.dumps(payload)]))
 
 
 def _through_the_bash_dispatcher(command, cwd):

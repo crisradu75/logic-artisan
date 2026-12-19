@@ -1,5 +1,5 @@
 """Mutant batch for `hooks/probe-python.sh`, the interpreter probe every
-wiring in `hooks.json` sources, held by `tests/hooks/test_hooks_wiring.py`.
+wiring in `hooks.json` sources, held by `tests/hooks/test_hooks_wiring_*.py`.
 
 Run:
     python3 plugin-tests/mutate.py plugin-tests/mutants/hooks/test_probe_python.py

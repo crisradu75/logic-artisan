@@ -3,7 +3,7 @@
 Run: python3 plugin-tests/mutate.py plugin-tests/mutants/hooks/test_dispatch_oversize.py
 
 Each entry re-breaks one changed line of the size check. All are killed by the
-oversize tests at the end of `tests/hooks/test_dispatch.py`.
+oversize tests in `tests/hooks/test_dispatch_command_reading.py`.
 """
 
 from pathlib import Path

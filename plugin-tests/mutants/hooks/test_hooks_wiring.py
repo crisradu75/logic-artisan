@@ -1,4 +1,4 @@
-"""Mutant batch for `tests/hooks/test_hooks_wiring.py`.
+"""Mutant batch for the hook wiring tests, `tests/hooks/test_hooks_wiring_*.py`.
 
 Run: python3 plugin-tests/mutate.py plugin-tests/mutants/hooks/test_hooks_wiring.py
 
@@ -21,7 +21,7 @@ prologues. That survived a mutation run once, because the only executed test rea
 copies still satisfied.
 
 WHAT IT DOES NOT COVER, stated so this batch existing does not read as the area
-being finished. `tests/hooks/test_hooks_wiring.py` also
+being finished. `tests/hooks/test_hooks_wiring_config.py` also
 polices the handler-timeout budget, and its own comments say what that budget
 cannot check: whether a `HOOK_WORST_CASE_SECONDS` entry matches the hook's REAL
 cost. No mutant can close that — the table is the only statement of the cost
@@ -65,7 +65,7 @@ MUTANTS = [
     (
         # Kills on the key-set assertion ALONE, and that is MEASURED rather than
         # reasoned: the same edit run with the target narrowed to
-        # `test_hooks_wiring.py::test_the_hooks_json_description_points_at_the_
+        # `test_hooks_wiring_config.py::test_the_hooks_json_description_points_at_the_
         # probe` reports SURVIVED, because `description` is still present and
         # still names the probe. Re-derive by copying this entry into a throwaway
         # batch with that `::`-qualified node as its only target. That is the

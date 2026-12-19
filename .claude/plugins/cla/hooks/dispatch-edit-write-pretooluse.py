@@ -28,9 +28,11 @@ except Exception as _exc:  # noqa: BLE001 -- any load failure must fail closed
 else:
     _LIB_ERROR = None
 
-# True after `main()` or `_fail_closed` asked because a guard could NOT run on
-# this call (an enforcing hook that failed to load or crashed, or the library
-# itself), as opposed to a guard that ran and asked. Claude Code reads only the
+# True after `main()` or `_fail_closed` asked because a guard could NOT check
+# all of this call (an enforcing hook that failed to load or crashed, or the
+# library itself), as opposed to a guard that ran and asked. A hook that declares
+# itself wrongly raises it only on a command with wrapped parts, which an
+# Edit/Write call never has. Claude Code reads only the
 # JSON, where both are the same `ask`; the Copilot adapter loads this module,
 # calls `main()` and reads this flag to turn an unchecked call into a deny,
 # instead of matching words in the reason. Not in the JSON, because Claude Code
@@ -56,7 +58,7 @@ def _fail_closed(why: str, exc: BaseException) -> int:
     """Ask, at exit 0, when the dispatcher itself cannot run its guards.
 
     Stdlib only, since it runs when `_dispatch_lib` may be what failed, and kept
-    the same code in both dispatchers (`test_hooks_wiring.py` checks). An `ask`
+    the same code in both dispatchers (`test_hooks_wiring_config.py` checks). An `ask`
     is the rule a crashed enforcing hook already follows: it reaches the user, and
     a non-zero exit would discard it and let the call through unguarded.
     """

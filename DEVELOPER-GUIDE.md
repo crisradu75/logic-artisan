@@ -889,8 +889,8 @@ what enforces it; read that code rather than a copy of it here.
    - `HOOK_READS_COMMAND_ONLY = True`, optional, Bash only: run it on the command alone, never again
      on each wrapper part. An enforcing guard that runs per part must cost `0.0`.
 
-   A missing or wrong declaration runs the guard as enforcing, once per command, and makes every
-   call ask, since the wrapper parts it skipped went unchecked;
+   A missing or wrong declaration runs the guard as enforcing, once per command, tells the agent
+   so, and makes a call with wrapped parts ask, since the parts it skipped went unchecked;
    `test_every_dispatched_guard_declares_sane_values`, `test_each_guard_class_agrees_with_its_name` and
    `test_no_outcome_changing_hook_is_marked_advisory` in `test_hooks_wiring_config.py` fail first.
 4. **Wire a new dispatcher or event, if you added one.** A new hook inside an existing dispatcher

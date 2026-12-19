@@ -10,6 +10,14 @@ the pull request that made them. Releases before 2.0.0 are in the git tags;
 
 ### Changed
 
+- **Guard dispatcher fixes.** A guard that calls `sys.exit()` while loading is now that guard's load
+  failure (an enforcing one asks), instead of ending the dispatcher with the other guards unrun. A guard
+  that prints a second JSON object or trailing text after its ask still asks; that text used to
+  drop the ask. A guard that declares itself wrongly asks only on a command with wrapped parts it
+  skipped; with none it is reported to the agent and the call goes on. The dispatcher's own asks
+  now come first, so the output cap cuts a guard's words, not why the call asks. The unused
+  `run_hook_file` helper is gone, and stale comments name the split test files.
+
 - **A dispatched agent that builds or fixes gets its own repository-state wording.** The read-only
   block, which forbids editing a file, went to every dispatch but a diff reviewer, implement and fix
   delegates included, so their briefs forbade their own task. Read-only dispatches keep it

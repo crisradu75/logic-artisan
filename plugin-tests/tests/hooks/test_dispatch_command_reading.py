@@ -1,7 +1,7 @@
 """Tests for the Bash dispatcher's reading of a command: substitutions, the oversize cap, option runs and wrapped commands. One of the files split from `test_dispatch.py`; helpers are in `dispatch_harness.py`."""
 
 from __future__ import annotations
-from dispatch_harness import _BASH_DISPATCH, _HOOKS_DIR, _dispatch_inprocess, _git, _load_dispatcher, _patch_deadline, _patch_loop, _run, _skippable, _unsafe_delete_target  # noqa: F401
+from dispatch_harness import _BASH_DISPATCH, _ExpiredDeadline, _HOOKS_DIR, _dispatch_inprocess, _git, _load_dispatcher, _patch_deadline, _patch_loop, _run, _skippable, _unsafe_delete_target  # noqa: F401
 import contextlib
 import io
 import json
@@ -698,6 +698,54 @@ def test_an_enforcing_hook_failing_on_every_part_is_named_once(monkeypatch):
     rc, nested = _dispatch_inprocess(mod, monkeypatch, "bash -c 'echo a' && sh -c 'echo b'")
     assert rc == 0
     assert nested["permissionDecisionReason"].count("guard-bash-text.py") == 1
+
+
+def test_the_command_only_guards_run_once_on_a_wrapped_command(monkeypatch):
+    """The guards that read the command alone are not handed the parts; one that
+    reads parts is run on the command and each part."""
+    import _dispatch_lib as lib
+
+    mod = _load_dispatcher("dispatch-bash-pretooluse.py")
+    runs: dict[str, int] = {}
+
+    def each(filename, texts):
+        for _text in texts:
+            runs[filename] = runs.get(filename, 0) + 1
+            yield lib.HookResult(0, "", "")
+
+    _patch_loop(monkeypatch, mod, "run_loaded_hook_each", lambda hook, texts: each(hook.filename, texts))
+    rc, _ = _dispatch_inprocess(mod, monkeypatch, "bash -c 'echo a' && sh -c 'echo b'")
+    assert rc == 0
+    assert runs["ask-destructive-git.py"] == 1
+    assert runs["warn-lossy-merge-resolution.py"] == 1
+    assert runs["block-cd-in-bash.py"] == 1
+    assert runs["guard-bash-text.py"] == 3
+
+
+def test_an_enforcing_hook_crashing_on_a_part_with_no_budget_left_asks(monkeypatch):
+    """A spent budget does not stop an enforcing hook's runs on the parts, and a
+    crash on one of them asks, raises the flag and logs the dispatcher's ask."""
+    import _dispatch_lib as lib
+
+    mod = _load_dispatcher("dispatch-bash-pretooluse.py")
+    command_input = json.dumps({"tool_input": {"command": "bash -c 'echo a'"}})
+    logged: list[str] = []
+
+    def each(filename, texts):
+        for text in texts:
+            yield lib.HookResult(0, "", "", filename == "guard-bash-text.py" and text != command_input)
+
+    _patch_loop(monkeypatch, mod, "run_loaded_hook_each", lambda hook, texts: each(hook.filename, texts))
+    _patch_loop(monkeypatch, mod, "log_firing", logged.append)
+    _patch_deadline(monkeypatch, mod, _ExpiredDeadline)
+    monkeypatch.setattr(sys, "stdin", io.StringIO(command_input))
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()):
+        assert mod.main() == 0
+    reason = json.loads(out.getvalue())["hookSpecificOutput"]["permissionDecisionReason"]
+    assert "ENFORCING guard could not run on this call — guard-bash-text.py" in reason
+    assert mod.GUARD_NOT_RUN is True
+    assert any(name.endswith("dispatch-bash-pretooluse.py") for name in logged)
 
 
 def test_a_skippable_hook_that_read_every_part_is_not_named_skipped(monkeypatch):

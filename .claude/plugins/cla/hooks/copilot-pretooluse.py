@@ -23,13 +23,17 @@ _DISPATCHERS = {
 _TEXT_KEYS = {"Edit": "new_string", "Write": "content"}
 # The dispatchers report "a guard did not run" as an `ask`, and set their module
 # flag `GUARD_NOT_RUN` when they do (`dispatch-*-pretooluse.py`: `main()`, from
-# what `_dispatch_lib.run_dispatch` returns, and `_fail_closed`). Copilot cannot resolve
+# what `_dispatch_lib.run_dispatch` returns, and `_fail_closed`): an enforcing
+# guard failed to load or crashed, a guard declares itself wrongly and skipped
+# wrapped parts, or the library itself failed. Copilot cannot resolve
 # that ask as a confirmation of a real action, and an unchecked call must never
 # become an approval, so the adapter turns it into a deny. It reads the flag, not
 # the reason's wording: a reworded message cannot turn a deny back into an ask. A
-# dispatcher without the flag is an unknown contract and is denied as well. The
-# one deliberate exception is the Bash dispatcher's oversize-command ask: that
-# call is unchecked too, sets no flag, and stays an ask.
+# dispatcher without the flag is an unknown contract and is denied as well.
+# Two deliberate exceptions in the Bash dispatcher set no flag and stay an ask,
+# as in Claude Code; do not "fix" either into a deny. The oversize-command ask:
+# that call is unchecked too. The ask for a wrapper body it could not read: the
+# guards did run on the command and only could not see inside the wrapper.
 _FLAG = "GUARD_NOT_RUN"
 
 
