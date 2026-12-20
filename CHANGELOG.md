@@ -43,9 +43,9 @@ the pull request that made them. Releases before 2.0.0 are in the git tags;
 
 - **A Markdown-only PR no longer skips a gate that reads Markdown, and a run with no PR is checked
   on GitHub.** `/cla:lite-pr`'s Test phase, which defines "source-affecting" for the chains, now
-  counts a docs file a gate command reads or may read as source: a grep hit in the gate commands,
-  their config or the test tree runs the gate, and no hit skips it only when no gate command walks
-  the whole tree and every command can be read.
+  counts a docs file the gate checks as source: a grep hit for the file in the gate commands,
+  their config or the test tree, or a gate command that checks Markdown (such as prettier or
+  markdownlint, also behind a wrapper you can read), runs the gate. Anything else skips it.
   `/cla:multi-lite` asks GitHub for a PR on the run's branch before recording `failed — no pull
   request opened`. A single open PR at the local head is recorded with no head commit, so no
   resume merges it; anything ambiguous fails as `pull request check inconclusive`, naming any PRs.

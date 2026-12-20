@@ -165,7 +165,7 @@ replaces step 3 with "The test gate before a merge" in its own `SKILL.md`.
    against a stale base, or not read at all, does not show that the PR changes no source.** Read the
    list first: a PR that changes no source-affecting path takes the no-source arm without running
    the gate. Source-affecting is as `/cla:lite-pr`'s Test phase defines it, so a Markdown or other
-   docs file that a gate command reads, or may read, counts as source; unknown means run the gate.
+   docs file that phase's check sends to the gate counts as source.
    Otherwise run the full gate the skill names, from
    `cla.io/project-facts.md`. A green run this session on exactly `head_sha`, with the tree
    unchanged since, counts. Under `Full gate: final-commit-only` in `cla.io/project-facts.md`, the

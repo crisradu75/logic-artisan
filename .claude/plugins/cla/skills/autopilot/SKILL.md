@@ -191,8 +191,8 @@ diff:
 **A PR that changes no source-affecting path is not held back by the gate, because the Test phase
 counts it as changing nothing the tests build or run:** it merges once step 6 lets it go on
 (`review: clean`, no `Stopped:` line) and every other merge check passes; `gate skipped` is not a
-failure. A Markdown or other docs file that a gate command reads, or may read, is source-affecting
-as that Test phase defines it, so a PR that changes one takes a gate row; unknown means run the gate.
+failure. A Markdown or other docs file that Test phase's check sends to the gate is
+source-affecting, so a PR that changes one takes a gate row.
 **A PR that changes source merges only on a green gate, because otherwise nothing tested the code
 being merged:** when the repo names no test commands its gate has nothing to run, and that is not a
 pass. Red → do not merge.
