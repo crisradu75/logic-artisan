@@ -36,7 +36,7 @@ below.
 - **Report fields:**
   - the ranked hypothesis list, each with its falsifier, always;
   - `confirmed cause: <one sentence>` when Phase 4 confirmed one, which a `--no-commit` caller
-    puts in its own commit message;
+    records where its own rules put it (commit message or PR body);
   - `no buildable loop`, `no correct seam` (with the `cla.io/feedback/` note's path), `every
     hypothesis falsified`, `loop reproduces a different failure`, or `debug tags left: <paths>`,
     in those words, when the run ends that
@@ -169,7 +169,7 @@ for a string nothing writes.
 
 **The commit message states the confirmed hypothesis**, not the symptom and not
 the edit. Under `--no-commit` make no commit: report the `confirmed cause:` line instead, for the
-caller's commit message.
+caller to record.
 
 ```
 fix: lower-case the literal before the collation-sensitive comparison
