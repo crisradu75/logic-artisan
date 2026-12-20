@@ -50,7 +50,7 @@ if _HOOKS_DIR not in sys.path:
 
 # gh is often a `.cmd` shim, which a bare "gh" cannot start on Windows: the lookup
 # applies PATHEXT, from PATH's absolute entries only.
-from _dispatch_lib import find_program  # noqa: E402
+from _dispatch_lib import cmd_shim_refusal, find_program  # noqa: E402
 
 
 # Spelled the same way as `ask-destructive-git._GH_PR_MERGE`, which had the
@@ -88,6 +88,12 @@ def _gh(args: list[str]) -> str | None:
     """Run a gh subcommand; return stripped stdout, or None on any failure, gh missing included."""
     gh = find_program("gh")
     if gh is None:
+        return None
+    # A head branch can be another person's, and a `gh.cmd` shim hands it to cmd.exe: say the
+    # check did not run rather than run it, or stay silent as if there were nothing to warn about.
+    refused = cmd_shim_refusal(gh, args)
+    if refused:
+        print(f"[warn-stacked-pr-merge] stacked-PR check not run: {refused}", file=sys.stderr)
         return None
     try:
         r = subprocess.run(

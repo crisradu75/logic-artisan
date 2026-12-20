@@ -167,6 +167,46 @@ def test_a_git_exe_in_the_working_directory_is_never_started(tmp_path):
     assert "RUN:git version" in r.stdout and "BARE:git version" in r.stdout, r.stdout
 
 
+@pytest.mark.parametrize("program, args, refused", [
+    ("C:/tools/gh.cmd", ["pr", "list", "--base", "x&calc"], True),
+    ("C:/tools/gh.BAT", ["pr", "view", "a|b"], True),
+    ("C:/tools/gh.cmd", ["pr", "view", "%PATH%"], True),
+    ("C:/tools/gh.cmd", ["pr", "view", "x\"y"], True),
+    ("C:/tools/gh.cmd", ["pr", "view", "a\nb"], True),
+    ("C:/tools/gh.cmd", ["pr", "list", "--base", "feature/x-2"], False),
+    ("C:/tools/gh.exe", ["pr", "list", "--base", "x&calc"], False),
+    ("/usr/bin/gh", ["pr", "list", "--base", "x&calc"], False),
+])
+def test_cmd_shim_refusal(program, args, refused):
+    """A `.cmd` or `.bat` runs through cmd.exe, which reads `& | < > ^ % ! "` and newlines as its own
+    syntax; an `.exe` gets its arguments as text, so it is never refused."""
+    reason = _proc.cmd_shim_refusal(program, args)
+    assert (reason is not None) is refused
+    if refused:
+        assert "cmd.exe" in reason
+
+
+def _plant_gh_cmd_stub(folder: Path) -> None:
+    folder.mkdir()
+    (folder / "gh.cmd").write_text("@echo off\r\necho ARGS %*\r\n", encoding="ascii")
+
+
+@pytest.mark.skipif(os.name != "nt", reason="cmd.exe runs a .cmd file on Windows only")
+def test_a_gh_cmd_shim_never_runs_a_branch_name_as_a_command(monkeypatch, tmp_path):
+    """A branch name may hold `&`, and a PR's head branch can be another person's. Started through
+    a `gh.cmd` shim it would run as a command; here the payload only writes a marker file."""
+    _plant_gh_cmd_stub(tmp_path / "tools")
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    monkeypatch.setenv("PATH", str(tmp_path / "tools"))
+    monkeypatch.setenv("PATHEXT", ".EXE;.CMD")
+    with pytest.raises(OSError, match="cmd.exe"):
+        _proc.run("gh", ["pr", "list", "--base", "x&echo.>marker.txt"], cwd=repo, timeout=30)
+    assert not (repo / "marker.txt").exists(), "the branch name ran as a command"
+    clean = _proc.run("gh", ["pr", "list", "--base", "feature/x-2"], cwd=repo, timeout=30)
+    assert clean.stdout.strip() == "ARGS pr list --base feature/x-2"
+
+
 def test_toplevel_names_the_root_from_a_nested_folder(tmp_path):
     _init(tmp_path)
     nested = tmp_path / "a" / "b"

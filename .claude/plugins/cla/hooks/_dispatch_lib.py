@@ -624,6 +624,27 @@ def find_program(name: str) -> str | None:
     return None
 
 
+# Windows starts a `.cmd` or `.bat` file through cmd.exe, which reads these characters in an
+# argument as its own syntax even where Python quoted it: `x&calc` runs calc. A branch name may
+# hold most of them, and a PR's head branch can be another person's.
+_CMD_SYNTAX = frozenset('&|<>^%!"\r\n')
+
+
+def cmd_shim_refusal(program: str, args: list[str]) -> str | None:
+    """Why `program` must not start with `args`, or None when it may: the same rule as the
+    shipped scripts' `_proc.cmd_shim_refusal`. Refuses when `program` is a `.cmd` or `.bat`
+    file and an argument holds a character cmd.exe reads as syntax. The caller reports the
+    refusal as a check that did not run, never as one that passed."""
+    if os.path.splitext(str(program))[1].lower() not in (".cmd", ".bat"):
+        return None
+    for arg in args:
+        found = _CMD_SYNTAX.intersection(str(arg))
+        if found:
+            return (f"refused to start {os.path.basename(str(program))}: the argument {str(arg)!r} holds "
+                    f"{''.join(sorted(found))!r}, which cmd.exe would run as a command, not pass as text")
+    return None
+
+
 def run_git(
     cwd: str, args: list[str], timeout: float | None = None
 ) -> subprocess.CompletedProcess | None:

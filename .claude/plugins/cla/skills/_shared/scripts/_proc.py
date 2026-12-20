@@ -25,7 +25,8 @@ choices that used to differ per script are made once:
   gh is often a `.cmd` shim, which a bare name does not find, so `_find_gh` takes its full path
   from `find_program`, which applies PATHEXT itself.
 
-`run()` does not decide what a failure means. `OSError` (git or gh missing, an unusable directory)
+`run()` does not decide what a failure means. `OSError` (git or gh missing, an unusable directory,
+an argument a `gh.cmd` shim would hand to cmd.exe as syntax: `cmd_shim_refusal`)
 and `subprocess.TimeoutExpired` propagate unchanged, and each script maps them to its own exit code
 and message. A programming mistake (an unknown tool, no directory, no positive timeout) raises
 `ValueError`.
@@ -74,6 +75,28 @@ def find_program(name: str) -> str | None:
     return None
 
 
+# Windows starts a `.cmd` or `.bat` file through cmd.exe, which reads these characters in an
+# argument as its own syntax even where Python quoted it: `x&calc` runs calc. A branch name may
+# hold most of them, and some arguments come from GitHub (another person's branch).
+_CMD_SYNTAX = frozenset('&|<>^%!"\r\n')
+
+
+def cmd_shim_refusal(program: str, args: Sequence[str]) -> str | None:
+    """Why `program` must not start with `args`, or None when it may.
+
+    Refuses when `program` is a `.cmd` or `.bat` file and an argument holds a character cmd.exe
+    reads as syntax. The caller reports the refusal as a call that could not run, never as success.
+    """
+    if os.path.splitext(str(program))[1].lower() not in (".cmd", ".bat"):
+        return None
+    for arg in args:
+        found = _CMD_SYNTAX.intersection(str(arg))
+        if found:
+            return (f"refused to start {os.path.basename(str(program))}: the argument {str(arg)!r} holds "
+                    f"{''.join(sorted(found))!r}, which cmd.exe would run as a command, not pass as text")
+    return None
+
+
 def _find_gh() -> str:
     """gh's full path from `find_program`. Raises `FileNotFoundError` when PATH has none."""
     found = find_program("gh")
@@ -113,6 +136,9 @@ def run(
     if via_c_flag:
         argv += ["-C", str(cwd)]
     argv += list(args)
+    refused = cmd_shim_refusal(argv[0], argv[1:])
+    if refused:
+        raise OSError(refused)
     return subprocess.run(
         argv,
         cwd=None if via_c_flag else cwd,

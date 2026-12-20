@@ -35,6 +35,12 @@ the pull request that made them. Releases before 2.0.0 are in the git tags;
   reads PATH's absolute entries only. The stacked-PR warning also starts gh from the path it
   found, so a `gh.cmd` shim no longer passes its check and then fails to start.
 
+- **No branch name runs as a command through a `.cmd` shim.** Windows starts a `gh.cmd` or
+  `openspec.cmd` through cmd.exe, which reads `& | < > ^ % ! "` and newlines in an argument as its
+  own syntax, so a branch named `x&calc` (another person's PR branch included) ran `calc`. The
+  scripts' gh starts, the resume probe's openspec start and the stacked-PR warning now refuse to
+  start a `.cmd` or `.bat` with such an argument and report the call as one that did not run.
+
 ## [2.8.1] — 2026-12-19
 
 ### Changed

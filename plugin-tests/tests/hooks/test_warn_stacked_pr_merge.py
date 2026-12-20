@@ -459,6 +459,23 @@ def test_gh_starts_the_shim_found_on_path(monkeypatch, tmp_path):
     assert seen["argv"] == [str(shim), "pr", "list"]
 
 
+@pytest.mark.skipif(os.name != "nt", reason="cmd.exe runs a .cmd file on Windows only")
+def test_a_gh_cmd_shim_never_runs_a_branch_name_as_a_command(monkeypatch, tmp_path, capsys):
+    """The head branch comes from GitHub and can be another person's; a branch name may hold `&`.
+    Through a `gh.cmd` shim it would run as a command (here the payload only writes a marker).
+    The call is refused and said not to have run, never treated as nothing to warn about."""
+    tools = tmp_path / "tools"
+    tools.mkdir()
+    (tools / "gh.cmd").write_text("@echo off\r\necho ARGS %*\r\n", encoding="ascii")
+    monkeypatch.setenv("PATH", str(tools))
+    monkeypatch.setenv("PATHEXT", ".EXE;.CMD")
+    monkeypatch.chdir(tmp_path)
+    assert hook._gh(["pr", "list", "--base", "x&echo.>marker.txt"]) is None
+    assert not (tmp_path / "marker.txt").exists(), "the branch name ran as a command"
+    assert "stacked-PR check not run" in capsys.readouterr().err
+    assert hook._gh(["pr", "list", "--base", "feature/x-2"]) == "ARGS pr list --base feature/x-2"
+
+
 def test_gh_missing_from_path_starts_nothing(monkeypatch):
     seen = _fake_run(monkeypatch, _Done(0, "ok\n"))
     monkeypatch.setattr(hook, "find_program", lambda name: None)

@@ -72,6 +72,10 @@ def _run(cmd: list[str], cwd: Path | None = None, check: bool = False) -> subpro
         argv = list(cmd)
         if argv:
             argv[0] = _proc.find_program(argv[0]) or argv[0]
+            # openspec is usually a `.cmd` shim, and the change name is an argument.
+            refused = _proc.cmd_shim_refusal(argv[0], argv[1:])
+            if refused:
+                raise OSError(refused)
         return subprocess.run(argv, cwd=target_cwd, check=check,
                               capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=_TIMEOUT_SECONDS)
     except (OSError, subprocess.SubprocessError) as exc:
