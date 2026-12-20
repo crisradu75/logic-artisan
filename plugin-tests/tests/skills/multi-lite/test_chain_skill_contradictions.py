@@ -72,8 +72,15 @@ def test_a_run_that_opens_no_pr_fails_the_candidate_and_skips_its_dependents():
     assert "**Ask GitHub before trusting the report" in arm
     assert "run `gh pr list --head <that branch> --state all --json number,state,headRefOid`" in arm
     assert "write `review: unresolved` with the reason `pull request missing from report`" in arm
-    assert "Never merge it here or on a resume" in arm
-    assert "`failed — no pull request opened (PR check failed: <its error>)`" in arm
+    # A found PR keeps an empty head_sha, so a resume can never count it merged or merge it.
+    assert "record its `branch` and `pr_number`, leave `head_sha` empty" in arm
+    assert "**Exactly one PR, `OPEN`, whose `headRefOid` equals the local head**" in arm
+    # A must-merge candidate never gets `open`: 8a's changed-files check runs first.
+    assert "Run 8a's changed-files check" in arm
+    assert "`failed-review — pull request missing from report`" in arm
+    # Several PRs, a moved head, a closed or merged PR or an unknown checkout is never guessed at.
+    assert "mark this candidate `failed — pull request check inconclusive: <what was seen>`" in arm
+    assert "`failed — pull request check inconclusive: <what was seen>`" in _flat("multi-lite/references/phase4-and-log.md")
     # The arm sits before "PR opened", so a run with neither a PR nor a stop never reaches step 6.
     assert classify.index("**No PR and no `Stopped:` line.**") < classify.index("**PR opened.**")
     # Every list of failure reasons names it: the report, the ledger and the hoisted rules.

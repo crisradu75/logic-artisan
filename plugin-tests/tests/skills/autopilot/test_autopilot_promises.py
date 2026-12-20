@@ -180,7 +180,8 @@ def test_a_pr_that_changes_no_source_merges_on_a_clean_review():
         "Treat any path not clearly docs as source-affecting, whatever its suffix",
         # A Markdown file the gate reads is not clearly docs, so a .md-only PR cannot skip that gate.
         "**A docs file, Markdown included, is not clearly docs when a gate command reads it or may read it**",
-        "Unknown means run the gate.",
+        "No hit means the gate does not read it. A hit, or a gate command whose contents you cannot see",
+        "means run the gate.",
     ])
     _assert_all(text, [
         "A Markdown or other docs file that a gate command reads, or may read, is source-affecting as that "
@@ -386,13 +387,14 @@ def test_a_run_with_no_pr_and_no_stop_fails_its_item():
         "take the \"No PR and no `Stopped:` line\" arm of \"Classify the outcome\" in `candidate-loop.md`, "
         "which asks GitHub before it trusts the report",
         "`failed — no pull request opened` when no PR is found, and a found PR recorded but left unmerged.",
-        "Either way skip steps 5 and 6 for it, and step 1 skips its dependents, because it is not merged.",
+        "Either way skip steps 4 to 6 for it, and step 1 skips its dependents, because it is not merged.",
+        "The end report lists the item as not merged with its row's reason",
     ])
     # The arm it follows asks GitHub first and never merges a PR the report left out.
     loop = _flat(_SKILLS / "multi-lite" / "references" / "candidate-loop.md")
     _assert_all(loop, [
         "run `gh pr list --head <that branch> --state all --json number,state,headRefOid`",
-        "Never merge it here or on a resume",
+        "leave `head_sha` empty",
     ])
 
 

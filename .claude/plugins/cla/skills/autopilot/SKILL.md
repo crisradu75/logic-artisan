@@ -137,8 +137,9 @@ found on GitHub have no recorded head, so they are left open.
    say, in any route): take the "No PR and no `Stopped:` line" arm of "Classify the outcome" in
    `candidate-loop.md`, which asks GitHub before it trusts the report, and write its row as that arm
    does: `failed — no pull request opened` when no PR is found, and a found PR recorded but left
-   unmerged. Either way skip steps 5 and 6 for it, and step 1 skips
-   its dependents, because it is not merged.
+   unmerged. Either way skip steps 4 to 6 for it, and step 1 skips
+   its dependents, because it is not merged. The end report lists the item as not merged with its
+   row's reason, and names the PR the row records or the reason lists.
 4. Record `branch`, `pr_number` and `head_sha` ("Record the head").
 5. Settle the review. A PR no sub-skill reviewed (`direct`, or one this skill opened itself) first
    gets one review pass, sized by "Review sizing by risk" in
