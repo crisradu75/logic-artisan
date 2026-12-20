@@ -179,17 +179,19 @@ def test_a_pr_that_changes_no_source_merges_on_a_clean_review():
     _assert_all(_flat(_LITE_PR), [
         "Treat any path not clearly docs as source-affecting, whatever its suffix",
         # A Markdown file the gate reads is not clearly docs, so a .md-only PR cannot skip that gate.
-        "**A docs file, Markdown included, is not clearly docs when a gate command reads it or may read it**",
-        "A hit means run the gate. No hit counts as not read only when no gate command walks the whole tree",
-        "otherwise, or when unsure, run the gate.",
+        "**A docs file, Markdown included, is not clearly docs when the gate checks it**",
+        "and the test tree finds the file's name, its folder or its suffix (`.md`, `.rst`, `.txt`, `.adoc`)",
+        "or a gate command is a tool that checks that file type (prettier, markdownlint, a spell, prose or "
+        "link checker, or a pre-commit hook that runs one)",
+        "including one you can see is reached through a wrapper. Otherwise that file is clearly docs.",
     ])
+    # The narrowed rule: a whole-tree walk or an unreadable command no longer forces the gate.
+    assert "walks the whole tree" not in _flat(_LITE_PR)
     _assert_all(text, [
-        "A Markdown or other docs file that a gate command reads, or may read, is source-affecting as that "
-        "Test phase defines it",
+        "A Markdown or other docs file that Test phase's check sends to the gate is source-affecting",
     ])
     _assert_all(_flat(_CHAIN_MERGE), [
-        "a Markdown or other docs file that a gate command reads, or may read, counts as source; unknown "
-        "means run the gate.",
+        "a Markdown or other docs file that phase's check sends to the gate counts as source.",
     ])
     # "Take the first line that matches": the no-source row is read before every row that runs a gate.
     assert text.index(no_source_row) < text.index("| Changes source, and the repo names no test commands |")

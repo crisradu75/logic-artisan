@@ -100,6 +100,7 @@ def test_chain_merge_reuses_the_gate_only_on_the_gated_commit_or_the_two_handoff
         "names only `TODO.md` and the run-log path Handoff stages",
         "void when the full gate may read `TODO.md`",
         "Unknown means run the gate",
+        "deliberately stricter than the docs-only check, because it reuses an earlier green run",
         "A recorded red result means do not merge, and do not run the gate again",
         "recorded as `gated_sha` with its result in the item's run-notes row",
         "A missing record runs the gate",

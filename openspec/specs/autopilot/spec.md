@@ -183,7 +183,7 @@ What the plugin promises when `/cla:autopilot` takes a scope to done and merges 
 
 ### Requirement: A pull request that changes no source is not held back by the test gate
 
-`/cla:autopilot` SHALL merge a pull request that changes no source file, such as one that changes only documentation, once its review is clean and every other merge check passes, recording that its test gate was skipped because it changes no source, and SHALL treat as changing source a pull request whose changed files it cannot read, reads as none, or read after failing to fetch the default branch, or that changes a documentation file its test or lint commands read or may read.
+`/cla:autopilot` SHALL merge a pull request that changes no source file, such as one that changes only documentation, once its review is clean and every other merge check passes, recording that its test gate was skipped because it changes no source, and SHALL treat as changing source a pull request whose changed files it cannot read, reads as none, or read after failing to fetch the default branch, or that changes a documentation file its gate setup names or a gate tool checks.
 
 #### Scenario: A docs-only pull request with a clean review
 
