@@ -81,6 +81,12 @@ def test_a_run_that_opens_no_pr_fails_the_candidate_and_skips_its_dependents():
     # Several PRs, a moved head, a closed or merged PR or an unknown checkout is never guessed at.
     assert "mark this candidate `failed — pull request check inconclusive: <what was seen>`" in arm
     assert "`failed — pull request check inconclusive: <what was seen>`" in _flat("multi-lite/references/phase4-and-log.md")
+    # An unidentified PR may move shared state, so every later candidate is quarantined, and a resume
+    # does not rerun the candidate beside a PR nobody identified.
+    assert "treat this as a shared-state match: quarantine every later candidate" in arm
+    resuming = loop.split("## Resuming", 1)[1]
+    assert ("except one whose status is `failed — pull request check inconclusive`, which is left for the user "
+            "with every later candidate still quarantined") in resuming
     # The arm sits before "PR opened", so a run with neither a PR nor a stop never reaches step 6.
     assert classify.index("**No PR and no `Stopped:` line.**") < classify.index("**PR opened.**")
     # Every list of failure reasons names it: the report, the ledger and the hoisted rules.

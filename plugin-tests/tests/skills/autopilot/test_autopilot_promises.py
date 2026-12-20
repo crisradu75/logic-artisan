@@ -180,8 +180,8 @@ def test_a_pr_that_changes_no_source_merges_on_a_clean_review():
         "Treat any path not clearly docs as source-affecting, whatever its suffix",
         # A Markdown file the gate reads is not clearly docs, so a .md-only PR cannot skip that gate.
         "**A docs file, Markdown included, is not clearly docs when a gate command reads it or may read it**",
-        "No hit means the gate does not read it. A hit, or a gate command whose contents you cannot see",
-        "means run the gate.",
+        "A hit means run the gate. No hit counts as not read only when no gate command walks the whole tree",
+        "otherwise, or when unsure, run the gate.",
     ])
     _assert_all(text, [
         "A Markdown or other docs file that a gate command reads, or may read, is source-affecting as that "
