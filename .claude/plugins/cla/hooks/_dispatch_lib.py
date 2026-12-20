@@ -398,18 +398,38 @@ def fit_json_payload(build, text: str, limit: int = HOOK_OUTPUT_CHAR_LIMIT) -> s
         ascii  kept 9968 | 1% em-dash 8975 | 10% em-dash 0 -> now non-empty
 
     WHAT THIS FUNCTION CANNOT DO. It only shrinks `text`. When `build` closes
-    over a fixed component — both dispatchers close over `reason` — and that
+    over a fixed component — the loop closes over the ask `reason` — and that
     component alone approaches `limit`, no choice of `text` fits and the loop
     returns something oversized. That is announced on stderr rather than
     returned quietly, because the caller's own budget is the only place it can
-    be fixed: `reason` is `compose_output(asks)`, itself capped at exactly
-    `limit`, so the envelope always pushes it over. Measured: a 9,990-char
-    reason printed 10,077 characters.
+    be fixed. `run_dispatch` does fix it there: it sizes the reason first with
+    `fit_ask_reason`, so this message is a backstop. Measured before that: a
+    9,990-char reason printed 10,077 characters.
     """
+    _, out = _fit_text(build, text, limit)
+    if len(out) > limit:
+        print(
+            f"[dispatch] payload is {len(out)} characters against a {limit} cap "
+            "and cannot be shrunk further — the part that overflows is not the "
+            "hook text. Claude Code will write this to a file and show a "
+            "preview instead of the whole message.",
+            file=sys.stderr,
+        )
+    return out
+
+
+def _fit_text(build, text: str, limit: int) -> tuple[str, str]:
+    """`fit_json_payload`'s shrink loop: return the kept text and the serialized
+    `build(kept)`, which may still be over `limit` when the fixed part is.
+
+    Every shrink clamps the ORIGINAL text, not the previous attempt, so the
+    truncation notice names the real length once instead of a clamped length
+    inside a second notice."""
+    original = text
     out = json.dumps(build(text))
     for _ in range(4):
         if len(out) <= limit:
-            return out
+            break
         if not text:
             break
         # `text`'s OWN serialized cost, which is the only part this function can
@@ -424,17 +444,31 @@ def fit_json_payload(build, text: str, limit: int = HOOK_OUTPUT_CHAR_LIMIT) -> s
         room = int((limit - fixed) / per_char)
         if room >= len(text):
             break
-        text = clamp_output(text, max(0, room))
+        text = clamp_output(original, max(0, room))
         out = json.dumps(build(text))
-    if len(out) > limit:
-        print(
-            f"[dispatch] payload is {len(out)} characters against a {limit} cap "
-            "and cannot be shrunk further — the part that overflows is not the "
-            "hook text. Claude Code will write this to a file and show a "
-            "preview instead of the whole message.",
-            file=sys.stderr,
-        )
-    return out
+    return text, out
+
+
+# The reason an ask carries when its own text cannot be kept. Never an empty
+# string: the ask is still made, and the user is told why it is so short.
+_FALLBACK_ASK_REASON = "A guard requested confirmation; its reason was too long to show."
+
+
+def fit_ask_reason(asks: list[str], build, limit: int = HOOK_OUTPUT_CHAR_LIMIT) -> str:
+    """Join `asks` into one reason sized so `build(reason)`, the payload with no
+    advisory context, serializes within `limit`.
+
+    `compose_output` caps the joined text at `limit` itself, so the JSON envelope
+    around it always pushed the printed payload over the cap, and Claude Code then
+    shows a file path and a preview where the ask's reason should be. The head is
+    kept, so the asks listed first (the dispatcher's own) survive a long one
+    after them. The result is never empty, so a caller that asks on a non-empty
+    reason cannot turn an ask into an allow here."""
+    joined = "\n".join(a for a in asks if a)
+    if not joined:
+        return _FALLBACK_ASK_REASON
+    reason, _ = _fit_text(build, joined, limit)
+    return reason or _FALLBACK_ASK_REASON
 
 
 def compose_output(
@@ -594,13 +628,24 @@ def ensure_hooks_dir_importable() -> None:
 
 
 def load_hook(filename: str) -> ModuleType:
-    """Load a sibling hook file as a fresh module (not cached in sys.modules)."""
+    """Load a sibling hook file as a fresh module (not cached in sys.modules).
+
+    Anything the file prints while it loads goes to stderr, never stdout: the
+    dispatcher's one JSON answer is its stdout, and text printed ahead of it
+    would make that answer unreadable, an ask with it. The text is written out
+    even when the load then fails, so it is not lost."""
     ensure_hooks_dir_importable()
     path = _HOOKS_DIR / filename
     module_name = path.stem.replace("-", "_")
     spec = importlib.util.spec_from_file_location(module_name, path)
     mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
+    printed = io.StringIO()
+    try:
+        with contextlib.redirect_stdout(printed):
+            spec.loader.exec_module(mod)
+    finally:
+        if printed.getvalue():
+            sys.stderr.write(f"[dispatch] {filename} printed while loading:\n{printed.getvalue()}")
     return mod
 
 
@@ -911,22 +956,29 @@ def run_dispatch(
     if unread_parts or errored_enforcing or misdeclared:
         fired.append(dispatcher_file)
 
-    reason = compose_output(asks) if asks else ""
     # Capped once, below, on the serialized payload: clamping here first would make
     # the truncation notice report the clamped length instead of the real one.
     context_text = "\n".join(contexts + warnings)
-    if reason or context_text:
-        def _payload(text: str) -> dict:
+    if asks or context_text:
+        # The decision follows `asks`, not the reason text, so no shortening of
+        # the reason can drop the ask.
+        def _build(reason: str, text: str) -> dict:
             nested: dict = {"hookEventName": "PreToolUse"}
-            if reason:
+            if asks:
                 nested["permissionDecision"] = "ask"
                 nested["permissionDecisionReason"] = reason
             if text:
                 nested["additionalContext"] = text
             return {"hookSpecificOutput": nested}
 
-        # Measured on the SERIALIZED payload, envelope included; the advisory
-        # context is the part that shrinks, the ask reason is held whole.
+        # Measured on the SERIALIZED payload, envelope included. The reason is
+        # sized first, alone in its envelope, so it fits whatever its length; the
+        # advisory context then gets the room left and is the part that shrinks.
+        reason = fit_ask_reason(asks, lambda r: _build(r, "")) if asks else ""
+
+        def _payload(text: str) -> dict:
+            return _build(reason, text)
+
         print(fit_json_payload(_payload, context_text))
     for name in fired:
         log_firing(name)

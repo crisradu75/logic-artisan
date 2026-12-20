@@ -310,6 +310,7 @@ def test_the_dispatchers_own_asks_come_before_the_guards_asks(monkeypatch):
     _patch_loop(monkeypatch, mod, "run_loaded_hook_each", _fake_runs(fake))
     rc, out, _ = _main_output(monkeypatch, mod, {"command": "bash -c 'ls'"})
     assert rc == 0
+    assert len(out.rstrip("\n")) <= lib.HOOK_OUTPUT_CHAR_LIMIT
     reason = json.loads(out)["hookSpecificOutput"]["permissionDecisionReason"]
     enforcing = reason.index("an ENFORCING guard could not run on this call — guard-bash-text.py")
     misdeclared = reason.index("a guard does not declare itself correctly — block-unsafe-recursive-delete.py")
@@ -363,6 +364,56 @@ def test_a_flooded_call_fits_the_cap_and_keeps_the_ask_whole(monkeypatch, dispat
     assert nested["permissionDecision"] == "ask"
     assert "planted ask reason" in nested["permissionDecisionReason"]
     assert 0 < len(nested["additionalContext"]) < 60_000
+
+
+@pytest.mark.parametrize("dispatcher", ["dispatch-bash-pretooluse.py", "dispatch-edit-write-pretooluse.py"])
+@pytest.mark.parametrize("char", ["g", "—"], ids=["ascii", "em-dash"])
+@pytest.mark.parametrize("with_context", [False, True], ids=["ask-only", "with-context"])
+def test_a_long_ask_reason_fits_the_cap_and_still_asks(monkeypatch, dispatcher, char, with_context):
+    """The reason used to be capped at the whole limit and the JSON envelope put on
+    top, so a long ask printed over the cap (measured: a 12,000-character ask
+    printed 10,123 characters) and Claude Code showed a file path in its place.
+    The printed answer now fits, still asks, and keeps the reason's head."""
+    import _dispatch_lib as lib
+
+    mod = _load_dispatcher(dispatcher)
+    first, last = mod._HOOK_FILES[0], mod._HOOK_FILES[-1]
+
+    def fake(filename, stdin_text):
+        if with_context and filename == first:
+            return lib.HookResult(0, _context_json("c" * 30_000), "")
+        if filename == last:
+            return lib.HookResult(0, _ask_json("planted long ask " + char * 12_000), "")
+        return lib.HookResult(0, "", "")
+
+    _patch_loop(monkeypatch, mod, "run_loaded_hook_each", _fake_runs(fake))
+    rc, out, err = _main_output(monkeypatch, mod, {"command": "ls", "file_path": "x.md"})
+    assert rc == 0
+    assert len(out.rstrip("\n")) <= lib.HOOK_OUTPUT_CHAR_LIMIT
+    assert "cannot be shrunk further" not in err
+    nested = json.loads(out)["hookSpecificOutput"]
+    assert nested["permissionDecision"] == "ask"
+    assert nested["permissionDecisionReason"].startswith("planted long ask ")
+    assert "characters of hook output exceeded" in nested["permissionDecisionReason"]
+
+
+def test_a_guard_printing_while_it_loads_leaves_the_answer_readable(tmp_path):
+    """Only a guard's `main()` ran with its output captured, so text a guard printed
+    at import went to the dispatcher's own stdout, ahead of its JSON answer. Here
+    the answer is an ask (another guard cannot load), and it must still parse."""
+    hooks_dir = _hooks_copy(tmp_path)
+    printer = hooks_dir / "warn-heredoc-escape-mangling.py"
+    printer.write_text(printer.read_text(encoding="utf-8") + '\nprint("planted load-time text")\n', encoding="utf-8")
+    broken = hooks_dir / "block-unsafe-recursive-delete.py"
+    broken.write_text(broken.read_text(encoding="utf-8") + "\nthis is ) not ( valid python\n", encoding="utf-8")
+    r = _run_copy(hooks_dir, "dispatch-bash-pretooluse.py",
+                  {"tool_input": {"command": "ls"}, "cwd": str(tmp_path)}, tmp_path)
+    assert r.returncode == 0
+    assert "planted load-time text" not in r.stdout
+    assert "warn-heredoc-escape-mangling.py printed while loading:\nplanted load-time text" in r.stderr
+    nested = json.loads(r.stdout)["hookSpecificOutput"]
+    assert nested["permissionDecision"] == "ask"
+    assert "block-unsafe-recursive-delete.py" in nested["permissionDecisionReason"]
 
 
 @pytest.mark.parametrize("dispatcher", ["dispatch-bash-pretooluse.py", "dispatch-edit-write-pretooluse.py"])

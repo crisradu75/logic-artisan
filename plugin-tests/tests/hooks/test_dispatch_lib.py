@@ -131,6 +131,30 @@ def test_a_guard_exiting_at_import_is_an_isolated_load_failure(tmp_path, monkeyp
     assert hook.declaration == lib.HookDeclaration("block", 0.0)
 
 
+@pytest.mark.parametrize("fails", [False, True], ids=["loads", "then-fails"])
+def test_a_guard_printing_at_import_writes_to_stderr_not_stdout(tmp_path, monkeypatch, capsys, fails):
+    """The dispatcher's stdout is its one JSON answer, so text a guard prints while
+    it loads goes to stderr; a guard that prints and then fails to load keeps its
+    text too."""
+    monkeypatch.setattr(lib, "_HOOKS_DIR", tmp_path)
+    import sys
+
+    monkeypatch.setattr(sys, "path", list(sys.path))  # loading puts the dir on it
+    tail = "raise RuntimeError('planted')\n" if fails else ""
+    (tmp_path / "warn-x.py").write_text(
+        'HOOK_CLASS = "warn"\nHOOK_WORST_CASE_SECONDS = 0.0\nprint("planted import text")\n' + tail,
+        encoding="utf-8",
+    )
+    capsys.readouterr()
+    hook = lib.load_declared_hook("warn-x.py")
+    out, err = capsys.readouterr()
+    assert out == ""
+    assert "[dispatch] warn-x.py printed while loading:\nplanted import text" in err
+    assert (hook.module is None) is fails
+    if fails:
+        assert "planted" in hook.load_error.stderr
+
+
 # --------------------------------------------------------------------------- #
 # GIT_GLOBAL_OPTS / strip_quoted_spans — shared by every git-matching hook.
 # Tested once here at the source rather than duplicated per hook: a fix (or a
@@ -783,6 +807,38 @@ def test_fit_json_payload_says_so_when_the_overflow_is_not_the_hook_text(capsys)
     err = capsys.readouterr().err
     assert str(len(out)) in err, "the diagnostic should name the actual size"
     assert "cannot be shrunk further" in err
+
+
+def _ask_build(reason: str) -> dict:
+    return {"hookSpecificOutput": {
+        "hookEventName": "PreToolUse", "permissionDecision": "ask", "permissionDecisionReason": reason,
+    }}
+
+
+@pytest.mark.parametrize("char", ["R", "—", '"'], ids=["ascii", "em-dash", "quote"])
+def test_fit_ask_reason_fits_the_envelope_and_keeps_the_head(char):
+    """`compose_output` capped the reason at the whole limit, so the envelope always
+    pushed the printed payload over it. The fitted reason leaves room for the
+    envelope, keeps the asks listed first, and says once how long the whole was."""
+    asks = ["the dispatcher's own ask", char * 12_000]
+    reason = lib.fit_ask_reason(asks, _ask_build, limit=10_000)
+    assert len(json.dumps(_ask_build(reason))) <= 10_000
+    assert reason.startswith("the dispatcher's own ask\n")
+    whole = len("\n".join(asks))
+    assert reason.count("characters of hook output exceeded") == 1
+    assert f"{whole} characters" in reason, "the notice names the real length, not a clamped one"
+    assert len(json.dumps(_ask_build(reason))) >= 5_000, "the budget is spent, not thrown away"
+
+
+def test_fit_ask_reason_leaves_a_short_reason_alone():
+    assert lib.fit_ask_reason(["a", "b"], _ask_build) == "a\nb"
+
+
+def test_fit_ask_reason_is_never_empty():
+    """Even when the envelope alone leaves no room, the ask keeps a reason, so a
+    caller testing the reason's truth cannot read the ask as an allow."""
+    assert lib.fit_ask_reason(["x" * 500], _ask_build, limit=10) == lib._FALLBACK_ASK_REASON
+    assert lib.fit_ask_reason([], _ask_build) == lib._FALLBACK_ASK_REASON
 
 
 def test_fit_json_payload_stays_silent_when_it_does_fit(capsys):
