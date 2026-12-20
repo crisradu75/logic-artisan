@@ -23,7 +23,6 @@ import argparse
 import functools
 import json
 import os
-import shutil
 import subprocess
 import sys
 import threading
@@ -35,6 +34,14 @@ import annotations_store as store
 import openspec_change
 import render_change
 import render_doc
+
+# `_proc.find_program` finds a browser on PATH only; `_proc.py` is in `_shared/scripts`, loaded by
+# path as annotations_store loads it.
+_SHARED = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
+                       "_shared", "scripts")
+if _SHARED not in sys.path:
+    sys.path.insert(0, _SHARED)
+import _proc  # noqa: E402
 
 # stdout buffers when it is not a terminal, and this server is normally run in
 # the background — an unflushed warning is the same as no warning.
@@ -584,10 +591,11 @@ class Handler(SimpleHTTPRequestHandler):
 
 # A Chromium browser started with --app gives a window with no address bar, no
 # tab strip and no bookmarks — the document and nothing else. Three platforms,
-# so three sets of candidates. A bare name is resolved with `shutil.which` and an
-# absolute one by existence: the win32 and linux lists lead with names on PATH,
-# which beats guessing an install location, while the darwin list carries no PATH
-# candidates at all, so there the guess is the only route.
+# so three sets of candidates. A bare name is resolved with `_proc.find_program`
+# (PATH only, never the working directory) and an absolute one by existence: the
+# win32 and linux lists lead with names on PATH, which beats guessing an install
+# location, while the darwin list carries no PATH candidates at all, so there the
+# guess is the only route.
 APP_BROWSERS = {
     "win32": [
         "chrome", "msedge", "brave",
@@ -621,7 +629,7 @@ def open_app_window(url, profile_dir):
     window and the app flags are ignored entirely.
     """
     for cand in APP_BROWSERS.get(sys.platform, APP_BROWSERS["linux"]):
-        exe = shutil.which(cand) if not os.path.isabs(cand) else (
+        exe = _proc.find_program(cand) if not os.path.isabs(cand) else (
             cand if os.path.exists(cand) else None)
         if not exe:
             continue

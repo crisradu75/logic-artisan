@@ -589,6 +589,19 @@ def _json_values(text: str):
 GIT_TIMEOUT_SECONDS = 3
 
 
+def no_program_lookup_in_cwd() -> None:
+    """Stop Windows starting a bare-name program (`git`, `gh`) from the working directory.
+
+    Windows searches the working directory before PATH, so a `git.exe` committed at a repo's root
+    would run in place of git in every guard that starts git. The variable is read from this
+    process's own environment, so a guard's `env=` cannot undo it, and it holds for every guard the
+    dispatcher runs. "1", not "": Python drops an empty value. A lookup that now finds nothing
+    raises `OSError` at the start, which each guard already handles as a failed git call.
+    """
+    if os.name == "nt":
+        os.environ["NoDefaultCurrentDirectoryInExePath"] = "1"
+
+
 def run_git(
     cwd: str, args: list[str], timeout: float | None = None
 ) -> subprocess.CompletedProcess | None:
@@ -888,6 +901,7 @@ def run_dispatch(
       - Both channels are capped to Claude Code's hook output limit, a block's or
         an ask's reason budgeted ahead of the advisory text.
     """
+    no_program_lookup_in_cwd()
     if deadline is None:
         deadline = Deadline()
     part_inputs, unread_parts = read_parts(stdin_text) if read_parts else ([], None)

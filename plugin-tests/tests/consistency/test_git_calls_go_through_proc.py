@@ -106,6 +106,18 @@ def test_only_proc_spawns_git_or_gh_and_every_call_names_a_timeout():
     assert not untimed, "a _proc.run call names no timeout=:\n  " + "\n  ".join(untimed)
 
 
+def test_no_shipped_script_looks_a_program_up_with_shutil_which():
+    """On Windows before Python 3.12 `shutil.which` returns a copy in the working directory first,
+    so a `.cmd` committed at a repo's root would be started. `_proc.find_program` reads PATH only."""
+    found = []
+    for path in _shipped():
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+            if (isinstance(node, ast.Attribute) and node.attr == "which"
+                    and isinstance(node.value, ast.Name) and node.value.id == "shutil"):
+                found.append(f"{path.relative_to(_PLUGIN).as_posix()}:{node.lineno}")
+    assert not found, "use _proc.find_program, not shutil.which:\n  " + "\n  ".join(found)
+
+
 def test_each_named_exception_still_spawns_something():
     """A stale entry would let a later git spawn in that file pass as 'not git'."""
     for rel, what in _NOT_GIT.items():

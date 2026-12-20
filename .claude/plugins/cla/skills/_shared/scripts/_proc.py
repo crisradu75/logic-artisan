@@ -11,13 +11,17 @@ choices that used to differ per script are made once:
   process working directory by design passes `Path.cwd()` itself.
 - **Output is captured and decoded as UTF-8 with `errors="replace"`,** never with the ambient
   locale, which on Windows raises in subprocess's reader thread and leaves `stdout` as None.
-- **git starts by its bare name; gh is looked up on PATH's absolute entries only.** On Windows
-  `shutil.which` searches the working directory first and applies PATHEXT, so it would let a
-  `git.cmd` or `gh.cmd` committed at a repo's root run in place of the real tool. git keeps its
-  bare name, which finds only a `git.exe`, as every git call did before this module. gh is often
-  a `.cmd` shim, which a bare name does not find, so `_find_gh` applies PATHEXT itself but skips
-  the working directory and every relative PATH entry; when nothing is found the bare name is
-  used and the start fails as usual.
+- **No program is looked up in the working directory.** On Windows both a bare-name start and
+  `shutil.which` search the working directory before PATH, so a `git.exe`, `gh.cmd` or
+  `openspec.cmd` committed at a repo's root would run in place of the real tool. Importing this
+  module sets `NoDefaultCurrentDirectoryInExePath=1` in the process environment, which stops
+  Windows doing that for every bare-name start in the process, `run()`'s and the caller's own.
+  `shutil.which` honours that variable only from Python 3.12, so a script that needs a full path
+  calls `find_program`, which reads PATH's absolute entries only, on every version.
+- **git starts by its bare name; gh is looked up with `find_program`.** git keeps its bare name,
+  which finds only a `git.exe` and never a `git.cmd`, as every git call did before this module.
+  gh is often a `.cmd` shim, which a bare name does not find, so `_find_gh` takes its full path
+  from `find_program`, which applies PATHEXT itself.
 
 `run()` does not decide what a failure means. `OSError` (git or gh missing, an unusable directory)
 and `subprocess.TimeoutExpired` propagate unchanged, and each script maps them to its own exit code
@@ -38,16 +42,21 @@ from typing import Mapping, Sequence
 
 TOOLS = ("git", "gh")
 
+# Windows reads this from the starting process's own environment, not from a child's `env=`, so
+# setting it here covers every start in the process. "1", not "": Python drops an empty value.
+if os.name == "nt":
+    os.environ["NoDefaultCurrentDirectoryInExePath"] = "1"
+
 
 class RootNotFound(RuntimeError):
     """git could not name the repository root; the message carries git's reason."""
 
 
-def _find_gh() -> str:
-    """gh's full path from PATH's absolute entries, with PATHEXT on Windows.
+def find_program(name: str) -> str | None:
+    """`name`'s full path from PATH's absolute entries, with PATHEXT on Windows, or None.
 
-    Not `shutil.which`, which on Windows looks in the working directory before PATH. Raises
-    `FileNotFoundError` when none holds it: a bare "gh" would be searched for there too.
+    Not `shutil.which`, which on Windows before Python 3.12 looks in the working directory before
+    PATH whatever the environment says. Relative PATH entries are skipped for the same reason.
     """
     exts = [""]
     if os.name == "nt":
@@ -57,10 +66,18 @@ def _find_gh() -> str:
         if not os.path.isabs(entry):
             continue
         for ext in exts:
-            candidate = os.path.join(entry, "gh" + ext)
+            candidate = os.path.join(entry, name + ext)
             if os.path.isfile(candidate) and os.access(candidate, os.X_OK):
                 return candidate
-    raise FileNotFoundError("gh was not found in any absolute directory on PATH")
+    return None
+
+
+def _find_gh() -> str:
+    """gh's full path from `find_program`. Raises `FileNotFoundError` when PATH has none."""
+    found = find_program("gh")
+    if found is None:
+        raise FileNotFoundError("gh was not found in any absolute directory on PATH")
+    return found
 
 
 def run(

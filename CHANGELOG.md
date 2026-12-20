@@ -22,6 +22,16 @@ the pull request that made them. Releases before 2.0.0 are in the git tags;
   optional `spec_mismatches` count, left out when no reviewer read a spec, and the retro reports
   it; older records still load, and a negative count is skipped as damaged.
 
+### Fixed
+
+- **No tool starts from the working directory on Windows.** A `git.exe`, `gh.exe`, `openspec.cmd`
+  or browser committed at a repo's root could run in place of the installed one, because Windows
+  searches the working directory before PATH. The guard dispatcher, the rewrite warning and every
+  script that loads `_proc.py` now set `NoDefaultCurrentDirectoryInExePath`, which stops that for
+  bare-name starts. `shutil.which` honours it only from Python 3.12, so the scripts that looked up
+  openspec, gh or a browser with it now use `_proc.find_program`, which reads PATH's absolute
+  entries only.
+
 ## [2.8.1] — 2026-12-19
 
 ### Changed

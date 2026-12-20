@@ -197,6 +197,12 @@ def _committed_word_count(repo: Path, rel_path: str) -> int | None:
 
 
 def main() -> int:
+    # Runs outside the dispatcher, so it sets for itself what
+    # `_dispatch_lib.no_program_lookup_in_cwd` sets for the guards: on Windows a bare `git`
+    # would otherwise start a `git.exe` in the working directory before the one on PATH.
+    # "1", not "": Python drops an empty value.
+    if os.name == "nt":
+        os.environ["NoDefaultCurrentDirectoryInExePath"] = "1"
     try:
         payload = json.load(sys.stdin)
     except (json.JSONDecodeError, ValueError):
