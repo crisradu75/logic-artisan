@@ -147,12 +147,30 @@ def test_a_guard_printing_at_import_writes_to_stderr_not_stdout(tmp_path, monkey
     )
     capsys.readouterr()
     hook = lib.load_declared_hook("warn-x.py")
-    out, err = capsys.readouterr()
+    out, _ = capsys.readouterr()
     assert out == ""
-    assert "[dispatch] warn-x.py printed while loading:\nplanted import text" in err
+    notice = "[dispatch] warn-x.py printed while loading:\nplanted import text"
     assert (hook.module is None) is fails
     if fails:
-        assert "planted" in hook.load_error.stderr
+        # In the load error Claude is shown, ahead of the traceback.
+        assert notice in hook.load_error.stderr
+        assert hook.load_error.stderr.index(notice) < hook.load_error.stderr.index("failed to load warn-x.py")
+    else:
+        assert hook.printed == notice
+
+
+def test_load_hook_alone_sends_load_time_text_to_stderr(tmp_path, monkeypatch, capsys):
+    """Called without a buffer, as outside the loop, the text still leaves stdout."""
+    monkeypatch.setattr(lib, "_HOOKS_DIR", tmp_path)
+    import sys
+
+    monkeypatch.setattr(sys, "path", list(sys.path))
+    (tmp_path / "warn-y.py").write_text('print("planted import text")\n', encoding="utf-8")
+    capsys.readouterr()
+    lib.load_hook("warn-y.py")
+    out, err = capsys.readouterr()
+    assert out == ""
+    assert "[dispatch] warn-y.py printed while loading:\nplanted import text" in err
 
 
 # --------------------------------------------------------------------------- #
@@ -839,6 +857,32 @@ def test_fit_ask_reason_is_never_empty():
     caller testing the reason's truth cannot read the ask as an allow."""
     assert lib.fit_ask_reason(["x" * 500], _ask_build, limit=10) == lib._FALLBACK_ASK_REASON
     assert lib.fit_ask_reason([], _ask_build) == lib._FALLBACK_ASK_REASON
+
+
+def test_fit_json_payload_says_the_text_was_dropped_rather_than_show_a_fragment():
+    """When a fixed part leaves no room for the text with its truncation notice,
+    the note replaces it: a bare piece of the text tells the reader nothing."""
+    note = "[dispatch] context dropped."
+    limit = 2_000
+    reason = "R" * (limit - 120)
+
+    def build(t):
+        nested = {"permissionDecisionReason": reason}
+        if t:
+            nested["additionalContext"] = t
+        return nested
+
+    out = lib.fit_json_payload(build, "c" * 5_000, limit=limit, dropped_note=note)
+    assert len(out) <= limit
+    assert json.loads(out)["additionalContext"] == note
+
+
+def test_fit_json_payload_keeps_a_noticed_truncation_over_the_note():
+    """Non-vacuity partner: with room for a piece and its notice, the piece stays."""
+    out = lib.fit_json_payload(lambda t: {"additionalContext": t}, "c" * 5_000,
+                               limit=2_000, dropped_note="[dispatch] context dropped.")
+    kept = json.loads(out)["additionalContext"]
+    assert kept.startswith("ccc") and kept.endswith(lib._TRUNCATION_END)
 
 
 def test_fit_json_payload_stays_silent_when_it_does_fit(capsys):

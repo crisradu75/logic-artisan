@@ -310,7 +310,7 @@ def test_the_dispatchers_own_asks_come_before_the_guards_asks(monkeypatch):
     _patch_loop(monkeypatch, mod, "run_loaded_hook_each", _fake_runs(fake))
     rc, out, _ = _main_output(monkeypatch, mod, {"command": "bash -c 'ls'"})
     assert rc == 0
-    assert len(out.rstrip("\n")) <= lib.HOOK_OUTPUT_CHAR_LIMIT
+    assert len(out) <= lib.HOOK_OUTPUT_CHAR_LIMIT
     reason = json.loads(out)["hookSpecificOutput"]["permissionDecisionReason"]
     enforcing = reason.index("an ENFORCING guard could not run on this call — guard-bash-text.py")
     misdeclared = reason.index("a guard does not declare itself correctly — block-unsafe-recursive-delete.py")
@@ -359,7 +359,7 @@ def test_a_flooded_call_fits_the_cap_and_keeps_the_ask_whole(monkeypatch, dispat
     _patch_loop(monkeypatch, mod, "run_loaded_hook_each", _fake_runs(fake))
     rc, out, _ = _main_output(monkeypatch, mod, {"command": "ls", "file_path": "x.md"})
     assert rc == 0
-    assert len(out.rstrip("\n")) <= lib.HOOK_OUTPUT_CHAR_LIMIT
+    assert len(out) <= lib.HOOK_OUTPUT_CHAR_LIMIT, "the printed newline counts too"
     nested = json.loads(out)["hookSpecificOutput"]
     assert nested["permissionDecision"] == "ask"
     assert "planted ask reason" in nested["permissionDecisionReason"]
@@ -389,12 +389,43 @@ def test_a_long_ask_reason_fits_the_cap_and_still_asks(monkeypatch, dispatcher, 
     _patch_loop(monkeypatch, mod, "run_loaded_hook_each", _fake_runs(fake))
     rc, out, err = _main_output(monkeypatch, mod, {"command": "ls", "file_path": "x.md"})
     assert rc == 0
-    assert len(out.rstrip("\n")) <= lib.HOOK_OUTPUT_CHAR_LIMIT
+    assert len(out) <= lib.HOOK_OUTPUT_CHAR_LIMIT, "the printed newline counts too"
     assert "cannot be shrunk further" not in err
     nested = json.loads(out)["hookSpecificOutput"]
     assert nested["permissionDecision"] == "ask"
     assert nested["permissionDecisionReason"].startswith("planted long ask ")
     assert "characters of hook output exceeded" in nested["permissionDecisionReason"]
+    if with_context:
+        # Never a silent fragment: a piece of the context carries its truncation
+        # notice, or a short line says the context was dropped. With an ascii
+        # reason filling the cap, no room is left for a noticed piece.
+        context = nested["additionalContext"]
+        assert context == lib._CONTEXT_DROPPED or context.endswith(lib._TRUNCATION_END)
+        if char == "g":
+            assert context == lib._CONTEXT_DROPPED
+
+
+def test_an_ask_whose_json_is_exactly_the_cap_still_fits_with_the_newline(monkeypatch):
+    """`print` adds a newline after the JSON, so a payload sized to exactly the cap
+    printed one character over it."""
+    import _dispatch_lib as lib
+
+    mod = _load_dispatcher("dispatch-edit-write-pretooluse.py")
+    envelope = len(_ask_json(""))
+    reason = "g" * (lib.HOOK_OUTPUT_CHAR_LIMIT - envelope)
+    assert len(_ask_json(reason)) == lib.HOOK_OUTPUT_CHAR_LIMIT
+    last = mod._HOOK_FILES[-1]
+
+    def fake(filename, stdin_text):
+        if filename == last:
+            return lib.HookResult(0, _ask_json(reason), "")
+        return lib.HookResult(0, "", "")
+
+    _patch_loop(monkeypatch, mod, "run_loaded_hook_each", _fake_runs(fake))
+    rc, out, _ = _main_output(monkeypatch, mod, {"file_path": "x.md"})
+    assert rc == 0
+    assert len(out) <= lib.HOOK_OUTPUT_CHAR_LIMIT
+    assert json.loads(out)["hookSpecificOutput"]["permissionDecision"] == "ask"
 
 
 def test_a_guard_printing_while_it_loads_leaves_the_answer_readable(tmp_path):
@@ -409,11 +440,29 @@ def test_a_guard_printing_while_it_loads_leaves_the_answer_readable(tmp_path):
     r = _run_copy(hooks_dir, "dispatch-bash-pretooluse.py",
                   {"tool_input": {"command": "ls"}, "cwd": str(tmp_path)}, tmp_path)
     assert r.returncode == 0
-    assert "planted load-time text" not in r.stdout
-    assert "warn-heredoc-escape-mangling.py printed while loading:\nplanted load-time text" in r.stderr
     nested = json.loads(r.stdout)["hookSpecificOutput"]
     assert nested["permissionDecision"] == "ask"
     assert "block-unsafe-recursive-delete.py" in nested["permissionDecisionReason"]
+    # Off the answer's channel, and in front of Claude as a warning.
+    assert r.stdout.startswith("{")
+    notice = "warn-heredoc-escape-mangling.py printed while loading:\nplanted load-time text"
+    assert notice in nested["additionalContext"]
+
+
+def test_text_a_failing_guard_printed_while_loading_reaches_claude(tmp_path):
+    """A guard that prints and then fails to load: the text rides with its load
+    error, which Claude sees, not only the dispatcher's debug stderr."""
+    hooks_dir = _hooks_copy(tmp_path)
+    broken = hooks_dir / "block-unsafe-recursive-delete.py"
+    broken.write_text(broken.read_text(encoding="utf-8")
+                      + '\nprint("planted load-time text")\nraise RuntimeError("planted")\n', encoding="utf-8")
+    r = _run_copy(hooks_dir, "dispatch-bash-pretooluse.py",
+                  {"tool_input": {"command": "ls"}, "cwd": str(tmp_path)}, tmp_path)
+    assert r.returncode == 0
+    nested = json.loads(r.stdout)["hookSpecificOutput"]
+    assert nested["permissionDecision"] == "ask"
+    assert "block-unsafe-recursive-delete.py printed while loading:\nplanted load-time text" in nested["additionalContext"]
+    assert "failed to load block-unsafe-recursive-delete.py" in nested["additionalContext"]
 
 
 @pytest.mark.parametrize("dispatcher", ["dispatch-bash-pretooluse.py", "dispatch-edit-write-pretooluse.py"])

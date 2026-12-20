@@ -349,6 +349,17 @@ class Deadline:
 
 HOOK_OUTPUT_CHAR_LIMIT = 10_000
 
+# The last words of `clamp_output`'s truncation notice: a shortened text that
+# does not end with them lost its notice too.
+_TRUNCATION_END = "Re-run the specific check directly to see the rest.\n"
+
+# Said in place of the advisory context when an ask's reason left too little
+# room for any of it to be shown with its truncation notice.
+_CONTEXT_DROPPED = (
+    "[dispatch] advisory context dropped: the ask's reason filled the hook "
+    "output cap. Re-run with `claude --debug` to see it."
+)
+
 
 def clamp_output(text: str, limit: int = HOOK_OUTPUT_CHAR_LIMIT) -> str:
     """Truncate `text` to `limit` characters, saying so in the space it keeps.
@@ -363,8 +374,7 @@ def clamp_output(text: str, limit: int = HOOK_OUTPUT_CHAR_LIMIT) -> str:
         return text
     notice = (
         f"\n[dispatch] … truncated: {len(text)} characters of hook output "
-        f"exceeded the {limit}-character cap Claude Code applies. Re-run the "
-        f"specific check directly to see the rest.\n"
+        f"exceeded the {limit}-character cap Claude Code applies. {_TRUNCATION_END}"
     )
     keep = max(0, limit - len(notice))
     if keep == 0:
@@ -373,7 +383,9 @@ def clamp_output(text: str, limit: int = HOOK_OUTPUT_CHAR_LIMIT) -> str:
     return text[:keep] + notice
 
 
-def fit_json_payload(build, text: str, limit: int = HOOK_OUTPUT_CHAR_LIMIT) -> str:
+def fit_json_payload(
+    build, text: str, limit: int = HOOK_OUTPUT_CHAR_LIMIT, dropped_note: str = "",
+) -> str:
     """Serialize `build(text)` so the WHOLE payload fits in `limit` characters.
 
     The cap applies to what the process prints, envelope included — and JSON
@@ -405,8 +417,17 @@ def fit_json_payload(build, text: str, limit: int = HOOK_OUTPUT_CHAR_LIMIT) -> s
     be fixed. `run_dispatch` does fix it there: it sizes the reason first with
     `fit_ask_reason`, so this message is a backstop. Measured before that: a
     9,990-char reason printed 10,077 characters.
+
+    `dropped_note`, when given, replaces a text that was shortened past its own
+    truncation notice (to nothing, or to a bare fragment), so the reader is
+    told the text was dropped rather than shown a piece with no explanation.
+    It is used only when the payload with it still fits.
     """
-    _, out = _fit_text(build, text, limit)
+    kept, out = _fit_text(build, text, limit)
+    if dropped_note and kept != text and not kept.endswith(_TRUNCATION_END):
+        noted = json.dumps(build(dropped_note))
+        if len(noted) <= limit:
+            out = noted
     if len(out) > limit:
         print(
             f"[dispatch] payload is {len(out)} characters against a {limit} cap "
@@ -627,25 +648,30 @@ def ensure_hooks_dir_importable() -> None:
         sys.path.insert(0, hooks_dir)
 
 
-def load_hook(filename: str) -> ModuleType:
+def _printed_notice(filename: str, text: str) -> str:
+    return f"[dispatch] {filename} printed while loading:\n{text}"
+
+
+def load_hook(filename: str, printed: io.StringIO | None = None) -> ModuleType:
     """Load a sibling hook file as a fresh module (not cached in sys.modules).
 
-    Anything the file prints while it loads goes to stderr, never stdout: the
+    Anything the file prints while it loads is kept off stdout: the
     dispatcher's one JSON answer is its stdout, and text printed ahead of it
-    would make that answer unreadable, an ask with it. The text is written out
-    even when the load then fails, so it is not lost."""
+    would make that answer unreadable, an ask with it. With `printed` given the
+    text is left there for the caller to report; without it, it goes to stderr.
+    Either way it is kept when the load then fails."""
     ensure_hooks_dir_importable()
     path = _HOOKS_DIR / filename
     module_name = path.stem.replace("-", "_")
     spec = importlib.util.spec_from_file_location(module_name, path)
     mod = importlib.util.module_from_spec(spec)
-    printed = io.StringIO()
+    buffer = io.StringIO() if printed is None else printed
     try:
-        with contextlib.redirect_stdout(printed):
+        with contextlib.redirect_stdout(buffer):
             spec.loader.exec_module(mod)
     finally:
-        if printed.getvalue():
-            sys.stderr.write(f"[dispatch] {filename} printed while loading:\n{printed.getvalue()}")
+        if printed is None and buffer.getvalue():
+            sys.stderr.write(_printed_notice(filename, buffer.getvalue()))
     return mod
 
 
@@ -710,12 +736,14 @@ class LoadedHook(NamedTuple):
     `module` is None and `load_error` holds the errored result when the file
     could not be loaded; `declaration` then comes from its source. `problems`
     lists what is wrong with a loaded guard's declarations (it then runs as
-    `UNDECLARED`)."""
+    `UNDECLARED`). `printed` is the notice for text a guard that DID load
+    printed while loading; a failed load carries its text in `load_error`."""
     filename: str
     module: ModuleType | None
     declaration: HookDeclaration
     problems: list[str]
     load_error: HookResult | None
+    printed: str = ""
 
 
 def load_declared_hook(filename: str) -> LoadedHook:
@@ -723,15 +751,27 @@ def load_declared_hook(filename: str) -> LoadedHook:
     (bad edit, syntax error, file lock) to this one guard, so it cannot stop the
     dispatcher running the rest of its list. `SystemExit` is a load failure too:
     a guard calling `sys.exit()` at import would otherwise end the dispatcher
-    there, with that exit code and no guard after it run."""
+    there, with that exit code and no guard after it run.
+
+    Text the guard printed while loading is reported where Claude sees it: in
+    the load error's stderr when the load failed, else in `printed`, which the
+    loop adds to its warnings."""
+    buffer = io.StringIO()
     try:
-        mod = load_hook(filename)
+        mod = load_hook(filename, printed=buffer)
     except (Exception, SystemExit):
         error = _load_failure(filename)
+        if buffer.getvalue():
+            error = HookResult(
+                error.code, error.stdout,
+                _printed_notice(filename, buffer.getvalue()).rstrip("\n") + "\n" + error.stderr,
+                errored=True,
+            )
         declaration, _ = read_declaration(declaration_from_source(_HOOKS_DIR / filename))
         return LoadedHook(filename, None, declaration, [], error)
     declaration, problems = read_declaration(vars(mod))
-    return LoadedHook(filename, mod, declaration, problems, None)
+    printed = _printed_notice(filename, buffer.getvalue()).rstrip("\n") if buffer.getvalue() else ""
+    return LoadedHook(filename, mod, declaration, problems, None, printed)
 
 
 def run_loaded_hook_each(hook: LoadedHook, stdin_texts: list[str]):
@@ -867,6 +907,9 @@ def run_dispatch(
 
     for filename in hook_files:
         hook = load_declared_hook(filename)
+        # Reported even when the guard is then skipped: the text was printed.
+        if hook.printed:
+            warnings.append(hook.printed)
         declaration = hook.declaration
         cost = declaration.worst_case_seconds
         if declaration.skippable and not deadline.has_room(cost):
@@ -934,7 +977,7 @@ def run_dispatch(
         print(_skip_notice(skipped, skipped_best_effort), file=sys.stderr)
     if errored:
         warnings.append(_ERRORED_NOTICE)
-    # The dispatcher's own asks lead: `compose_output` keeps the head when the
+    # The dispatcher's own asks lead: `fit_ask_reason` keeps the head when the
     # asks overflow the cap, so a guard's long ask cannot push out why the call
     # is unguarded.
     own: list[str] = [unread_parts] if unread_parts else []
@@ -971,15 +1014,19 @@ def run_dispatch(
                 nested["additionalContext"] = text
             return {"hookSpecificOutput": nested}
 
-        # Measured on the SERIALIZED payload, envelope included. The reason is
-        # sized first, alone in its envelope, so it fits whatever its length; the
-        # advisory context then gets the room left and is the part that shrinks.
-        reason = fit_ask_reason(asks, lambda r: _build(r, "")) if asks else ""
+        # Measured on the SERIALIZED payload, envelope included, against one
+        # less than the cap because `print` adds a newline. The reason is sized
+        # first, with room kept for the short note that context was dropped, so
+        # it fits whatever its length; the advisory context then gets the room
+        # left and is the part that shrinks.
+        budget = HOOK_OUTPUT_CHAR_LIMIT - 1
+        reserve = _CONTEXT_DROPPED if context_text else ""
+        reason = fit_ask_reason(asks, lambda r: _build(r, reserve), budget) if asks else ""
 
         def _payload(text: str) -> dict:
             return _build(reason, text)
 
-        print(fit_json_payload(_payload, context_text))
+        print(fit_json_payload(_payload, context_text, budget, dropped_note=_CONTEXT_DROPPED))
     for name in fired:
         log_firing(name)
     return 0, bool(errored_enforcing or misdeclared)
