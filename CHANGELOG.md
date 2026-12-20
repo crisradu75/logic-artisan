@@ -8,6 +8,8 @@ the pull request that made them. Releases before 2.0.0 are in the git tags;
 
 ## [Unreleased]
 
+## [2.8.2] — 2026-12-20
+
 ### Added
 
 - **Spec checks on the default path.** `/cla:lite-pr` now runs `check_spec_proof.py` once its tests
@@ -52,6 +54,12 @@ the pull request that made them. Releases before 2.0.0 are in the git tags;
   resume merges it; anything ambiguous fails as `pull request check inconclusive`, naming any PRs.
   `/cla:autopilot` gains the same arm for a run that ends with neither a PR nor a `Stopped:` line,
   and skips its dependents.
+
+- **A stamp behind a junction is no longer reported current.** `setup_stamp.py check` reads a
+  `cla.io/` that resolves outside the repo as unreadable and says to remove the link first (#671).
+
+- **The guard dispatcher stays within the hook output cap.** A very long ask reason is sized to fit,
+  and text a guard prints while it loads no longer corrupts the dispatcher's answer (#673).
 
 ## [2.8.1] — 2026-12-19
 
