@@ -177,7 +177,7 @@ replaces step 3 with "The test gate before a merge" in its own `SKILL.md`.
    - `<gated>` equals `head_sha`; or
    - `git log --format=%s <gated>..<head_sha>` lists only `docs: TODO.md` and `chore: spec-to-pr run log`, each at most once, and `git diff --name-only <gated>..<head_sha>` names only `TODO.md` and the run-log path Handoff stages (`cla.io/retro/spec-to-pr-runs.jsonl`).
 
-   The allowance for those two commits is void when the full gate may read `TODO.md` or the run log: a gate command in `cla.io/project-facts.md` that names `TODO.md`, a Markdown linter or a `*.md` glob, or a wrapper whose contents this step does not read (a `make` target, a script). Unknown means run the gate. A recorded red result means do not merge, and do not run the gate again. A non-zero exit from the `git log` or `git diff` above runs the gate. Any other case runs the gate here.
+   The allowance for those two commits is void when the full gate may read `TODO.md` or the run log: a gate command in `cla.io/project-facts.md` that names `TODO.md`, a Markdown linter or a `*.md` glob, or a wrapper whose contents this step does not read (a `make` target, a script). Unknown means run the gate. This is deliberately stricter than the docs-only check, because it reuses an earlier green run instead of judging a fresh one. A recorded red result means do not merge, and do not run the gate again. A non-zero exit from the `git log` or `git diff` above runs the gate. Any other case runs the gate here.
    - Green → continue.
    - Red → do not merge; the reason is `full gate red: <failing check>`. Do not re-run it hoping
      for green. A flaky gate is a finding for the user, not a retry.
