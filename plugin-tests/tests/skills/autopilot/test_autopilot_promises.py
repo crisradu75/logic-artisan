@@ -180,7 +180,7 @@ def test_a_pr_that_changes_no_source_merges_on_a_clean_review():
         "Treat any path not clearly docs as source-affecting, whatever its suffix",
         # A Markdown file the gate reads is not clearly docs, so a .md-only PR cannot skip that gate.
         "**A docs file, Markdown included, is not clearly docs when the gate checks it**",
-        "and the test tree finds the file's name, its folder or its suffix (`.md`, `.rst`, `.txt`, `.adoc`)",
+        "and the test tree shows one naming the file, or a glob that matches it (a bare mention of its folder or suffix does not count)",
         "or a gate command is a tool that checks that file type (prettier, markdownlint, a spell, prose or "
         "link checker, or a pre-commit hook that runs one)",
         "including one you can see is reached through a wrapper. Otherwise that file is clearly docs.",
