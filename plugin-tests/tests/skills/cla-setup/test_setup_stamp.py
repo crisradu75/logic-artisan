@@ -301,7 +301,21 @@ def test_check_reads_a_symlinked_stamp_as_unreadable(tmp_path: Path) -> None:
     target.write_bytes(_stamp_bytes("2.7.0"))
     _symlink(root / _STAMP, target, is_dir=False)
     out = _run(plugin, "check", root)
-    assert out.returncode == 1 and out.stdout.startswith("setup stamp unreadable: "), out.stdout
+    # write refuses a link, so the line names the link to remove before the rerun.
+    assert out.returncode == 1 and out.stdout.strip() == (
+        "setup stamp unreadable: cla.io/setup-stamp.json: it is a symbolic link; remove the link at "
+        "cla.io/setup-stamp.json first, then run /cla:cla-setup"), out.stdout
+
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (outside / "setup-stamp.json").write_bytes(_stamp_bytes("2.7.0"))
+    root2 = tmp_path / "repo2"
+    root2.mkdir()
+    _symlink(root2 / "cla.io", outside, is_dir=True)
+    out = _run(plugin, "check", root2)
+    assert out.returncode == 1 and out.stdout.strip() == (
+        "setup stamp unreadable: cla.io/setup-stamp.json: cla.io/ is a symbolic link; remove the link at "
+        "cla.io/ first, then run /cla:cla-setup"), out.stdout
 
 
 # requirement: cla-setup / A run warns when the repo's setup is stale
@@ -321,7 +335,8 @@ def test_check_reads_a_stamp_behind_a_junctioned_folder_as_unreadable(tmp_path: 
     out = _run(plugin, "check", root)
     assert out.returncode == 1, out.stdout + out.stderr
     assert out.stdout.strip() == ("setup stamp unreadable: cla.io/setup-stamp.json: cla.io/ resolves outside "
-                                  "the repo (a link or junction); run /cla:cla-setup"), out.stdout
+                                  "the repo (a link or junction); remove the link at cla.io/ first, then "
+                                  "run /cla:cla-setup"), out.stdout
     assert sorted(p.name for p in outside.iterdir()) == ["setup-stamp.json"], "check writes nothing"
 
 

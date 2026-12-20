@@ -45,7 +45,9 @@ absent (item 1 normally made it).
 OUTPUT, one line on stdout.
   check:  ``setup stamp current: ...`` | ``setup stamp ahead: ...`` (exit 0)
           ``setup stamp stale: ...; run /cla:cla-setup`` | ``setup stamp missing: ...; run
-          /cla:cla-setup`` | ``setup stamp unreadable: ...; run /cla:cla-setup`` (exit 1)
+          /cla:cla-setup`` | ``setup stamp unreadable: ...; run /cla:cla-setup`` (exit 1; for a
+          link or junction ``write`` refuses, ``...; remove the link at <path> first, then run
+          /cla:cla-setup``)
           ``setup stamp not checked: <reason>`` (exit 2)
   write:  ``cla.io/setup-stamp.json: created ...`` | ``unchanged ...`` | ``refreshed ...`` (it was
           stale, naming the old state and the new version) | ``replaced ...`` (it was newer, or
@@ -119,6 +121,14 @@ def render(version: str) -> bytes:
 
 
 _OUTSIDE = "cla.io/ resolves outside the repo (a link or junction)"
+_FOLDER_LINK = "cla.io/ is a symbolic link"
+_STAMP_LINK = "it is a symbolic link"
+# `write` refuses each of these, so a bare "run /cla:cla-setup" would fail: name the link to remove.
+_REMOVE_FIRST = {
+    _OUTSIDE: f"remove the link at cla.io/ first, then {_RERUN}",
+    _FOLDER_LINK: f"remove the link at cla.io/ first, then {_RERUN}",
+    _STAMP_LINK: f"remove the link at {LABEL} first, then {_RERUN}",
+}
 
 
 def _folder_resolves_outside(root: Path) -> bool:
@@ -137,19 +147,18 @@ def read_stamp(root: Path) -> tuple[str, str | None, tuple[int, ...] | None, byt
     # os.lstat, not Path.exists/is_symlink: those return False on a permission error, which would
     # report a stamp that cannot be looked at as missing.
     try:
-        modes = [os.lstat(root / STAMP.parent).st_mode]
-        outside = not stat.S_ISLNK(modes[0]) and _folder_resolves_outside(root)
-        if not stat.S_ISLNK(modes[0]) and not outside:
-            modes.append(os.lstat(target).st_mode)
+        if stat.S_ISLNK(os.lstat(root / STAMP.parent).st_mode):
+            return f"unreadable: {_FOLDER_LINK}", None, None, None
+        if _folder_resolves_outside(root):
+            return f"unreadable: {_OUTSIDE}", None, None, None
+        mode = os.lstat(target).st_mode
     except (FileNotFoundError, NotADirectoryError):
         return "missing", None, None, None
     except OSError as exc:
         return f"unreadable: {exc}", None, None, None
-    if any(stat.S_ISLNK(mode) for mode in modes):
-        return "unreadable: it or cla.io/ is a symbolic link", None, None, None
-    if outside:
-        return f"unreadable: {_OUTSIDE}", None, None, None
-    if not stat.S_ISREG(modes[-1]):
+    if stat.S_ISLNK(mode):
+        return f"unreadable: {_STAMP_LINK}", None, None, None
+    if not stat.S_ISREG(mode):
         return "unreadable: it is not a regular file", None, None, None
     try:
         raw = target.read_bytes()
@@ -178,7 +187,8 @@ def check(root: Path, manifest: Path | None = None) -> tuple[int, str]:
         return 1, (f"setup stamp missing: no {LABEL}, so nothing records which plugin version set this repo up "
                    f"(the running plugin is {run_text}); {_RERUN}")
     if parsed is None:
-        return 1, f"setup stamp unreadable: {LABEL}: {state.split(': ', 1)[1]}; {_RERUN}"
+        why = state.split(": ", 1)[1]
+        return 1, f"setup stamp unreadable: {LABEL}: {why}; {_REMOVE_FIRST.get(why, _RERUN)}"
     order = _cmp(parsed, run)
     if order < 0:
         return 1, f"setup stamp stale: {LABEL} records plugin {text}, older than the running plugin {run_text}; {_RERUN}"
