@@ -937,41 +937,44 @@ def test_copilot_pretooluse_allows_a_recursive_delete_of_a_real_directory(tmp_pa
 
 
 _FAKE_GH = '''\
-import shutil, subprocess
-_real_run, _real_which = subprocess.run, shutil.which
-def _which(name, *a, **k):
-    return "gh" if name == "gh" else _real_which(name, *a, **k)
+import os, subprocess
+_real_run = subprocess.run
 def _run(args, *a, **k):
-    if isinstance(args, list) and args and args[0] == "gh":
+    if isinstance(args, list) and args and os.path.basename(str(args[0])).split(".")[0].lower() == "gh":
         if args[1:3] == ["pr", "view"]:
             out = "feature/base\\n"
         else:
             out = '[{"number": 9, "title": "child"}]'
         return subprocess.CompletedProcess(args, 0, out, "")
     return _real_run(args, *a, **k)
-shutil.which, subprocess.run = _which, _run
+subprocess.run = _run
 '''
 
 
-def test_copilot_pretooluse_warns_when_a_merge_would_orphan_a_stacked_pr(tmp_path):
+def _fake_gh_env(tmp_path: Path) -> dict:
+    """A gh the hook finds on PATH (never started: `_FAKE_GH` answers for it) and the shim that
+    answers, so the test passes on a machine without gh."""
     shim = tmp_path / "shim"
     shim.mkdir()
     (shim / "sitecustomize.py").write_text(_FAKE_GH, encoding="utf-8")
+    gh = shim / ("gh.cmd" if os.name == "nt" else "gh")
+    gh.write_text("", encoding="utf-8")
+    gh.chmod(0o755)
     # A PR merge always draws the destructive-git confirmation; ALLOW_PR_MERGE
     # lets the advisory warning be seen on its own.
-    env = {"PYTHONPATH": str(shim), "ALLOW_PR_MERGE": "1"}
-    result = _bash(tmp_path, "gh pr merge 7 --delete-branch", extra_env=env)
+    return {"PYTHONPATH": str(shim), "ALLOW_PR_MERGE": "1",
+            "PATH": os.pathsep.join([str(shim), os.environ.get("PATH", "")])}
+
+
+def test_copilot_pretooluse_warns_when_a_merge_would_orphan_a_stacked_pr(tmp_path):
+    result = _bash(tmp_path, "gh pr merge 7 --delete-branch", extra_env=_fake_gh_env(tmp_path))
     _warned(result, "warn-stacked-pr-merge")
     assert "#9" in json.loads(result.stdout)["additionalContext"]
 
 
 def test_copilot_pretooluse_stays_quiet_when_the_branch_is_kept(tmp_path):
-    shim = tmp_path / "shim"
-    shim.mkdir()
-    (shim / "sitecustomize.py").write_text(_FAKE_GH, encoding="utf-8")
     # Same fake gh with a child PR present; only the missing --delete-branch differs.
-    result = _bash(tmp_path, "gh pr merge 7 --merge",
-                   extra_env={"PYTHONPATH": str(shim), "ALLOW_PR_MERGE": "1"})
+    result = _bash(tmp_path, "gh pr merge 7 --merge", extra_env=_fake_gh_env(tmp_path))
     assert result.returncode == 0, result.stderr
     # The only output is the merge-confirmation-disabled note from another guard.
     assert "warn-stacked-pr-merge" not in result.stdout, result.stdout

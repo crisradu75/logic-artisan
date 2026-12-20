@@ -110,7 +110,6 @@ import argparse
 import json
 import os
 import re
-import shutil
 import subprocess
 import sys
 import traceback
@@ -339,7 +338,7 @@ class PR:
 
 
 def _gh(root: Path, *args: str) -> subprocess.CompletedProcess[str]:
-    if shutil.which("gh") is None:
+    if _proc.find_program("gh") is None:
         raise Unchecked("gh", "gh was not found on PATH")
     env = dict(os.environ, GH_PROMPT_DISABLED="1", GH_NO_UPDATE_NOTIFIER="1", NO_COLOR="1")
     try:

@@ -589,6 +589,62 @@ def _json_values(text: str):
 GIT_TIMEOUT_SECONDS = 3
 
 
+def no_program_lookup_in_cwd() -> None:
+    """Stop Windows starting a bare-name program (`git`, `gh`) from the working directory.
+
+    Windows searches the working directory before PATH, so a `git.exe` committed at a repo's root
+    would run in place of git in every guard that starts git. The variable is read from this
+    process's own environment, so a guard's `env=` cannot undo it, and it holds for every guard the
+    dispatcher runs. "1", not "": Python drops an empty value. A lookup that now finds nothing
+    raises `OSError` at the start, which each guard already handles as a failed git call.
+    """
+    if os.name == "nt":
+        os.environ["NoDefaultCurrentDirectoryInExePath"] = "1"
+
+
+def find_program(name: str) -> str | None:
+    """`name`'s full path from PATH's absolute entries, with PATHEXT on Windows, or None.
+
+    For a program a bare name cannot start, such as a `gh.cmd` shim. Not `shutil.which`, which on
+    Windows before Python 3.12 looks in the working directory first whatever the environment says.
+    The same lookup as the shipped scripts' `_proc.find_program`, kept here because the hooks never
+    load `_proc.py`.
+    """
+    exts = [""]
+    if os.name == "nt":
+        exts = [e for e in (os.environ.get("PATHEXT") or ".COM;.EXE;.BAT;.CMD").split(os.pathsep) if e]
+    for entry in os.environ.get("PATH", "").split(os.pathsep):
+        entry = entry.strip('"')
+        if not os.path.isabs(entry):
+            continue
+        for ext in exts:
+            candidate = os.path.join(entry, name + ext)
+            if os.path.isfile(candidate) and os.access(candidate, os.X_OK):
+                return candidate
+    return None
+
+
+# Windows starts a `.cmd` or `.bat` file through cmd.exe, which reads these characters in an
+# argument as its own syntax even where Python quoted it: `x&calc` runs calc. A branch name may
+# hold most of them, and a PR's head branch can be another person's.
+_CMD_SYNTAX = frozenset('&|<>^%!"\r\n')
+
+
+def cmd_shim_refusal(program: str, args: list[str]) -> str | None:
+    """Why `program` must not start with `args`, or None when it may: the same rule as the
+    shipped scripts' `_proc.cmd_shim_refusal`. Refuses when `program` is a `.cmd` or `.bat`
+    file and an argument holds a character cmd.exe reads as syntax. The caller reports the
+    refusal as a check that did not run, never as one that passed."""
+    if os.path.splitext(str(program))[1].lower() not in (".cmd", ".bat"):
+        return None
+    for arg in args:
+        found = _CMD_SYNTAX.intersection(str(arg))
+        if found:
+            return (f"refused to start {os.path.basename(str(program))}: the argument {str(arg)!r} holds "
+                    f"{''.join(sorted(found))!r}, which cmd.exe would run as a command, not pass as text")
+    return None
+
+
 def run_git(
     cwd: str, args: list[str], timeout: float | None = None
 ) -> subprocess.CompletedProcess | None:
@@ -888,6 +944,7 @@ def run_dispatch(
       - Both channels are capped to Claude Code's hook output limit, a block's or
         an ask's reason budgeted ahead of the advisory text.
     """
+    no_program_lookup_in_cwd()
     if deadline is None:
         deadline = Deadline()
     part_inputs, unread_parts = read_parts(stdin_text) if read_parts else ([], None)

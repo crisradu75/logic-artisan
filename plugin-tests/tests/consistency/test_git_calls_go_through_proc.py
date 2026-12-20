@@ -106,6 +106,45 @@ def test_only_proc_spawns_git_or_gh_and_every_call_names_a_timeout():
     assert not untimed, "a _proc.run call names no timeout=:\n  " + "\n  ".join(untimed)
 
 
+def _which_uses(tree: ast.AST) -> list[int]:
+    """Lines that reach `shutil.which`: as an attribute, under any alias of shutil, or imported bare."""
+    modules = {"shutil"}
+    for n in ast.walk(tree):
+        if isinstance(n, ast.Import):
+            modules |= {a.asname or a.name for a in n.names if a.name == "shutil"}
+    lines = []
+    for n in ast.walk(tree):
+        if isinstance(n, ast.ImportFrom) and n.module == "shutil" and any(a.name == "which" for a in n.names):
+            lines.append(n.lineno)
+        elif (isinstance(n, ast.Attribute) and n.attr == "which"
+                and isinstance(n.value, ast.Name) and n.value.id in modules):
+            lines.append(n.lineno)
+    return lines
+
+
+def test_no_shipped_file_looks_a_program_up_with_shutil_which():
+    """On Windows before Python 3.12 `shutil.which` returns a copy in the working directory first,
+    so a `.cmd` committed at a repo's root would be started. The hooks included: they use
+    `_dispatch_lib.find_program`, the scripts `_proc.find_program`, both reading PATH only."""
+    found, scanned = [], []
+    for path in sorted(p for p in _PLUGIN.rglob("*.py") if "__pycache__" not in p.parts):
+        rel = path.relative_to(_PLUGIN).as_posix()
+        scanned.append(rel)
+        found += [f"{rel}:{line}" for line in _which_uses(ast.parse(path.read_text(encoding="utf-8")))]
+    assert len(scanned) > 40 and any(rel.startswith("hooks/") for rel in scanned), "the scan missed the hooks"
+    assert not found, "use find_program, not shutil.which:\n  " + "\n  ".join(found)
+
+
+@pytest.mark.parametrize("source, expected", [
+    ("import shutil\nshutil.which('gh')", [2]),
+    ("import shutil as sh\nsh.which('gh')", [2]),
+    ("from shutil import which\nwhich('gh')", [1]),
+    ("from shutil import copy\ncopy('a', 'b')", []),
+])
+def test_the_which_scan_finds_each_form(source, expected):
+    assert _which_uses(ast.parse(source)) == expected
+
+
 def test_each_named_exception_still_spawns_something():
     """A stale entry would let a later git spawn in that file pass as 'not git'."""
     for rel, what in _NOT_GIT.items():

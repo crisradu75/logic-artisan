@@ -11,7 +11,6 @@ from __future__ import annotations
 
 import json
 import re
-import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -66,12 +65,17 @@ def _run(cmd: list[str], cwd: Path | None = None, check: bool = False) -> subpro
         # Anything else (openspec). Resolve the executable ourselves: on Windows
         # `subprocess` without a shell does not apply PATHEXT to a bare name, so an
         # npm `.cmd` shim such as `openspec` would raise FileNotFoundError and be
-        # reported as a missing tool. `shutil.which` does apply PATHEXT. When it
-        # finds nothing, keep the bare name so the FileNotFoundError branch below
+        # reported as a missing tool. `_proc.find_program` does apply PATHEXT, and
+        # unlike `shutil.which` never returns a copy in the working directory. When
+        # it finds nothing, keep the bare name so the FileNotFoundError branch below
         # still records the tool.
         argv = list(cmd)
         if argv:
-            argv[0] = shutil.which(argv[0]) or argv[0]
+            argv[0] = _proc.find_program(argv[0]) or argv[0]
+            # openspec is usually a `.cmd` shim, and the change name is an argument.
+            refused = _proc.cmd_shim_refusal(argv[0], argv[1:])
+            if refused:
+                raise OSError(refused)
         return subprocess.run(argv, cwd=target_cwd, check=check,
                               capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=_TIMEOUT_SECONDS)
     except (OSError, subprocess.SubprocessError) as exc:

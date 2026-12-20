@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 from check_spec_proof_harness import FACTS, NEW_REQ, SPEC, _REPO, _SCRIPT, _delta_text, _git, _marker, _problems, _scenario_repo, _scn, _spec_text, _write, csp, repo, run  # noqa: F401
-import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -668,15 +667,15 @@ def test_counts_are_printed(repo, capsys):
 
 
 def test_validate_is_skipped_and_said_when_the_cli_is_absent(repo, capsys, monkeypatch):
-    monkeypatch.setattr(csp.shutil, "which", lambda name: None)
+    monkeypatch.setattr(csp._proc, "find_program", lambda name: None)
     code, out, _ = run(repo, capsys, "--validate")
     assert code == 0 and "validate: skipped" in out
 
 
 def test_validate_failure_is_a_problem(repo, capsys, monkeypatch):
-    # Only openspec's lookup is faked; any other name keeps the real `shutil.which`.
-    real_which = shutil.which
-    monkeypatch.setattr(csp.shutil, "which", lambda name: sys.executable if name == "openspec" else real_which(name))
+    # Only openspec's lookup is faked; any other name keeps the real `find_program`.
+    real_find = csp._proc.find_program
+    monkeypatch.setattr(csp._proc, "find_program", lambda name: sys.executable if name == "openspec" else real_find(name))
     monkeypatch.setattr(
         csp.subprocess, "run",
         lambda cmd, **kw: subprocess.CompletedProcess(cmd, 1, stdout="bad spec\n", stderr="") if cmd[0] == sys.executable else _REAL_RUN(cmd, **kw),

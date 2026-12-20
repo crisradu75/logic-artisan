@@ -112,7 +112,7 @@ _SPEC = [
      "    if not _wants_stacked_check(cmd):",
      "    if False:"),
     ("a machine without gh is not skipped",
-     '    if shutil.which("gh") is None:',
+     '    if find_program("gh") is None:',
      "    if False:"),
     # ---- main(): resolving the head branch --------------------------------------------------
     ("an explicit PR number is not looked up",

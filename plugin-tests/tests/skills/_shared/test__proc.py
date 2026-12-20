@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import os
+import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -123,6 +125,86 @@ def test_gh_missing_from_path_starts_nothing(monkeypatch, tmp_path):
     with pytest.raises(FileNotFoundError):
         _proc.run("gh", ["auth", "status"], cwd=tmp_path, timeout=5)
     assert seen == []
+
+
+def test_find_program_never_returns_a_copy_in_the_working_directory(monkeypatch, tmp_path):
+    """The lookup the scripts use for openspec and the browsers: PATH's absolute entries only,
+    unlike `shutil.which`, which on Windows before Python 3.12 searches the working directory."""
+    repo = tmp_path / "repo"
+    _plant_gh(repo)
+    monkeypatch.chdir(repo)
+    monkeypatch.setenv("PATH", os.pathsep.join([".", ""]))
+    monkeypatch.setenv("PATHEXT", ".EXE;.CMD")
+    assert _proc.find_program("gh") is None
+    real = _plant_gh(tmp_path / "tools")
+    monkeypatch.setenv("PATH", os.pathsep.join([".", str(tmp_path / "tools")]))
+    assert _proc.find_program("gh") == str(real)
+
+
+@pytest.mark.skipif(os.name != "nt", reason="the working-directory search is Windows-only")
+def test_a_git_exe_in_the_working_directory_is_never_started(tmp_path):
+    """Importing `_proc` stops Windows starting a bare-name program from the working directory,
+    for `run()` and for the script's own starts. A fresh child Python with the variable removed,
+    since the variable is set once per process, in a folder holding a planted `git.exe`."""
+    whoami = Path(os.environ.get("SystemRoot", r"C:\Windows")) / "System32" / "whoami.exe"
+    if not whoami.is_file():
+        pytest.skip("no whoami.exe to plant as git.exe")
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    shutil.copy(whoami, repo / "git.exe")
+    code = (
+        "import subprocess, sys\n"
+        f"sys.path.insert(0, {str(Path(_proc.__file__).parent)!r})\n"
+        "import _proc\n"
+        "print('RUN:' + _proc.run('git', ['--version'], cwd='.', timeout=30).stdout.strip())\n"
+        "r = subprocess.run(['git', '--version'], capture_output=True, text=True)\n"
+        "print('BARE:' + r.stdout.strip())\n"
+    )
+    env = {k: v for k, v in os.environ.items() if k.lower() != "nodefaultcurrentdirectoryinexepath"}
+    r = subprocess.run([sys.executable, "-I", "-c", code], cwd=repo, env=env,
+                       capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60)
+    assert r.returncode == 0, r.stderr
+    assert "RUN:git version" in r.stdout and "BARE:git version" in r.stdout, r.stdout
+
+
+@pytest.mark.parametrize("program, args, refused", [
+    ("C:/tools/gh.cmd", ["pr", "list", "--base", "x&calc"], True),
+    ("C:/tools/gh.BAT", ["pr", "view", "a|b"], True),
+    ("C:/tools/gh.cmd", ["pr", "view", "%PATH%"], True),
+    ("C:/tools/gh.cmd", ["pr", "view", "x\"y"], True),
+    ("C:/tools/gh.cmd", ["pr", "view", "a\nb"], True),
+    ("C:/tools/gh.cmd", ["pr", "list", "--base", "feature/x-2"], False),
+    ("C:/tools/gh.exe", ["pr", "list", "--base", "x&calc"], False),
+    ("/usr/bin/gh", ["pr", "list", "--base", "x&calc"], False),
+])
+def test_cmd_shim_refusal(program, args, refused):
+    """A `.cmd` or `.bat` runs through cmd.exe, which reads `& | < > ^ % ! "` and newlines as its own
+    syntax; an `.exe` gets its arguments as text, so it is never refused."""
+    reason = _proc.cmd_shim_refusal(program, args)
+    assert (reason is not None) is refused
+    if refused:
+        assert "cmd.exe" in reason
+
+
+def _plant_gh_cmd_stub(folder: Path) -> None:
+    folder.mkdir()
+    (folder / "gh.cmd").write_text("@echo off\r\necho ARGS %*\r\n", encoding="ascii")
+
+
+@pytest.mark.skipif(os.name != "nt", reason="cmd.exe runs a .cmd file on Windows only")
+def test_a_gh_cmd_shim_never_runs_a_branch_name_as_a_command(monkeypatch, tmp_path):
+    """A branch name may hold `&`, and a PR's head branch can be another person's. Started through
+    a `gh.cmd` shim it would run as a command; here the payload only writes a marker file."""
+    _plant_gh_cmd_stub(tmp_path / "tools")
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    monkeypatch.setenv("PATH", str(tmp_path / "tools"))
+    monkeypatch.setenv("PATHEXT", ".EXE;.CMD")
+    with pytest.raises(OSError, match="cmd.exe"):
+        _proc.run("gh", ["pr", "list", "--base", "x&echo.>marker.txt"], cwd=repo, timeout=30)
+    assert not (repo / "marker.txt").exists(), "the branch name ran as a command"
+    clean = _proc.run("gh", ["pr", "list", "--base", "feature/x-2"], cwd=repo, timeout=30)
+    assert clean.stdout.strip() == "ARGS pr list --base feature/x-2"
 
 
 def test_toplevel_names_the_root_from_a_nested_folder(tmp_path):

@@ -24,6 +24,23 @@ the pull request that made them. Releases before 2.0.0 are in the git tags;
 
 ### Fixed
 
+- **No tool starts from the working directory on Windows.** A `git.exe`, `gh.exe`, `openspec.cmd`
+  or browser committed at a repo's root could run in place of the installed one, because Windows
+  searches the working directory before PATH. The guard dispatcher, the rewrite warning and every
+  script that loads `_proc.py` now set `NoDefaultCurrentDirectoryInExePath`, which stops that
+  implicit search for bare-name starts; the programs they start inherit the variable too. A
+  relative entry in PATH itself (`.` or an empty entry) is still searched by a bare-name start.
+  `shutil.which` honours the variable only from Python 3.12, so the scripts and the stacked-PR
+  warning, which looked up openspec, gh or a browser with it, now use a `find_program` lookup that
+  reads PATH's absolute entries only. The stacked-PR warning also starts gh from the path it
+  found, so a `gh.cmd` shim no longer passes its check and then fails to start.
+
+- **No branch name runs as a command through a `.cmd` shim.** Windows starts a `gh.cmd` or
+  `openspec.cmd` through cmd.exe, which reads `& | < > ^ % ! "` and newlines in an argument as its
+  own syntax, so a branch named `x&calc` (another person's PR branch included) ran `calc`. The
+  scripts' gh starts, the resume probe's openspec start and the stacked-PR warning now refuse to
+  start a `.cmd` or `.bat` with such an argument and report the call as one that did not run.
+
 - **A Markdown-only PR no longer skips a gate that reads Markdown, and a run with no PR is checked
   on GitHub.** `/cla:lite-pr`'s Test phase, which defines "source-affecting" for the chains, now
   counts a docs file a gate command reads or may read as source: a grep hit in the gate commands,
