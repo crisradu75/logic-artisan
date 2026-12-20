@@ -405,9 +405,10 @@ def test_a_long_ask_reason_fits_the_cap_and_still_asks(monkeypatch, dispatcher, 
             assert context == lib._CONTEXT_DROPPED
 
 
-def test_an_ask_whose_json_is_exactly_the_cap_still_fits_with_the_newline(monkeypatch):
-    """`print` adds a newline after the JSON, so a payload sized to exactly the cap
-    printed one character over it."""
+def test_an_ask_whose_json_is_exactly_the_cap_is_written_whole_with_no_newline(monkeypatch):
+    """`print` added a newline after the JSON (two characters on Windows), so a
+    payload sized to exactly the cap was written over it. The answer is written
+    bare: exactly the measured payload, here untruncated."""
     import _dispatch_lib as lib
 
     mod = _load_dispatcher("dispatch-edit-write-pretooluse.py")
@@ -424,8 +425,8 @@ def test_an_ask_whose_json_is_exactly_the_cap_still_fits_with_the_newline(monkey
     _patch_loop(monkeypatch, mod, "run_loaded_hook_each", _fake_runs(fake))
     rc, out, _ = _main_output(monkeypatch, mod, {"file_path": "x.md"})
     assert rc == 0
-    assert len(out) <= lib.HOOK_OUTPUT_CHAR_LIMIT
-    assert json.loads(out)["hookSpecificOutput"]["permissionDecision"] == "ask"
+    assert out == _ask_json(reason), "exactly the payload: no newline, nothing cut"
+    assert len(out) == lib.HOOK_OUTPUT_CHAR_LIMIT
 
 
 def test_a_guard_printing_while_it_loads_leaves_the_answer_readable(tmp_path):
@@ -443,8 +444,9 @@ def test_a_guard_printing_while_it_loads_leaves_the_answer_readable(tmp_path):
     nested = json.loads(r.stdout)["hookSpecificOutput"]
     assert nested["permissionDecision"] == "ask"
     assert "block-unsafe-recursive-delete.py" in nested["permissionDecisionReason"]
-    # Off the answer's channel, and in front of Claude as a warning.
-    assert r.stdout.startswith("{")
+    # Off the answer's channel, and in front of Claude as a warning. Written
+    # with no newline (text mode would show a Windows "\r\n" as "\n").
+    assert r.stdout.startswith("{") and not r.stdout.endswith("\n")
     notice = "warn-heredoc-escape-mangling.py printed while loading:\nplanted load-time text"
     assert notice in nested["additionalContext"]
 

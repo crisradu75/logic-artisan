@@ -1014,19 +1014,19 @@ def run_dispatch(
                 nested["additionalContext"] = text
             return {"hookSpecificOutput": nested}
 
-        # Measured on the SERIALIZED payload, envelope included, against one
-        # less than the cap because `print` adds a newline. The reason is sized
-        # first, with room kept for the short note that context was dropped, so
-        # it fits whatever its length; the advisory context then gets the room
-        # left and is the part that shrinks.
-        budget = HOOK_OUTPUT_CHAR_LIMIT - 1
+        # Measured on the SERIALIZED payload, envelope included, and written with
+        # no trailing newline, so what is printed is exactly what was measured
+        # (on Windows `print` writes its newline as two characters). The reason
+        # is sized first, with room kept for the short note that context was
+        # dropped, so it fits whatever its length; the advisory context then
+        # gets the room left and is the part that shrinks.
         reserve = _CONTEXT_DROPPED if context_text else ""
-        reason = fit_ask_reason(asks, lambda r: _build(r, reserve), budget) if asks else ""
+        reason = fit_ask_reason(asks, lambda r: _build(r, reserve)) if asks else ""
 
         def _payload(text: str) -> dict:
             return _build(reason, text)
 
-        print(fit_json_payload(_payload, context_text, budget, dropped_note=_CONTEXT_DROPPED))
+        sys.stdout.write(fit_json_payload(_payload, context_text, dropped_note=_CONTEXT_DROPPED))
     for name in fired:
         log_firing(name)
     return 0, bool(errored_enforcing or misdeclared)
