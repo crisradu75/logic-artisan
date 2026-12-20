@@ -10,6 +10,6 @@ Read this from Review, before the dispatch. `SKILL.md` holds the diff-review sen
 
 **Launch them in parallel in one message.** Pass each reviewer the diff described by file and symbol plus the absolute path of its diff file, not the raw diff pasted inline.
 
-**Give `code-reviewer` the spec-aware ask** on the first pass, when `${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/spec-aware-review.md` says it applies: the live spec paths beside its diff file, and the ask from that file verbatim. Its `spec (…)` findings are triaged like any other.
+**Give `code-reviewer` the spec-aware ask** on the first pass only, when `${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/spec-aware-review.md` says it applies: the spec paths that file lists, beside its diff file, and the ask from that file verbatim. Its `spec (…)` findings are triaged like any other.
 
 **Ask each reviewer for the report shape** in slot 4 of `${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/subagent-brief.md`: on a diff the caller judges to touch a protected area, the per-hunk `path:line — verdict` list before the findings.

@@ -19,7 +19,8 @@ the pull request that made them. Releases before 2.0.0 are in the git tags;
   (`skills/_shared/references/spec-aware-review.md`): code that contradicts a requirement,
   behaviour no spec describes, and a changed requirement whose test would still pass if it broke.
   Those findings block only as any other finding would. The spec-to-pr run record gains an
-  optional `spec_mismatches` count, and the retro reports it; older records still load.
+  optional `spec_mismatches` count, left out when no reviewer read a spec, and the retro reports
+  it; older records still load, and a negative count is skipped as damaged.
 
 ## [2.8.1] — 2026-12-19
 

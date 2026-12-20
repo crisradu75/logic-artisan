@@ -26,6 +26,9 @@ EXAMPLES = [
      re.compile(r"spec-to-pr-runs\.jsonl <<'JSON'\n(.*?)\nJSON\n", re.S)),
 ]
 
+# Optional fields whose absence carries meaning, so the example leaves them out.
+_ABSENCE_MEANS_SOMETHING = {"spec_mismatches"}
+
 
 # requirement: run-ledgers / The spec-to-pr run record
 @pytest.mark.parametrize("ledger, path, fence", EXAMPLES, ids=[e[0] for e in EXAMPLES])
@@ -36,8 +39,19 @@ def test_the_example_is_a_record_the_writer_accepts(ledger: str, path: Path, fen
     assert log_run.shape_problems(record, log_run.SHAPES[ledger]) == []
     # The example carries every field the record defines, so a model copying it
     # leaves none out: an optional field missing from the example is one no run writes.
+    # The one exception is a field whose absence means something; copied, it would record a false value.
     shape = log_run.SHAPES[ledger]
-    assert set(record) == set(shape[1]) | set(shape[2])
+    assert set(record) == (set(shape[1]) | set(shape[2])) - _ABSENCE_MEANS_SOMETHING
+
+
+# requirement: run-ledgers / Counting review findings that set the code against the specs
+def test_the_example_leaves_out_the_spec_mismatch_count() -> None:
+    # Absent means no reviewer got the spec-aware ask; a `0` copied from the example would claim one did
+    # and found nothing.
+    text = (_SKILLS / "_shared" / "references" / "run-log-schema.md").read_text(encoding="utf-8")
+    example = json.loads(EXAMPLES[0][2].findall(text)[0])
+    assert "spec_mismatches" not in example
+    assert "spec_mismatches" in log_run.SHAPES["spec-to-pr-runs.jsonl"][2]
 
 
 # requirement: run-ledgers / The spec-to-pr run record

@@ -1,8 +1,8 @@
 """The spec checks on the default path: the proof checker in lite-pr and after spec-to-pr's review
 fixes, and the code reviewer's spec-aware ask.
 
-All of it is prose a model follows, so these tests read the prose at each site. A `pr-review-toolkit`
-reviewer does not know the ask, so the ask must reach the prompt from the caller's own text.
+All of it is prose a model follows, so these tests read the prose at each site. Neither reviewer set
+knows the ask, so the ask must reach the prompt from the caller's own text.
 """
 
 from __future__ import annotations
@@ -13,7 +13,7 @@ import pytest
 
 _SKILLS = Path(__file__).resolve().parents[3] / ".claude" / "plugins" / "cla" / "skills"
 _ASK_FILE = _SKILLS / "_shared" / "references" / "spec-aware-review.md"
-_CHECKER = "python3 ${CLAUDE_PLUGIN_ROOT}/skills/_shared/scripts/check_spec_proof.py"
+_CHECKER = "python3 ${CLAUDE_PLUGIN_ROOT}/skills/_shared/scripts/check_spec_proof.py --root <work tree>"
 
 
 def _flat(path: Path) -> str:
@@ -28,11 +28,16 @@ def test_the_ask_names_the_three_kinds_and_the_evidence() -> None:
                  "(b) user-visible behaviour this change adds that no requirement or scenario describes",
                  "(c) a requirement this change adds or modifies whose marked test",
                  "would still pass if the code broke it",
-                 "cite the requirement as `<spec> / <heading>` and the code line"):
+                 "cite the requirement as `<spec> / <heading>` and the code line",
+                 "still with no git command",
+                 "`spec files: none readable`"):
         assert kind in ask, f"the ask lost {kind!r}"
     # Advisory: it blocks only through the one stakes filter.
     assert "blocks only when it meets `${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/blocking-findings.md`" in text
-    assert "the prompt carries it in full" in text
+    assert "the prompt carries it verbatim" in text
+    # No spec path, no ask; a reviewer that read no spec sets no count.
+    assert "With none, leave the ask out" in text
+    assert "its `spec files read:` list is not empty; otherwise leave it out" in text
 
 
 # requirement: review-agents / A code reviewer checks the code against the change's specs
@@ -43,26 +48,42 @@ def test_each_dispatcher_gives_code_reviewer_the_ask(path: str) -> None:
     assert "the ask from that file verbatim" in text
 
 
+def test_revise_round_n_does_not_repeat_the_ask() -> None:
+    assert "Leave out the spec-aware ask, which is round 1 only." in _flat(_SKILLS / "spec-to-pr" / "references" / "revise.md")
+
+
 # requirement: run-ledgers / Counting review findings that set the code against the specs
-def test_revise_sets_the_count_where_triage_closes_round_one() -> None:
+def test_revise_sets_the_count_only_after_a_reviewed_diff_and_a_read_spec() -> None:
     text = _flat(_SKILLS / "spec-to-pr" / "references" / "revise.md")
-    assert "also set the run's `spec_mismatches` now" in text
+    assert "reviewed a diff and returned a non-empty `spec files read:` list, also set the run's `spec_mismatches` now" in text
+    assert "not refuted at 1b and not closed-by-disproof" in text
 
 
 # requirement: change-workflow / The proof check runs after the tests and after review fixes
 def test_lite_pr_runs_the_checker_after_tests_and_after_review_fixes() -> None:
     text = _flat(_SKILLS / "lite-pr" / "SKILL.md")
-    step5 = text[text.index("5. **Spec proof check**"):text.index("### Test")]
-    assert _CHECKER in step5
-    assert "nothing here stops the run" in step5
+    check = text[text.index("**After the last item, the spec proof check**"):text.index("### Test")]
+    assert _CHECKER in check
+    assert "add the marker only above a test that really proves it, then re-run once" in check
+    assert "`spec proof: not run — <stderr>` on any exit but 0 or 1 or an exit 1 with no `PROBLEM` line" in check
+    assert "`changed requirements: unknown` line as printed" in check
+    assert "nothing here stops the run" in check
     # The tests it writes carry the marker the checker reads, or every lite-pr run reports them all.
     assert "carries a comment line `requirement: <spec> / <heading>` above it" in text
     fixes = text[text.index("3. **Commit the fixes.**"):]
-    assert "once Implement's spec proof check (step 5) has re-run on them" in fixes
+    assert "once Implement's spec proof check has re-run, and any file a marker edit touched" in fixes
 
 
 # requirement: change-workflow / The proof check runs after the tests and after review fixes
-def test_spec_to_pr_reruns_the_checker_after_each_fix_commit() -> None:
-    text = _flat(_SKILLS / "spec-to-pr" / "references" / "revise.md")
-    assert "**Re-run the spec proof check** after each fix commit" in text
-    assert "It reports only and does not `warn` Revise." in text
+def test_spec_to_pr_runs_the_checker_with_root_and_after_each_fix_commit() -> None:
+    checks = _flat(_SKILLS / "spec-to-pr" / "references" / "implement-checks.md")
+    assert _CHECKER in checks
+    assert "Any exit but 0 or 1, or exit 1 with no `PROBLEM` line, means it did not run" in checks
+    revise = _flat(_SKILLS / "spec-to-pr" / "references" / "revise.md")
+    assert "**Re-run the spec proof check** after each fix commit" in revise
+    assert "It reports only and does not `warn` Revise." in revise
+
+
+def test_autopilot_names_lite_pr_review_dispatch() -> None:
+    text = _flat(_SKILLS / "autopilot" / "SKILL.md")
+    assert "${CLAUDE_PLUGIN_ROOT}/skills/lite-pr/references/review-dispatch.md" in text

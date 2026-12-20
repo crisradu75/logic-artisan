@@ -139,7 +139,7 @@ found on GitHub have no recorded head, so they are left open.
    `comment-analyzer` only for its "Low risk, docs" row, with docs judged on the path list that
    "The test gate before a merge" below names; a failed or empty list never counts as docs, and
    high-risk prose keeps the high-risk reviewers. Every reviewer is
-   dispatched as `lite-pr`'s Review phase says, its spec-aware ask for `code-reviewer` included: `cla:`
+   dispatched as `lite-pr`'s Review phase says, briefed per `${CLAUDE_PLUGIN_ROOT}/skills/lite-pr/references/review-dispatch.md` (its spec-aware ask for `code-reviewer` included): `cla:`
    when the diff touches no protected area, `pr-review-toolkit:` when it does or you are unsure.
    Then, as "Capture the real identifiers" and "Enforce `/cla:lite-pr`'s deferred review findings" in `candidate-loop.md` do: count the blocking findings still open from
    the reviewers' own reports (for `spec-to-pr`, its open and rejected-remedy findings too),

@@ -193,6 +193,9 @@ def _unreadable(rec: object) -> str | None:
         return "`escalated_to_diagnose`"
     if "spec_mismatches" in rec and not _is_int(rec["spec_mismatches"]):
         return "`spec_mismatches`"
+    for key in ("escalated_to_diagnose", "spec_mismatches"):  # counts, so a negative one is damage
+        if rec.get(key, 0) < 0:
+            return f"`{key}`"
     routing = rec.get("routing", {})
     if not isinstance(routing, dict):
         return "`routing`"

@@ -241,6 +241,15 @@ def test_spec_mismatches_count_only_the_runs_that_record_them(tmp_path: Path) ->
     assert out["skipped_records"] == 1 and "`spec_mismatches`" in err
 
 
+@pytest.mark.parametrize("field", ["escalated_to_diagnose", "spec_mismatches"])
+def test_a_negative_count_is_skipped_not_summed(tmp_path: Path, field: str) -> None:
+    log = _write(tmp_path / "l.jsonl", [_rec(**{field: 2})], raw_lines=[json.dumps(_rec(**{field: -5}))])
+    out, err = _log(log)
+    assert out["runs_analyzed"] == 1 and out["skipped_records"] == 1 and f"`{field}`" in err
+    key = "diagnose_escalations" if field == "escalated_to_diagnose" else field
+    assert out[key] == {"recorded": 1, "runs": 1, "total": 2}
+
+
 def test_flags_and_escalations_cover_the_window(tmp_path: Path) -> None:
     log = _write(tmp_path / "l.jsonl", [
         _rec(flags=["--auto"], escalated_to_diagnose=4),

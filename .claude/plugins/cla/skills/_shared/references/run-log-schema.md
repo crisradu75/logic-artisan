@@ -29,7 +29,6 @@ python3 ${CLAUDE_PLUGIN_ROOT}/lib/log_run.py spec-to-pr-runs.jsonl <<'JSON'
     {"name": "Handoff",   "status": "ok"}
   ],
   "escalated_to_diagnose": 0,
-  "spec_mismatches": 0,
   "asks": [{"header": "<header>", "choice": "<chosen-option-label>"}],
   "routing": {
     "revise_findings_by_tier": {
@@ -68,8 +67,9 @@ append stays atomic against a concurrent run.
 - `escalated_to_diagnose` — how many times the run escalated to `/cla:diagnose` (Test's
   same-cause rule, or anywhere else); `0` when it never did.
 - `spec_mismatches` — Revise round 1's `spec (a)`, `(b)` and `(c)` findings (`spec-aware-review.md`)
-  that triage did not disprove, blocking or not. Leave it out when no reviewer got the spec-aware
-  ask; `0` means it was asked and found nothing. Older records lack it.
+  not refuted at 1b and not closed-by-disproof, blocking or not. Not in the example on purpose: add
+  it only when Revise set it (a reviewer that read a diff and at least one spec file); `0` means it
+  was asked and found nothing. Older records lack it.
 - `asks` — every user ask in the run, by header and chosen label.
 - `routing.revise_findings_by_tier` — per Revise agent dispatched, by canonical id:
   `code-reviewer`, `silent-failure-hunter`, `pr-test-analyzer`, `comment-analyzer`,
