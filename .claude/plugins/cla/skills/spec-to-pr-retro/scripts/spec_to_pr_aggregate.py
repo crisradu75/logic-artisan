@@ -37,6 +37,9 @@ Output, one JSON object on stdout:
       "diagnose_escalations": {"recorded": int,  # runs carrying the count
                                "runs": int,      # of those, runs with one or more
                                "total": int},    # escalations summed
+      "spec_mismatches": {"recorded": int,       # runs carrying the count
+                          "runs": int,           # of those, runs with one or more
+                          "total": int},         # spec-aware review findings summed
       "round_2_yield": {...}              # see `round_2_yield`
     }
 
@@ -188,6 +191,8 @@ def _unreadable(rec: object) -> str | None:
         return "`flags`"
     if "escalated_to_diagnose" in rec and not _is_int(rec["escalated_to_diagnose"]):
         return "`escalated_to_diagnose`"
+    if "spec_mismatches" in rec and not _is_int(rec["spec_mismatches"]):
+        return "`spec_mismatches`"
     routing = rec.get("routing", {})
     if not isinstance(routing, dict):
         return "`routing`"
@@ -262,6 +267,7 @@ def aggregate(records: list[dict]) -> dict:
     flags: Counter = Counter()
     flags_recorded = 0
     diagnose = {"recorded": 0, "runs": 0, "total": 0}
+    spec = {"recorded": 0, "runs": 0, "total": 0}
     for rec in records:
         if "flags" in rec:  # absent on records written before the field existed
             flags_recorded += 1
@@ -270,6 +276,10 @@ def aggregate(records: list[dict]) -> dict:
             diagnose["recorded"] += 1
             diagnose["runs"] += rec["escalated_to_diagnose"] > 0
             diagnose["total"] += rec["escalated_to_diagnose"]
+        if "spec_mismatches" in rec:  # absent on older records and when no reviewer got the spec-aware ask
+            spec["recorded"] += 1
+            spec["runs"] += rec["spec_mismatches"] > 0
+            spec["total"] += rec["spec_mismatches"]
         for reason in _reasons(rec):
             if reason in PLACEHOLDER_REASONS:
                 unrecorded += 1
@@ -303,6 +313,7 @@ def aggregate(records: list[dict]) -> dict:
         "flags": {"recorded": flags_recorded,
                   "runs": dict(sorted(flags.items(), key=lambda kv: (-kv[1], kv[0])))},
         "diagnose_escalations": diagnose,
+        "spec_mismatches": spec,
     }
 
 

@@ -134,3 +134,17 @@ The writer SHALL append only to the spec-to-pr ledger, refusing a record for any
 
 - **WHEN** three changes had a second pull request review round, two following a protected-area fix and finding something, one following a re-entry on still-open findings and finding nothing
 - **THEN** the summary reports three such changes, two of which found one, and reports each kind apart so the empty kind is visible next to the one still finding defects
+
+### Requirement: Counting review findings that set the code against the specs
+
+A spec-to-pr run record SHALL count the code reviewer's findings that set the code against the specs and that triage kept, and the retro summary SHALL total that count over the runs that carry it, counting a record without it as unrecorded rather than as zero.
+
+#### Scenario: A run whose review kept two spec findings
+
+- **WHEN** a run's code reviewer reports two findings against the specs and triage keeps both
+- **THEN** the run's record carries a count of two
+
+#### Scenario: A record from before the count
+
+- **WHEN** the summary reads a record that carries no such count
+- **THEN** it reads the record and leaves it out of the runs that recorded the count

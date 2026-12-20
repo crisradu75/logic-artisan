@@ -8,6 +8,19 @@ the pull request that made them. Releases before 2.0.0 are in the git tags;
 
 ## [Unreleased]
 
+### Added
+
+- **Spec checks on the default path.** `/cla:lite-pr` now runs `check_spec_proof.py` once its tests
+  and spec edits are written and again before its review-fix commit, and writes the
+  `requirement:` marker above a test that proves a requirement it edited; what is left goes on the
+  PR's `Checks:` line. `/cla:spec-to-pr` re-runs the checker after each Revise fix commit. Both only
+  report. The code reviewer in spec-to-pr Revise, lite-pr Review and autopilot now gets the
+  change's spec files and a short spec-aware ask
+  (`skills/_shared/references/spec-aware-review.md`): code that contradicts a requirement,
+  behaviour no spec describes, and a changed requirement whose test would still pass if it broke.
+  Those findings block only as any other finding would. The spec-to-pr run record gains an
+  optional `spec_mismatches` count, and the retro reports it; older records still load.
+
 ## [2.8.1] — 2026-12-19
 
 ### Changed
