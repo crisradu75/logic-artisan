@@ -304,6 +304,27 @@ def test_check_reads_a_symlinked_stamp_as_unreadable(tmp_path: Path) -> None:
     assert out.returncode == 1 and out.stdout.startswith("setup stamp unreadable: "), out.stdout
 
 
+# requirement: cla-setup / A run warns when the repo's setup is stale
+def test_check_reads_a_stamp_behind_a_junctioned_folder_as_unreadable(tmp_path: Path) -> None:
+    try:
+        import _winapi
+        create = _winapi.CreateJunction
+    except (ImportError, AttributeError):
+        pytest.skip("directory junctions exist only on Windows")
+    plugin = _plugin(tmp_path / "plugin")
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (outside / "setup-stamp.json").write_bytes(_stamp_bytes("2.7.0"))  # current, were it read
+    root = tmp_path / "repo"
+    root.mkdir()
+    create(str(outside), str(root / "cla.io"))
+    out = _run(plugin, "check", root)
+    assert out.returncode == 1, out.stdout + out.stderr
+    assert out.stdout.strip() == ("setup stamp unreadable: cla.io/setup-stamp.json: cla.io/ resolves outside "
+                                  "the repo (a link or junction); run /cla:cla-setup"), out.stdout
+    assert sorted(p.name for p in outside.iterdir()) == ["setup-stamp.json"], "check writes nothing"
+
+
 def _import_stamp():
     sys.path.insert(0, str(_SCRIPTS))
     try:

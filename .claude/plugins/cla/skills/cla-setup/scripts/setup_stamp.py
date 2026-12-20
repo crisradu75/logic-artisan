@@ -25,15 +25,17 @@ byte-identical::
 
 A copy that differs only by carriage returns (a CRLF checkout) counts as unchanged.
 
-STALE means missing, unreadable (not a regular file, a symbolic link, not JSON, or no
-dot-separated ``plugin_version``) or older than the running version. Versions compare number by
+STALE means missing, unreadable (not a regular file, a symbolic link, a ``cla.io/`` that resolves
+outside the repo, not JSON, or no dot-separated ``plugin_version``) or older than the running version. Versions compare number by
 number, a missing part counting as 0 (``2.7`` equals ``2.7.0``). A newer stamp is ``ahead``: not
 stale, because a newer plugin wrote the copies; ``write`` still replaces it with the running
 version, because this run's copies are the running plugin's.
 
 SYMBOLIC LINKS. A link at ``cla.io/`` or at the stamp is refused by ``write`` and nothing is
 written through or over it, as ``render_economy_rules.py`` does for ``.claude/``; ``check`` reads
-a linked stamp as unreadable, so the warning names it.
+a linked stamp as unreadable, so the warning names it. A ``cla.io/`` that resolves anywhere but
+inside the repo (a Windows junction, which is not a symbolic link to ``os.lstat``) is treated the
+same way by both.
 
 THE WRITE goes to a new, uniquely named temporary file in ``cla.io/``, which then replaces the
 stamp in one step (``os.replace``); on any failure the temporary file is removed, or the report
@@ -116,6 +118,19 @@ def render(version: str) -> bytes:
     return (json.dumps({"written_by": "/cla:cla-setup", "plugin_version": version}, indent=2) + "\n").encode("utf-8")
 
 
+_OUTSIDE = "cla.io/ resolves outside the repo (a link or junction)"
+
+
+def _folder_resolves_outside(root: Path) -> bool:
+    """True when an existing ``cla.io/`` resolves anywhere but ``<repo>/cla.io``.
+
+    A Windows junction is not a symbolic link to ``os.lstat``/``is_symlink()``, so only the
+    resolved path catches it.
+    """
+    expected = os.path.normcase(os.path.join(os.path.realpath(root), STAMP.parent.name))
+    return os.path.normcase(os.path.realpath(root / STAMP.parent)) != expected
+
+
 def read_stamp(root: Path) -> tuple[str, str | None, tuple[int, ...] | None, bytes | None]:
     """(state, version text, parsed version, raw bytes); state is ``missing``, ``unreadable: <why>`` or ``ok``."""
     target = root / STAMP
@@ -123,7 +138,8 @@ def read_stamp(root: Path) -> tuple[str, str | None, tuple[int, ...] | None, byt
     # report a stamp that cannot be looked at as missing.
     try:
         modes = [os.lstat(root / STAMP.parent).st_mode]
-        if not stat.S_ISLNK(modes[0]):
+        outside = not stat.S_ISLNK(modes[0]) and _folder_resolves_outside(root)
+        if not stat.S_ISLNK(modes[0]) and not outside:
             modes.append(os.lstat(target).st_mode)
     except (FileNotFoundError, NotADirectoryError):
         return "missing", None, None, None
@@ -131,6 +147,8 @@ def read_stamp(root: Path) -> tuple[str, str | None, tuple[int, ...] | None, byt
         return f"unreadable: {exc}", None, None, None
     if any(stat.S_ISLNK(mode) for mode in modes):
         return "unreadable: it or cla.io/ is a symbolic link", None, None, None
+    if outside:
+        return f"unreadable: {_OUTSIDE}", None, None, None
     if not stat.S_ISREG(modes[-1]):
         return "unreadable: it is not a regular file", None, None, None
     try:
@@ -239,11 +257,10 @@ def write(root: Path, manifest: Path | None = None) -> str:
     folder, target = root / STAMP.parent, root / STAMP
     if folder.is_symlink():
         raise Problem("cla.io/ is a symbolic link; left as it is")
-    # A Windows junction is not a symbolic link to is_symlink(); refuse any cla.io/ that resolves
-    # anywhere but inside the repo, so nothing is written through it.
-    expected = os.path.normcase(os.path.join(os.path.realpath(root), STAMP.parent.name))
-    if folder.exists() and os.path.normcase(os.path.realpath(folder)) != expected:
-        raise Problem("cla.io/ resolves outside the repo (a link or junction); left as it is")
+    # Refuse any cla.io/ that resolves anywhere but inside the repo (a Windows junction), so
+    # nothing is written through it.
+    if folder.exists() and _folder_resolves_outside(root):
+        raise Problem(f"{_OUTSIDE}; left as it is")
     if target.is_symlink():
         raise Problem(f"{LABEL} is a symbolic link; left as it is")
     if target.exists() and not target.is_file():
