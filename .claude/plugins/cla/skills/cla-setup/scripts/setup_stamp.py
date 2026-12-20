@@ -25,15 +25,17 @@ byte-identical::
 
 A copy that differs only by carriage returns (a CRLF checkout) counts as unchanged.
 
-STALE means missing, unreadable (not a regular file, a symbolic link, not JSON, or no
-dot-separated ``plugin_version``) or older than the running version. Versions compare number by
+STALE means missing, unreadable (not a regular file, a symbolic link, a ``cla.io/`` that resolves
+outside the repo, not JSON, or no dot-separated ``plugin_version``) or older than the running version. Versions compare number by
 number, a missing part counting as 0 (``2.7`` equals ``2.7.0``). A newer stamp is ``ahead``: not
 stale, because a newer plugin wrote the copies; ``write`` still replaces it with the running
 version, because this run's copies are the running plugin's.
 
 SYMBOLIC LINKS. A link at ``cla.io/`` or at the stamp is refused by ``write`` and nothing is
 written through or over it, as ``render_economy_rules.py`` does for ``.claude/``; ``check`` reads
-a linked stamp as unreadable, so the warning names it.
+a linked stamp as unreadable, so the warning names it. A ``cla.io/`` that resolves anywhere but
+inside the repo (a Windows junction, which is not a symbolic link to ``os.lstat``) is treated the
+same way by both.
 
 THE WRITE goes to a new, uniquely named temporary file in ``cla.io/``, which then replaces the
 stamp in one step (``os.replace``); on any failure the temporary file is removed, or the report
@@ -43,7 +45,9 @@ absent (item 1 normally made it).
 OUTPUT, one line on stdout.
   check:  ``setup stamp current: ...`` | ``setup stamp ahead: ...`` (exit 0)
           ``setup stamp stale: ...; run /cla:cla-setup`` | ``setup stamp missing: ...; run
-          /cla:cla-setup`` | ``setup stamp unreadable: ...; run /cla:cla-setup`` (exit 1)
+          /cla:cla-setup`` | ``setup stamp unreadable: ...; run /cla:cla-setup`` (exit 1; for a
+          link or junction ``write`` refuses, ``...; remove the link at <path> first, then run
+          /cla:cla-setup``)
           ``setup stamp not checked: <reason>`` (exit 2)
   write:  ``cla.io/setup-stamp.json: created ...`` | ``unchanged ...`` | ``refreshed ...`` (it was
           stale, naming the old state and the new version) | ``replaced ...`` (it was newer, or
@@ -116,22 +120,45 @@ def render(version: str) -> bytes:
     return (json.dumps({"written_by": "/cla:cla-setup", "plugin_version": version}, indent=2) + "\n").encode("utf-8")
 
 
+_OUTSIDE = "cla.io/ resolves outside the repo (a link or junction)"
+_FOLDER_LINK = "cla.io/ is a symbolic link"
+_STAMP_LINK = "it is a symbolic link"
+# `write` refuses each of these, so a bare "run /cla:cla-setup" would fail: name the link to remove.
+_REMOVE_FIRST = {
+    _OUTSIDE: f"remove the link at cla.io/ first, then {_RERUN}",
+    _FOLDER_LINK: f"remove the link at cla.io/ first, then {_RERUN}",
+    _STAMP_LINK: f"remove the link at {LABEL} first, then {_RERUN}",
+}
+
+
+def _folder_resolves_outside(root: Path) -> bool:
+    """True when an existing ``cla.io/`` resolves anywhere but ``<repo>/cla.io``.
+
+    A Windows junction is not a symbolic link to ``os.lstat``/``is_symlink()``, so only the
+    resolved path catches it.
+    """
+    expected = os.path.normcase(os.path.join(os.path.realpath(root), STAMP.parent.name))
+    return os.path.normcase(os.path.realpath(root / STAMP.parent)) != expected
+
+
 def read_stamp(root: Path) -> tuple[str, str | None, tuple[int, ...] | None, bytes | None]:
     """(state, version text, parsed version, raw bytes); state is ``missing``, ``unreadable: <why>`` or ``ok``."""
     target = root / STAMP
     # os.lstat, not Path.exists/is_symlink: those return False on a permission error, which would
     # report a stamp that cannot be looked at as missing.
     try:
-        modes = [os.lstat(root / STAMP.parent).st_mode]
-        if not stat.S_ISLNK(modes[0]):
-            modes.append(os.lstat(target).st_mode)
+        if stat.S_ISLNK(os.lstat(root / STAMP.parent).st_mode):
+            return f"unreadable: {_FOLDER_LINK}", None, None, None
+        if _folder_resolves_outside(root):
+            return f"unreadable: {_OUTSIDE}", None, None, None
+        mode = os.lstat(target).st_mode
     except (FileNotFoundError, NotADirectoryError):
         return "missing", None, None, None
     except OSError as exc:
         return f"unreadable: {exc}", None, None, None
-    if any(stat.S_ISLNK(mode) for mode in modes):
-        return "unreadable: it or cla.io/ is a symbolic link", None, None, None
-    if not stat.S_ISREG(modes[-1]):
+    if stat.S_ISLNK(mode):
+        return f"unreadable: {_STAMP_LINK}", None, None, None
+    if not stat.S_ISREG(mode):
         return "unreadable: it is not a regular file", None, None, None
     try:
         raw = target.read_bytes()
@@ -160,7 +187,8 @@ def check(root: Path, manifest: Path | None = None) -> tuple[int, str]:
         return 1, (f"setup stamp missing: no {LABEL}, so nothing records which plugin version set this repo up "
                    f"(the running plugin is {run_text}); {_RERUN}")
     if parsed is None:
-        return 1, f"setup stamp unreadable: {LABEL}: {state.split(': ', 1)[1]}; {_RERUN}"
+        why = state.split(": ", 1)[1]
+        return 1, f"setup stamp unreadable: {LABEL}: {why}; {_REMOVE_FIRST.get(why, _RERUN)}"
     order = _cmp(parsed, run)
     if order < 0:
         return 1, f"setup stamp stale: {LABEL} records plugin {text}, older than the running plugin {run_text}; {_RERUN}"
@@ -239,11 +267,10 @@ def write(root: Path, manifest: Path | None = None) -> str:
     folder, target = root / STAMP.parent, root / STAMP
     if folder.is_symlink():
         raise Problem("cla.io/ is a symbolic link; left as it is")
-    # A Windows junction is not a symbolic link to is_symlink(); refuse any cla.io/ that resolves
-    # anywhere but inside the repo, so nothing is written through it.
-    expected = os.path.normcase(os.path.join(os.path.realpath(root), STAMP.parent.name))
-    if folder.exists() and os.path.normcase(os.path.realpath(folder)) != expected:
-        raise Problem("cla.io/ resolves outside the repo (a link or junction); left as it is")
+    # Refuse any cla.io/ that resolves anywhere but inside the repo (a Windows junction), so
+    # nothing is written through it.
+    if folder.exists() and _folder_resolves_outside(root):
+        raise Problem(f"{_OUTSIDE}; left as it is")
     if target.is_symlink():
         raise Problem(f"{LABEL} is a symbolic link; left as it is")
     if target.exists() and not target.is_file():

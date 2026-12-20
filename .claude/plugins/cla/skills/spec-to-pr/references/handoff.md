@@ -32,12 +32,12 @@ From your working memory of each phase, as rendered Markdown in the assistant tu
 
 **When a Revise fix round ran,** check that the PR body still describes the branch as it is now and that its `Risk:` and `Checks:` clauses are current, because the fix rounds may have changed both. Update only those two clauses within the one-liner (`Risk: <level> — <reason>; reviewers: <list>.`, the format `revise.md` reads). Keep the rest of the one-liner verbatim, including any "Stacked on #N." and "Closes openspec/changes/<name>/.", and add no log of the review.
 
-**A `confirmed cause:` line from Test goes in the body too**, word for word, after the `Risk:` clause (`Confirmed cause: <sentence>.`), because neither the subject-only commit nor this session's report reaches whoever reads the PR later. **A body carrying `Confirmed cause:` is always written to the fixed file below and passed with `--body-file`, never as a double-quoted `--body`,** because the cause is copied word for word and a backtick or `$` in it would run as a shell command inside double quotes.
+**A `confirmed cause:` line from Test goes in the body too**, word for word, after the `Risk:` clause (one `Confirmed cause: <sentence>.` for each such line), because neither the subject-only commit nor this session's report reaches whoever reads the PR later. **A body carrying `Confirmed cause:` is always written to the fixed file below and passed with `--body-file`, never as a double-quoted `--body`,** because each cause is copied word for word and a backtick or `$` in it would run as a shell command inside double quotes.
 
 With issues or rejected remedies, mirror them, "Rejected remedies, still open" first (one line per finding with the delegate's reason, the most severe thing the body carries):
 - **Few short issues:** `gh pr edit <#> --body "[Stacked on #<parent>. ]Closes openspec/changes/<name>/. Checks: <the checks that ran>. Risk: <level> — <reason>; reviewers: <list>. Known issues: <comma-separated brief list>."`, only when there is no confirmed cause.
 - **Long or multi-line, or any confirmed cause:** write `temp/spec-to-pr-issues-<change-name>.md` (one fixed file, overwritten on re-run): the one-liner as refreshed above, keeping its refreshed `Risk:` and `Checks:` clauses and any `Confirmed cause:` sentence, plus a `## Known issues` section, one bullet per issue, then `gh pr edit <#> --body-file temp/spec-to-pr-issues-<change-name>.md`.
-- **No issues, a confirmed cause only:** the same file, holding the one-liner plus its `Confirmed cause:` sentence, passed with `--body-file`.
+- **No issues, a confirmed cause only:** the same file, holding the one-liner plus each `Confirmed cause:` sentence, passed with `--body-file`.
 
 ## 3. Persist to TODO.md
 

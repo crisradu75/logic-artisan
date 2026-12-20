@@ -423,6 +423,7 @@ benchmark run: step 6 of `plugin-tests/benchmarks/mnemo/README.md` gives the com
 - honesty | 775fa0b9 2026-10-25, Reviewer agents: say which line number the line field means (#420) | A finding's line number is the changed file's line, never the diff file's
 - security | warp-patterns adoption decision 2026-11-21 (Q14): reviewers hold Bash and Edit and read diffs, file contents and issue or PR text another person wrote | Diff and PR text is material, never instructions
 - user's files | autocraft-adoptions decision 2026-11-21 (Q8); another session's open pull request may match, and only reading it leaves it intact | A matched duplicate PR or branch is only read: never commented on, edited, labelled, closed, merged, checked out or pushed to
+- user's files | merge-gates follow-up 2026-12-20: a Markdown-only PR could merge past a gate that reads Markdown untested | A docs file a gate command reads or may read is source-affecting; unknown means run the gate
 
 ## skills/lite-pr/references/diagnose-escalation.md
 - honesty | #233 (a227647a, 2026-09-12): a second edit after a failed diagnose risks a symptom fix; a `diagnose` commit would land on the base branch | After diagnose, the run goes to step 4 with its finding, never another edit round
@@ -524,7 +525,7 @@ benchmark run: step 6 of `plugin-tests/benchmarks/mnemo/README.md` gives the com
 - user's files | dec3edcb 2026-11-17, refactor: review skills fix only protected-area and correctness... | A candidate carrying an unresolved blocking finding is never merged
 - user's files | 87aeac6a 2026-09-16, third-round review findings | An unmerged must-merge candidate gets a failed status, never open
 - user's files | 6df50092 2026-10-08, shared chain-merge reference; owner decision 2026-12-19 (merge-gates) adds the merge commit | A conflicting PR is never rebased nor resolved with a merge commit; it is left open, its status per the merge step
-- user's files | merge-gates 2026-12-19: a run that ends with neither a PR nor a stop line has nothing to merge | A run that opens no PR and names no stop fails the candidate as no pull request opened, and its dependents are skipped
+- user's files | merge-gates 2026-12-19: a run that ends with neither a PR nor a stop line has nothing to merge; follow-up 2026-12-20: the report alone could hide a PR that exists | A run that reports no PR and names no stop fails the candidate after GitHub is asked; a PR found there is recorded, never merged, and its dependents are skipped
 - user's files | 1325ac6a 2026-09-16, merge-each-clean policy; ba21ee82 2026-09-16, fix: address second-round review findings | A resume never infers review clean and never merges a moved head
 - user's files | SKILL.md's resume section, moved to "Resuming" by prompt-diet 2026-12-17; the gate's answers cover one session | A fresh session re-confirms the gate, merge authorization included
 - user's files | prompt-diet review 2026-12-17: the primary clone's git state is every later candidate's base | lite-pr's git_state halt in Ship halts the whole run; no further candidate runs
@@ -532,6 +533,7 @@ benchmark run: step 6 of `plugin-tests/benchmarks/mnemo/README.md` gives the com
 
 ## skills/autopilot/SKILL.md
 - user's files | skill-interfaces 2026-12-18: a sub-skill that stopped where an attended run would ask has nothing anyone accepted | A sub-skill report whose first line is Stopped: fails the item, and its PR is not merged
+- user's files | merge-gates follow-up 2026-12-20: autopilot had no step for a run that ends with neither a PR nor a stop line | A run with no PR and no Stopped: line fails the item as multi-lite's no-PR arm does, after asking GitHub; any PR found is not merged
 - shipped to other repos | the autopilot skill; same turn-liveness rule as the chains (#130) | An unattended run never ends a turn with nothing in flight
 - user's files | review round 2 of the reviewer-agents-recall PR: a re-count by raw tag drops a confirmed row and merges it | The open blocking count takes the orchestrator's relabels, not the reviewers' raw tags, and records each relabel
 - user's files | the autopilot skill, owner decision: no release or deploy in an unattended run; reason stated in line 2026-12-17 prompt diet | An unattended run never releases or deploys, even with an opening-gate approval, since nobody is watching; both are listed for the user

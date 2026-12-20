@@ -67,6 +67,26 @@ def test_a_run_that_opens_no_pr_fails_the_candidate_and_skips_its_dependents():
     assert "mark this candidate `failed — no pull request opened`" in arm
     assert "mark everything transitively downstream `blocked-by-upstream-failure`" in arm
     assert "**continue with the next independent candidate**" in arm
+    # The report is not trusted alone: GitHub is asked, a PR found is recorded but never merged, and a
+    # check that could not run is named rather than read as "no PR".
+    assert "**Ask GitHub before trusting the report" in arm
+    assert "run `gh pr list --head <that branch> --state all --json number,state,headRefOid`" in arm
+    assert "write `review: unresolved` with the reason `pull request missing from report`" in arm
+    # A found PR keeps an empty head_sha, so a resume can never count it merged or merge it.
+    assert "record its `branch` and `pr_number`, leave `head_sha` empty" in arm
+    assert "**Exactly one PR, `OPEN`, whose `headRefOid` equals the local head**" in arm
+    # A must-merge candidate never gets `open`: 8a's changed-files check runs first.
+    assert "Run 8a's changed-files check" in arm
+    assert "`failed-review — pull request missing from report`" in arm
+    # Several PRs, a moved head, a closed or merged PR or an unknown checkout is never guessed at.
+    assert "mark this candidate `failed — pull request check inconclusive: <what was seen>`" in arm
+    assert "`failed — pull request check inconclusive: <what was seen>`" in _flat("multi-lite/references/phase4-and-log.md")
+    # An unidentified PR may move shared state, so every later candidate is quarantined, and a resume
+    # does not rerun the candidate beside a PR nobody identified.
+    assert "treat this as a shared-state match: quarantine every later candidate" in arm
+    resuming = loop.split("## Resuming", 1)[1]
+    assert ("except one whose status is `failed — pull request check inconclusive`, which is left for the user "
+            "with every later candidate still quarantined") in resuming
     # The arm sits before "PR opened", so a run with neither a PR nor a stop never reaches step 6.
     assert classify.index("**No PR and no `Stopped:` line.**") < classify.index("**PR opened.**")
     # Every list of failure reasons names it: the report, the ledger and the hoisted rules.

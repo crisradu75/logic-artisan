@@ -183,7 +183,7 @@ What the plugin promises when `/cla:autopilot` takes a scope to done and merges 
 
 ### Requirement: A pull request that changes no source is not held back by the test gate
 
-`/cla:autopilot` SHALL merge a pull request that changes no source file, such as one that changes only documentation, once its review is clean and every other merge check passes, recording that its test gate was skipped because it changes no source, and SHALL treat as changing source a pull request whose changed files it cannot read, reads as none, or read after failing to fetch the default branch.
+`/cla:autopilot` SHALL merge a pull request that changes no source file, such as one that changes only documentation, once its review is clean and every other merge check passes, recording that its test gate was skipped because it changes no source, and SHALL treat as changing source a pull request whose changed files it cannot read, reads as none, or read after failing to fetch the default branch, or that changes a documentation file its test or lint commands read or may read.
 
 #### Scenario: A docs-only pull request with a clean review
 
@@ -273,6 +273,20 @@ What the plugin promises when `/cla:autopilot` takes a scope to done and merges 
 
 - **WHEN** the sub-skill doing an item stops because its spec still fails validation when it is archived
 - **THEN** the item is failed with that stop as its reason and its pull request is not merged
+
+### Requirement: A run that reports no pull request fails its item
+
+`/cla:autopilot` SHALL mark an item failed with no pull request opened when its run ends with neither a pull request nor a stop, after asking the host whether a pull request exists for the run's branch, and SHALL leave any pull request found that way unmerged with its reason.
+
+#### Scenario: A failed push
+
+- **WHEN** an item's run ends without a pull request and without saying it stopped, and the host has none for its branch
+- **THEN** the item is failed with no pull request opened, and the items that depend on it are skipped
+
+#### Scenario: A pull request missing from the report
+
+- **WHEN** an item's run reports no pull request, but the host has one for its branch
+- **THEN** that pull request is recorded and left open, and the items that depend on it are skipped
 
 ### Requirement: A merge the host refuses stops merging for the session
 
