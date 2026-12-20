@@ -37,7 +37,7 @@ Output, one JSON object on stdout:
       "diagnose_escalations": {"recorded": int,  # runs carrying the count
                                "runs": int,      # of those, runs with one or more
                                "total": int},    # escalations summed
-      "spec_mismatches": {"recorded": int,       # runs carrying the count
+      "spec_mismatches": {"recorded": int,       # runs whose reviewer read a spec on a reviewed diff
                           "runs": int,           # of those, runs with one or more
                           "total": int},         # spec-aware review findings summed
       "round_2_yield": {...}              # see `round_2_yield`
@@ -279,7 +279,7 @@ def aggregate(records: list[dict]) -> dict:
             diagnose["recorded"] += 1
             diagnose["runs"] += rec["escalated_to_diagnose"] > 0
             diagnose["total"] += rec["escalated_to_diagnose"]
-        if "spec_mismatches" in rec:  # absent on older records and when no reviewer got the spec-aware ask
+        if "spec_mismatches" in rec:  # present only when the reviewer read a spec on a reviewed diff
             spec["recorded"] += 1
             spec["runs"] += rec["spec_mismatches"] > 0
             spec["total"] += rec["spec_mismatches"]
