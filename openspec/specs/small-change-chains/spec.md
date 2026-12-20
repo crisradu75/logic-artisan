@@ -39,7 +39,7 @@ What the plugin promises when `/cla:multi-lite` runs and merges a batch of lite 
 
 ### Requirement: A failed small change skips its dependents
 
-`/cla:multi-lite` SHALL skip a failed change and every change that depends on it, continue with the changes that do not, and report each skipped change with its reason, counting as failed a change whose run ends without opening a pull request even when its report names no stop.
+`/cla:multi-lite` SHALL skip a failed change and every change that depends on it, continue with the changes that do not, and report each skipped change with its reason, counting as failed a change whose run ends without opening a pull request even when its report names no stop, once the host confirms it has no pull request for the run's branch, and leaving one the host has unmerged and open.
 
 #### Scenario: A failed small change
 
@@ -50,6 +50,11 @@ What the plugin promises when `/cla:multi-lite` runs and merges a batch of lite 
 
 - **WHEN** a change's run ends without a pull request and without saying it stopped, such as after a failed push
 - **THEN** the change is reported as failed with no pull request opened, its dependents are skipped, and the independent changes still run
+
+#### Scenario: A pull request missing from the report
+
+- **WHEN** a change's run reports no pull request and no stop, but the host has one for its branch
+- **THEN** that pull request is reported as left open, it is not merged, and its dependents are skipped
 
 ### Requirement: A resumed small-change chain merges only the head it checked
 
