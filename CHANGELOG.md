@@ -27,10 +27,13 @@ the pull request that made them. Releases before 2.0.0 are in the git tags;
 - **No tool starts from the working directory on Windows.** A `git.exe`, `gh.exe`, `openspec.cmd`
   or browser committed at a repo's root could run in place of the installed one, because Windows
   searches the working directory before PATH. The guard dispatcher, the rewrite warning and every
-  script that loads `_proc.py` now set `NoDefaultCurrentDirectoryInExePath`, which stops that for
-  bare-name starts. `shutil.which` honours it only from Python 3.12, so the scripts that looked up
-  openspec, gh or a browser with it now use `_proc.find_program`, which reads PATH's absolute
-  entries only.
+  script that loads `_proc.py` now set `NoDefaultCurrentDirectoryInExePath`, which stops that
+  implicit search for bare-name starts; the programs they start inherit the variable too. A
+  relative entry in PATH itself (`.` or an empty entry) is still searched by a bare-name start.
+  `shutil.which` honours the variable only from Python 3.12, so the scripts and the stacked-PR
+  warning, which looked up openspec, gh or a browser with it, now use a `find_program` lookup that
+  reads PATH's absolute entries only. The stacked-PR warning also starts gh from the path it
+  found, so a `gh.cmd` shim no longer passes its check and then fails to start.
 
 ## [2.8.1] — 2026-12-19
 

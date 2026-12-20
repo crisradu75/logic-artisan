@@ -570,7 +570,7 @@ def scan_markers(root: Path, globs: list[str]) -> tuple[list[tuple[str, str, str
 def _validate(root: Path, problems: list[str], lines: list[str]) -> None:
     exe = _proc.find_program("openspec")
     if exe is None:
-        lines.append("validate: skipped, the openspec CLI is not on PATH")
+        lines.append("validate: skipped, the openspec CLI is not in any absolute PATH directory")
         return
     r = subprocess.run([exe, "validate", "--specs", "--strict"], cwd=root, capture_output=True, text=True, encoding="utf-8", errors="replace")
     if r.returncode != 0:

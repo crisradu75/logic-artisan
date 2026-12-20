@@ -11,6 +11,7 @@ is not the merge target, and `--delete-branch=false` is not a hazard.
 import importlib.util
 import io
 import json
+import os
 import subprocess
 from pathlib import Path
 
@@ -174,7 +175,7 @@ def test_a_non_dict_element_in_gh_output_does_not_crash(monkeypatch, capsys):
         return '[1, "not-a-dict", {"number": 42, "title": "child"}]'
 
     monkeypatch.setattr(hook, "_gh", fake_gh)
-    monkeypatch.setattr(hook.shutil, "which", lambda name: "/usr/bin/gh")
+    monkeypatch.setattr(hook, "find_program", lambda name: "/usr/bin/gh")
     monkeypatch.setattr(
         "sys.stdin",
         io.StringIO('{"tool_input": {"command": "gh pr merge 305 --squash --delete-branch"}}'),
@@ -193,7 +194,7 @@ def test_all_non_dict_elements_yields_no_warning_not_a_crash(monkeypatch, capsys
         return '[1, "not-a-dict"]'
 
     monkeypatch.setattr(hook, "_gh", fake_gh)
-    monkeypatch.setattr(hook.shutil, "which", lambda name: "/usr/bin/gh")
+    monkeypatch.setattr(hook, "find_program", lambda name: "/usr/bin/gh")
     monkeypatch.setattr(
         "sys.stdin",
         io.StringIO('{"tool_input": {"command": "gh pr merge 305 --squash --delete-branch"}}'),
@@ -289,7 +290,7 @@ def _drive(monkeypatch, capsys, command, gh=None, branch="feature/here", which="
 
     monkeypatch.setattr(hook, "_gh", fake_gh)
     monkeypatch.setattr(hook, "_current_branch", fake_branch)
-    monkeypatch.setattr(hook.shutil, "which", lambda name: which)
+    monkeypatch.setattr(hook, "find_program", lambda name: which)
     payload = {"tool_input": {"command": command}}
     if cwd is not None:
         payload["cwd"] = cwd
@@ -413,13 +414,14 @@ def _fake_run(monkeypatch, result=None, raises=None):
         return result
 
     monkeypatch.setattr(hook.subprocess, "run", run)
+    monkeypatch.setattr(hook, "find_program", lambda name: "/usr/bin/gh" if name == "gh" else None)
     return seen
 
 
 def test_gh_returns_stripped_stdout_and_runs_gh_with_a_timeout(monkeypatch):
     seen = _fake_run(monkeypatch, _Done(0, "  hello\n"))
     assert hook._gh(["pr", "list"]) == "hello"
-    assert seen["argv"] == ["gh", "pr", "list"]
+    assert seen["argv"] == ["/usr/bin/gh", "pr", "list"]
     assert seen["kw"]["timeout"] == hook._GH_TIMEOUT_SECONDS
     # Two gh calls can happen in one run, inside a handler shared with other hooks.
     assert 0 < hook._GH_TIMEOUT_SECONDS * 2 <= 10
@@ -434,6 +436,34 @@ def test_gh_is_none_on_a_nonzero_exit_even_with_output(monkeypatch):
 def test_gh_is_none_when_it_cannot_run_or_times_out(monkeypatch, exc):
     _fake_run(monkeypatch, raises=exc)
     assert hook._gh(["pr", "list"]) is None
+
+
+def test_gh_starts_the_shim_found_on_path(monkeypatch, tmp_path):
+    """gh is often a `.cmd` shim, which a bare "gh" cannot start on Windows: the gate found it and
+    then every gh call failed, so the hook never warned. The path found on PATH is what starts."""
+    tools = tmp_path / "tools"
+    tools.mkdir()
+    shim = tools / ("gh.CMD" if os.name == "nt" else "gh")
+    shim.write_text("", encoding="utf-8")
+    shim.chmod(0o755)
+    monkeypatch.setenv("PATH", str(tools))
+    monkeypatch.setenv("PATHEXT", ".EXE;.CMD")
+    seen = {}
+
+    def run(argv, **kw):
+        seen["argv"] = argv
+        return _Done(0, "ok\n")
+
+    monkeypatch.setattr(hook.subprocess, "run", run)
+    assert hook._gh(["pr", "list"]) == "ok"
+    assert seen["argv"] == [str(shim), "pr", "list"]
+
+
+def test_gh_missing_from_path_starts_nothing(monkeypatch):
+    seen = _fake_run(monkeypatch, _Done(0, "ok\n"))
+    monkeypatch.setattr(hook, "find_program", lambda name: None)
+    assert hook._gh(["pr", "list"]) is None
+    assert seen == {}
 
 
 def test_current_branch_asks_git_in_the_given_directory(monkeypatch):

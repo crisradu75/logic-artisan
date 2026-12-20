@@ -38,7 +38,6 @@ HOOK_WORST_CASE_SECONDS = 8.0
 
 import json
 import re
-import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -48,6 +47,10 @@ from pathlib import Path
 _HOOKS_DIR = str(Path(__file__).resolve().parent)
 if _HOOKS_DIR not in sys.path:
     sys.path.insert(0, _HOOKS_DIR)
+
+# gh is often a `.cmd` shim, which a bare "gh" cannot start on Windows: the lookup
+# applies PATHEXT, from PATH's absolute entries only.
+from _dispatch_lib import find_program  # noqa: E402
 
 
 # Spelled the same way as `ask-destructive-git._GH_PR_MERGE`, which had the
@@ -82,10 +85,13 @@ _GH_TIMEOUT_SECONDS = 4
 
 
 def _gh(args: list[str]) -> str | None:
-    """Run a gh subcommand; return stripped stdout, or None on any failure."""
+    """Run a gh subcommand; return stripped stdout, or None on any failure, gh missing included."""
+    gh = find_program("gh")
+    if gh is None:
+        return None
     try:
         r = subprocess.run(
-            ["gh", *args], capture_output=True, text=True, encoding="utf-8", errors="replace",
+            [gh, *args], capture_output=True, text=True, encoding="utf-8", errors="replace",
             timeout=_GH_TIMEOUT_SECONDS,
         )
     except (OSError, subprocess.SubprocessError):
@@ -162,7 +168,7 @@ def main() -> int:
 
     if not _wants_stacked_check(cmd):
         return 0
-    if shutil.which("gh") is None:
+    if find_program("gh") is None:
         return 0
 
     # Resolve the head branch of the PR being merged (explicit number → that PR;

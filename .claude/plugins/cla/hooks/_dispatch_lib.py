@@ -602,6 +602,28 @@ def no_program_lookup_in_cwd() -> None:
         os.environ["NoDefaultCurrentDirectoryInExePath"] = "1"
 
 
+def find_program(name: str) -> str | None:
+    """`name`'s full path from PATH's absolute entries, with PATHEXT on Windows, or None.
+
+    For a program a bare name cannot start, such as a `gh.cmd` shim. Not `shutil.which`, which on
+    Windows before Python 3.12 looks in the working directory first whatever the environment says.
+    The same lookup as the shipped scripts' `_proc.find_program`, kept here because the hooks never
+    load `_proc.py`.
+    """
+    exts = [""]
+    if os.name == "nt":
+        exts = [e for e in (os.environ.get("PATHEXT") or ".COM;.EXE;.BAT;.CMD").split(os.pathsep) if e]
+    for entry in os.environ.get("PATH", "").split(os.pathsep):
+        entry = entry.strip('"')
+        if not os.path.isabs(entry):
+            continue
+        for ext in exts:
+            candidate = os.path.join(entry, name + ext)
+            if os.path.isfile(candidate) and os.access(candidate, os.X_OK):
+                return candidate
+    return None
+
+
 def run_git(
     cwd: str, args: list[str], timeout: float | None = None
 ) -> subprocess.CompletedProcess | None:

@@ -15,7 +15,9 @@ choices that used to differ per script are made once:
   `shutil.which` search the working directory before PATH, so a `git.exe`, `gh.cmd` or
   `openspec.cmd` committed at a repo's root would run in place of the real tool. Importing this
   module sets `NoDefaultCurrentDirectoryInExePath=1` in the process environment, which stops
-  Windows doing that for every bare-name start in the process, `run()`'s and the caller's own.
+  Windows doing that for every bare-name start in the process, `run()`'s and the caller's own,
+  and the programs started inherit it. It does not cover a relative entry in PATH itself (`.`
+  or an empty entry), which a bare-name start still searches.
   `shutil.which` honours that variable only from Python 3.12, so a script that needs a full path
   calls `find_program`, which reads PATH's absolute entries only, on every version.
 - **git starts by its bare name; gh is looked up with `find_program`.** git keeps its bare name,
