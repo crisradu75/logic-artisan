@@ -532,3 +532,17 @@ When a test-phase escalation to `/cla:diagnose` confirms a cause, `/cla:spec-to-
 
 - **WHEN** a `/cla:spec-to-pr` run's test escalation reports a confirmed cause
 - **THEN** the opened pull request's body states that cause
+
+### Requirement: The proof check runs after the tests and after review fixes
+
+In a repo with OpenSpec specs, `/cla:lite-pr` SHALL run the spec proof checker once its tests and spec edits are written and again after its review fixes, and `/cla:spec-to-pr` SHALL also run it after each review fix commit, each reporting the problems found without stopping the run or blocking the merge.
+
+#### Scenario: A lite-pr requirement left unproven
+
+- **WHEN** a `/cla:lite-pr` change edits a requirement and the checker still reports it unproven
+- **THEN** the pull request's checks line names the problem count and the pull request is still opened
+
+#### Scenario: A review fix that leaves a requirement unproven
+
+- **WHEN** a `/cla:spec-to-pr` review fix commit leaves a changed requirement with no proof
+- **THEN** the run's report lists the checker's problem as an issue

@@ -271,6 +271,7 @@ def _spec_record() -> dict:
             {"name": "Handoff", "status": "ok"},
         ],
         "escalated_to_diagnose": 1,
+        "spec_mismatches": 2,
         "asks": [{"header": "Scope", "choice": "split"}],
         "routing": {"revise_findings_by_tier": {
             "code-reviewer": {"found": 2, "phantom": 0},
@@ -364,6 +365,8 @@ SPEC_REFUSALS = [
     ("flag-bare-dashes", _set("flags", ["--"]), "`flags[0]` must be a flag name as typed"),
     ("diagnose-string", _set("escalated_to_diagnose", "1"), "`escalated_to_diagnose` must be a non-negative integer"),
     ("diagnose-bool", _set("escalated_to_diagnose", True), "`escalated_to_diagnose` must be a non-negative integer"),
+    ("spec-mismatches-string", _set("spec_mismatches", "2"), "`spec_mismatches` must be a non-negative integer"),
+    ("spec-mismatches-negative", _set("spec_mismatches", -1), "`spec_mismatches` must be a non-negative integer"),
     ("routing-not-object", _set("routing", ["code-reviewer"]), "`routing` must be an object"),
     ("findings-severity-shape", _set("routing.revise_findings_by_tier", {"critical": 2, "important": 4}),
      "`routing.revise_findings_by_tier.critical` must be an object"),
@@ -467,7 +470,8 @@ def test_an_off_shape_spec_to_pr_record_is_refused(tmp_path: Path, case: str, ed
 
 @pytest.mark.parametrize("edit", [
     _drop("flags"), _set("flags", []), _drop("escalated_to_diagnose"),
-    _set("escalated_to_diagnose", 0), _drop("asks"), _drop("routing"),
+    _set("escalated_to_diagnose", 0), _drop("spec_mismatches"), _set("spec_mismatches", 0),
+    _drop("asks"), _drop("routing"),
     _drop("phases.Revise.findings_by_round"), _set("phases.Review.status", "skip"),
     _set("notes", "a key no reader names is kept"),
     _set("ts", "2026-10-08T12:15:00+03:00"),
@@ -478,7 +482,8 @@ def test_an_off_shape_spec_to_pr_record_is_refused(tmp_path: Path, case: str, ed
     _chain(_set("phases.Revise.status", "skip"), _drop_both_rounds("Revise")),
     _set("routing.revise_findings_by_tier",
          {agent: {"found": 0, "phantom": 0} for agent in log_run_shapes.REVISE_AGENTS}),
-], ids=["no-flags", "flags-empty", "no-diagnose", "diagnose-zero", "no-asks", "no-routing",
+], ids=["no-flags", "flags-empty", "no-diagnose", "diagnose-zero", "no-spec-mismatches",
+        "spec-mismatches-zero", "no-asks", "no-routing",
         "no-findings-by-round", "review-skipped", "extra-key", "ts-offset", "findings-empty",
         "review-without-rounds", "test-skipped-without-rounds", "revise-skipped-without-rounds",
         "every-canonical-revise-agent"])

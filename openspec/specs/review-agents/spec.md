@@ -179,3 +179,17 @@ The plugin's pull-request reviewers SHALL report every real defect they find, ea
 
 - **WHEN** a reviewer outside the plugin returns a finding with no confidence tag
 - **THEN** the finding is judged as grounded
+
+### Requirement: A code reviewer checks the code against the change's specs
+
+When a change alters behaviour in a repo with OpenSpec specs, the code reviewer that `/cla:spec-to-pr` and `/cla:lite-pr` dispatch SHALL be given the change's spec deltas and the live specs it touches, and SHALL report code that contradicts a requirement, user-visible behaviour no spec describes, and a changed requirement whose test would still pass if it broke, citing the requirement and the code line.
+
+#### Scenario: Code that contradicts a requirement
+
+- **WHEN** a pull request's code does the opposite of a requirement in a spec it changes
+- **THEN** the code reviewer reports a finding naming that requirement and the code line
+
+#### Scenario: A spec finding that does not block
+
+- **WHEN** the code reviewer reports behaviour no spec describes and the finding meets no blocking condition
+- **THEN** the finding goes to the leftover list and does not block the merge

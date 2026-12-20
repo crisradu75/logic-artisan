@@ -42,6 +42,7 @@ One skill's own procedure stays in that skill's `references/`, however long it i
 | `precheck.md` | the working-tree precheck (in-progress git op, then classify every dirty path); `spec-to-pr` runs it at start and `chain-merge.md` sends the three merging skills to `precheck.md`'s "classify every dirty path" |
 | `review-sweeps.md` | the doc-staleness sweeps and "Applying a round's fixes" (the rejected-alternatives check); `spec-to-pr` reads it in Review and `multi-spec`'s `review-gate.md` points at its fix-round rule |
 | `blocking-findings.md` | the one stakes filter (what blocks a merge, what goes to TODO.md) and what a protected-area fix buys (round 2, the by-hand mutation check); `spec-to-pr`, `lite-pr`, `review-change`, `multi-lite`, `multi-spec` and `autopilot` point at it |
+| `spec-aware-review.md` | the ask that sets `code-reviewer` checking the code against the change's specs; `spec-to-pr` (Revise) and `lite-pr` (Review) put it in the prompt |
 | `review-integrity.md` | the one definition of INT-CAP (no capitulation) and INT-SYC (no sycophancy); `review-change` (checklist), `spec-to-pr` (Revise), `lite-pr` (fix round) and `multi-spec` (review gate) apply it |
 | `retiring-specs.md` | how to retire internal specs by folding their outcomes into product specs; `multi-spec` (authoring brief), `review-change` (checklist) and `spec-to-pr` (archive) all point at it |
 | `overlays.md` | what an optional `cla.io/overlays/<skill>.md` may add or narrow and what it may not relax; every skill that reads an overlay points at it |
@@ -53,7 +54,7 @@ The commands here belong to no single skill. `git_state.py` is here on the same 
 single deterministic exit code for "an in-progress rebase / cherry-pick / merge exists", and five
 skills check it at every commit boundary. `check_spec_proof.py` reports requirements that no test or `manual:` line proves; it is
 here because a consuming repo has no test gate over the plugin, so it is a program a repo runs, and
-`spec-to-pr`, `cla-setup`, `multi-spec` and `review-change` all read or run it. `ship_check.py` and
+`spec-to-pr`, `lite-pr`, `cla-setup`, `multi-spec` and `review-change` all read or run it. `ship_check.py` and
 `chain_check.py` make the git comparisons around a push and a chain merge. All are stdlib-only.
 
 Their tests do **not** sit beside them. The plugin ships only what a consuming repo can use, so every

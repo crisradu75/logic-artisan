@@ -66,6 +66,10 @@ append stays atomic against a concurrent run.
   round-2 yield reads both, split by `trigger`.
 - `escalated_to_diagnose` — how many times the run escalated to `/cla:diagnose` (Test's
   same-cause rule, or anywhere else); `0` when it never did.
+- `spec_mismatches` — Revise round 1's `spec (a)`, `(b)` and `(c)` findings (`spec-aware-review.md`)
+  not refuted at 1b and not closed-by-disproof, blocking or not. Not in the example on purpose: add
+  it only when Revise set it (a reviewer that read a diff and at least one spec file); `0` means it
+  was asked and found nothing. Older records lack it.
 - `asks` — every user ask in the run, by header and chosen label.
 - `routing.revise_findings_by_tier` — per Revise agent dispatched, by canonical id:
   `code-reviewer`, `silent-failure-hunter`, `pr-test-analyzer`, `comment-analyzer`,

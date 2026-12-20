@@ -211,6 +211,7 @@ SHAPES: dict[str, tuple] = {
          "phases": ("list", _PHASE)},
         {"flags": ("list", FLAG),
          "escalated_to_diagnose": COUNT,
+         "spec_mismatches": COUNT,
          "asks": ("list", _obj({"header": TEXT, "choice": TEXT})),
          "routing": _obj(optional={
              "revise_findings_by_tier": ("map", _obj({"found": COUNT, "phantom": COUNT}),

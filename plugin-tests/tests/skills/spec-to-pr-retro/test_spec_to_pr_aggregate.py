@@ -81,7 +81,7 @@ def test_emits_exactly_the_kept_fields(tmp_path: Path) -> None:
         "source", "ledgers", "runs_analyzed", "window", "skipped_records",
         "warn_reasons", "warn_reasons_unrecorded", "cap_exhaustion",
         "revise_findings", "asks", "asks_unrecorded", "flags", "diagnose_escalations",
-        "round_2_yield",
+        "spec_mismatches", "round_2_yield",
     }
 
 
@@ -227,6 +227,27 @@ def test_diagnose_escalations_count_runs_and_escalations(tmp_path: Path) -> None
     ])
     out, _ = _log(log)
     assert out["diagnose_escalations"] == {"recorded": 3, "runs": 2, "total": 3}
+
+
+# requirement: run-ledgers / Counting review findings that set the code against the specs
+def test_spec_mismatches_count_only_the_runs_that_record_them(tmp_path: Path) -> None:
+    # A record without the field (older, or no spec-aware ask) loads and is not read as a zero.
+    log = _write(tmp_path / "l.jsonl", [
+        _rec(spec_mismatches=2), _rec(spec_mismatches=0), _rec(), _rec(spec_mismatches=1),
+    ], raw_lines=[json.dumps(_rec(spec_mismatches="2"))])
+    out, err = _log(log)
+    assert out["runs_analyzed"] == 4
+    assert out["spec_mismatches"] == {"recorded": 3, "runs": 2, "total": 3}
+    assert out["skipped_records"] == 1 and "`spec_mismatches`" in err
+
+
+@pytest.mark.parametrize("field", ["escalated_to_diagnose", "spec_mismatches"])
+def test_a_negative_count_is_skipped_not_summed(tmp_path: Path, field: str) -> None:
+    log = _write(tmp_path / "l.jsonl", [_rec(**{field: 2})], raw_lines=[json.dumps(_rec(**{field: -5}))])
+    out, err = _log(log)
+    assert out["runs_analyzed"] == 1 and out["skipped_records"] == 1 and f"`{field}`" in err
+    key = "diagnose_escalations" if field == "escalated_to_diagnose" else field
+    assert out[key] == {"recorded": 1, "runs": 1, "total": 2}
 
 
 def test_flags_and_escalations_cover_the_window(tmp_path: Path) -> None:
