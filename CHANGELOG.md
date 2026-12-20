@@ -22,6 +22,16 @@ the pull request that made them. Releases before 2.0.0 are in the git tags;
   optional `spec_mismatches` count, left out when no reviewer read a spec, and the retro reports
   it; older records still load, and a negative count is skipped as damaged.
 
+### Fixed
+
+- **A Markdown-only PR no longer skips a gate that reads Markdown, and a run with no PR is checked
+  on GitHub.** `/cla:lite-pr`'s Test phase, which defines "source-affecting" for the chains, now
+  counts a docs file a gate command reads or may read (a Markdown linter, a `*.md` glob, a test
+  that opens it, a wrapper nobody read) as source; unknown means run the gate. `/cla:multi-lite`
+  asks GitHub for a PR on the run's branch before recording `failed — no pull request opened`, and
+  records a PR it finds there as open, unreviewed and never merged. `/cla:autopilot` gains the same
+  arm for a run that ends with neither a PR nor a `Stopped:` line, and skips its dependents.
+
 ## [2.8.1] — 2026-12-19
 
 ### Changed

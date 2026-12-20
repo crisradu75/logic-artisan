@@ -101,7 +101,7 @@ Edit with `Edit`/`Write`; the plan's list is the task list (there is no `tasks.m
 
 ### Test
 
-Nothing is committed yet, so take the changed paths from the working tree with `git status --porcelain`, which also lists untracked files (`??`); strip the two-character status prefix. If every changed path is clearly docs, there is nothing to gate: skip to Ship. Treat any path not clearly docs as source-affecting, whatever its suffix, because a closed list of source suffixes would skip the gate in any language it omits.
+Nothing is committed yet, so take the changed paths from the working tree with `git status --porcelain`, which also lists untracked files (`??`); strip the two-character status prefix. If every changed path is clearly docs, there is nothing to gate: skip to Ship. Treat any path not clearly docs as source-affecting, whatever its suffix, because a closed list of source suffixes would skip the gate in any language it omits. **A docs file, Markdown included, is not clearly docs when a gate command reads it or may read it**, because a change to a file the gate reads can fail that gate and would then merge untested: a command in `cla.io/project-facts.md` that names the file, a Markdown linter, a `*.md` glob, a docs build, a test that opens the file or globs its folder, or a wrapper whose contents you do not read (a `make` target, a script). Unknown means run the gate.
 
 **Rename tier.** A change that only renames things gets a lighter gate (it sizes the checks, not the workflow):
 

@@ -132,6 +132,13 @@ found on GitHub have no recorded head, so they are left open.
    **A `spec-to-pr` or `lite-pr` report that carries a line starting with `Stopped:` fails the item
    here**: write its row `failed` with that line as the reason, record any PR it opened as step 4
    does, and skip steps 5 and 6 for it, leaving that PR unmerged.
+
+   **A run that ends with neither a PR nor a `Stopped:` line fails the item too** (a failed push,
+   say, in any route): take the "No PR and no `Stopped:` line" arm of "Classify the outcome" in
+   `candidate-loop.md`, which asks GitHub before it trusts the report, and write its row as that arm
+   does: `failed — no pull request opened` when no PR is found, and a found PR recorded but left
+   unmerged. Either way skip steps 5 and 6 for it, and step 1 skips
+   its dependents, because it is not merged.
 4. Record `branch`, `pr_number` and `head_sha` ("Record the head").
 5. Settle the review. A PR no sub-skill reviewed (`direct`, or one this skill opened itself) first
    gets one review pass, sized by "Review sizing by risk" in
@@ -183,7 +190,8 @@ diff:
 **A PR that changes no source-affecting path is not held back by the gate, because the Test phase
 counts it as changing nothing the tests build or run:** it merges once step 6 lets it go on
 (`review: clean`, no `Stopped:` line) and every other merge check passes; `gate skipped` is not a
-failure.
+failure. A Markdown or other docs file that a gate command reads, or may read, is source-affecting
+as that Test phase defines it, so a PR that changes one takes a gate row; unknown means run the gate.
 **A PR that changes source merges only on a green gate, because otherwise nothing tested the code
 being merged:** when the repo names no test commands its gate has nothing to run, and that is not a
 pass. Red → do not merge.

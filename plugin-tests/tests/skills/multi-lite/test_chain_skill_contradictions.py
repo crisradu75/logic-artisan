@@ -67,6 +67,13 @@ def test_a_run_that_opens_no_pr_fails_the_candidate_and_skips_its_dependents():
     assert "mark this candidate `failed — no pull request opened`" in arm
     assert "mark everything transitively downstream `blocked-by-upstream-failure`" in arm
     assert "**continue with the next independent candidate**" in arm
+    # The report is not trusted alone: GitHub is asked, a PR found is recorded but never merged, and a
+    # check that could not run is named rather than read as "no PR".
+    assert "**Ask GitHub before trusting the report" in arm
+    assert "run `gh pr list --head <that branch> --state all --json number,state,headRefOid`" in arm
+    assert "write `review: unresolved` with the reason `pull request missing from report`" in arm
+    assert "Never merge it here or on a resume" in arm
+    assert "`failed — no pull request opened (PR check failed: <its error>)`" in arm
     # The arm sits before "PR opened", so a run with neither a PR nor a stop never reaches step 6.
     assert classify.index("**No PR and no `Stopped:` line.**") < classify.index("**PR opened.**")
     # Every list of failure reasons names it: the report, the ledger and the hoisted rules.

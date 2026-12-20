@@ -178,6 +178,17 @@ def test_a_pr_that_changes_no_source_merges_on_a_clean_review():
     # docs to the gate, so an unknown kind of file never selects the no-source row.
     _assert_all(_flat(_LITE_PR), [
         "Treat any path not clearly docs as source-affecting, whatever its suffix",
+        # A Markdown file the gate reads is not clearly docs, so a .md-only PR cannot skip that gate.
+        "**A docs file, Markdown included, is not clearly docs when a gate command reads it or may read it**",
+        "Unknown means run the gate.",
+    ])
+    _assert_all(text, [
+        "A Markdown or other docs file that a gate command reads, or may read, is source-affecting as that "
+        "Test phase defines it",
+    ])
+    _assert_all(_flat(_CHAIN_MERGE), [
+        "a Markdown or other docs file that a gate command reads, or may read, counts as source; unknown "
+        "means run the gate.",
     ])
     # "Take the first line that matches": the no-source row is read before every row that runs a gate.
     assert text.index(no_source_row) < text.index("| Changes source, and the repo names no test commands |")
@@ -364,6 +375,25 @@ def test_a_sub_skill_stop_fails_its_item():
     ])
     # lite-pr itself stops, unattended, on a test that was failing before the change.
     _assert_all(_flat(_LITE_PR), ["`Stopped: known failing — <test>`"])
+
+
+# requirement: autopilot / A run that reports no pull request fails its item
+def test_a_run_with_no_pr_and_no_stop_fails_its_item():
+    text = _flat(_SKILL)
+    arm = text[text.index("**A run that ends with neither a PR nor a `Stopped:` line fails the item too**"):
+               text.index("4. Record `branch`, `pr_number` and `head_sha`")]
+    _assert_all(arm, [
+        "take the \"No PR and no `Stopped:` line\" arm of \"Classify the outcome\" in `candidate-loop.md`, "
+        "which asks GitHub before it trusts the report",
+        "`failed — no pull request opened` when no PR is found, and a found PR recorded but left unmerged.",
+        "Either way skip steps 5 and 6 for it, and step 1 skips its dependents, because it is not merged.",
+    ])
+    # The arm it follows asks GitHub first and never merges a PR the report left out.
+    loop = _flat(_SKILLS / "multi-lite" / "references" / "candidate-loop.md")
+    _assert_all(loop, [
+        "run `gh pr list --head <that branch> --state all --json number,state,headRefOid`",
+        "Never merge it here or on a resume",
+    ])
 
 
 # requirement: autopilot / A merge the host refuses stops merging for the session
