@@ -327,15 +327,15 @@ MUTANTS = [
     (
         "only the enforcing-guard escalation reaches the prompt, as before",
         LIB,
-        '    reason = compose_output(asks) if asks else ""',
-        '    reason = compose_output(asks) if errored_enforcing else ""',
+        '        reason = fit_ask_reason(asks, lambda r: _build(r, reserve)) if asks else ""',
+        '        reason = fit_ask_reason(asks, lambda r: _build(r, reserve)) if errored_enforcing else ""',
         DISPATCH_TARGETS,
     ),
     (
         "only the first ask reaches the prompt",
         LIB,
-        '    reason = compose_output(asks) if asks else ""',
-        '    reason = asks[0] if asks else ""',
+        '        reason = fit_ask_reason(asks, lambda r: _build(r, reserve)) if asks else ""',
+        '        reason = asks[0] if asks else ""',
         DISPATCH_TARGETS,
     ),
     (
