@@ -100,7 +100,7 @@ in full in [docs/evidence.md](docs/evidence.md) and [docs/history.md](docs/histo
   ([the decision](docs/evidence.md#no-ci-the-decision-behind-the-rule)).
 
 <details>
-<summary>Where the numbers come from (counted 2026-12-19 on <code>main</code> after #656 merged)</summary>
+<summary>Where the numbers come from (counted 2026-12-19 on <code>main</code> after #656 merged; the commit and pull request counts on 2026-12-23)</summary>
 
 ```bash
 git ls-files .claude/plugins/cla/skills | cut -d/ -f5 | grep -v '^_' | sort -u | wc -l   # skills (tracked only)
@@ -120,7 +120,7 @@ The commit and pull request counts in [How this was built](#how-this-was-built) 
 ```bash
 git log 48574d61 --format='%an|%(trailers:key=Co-Authored-By,valueonly,separator=%x2C)' | grep -c Claude   # commits by or with Claude
 git rev-list --count 48574d61                                                                           # all commits
-gh pr list --repo crisradu75/logic-artisan --state merged --limit 2000 --json number --jq length        # merged PRs
+gh pr list --repo crisradu75/logic-artisan --state merged --search "merged:<=2026-12-23" --limit 2000 --json number --jq length   # merged PRs
 ```
 
 </details>

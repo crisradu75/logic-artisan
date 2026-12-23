@@ -37,6 +37,7 @@ a time.
 
 - The PR body carries one `Risk:` line. The format is in
   [the economy rules](.claude/rules/cla-economy.md#review-sizing-by-risk).
-- To close an issue, write `Closes #N` in the PR body. A squash merge closes nothing without it.
+- To close an issue, write `Closes #N` in the PR body. A squash merge closes no issue without a closing
+  keyword such as this one.
 - Deferred work goes in GitHub issues.
 - A security problem follows [SECURITY.md](SECURITY.md), not a public issue.
