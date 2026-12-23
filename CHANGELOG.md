@@ -8,6 +8,8 @@ the pull request that made them. Releases before 2.0.0 are in the git tags;
 
 ## [Unreleased]
 
+## [2.8.3] — 2026-12-24
+
 ### Fixed
 
 - **The `pre-push` hook reads a local ref that contains spaces.** `git push origin 'HEAD^{/fix the
