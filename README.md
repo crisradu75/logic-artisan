@@ -63,7 +63,7 @@ step at a time; its [cheat sheet](DEVELOPER-GUIDE.md#cheat-sheet-i-want-to--whic
 
 ## Engineering highlights
 
-**20 skills · 18 guard hooks · 6,600 tests · 76 mutation batches (tests that check the tests) · 27 live OpenSpec specs ·
+**20 skills · 18 guard hooks · 7,000 tests · 76 mutation batches (tests that check the tests) · 27 live OpenSpec specs ·
 stdlib-only shipped Python**
 
 Each decision below rests on a measurement, a recorded incident or an owner decision. Most are told
@@ -100,7 +100,7 @@ in full in [docs/evidence.md](docs/evidence.md) and [docs/history.md](docs/histo
   ([the decision](docs/evidence.md#no-ci-the-decision-behind-the-rule)).
 
 <details>
-<summary>Where the numbers come from (counted 2026-12-19 on <code>main</code> after #656 merged; the commit and pull request counts on 2026-12-23)</summary>
+<summary>Where the numbers come from (counted 2026-12-19 on <code>main</code> after #656 merged; the commit and pull request counts on 2026-12-23; the tests on 2026-12-24, 7,054 collected)</summary>
 
 ```bash
 git ls-files .claude/plugins/cla/skills | cut -d/ -f5 | grep -v '^_' | sort -u | wc -l   # skills (tracked only)
