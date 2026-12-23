@@ -16,8 +16,10 @@ none once it is gone. So that declared cost is the deadline itself, however many
 there are. What a call that is never started returns is `None`, the same "could
 not run" answer as a missing git or a timeout, and every check ASKS on it, with
 a reason that says the check could not run (fail closed). `_Probes.missed` holds
-why. A call git REFUSES (non-zero) did run, and is an answer. Each identical
-call runs once per command.
+why. A call git REFUSES (non-zero) did run, and is an answer, unless its
+directory does not exist: the shell may resolve a path this hook cannot (`/c/...`
+under Git Bash, `$REPO`, `~/x`), so that is `None` too. Each identical call runs
+once per command.
 
 Split out of `ask-destructive-git.py`, which imports only the names its decision
 calls. A test reaches the rest here, and one that replaces `_run_git`, `time` or
@@ -80,14 +82,15 @@ _PROBE_BUDGET_SECONDS = 6.0
 # git it could not start and for a timeout alike, so the first names both.
 _NO_ANSWER = "git could not be started or did not answer in time"
 _BUDGET_SPENT = "this hook's time for git calls ran out before the check was done"
+_NO_DIRECTORY = "this hook cannot find the directory the command names: "
 
 
 class _Probes:
     """Every git call one command's checks make: one shared deadline, each
     identical call run once, and every revision from the command resolved to
     a SHA before it goes anywhere else. `missed` says why the first call that
-    could not run did not (`_NO_ANSWER` or `_BUDGET_SPENT`), and is empty while
-    every call has run."""
+    could not run did not (`_NO_ANSWER`, `_BUDGET_SPENT` or `_NO_DIRECTORY` with
+    the directory), and is empty while every call has run."""
 
     def __init__(self, started: float) -> None:
         # Also no later than the handler's own deadline, when the probe measured
@@ -107,12 +110,16 @@ class _Probes:
         key = (directory, tuple(args))
         if key not in self.asked:
             left = self.deadline - time.monotonic()
-            self.asked[key] = (
+            out = (
                 _run_git(directory, args, timeout=min(GIT_TIMEOUT_SECONDS, left))
                 if left > 0 else None
             )
-            if self.asked[key] is None:
-                self.missed = self.missed or (_NO_ANSWER if left > 0 else _BUDGET_SPENT)
+            why = _NO_ANSWER if left > 0 else _BUDGET_SPENT
+            if out is not None and out.returncode != 0 and not os.path.isdir(directory):
+                out, why = None, _NO_DIRECTORY + directory
+            self.asked[key] = out
+            if out is None:
+                self.missed = self.missed or why
         return self.asked[key]
 
     def commit(self, directory: str, rev: str) -> str | None:
@@ -155,8 +162,8 @@ def _status_lines(cwd: str, paths: list[str], ignored: bool, probes: _Probes | N
     Tri-state on purpose, because the two ways of getting no answer must not be
     treated alike:
 
-    - `None` — the probe could NOT RUN: no git on PATH, or a git that hung past
-      `GIT_TIMEOUT_SECONDS`. The check did not happen, and a guard that allows
+    - `None` — the probe could NOT RUN: no git on PATH, a git that hung past
+      `GIT_TIMEOUT_SECONDS`, or a directory that is not there. The check did not happen, and a guard that allows
       because it failed to look is indistinguishable from one that looked and
       approved, which is the worst outcome this layer has.
     - `False` — the probe ran and git REFUSED (non-zero): a pathspec outside the
@@ -221,17 +228,15 @@ def _holds_work(cwd, paths, wanted, ignored, whole_tree, probes: _Probes | None 
 def _operation_in_progress(directory: str, probes: _Probes | None = None) -> bool | None:
     """True when a merge, cherry-pick or revert is in progress in `directory`.
 
-    `None` means the probe could not run (no git, or a hang past the timeout),
-    the same sentinel `_status_lines` uses. A refusal (not a repository) is
-    False: git is about to reject the stash the same way. But a directory that
-    does not exist is NOT a refusal we can trust: it may be a path the shell
-    would have translated (`/c/...` under Git Bash), so that is "could not check".
+    `None` means the probe could not run (`_Probes.missed` says why), the same
+    sentinel `_status_lines` uses. A refusal (not a repository) is False: git is
+    about to reject the stash the same way.
     """
     result = (probes or _Probes(time.monotonic())).git(directory, ["rev-parse", "--absolute-git-dir"])
     if result is None:
         return None
     if result.returncode != 0:
-        return False if os.path.isdir(directory) else None
+        return False
     git_dir = result.stdout.strip()
     return any(os.path.exists(os.path.join(git_dir, n)) for n in _OPERATION_MARKERS)
 
@@ -347,13 +352,15 @@ def _holds_staged_work(directory: str, probes: _Probes) -> bool:
     return any(line[:1].strip() for line in out.stdout.splitlines())
 
 
-def _history_reasons(command: str, scanned: str, cwd: str, probes: _Probes) -> list[str]:
-    """The rebase, branch-reset and merging-switch reasons in `command`, probed
-    on `probes`, the command's shared deadline. When any of these probes could
+def _history_reasons(
+    command: str, scanned: str, cwd: str, probes: _Probes, found: list[str]
+) -> None:
+    """Add the rebase, branch-reset and merging-switch reasons in `command` to
+    `found`, probed on `probes`, the command's shared deadline. Each is added as
+    it is found, so an exception later on cannot drop it. When any of these probes could
     not run, one more reason says so and why. `missed` is counted from here, so
     a working-tree probe that did not run does not read as a history one."""
     probes.missed = ""
-    found: list[str] = []
     for m in _REBASE.finditer(scanned):
         directory = _invocation_dir(command[m.start(1):m.end(1)], scanned, cwd)
         target = _rebase_range(_words(m.group(2), command[m.start(2):m.end(2)]))
@@ -391,4 +398,3 @@ def _history_reasons(command: str, scanned: str, cwd: str, probes: _Probes) -> l
                 found.append(MERGE_SWITCH_REASON)
     if probes.missed:
         found.append(_unchecked(HISTORY_UNCHECKED_REASON, probes.missed))
-    return found

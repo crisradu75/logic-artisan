@@ -15,8 +15,13 @@ the pull request that made them. Releases before 2.0.0 are in the git tags;
   out of time, and the guard then let the command through without a word, a rebase of pushed commits
   included. It now asks, and says that the check could not run and why. A `checkout`, `restore`,
   `switch -f` or `clean` whose check could not run already asked, but claimed it had found
-  uncommitted work; it now says it could not look. The time limits are unchanged, and so is every
-  answer when the checks do run.
+  uncommitted work; it now says it could not look. A command in a directory the guard cannot find
+  (`git -C "$REPO"`, or `/c/...` under Git Bash) counts as a check that could not run, for these and
+  for `git stash`, so it asks and names the directory. The time limits are unchanged.
+- **The destructive-git guard looks where `git -C` points.** `git -C ../other checkout -- <path>`,
+  and the same for `restore`, `switch -f` and `clean`, was checked in the current directory, so work
+  in `../other` could be discarded unasked. The guard also keeps a reason it already found when a
+  later part of the same command makes the check fail, and names the failure.
 
 ## [2.8.2] — 2026-12-20
 

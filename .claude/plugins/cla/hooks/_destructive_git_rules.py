@@ -192,10 +192,11 @@ def _force_deletes_a_branch(tail: str) -> bool:
 # ordinary and frequent on a clean path, where they destroy nothing. See the
 # module docstring's detection-scope bullet for the incident and for why the
 # condition is what makes the rule affordable.
-_CHECKOUT = GitInvocation(r"checkout\b" + _TAIL)
-_SWITCH = GitInvocation(r"switch\b" + _TAIL)
-_RESTORE = GitInvocation(r"restore\b" + _TAIL)
-_CLEAN = GitInvocation(r"clean\b" + _TAIL)
+# Group 1 the global options (for the directory a `-C` names), 2 the tail.
+_CHECKOUT = GitInvocation(r"checkout\b" + _TAIL, capture_opts=True)
+_SWITCH = GitInvocation(r"switch\b" + _TAIL, capture_opts=True)
+_RESTORE = GitInvocation(r"restore\b" + _TAIL, capture_opts=True)
+_CLEAN = GitInvocation(r"clean\b" + _TAIL, capture_opts=True)
 
 # A FORCED checkout or switch needs no path operand to destroy the tree, and
 # this is where the first cut of this rule was wrong. `git checkout -f`
@@ -555,8 +556,8 @@ WHOLE_TREE_REASON = (
 
 UNCHECKED_REASON = (
     "a command that can discard uncommitted work, whose safety check COULD NOT "
-    "BE RUN — the hook is asking because it was unable to look, not because it "
-    "found work at stake"
+    "BE RUN — this reason means the hook was unable to look, not that it found "
+    "work at stake"
 )
 
 
@@ -638,12 +639,12 @@ def _invocation_dir(opts: str, scanned: str, cwd: str) -> str | None:
 # Each is CONDITIONAL, like the discards above: the same commands are routine
 # when nothing is at stake, so each probes first.
 #
-# A probe that cannot run (no git, a timeout, the deadline spent) and an
-# exception ASK, as `HISTORY_UNCHECKED_REASON`. They were silence once, because
+# A probe that cannot run (no git, a timeout, the deadline spent, a directory
+# that is not there) and an exception ASK, as `HISTORY_UNCHECKED_REASON`. They were silence once, because
 # the reflog keeps what these protect; but on a loaded machine the probes run
 # out of time, and a rebase of pushed commits then went through as if it had
-# been checked. A refusal by git, and a repository this hook cannot name, are
-# still silence.
+# been checked. A refusal by git in a directory that exists, and a repository
+# this hook cannot name (`--git-dir`, `GIT_DIR=`), are still silence.
 #
 # NO TEXT FROM THE COMMAND REACHES GIT AS AN ARGUMENT, except as the value of an
 # `=` option or behind `--end-of-options`. A quoted `"--output=<file>"` operand
@@ -743,8 +744,8 @@ HISTORY_UNCHECKED_REASON = (
     "a rebase, a `git pull` or a branch change whose safety check COULD NOT BE RUN "
     "— the hook could not tell whether it rewrites commits already on a "
     "remote-tracking branch, orphans a branch's commits or puts staged changes at "
-    "risk, and is asking because it was unable to look, not because it found "
-    "something at stake"
+    "risk; this reason means it was unable to look, not that it found something "
+    "at stake"
 )
 MERGE_SWITCH_REASON = (
     "a merging branch change (`-m`, `--merge` or `--conflict`) while changes are "

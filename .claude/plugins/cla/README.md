@@ -163,7 +163,7 @@ them in one Python process each; `warn-wholesale-rewrite` runs on its own after 
 - **`ask-destructive-git`** asks before force-push, `reset --hard`, branch force-delete and PR
   merges (`ALLOW_PR_MERGE=1` drops only the merge prompt, for the chainers' unattended runs);
   `git checkout <path>`, `git restore <path>`, a forced `checkout -f`/`switch -f` and `git clean`,
-  but only when they would destroy uncommitted work; a saving `git stash` while a merge,
+  but only when they would destroy uncommitted work (in the directory a `git -C` names); a saving `git stash` while a merge,
   cherry-pick or revert is in progress, because it drops `MERGE_HEAD`; a `git rebase` or rebasing
   `git pull` that would rewrite commits already on a remote-tracking ref (this clone's refs: a stale
   or missing one, as in a single-branch clone or a push to a URL, is missed);
@@ -171,7 +171,11 @@ them in one Python process each; `warn-wholesale-rewrite` runs on its own after 
   `switch`/`checkout -m` while changes are staged; a push that skips or overrides the `pre-push`
   guard (`--no-verify`, `core.hooksPath`, `ALLOW_PUSH_TO_MAIN=1` or `ALLOW_TAG_REWRITE=1`,
   PowerShell's `$env:` form included); a `git push --mirror`. When a check needs git and git cannot
-  be started or does not answer in time, it asks and says the check could not run. Also inside a shell wrapper's body
+  be started, does not answer in time or would run in a directory the guard cannot find, it asks and
+  says the check could not run and why. Not covered: a repository named by `--git-dir`,
+  `--work-tree`, `GIT_DIR` or `GIT_WORK_TREE`, where the rebase, pull and branch checks stay silent
+  and the `checkout`, `restore`, `switch -f` and `clean` checks look at the current directory
+  instead. Also inside a shell wrapper's body
   (the wrappers are listed under *What the guards are, and what they are not* below), and when a
   subcommand or flag comes from a variable it cannot resolve.
 - **`ask-plugin-cache-edit`** asks before an Edit or Write whose target, resolved through symlinks

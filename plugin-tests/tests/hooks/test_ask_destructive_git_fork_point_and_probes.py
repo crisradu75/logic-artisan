@@ -285,6 +285,19 @@ def test_a_ref_probe_reads_only_a_ref_that_git_confirmed(monkeypatch, tmp_path):
         assert gitprobes._Probes(time.monotonic()).ref(str(tmp_path), "y") is None, answer
 
 
+def test_a_refusal_counts_only_in_a_directory_that_exists(monkeypatch, tmp_path):
+    gone = str(tmp_path / "gone")
+    _fake_git(monkeypatch, {("status", "--porcelain"): (128, "")})
+    probes = gitprobes._Probes(time.monotonic())
+    assert probes.git(str(tmp_path), ["status", "--porcelain"]).returncode == 128
+    assert probes.missed == ""
+    assert probes.git(gone, ["status", "--porcelain"]) is None
+    assert probes.missed == gitprobes._NO_DIRECTORY + gone
+    # An answer is an answer, wherever git found the repository.
+    _fake_git(monkeypatch, {("status", "--porcelain"): (0, "")})
+    assert gitprobes._Probes(time.monotonic()).git(gone, ["status", "--porcelain"]).returncode == 0
+
+
 class _Answers:
     """A `_Probes` stand-in for `_replays_nothing`: `git` answers by the
     probe's first two arguments, `ref` gives one fixed name."""

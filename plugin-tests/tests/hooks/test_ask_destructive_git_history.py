@@ -173,6 +173,25 @@ def test_a_rebase_whose_repository_cannot_be_named_stays_silent(
     assert _run(command, monkeypatch, capsys, cwd=str(history)) is None, command
 
 
+# requirement: git-guards / A git check that could not run asks first
+@pytest.mark.parametrize("directory", ["gone", '"$REPO"', "~/repo", "/c/no/such/repo"])
+@pytest.mark.parametrize(
+    "rest",
+    ["rebase main", "pull --rebase origin main", "switch -C uniq", "checkout -B uniq", "switch -m main"],
+)
+def test_a_history_check_in_a_directory_that_is_not_there_asks(
+    rest, directory, history, monkeypatch, capsys
+):
+    """git exits 128 for a missing directory, as for a repository it refuses, but
+    the shell may resolve a path this hook cannot (`/c/...` under Git Bash), so
+    it is no answer. The prompt names the directory."""
+    payload = _run(f"git -C {directory} {rest}", monkeypatch, capsys, cwd=str(history))
+    assert payload is not None, rest
+    reason = _reason(payload)
+    assert rules.HISTORY_UNCHECKED_REASON in reason
+    assert gitprobes._NO_DIRECTORY in reason and Path(directory.strip('"')).name in reason
+
+
 def test_a_rebase_outside_a_repository_stays_silent(tmp_path, monkeypatch, capsys):
     plain = tmp_path / "not-a-repo"
     plain.mkdir()
@@ -571,6 +590,16 @@ def test_a_raise_in_the_history_check_keeps_the_other_guards_and_says_so(
     assert rules.HISTORY_UNCHECKED_REASON in reason
     assert "the check raised RuntimeError" in reason
     assert "the rebase and branch-change check raised RuntimeError" in captured.err
+
+
+def test_a_raise_after_a_history_reason_keeps_that_reason(history, monkeypatch, capsys):
+    """The real raising site, with nothing patched: a NUL in a `-C` value makes
+    the second command's probe raise after the first one's rebase was found."""
+    reason = _reason(_run(
+        "git rebase main && git -C a\u0000b switch -m main", monkeypatch, capsys, cwd=str(history)
+    ))
+    assert rules.REBASE_REASON in reason
+    assert rules.HISTORY_UNCHECKED_REASON in reason and "the check raised ValueError" in reason
 
 
 def test_the_history_probes_share_the_hook_budget(history, monkeypatch, capsys):

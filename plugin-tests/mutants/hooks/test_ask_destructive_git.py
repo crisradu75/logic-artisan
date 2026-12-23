@@ -234,10 +234,10 @@ MUTANTS.append((
 # multi-directory skip reported "COULD NOT BE RUN". Killed by
 # `test_a_raising_stash_check_still_runs_the_discard_and_clean_checks` and
 # `test_stashes_in_two_directories_ask_without_probing_each`.
-_l10 = _line("if STASH_UNCHECKED_REASON not in found:")
+_l10 = _line('found.append(_unchecked(STASH_UNCHECKED_REASON, f"the check raised')
 MUTANTS.append((
     "a raising stash check no longer asks: its handler drops the unchecked reason",
-    HOOK, _l10, _l10.replace("if STASH_UNCHECKED_REASON not in found:", "if False:"), TARGETS,
+    HOOK, _l10, _l10.replace("found.append(", "str("), TARGETS,
 ))
 
 # The structural regression itself: a stash failure ends the function before the
@@ -247,7 +247,7 @@ _l11 = _line("# Wrapped for the same reason as the stash check")
 MUTANTS.append((
     "a stash-side exception skips the discard and clean checks again",
     HOOK, _l11,
-    "    if STASH_UNCHECKED_REASON in found: return found" + _NL + _l11, TARGETS,
+    "    if any(r.startswith(STASH_UNCHECKED_REASON) for r in found): return found" + _NL + _l11, TARGETS,
 ))
 
 _l12 = _line("if len(stash_dirs) > 1:")
@@ -571,12 +571,14 @@ for _what, _args in (
     ("a probe starts after the budget is spent",
      ("if left > 0 else None", "left > 0", "left > -1")),
     ("a probe that did not run is not noted",
-     ("            if self.asked[key] is None:", "is None", "is False")),
+     ("            if out is None:", "is None", "is False")),
     ("a spent deadline is reported as a git that did not answer",
-     ("(_NO_ANSWER if left > 0 else _BUDGET_SPENT)", "left > 0", "True")),
-    # Not planted: "a missed probe is noted from the start" (`self.missed` set in
-    # `_Probes.__init__`) SURVIVED as equivalent once every probe shared one
-    # `_Probes`: `_history_reasons` resets `missed` before its first probe.
+     ("why = _NO_ANSWER if left > 0 else _BUDGET_SPENT", "left > 0", "True")),
+    ("a directory that is not there reads as a refusal by git",
+     ("out.returncode != 0 and not os.path.isdir(directory):", "not os.path.isdir(directory)", "False")),
+    # Not equivalent: the stash check reads `missed` before anything resets it.
+    ("a missed probe is noted from the start",
+     ('        self.missed = ""', '""', '"set"')),
     ("the memo returns nothing",
      ("        return self.asked[key]", "self.asked[key]", "None")),
     ("a revision starting with a dash is probed",
@@ -698,19 +700,20 @@ for _what, _args in (
      ("found.append(MERGE_SWITCH_REASON)", "MERGE_SWITCH_REASON", "REBASE_REASON")),
     ("a history probe that could not run no longer asks",
      ("    if probes.missed:", "if probes.missed:", "if False:")),
-    ("the history reasons are dropped",
-     ("found.append(_unchecked(HISTORY_UNCHECKED_REASON, probes.missed))", "return found", "return []", 2, 1)),
     ("a history check that raises no longer asks",
      ('found.append(_unchecked(HISTORY_UNCHECKED_REASON, f"the check raised', "found.append(", "str(")),
     ("a working-tree probe that could not run no longer asks",
      ("        if unchecked:", "if unchecked:", "if False:")),
     ("a clean probe that ran hides a discard probe that did not",
-     ("unchecked = unchecked or holds is None", "unchecked or ", "")),
+     ('                "ignored" in clean.wanted,', "unchecked or ", "", 5, 4)),
+    ("a discard is probed in the hook's own directory whatever its -C",
+     ("return _invocation_dir(command[m.start(1):m.end(1)], scanned, cwd) or cwd",
+      "_invocation_dir(command[m.start(1):m.end(1)], scanned, cwd) or cwd", "cwd")),
     # _reasons
     ("the deadline starts at the epoch",
      ("    started = time.monotonic()", "time.monotonic()", "0.0")),
-    ("the history reasons replace the earlier ones",
-     ("found += _history_reasons(", "found +=", "found =")),
+    ("the history reasons are dropped",
+     ("        _history_reasons(command, scanned, cwd, probes, found)", ", found)", ", [])")),
     ("the history check's stderr note changes its wording",
      ("the rebase and branch-change check raised", "check raised", "check threw")),
 ):
@@ -1104,13 +1107,16 @@ for _what, _args in (
     ("the mirror reason is given as a force-push",
      ("        found.append(MIRROR_REASON)", "MIRROR_REASON", '"a force-push"')),
     ("the discard probe gets a deadline of its own",
-     ('                "ignored" in discard_wanted,', "probes,", "None,", 3, 2)),
+     ('                "ignored" in discard.wanted,', "probes,", "None,", 3, 2)),
     ("the clean probe gets a deadline of its own",
-     ('            "ignored" in clean_wanted,', "probes,", "None,", 3, 2)),
+     ('                "ignored" in clean.wanted,', "probes,", "None,", 3, 2)),
     ("the stash probe gets a deadline of its own",
      ("            in_progress = _operation_in_progress(stash_dirs[0], probes)", ", probes)", ")")),
     ("a refused working-tree probe reads as a missed history probe",
-     ('    probes.missed = ""', 'probes.missed = ""', "pass")),
+     ("a working-tree probe that did not run does not read as a history one",
+      'probes.missed = ""', "pass", 2, 1)),
+    ("a stash probe's cause is given for a discard",
+     ("# as the reason one of these did not run.", 'probes.missed = ""', "pass", 2, 1)),
 ):
     _mut(_what, *_args)
 

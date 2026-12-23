@@ -43,11 +43,16 @@ The guard hooks SHALL ask the user before `gh pr merge`, and setting `ALLOW_PR_M
 
 ### Requirement: Discarding uncommitted work asks first
 
-The guard hooks SHALL ask the user before a checkout, restore or clean that would discard uncommitted work.
+The guard hooks SHALL ask the user before a checkout, restore or clean that would discard uncommitted work, in the directory `git -C` names when the command has one.
 
 #### Scenario: A checkout over a modified file
 
 - **WHEN** an agent runs `git checkout <path>` on a path with uncommitted changes
+- **THEN** the user is asked before it runs
+
+#### Scenario: A clean in another repository
+
+- **WHEN** an agent runs `git -C ../other clean -fd` and only `../other` holds untracked files
 - **THEN** the user is asked before it runs
 
 #### Scenario: A checkout on a clean tree
@@ -193,12 +198,17 @@ The guard hooks SHALL ask the user before a `git switch` or `git checkout` with 
 
 ### Requirement: A git check that could not run asks first
 
-The guard hooks SHALL ask the user, saying that the check could not run and why, before a rebase, a `git pull` that rebases or may rebase, a branch reset, a merging branch change, a discard of uncommitted work or a `git stash` that saves, when git cannot be started or does not answer in time.
+The guard hooks SHALL ask the user, saying that the check could not run and why, before a rebase, a `git pull` that rebases or may rebase, a branch reset, a merging branch change, a checkout, restore or clean that can discard work, or a `git stash` that saves, when git cannot be started, does not answer in time or would run in a directory they cannot find. They SHALL stay silent for a rebase, pull or branch change under `--git-dir`, `--work-tree`, `GIT_DIR` or `GIT_WORK_TREE`.
 
 #### Scenario: A rebase on a machine too slow to check
 
 - **WHEN** an agent runs `git rebase main` and the guard's git calls run out of time
 - **THEN** the user is asked before it runs, and is told the check could not run and why
+
+#### Scenario: A directory the guard cannot find
+
+- **WHEN** an agent runs `git -C "$REPO" rebase main`
+- **THEN** the user is asked before it runs, and is told which directory the guard could not find
 
 #### Scenario: A command that needs no check
 
