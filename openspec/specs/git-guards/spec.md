@@ -104,17 +104,31 @@ The guard hooks SHALL ask the user before a `git push` that skips the `pre-push`
 
 ### Requirement: Direct pushes to main are refused
 
-The plugin SHALL ship a git `pre-push` hook that, once copied into a clone's `.git/hooks/`, refuses any push that updates or deletes `main` or `master` on the remote, from any tool, unless `ALLOW_PUSH_TO_MAIN=1` is set; a deletion git does not report to the hook, as in a mirror push, is outside what it can refuse.
+The plugin SHALL ship a git `pre-push` hook that, once copied into a clone's `.git/hooks/`, refuses any push that updates or deletes `main` or `master` on the remote, from any tool and however the push names its commit, unless `ALLOW_PUSH_TO_MAIN=1` is set; a deletion git does not report to the hook, as in a mirror push, is outside what it can refuse.
 
 #### Scenario: Pushing to main
 
 - **WHEN** a push from a clone with the hook installed would update the remote's `main`
 - **THEN** git refuses the push and suggests a branch and a pull request
 
+#### Scenario: A commit named by words of its message
+
+- **WHEN** a push from a clone with the hook installed is `git push origin 'HEAD^{/fix the bug}:refs/heads/main'`
+- **THEN** git refuses the push and the remote's `main` stays where it was
+
 #### Scenario: An emergency override
 
 - **WHEN** the push is run with `ALLOW_PUSH_TO_MAIN=1`
 - **THEN** the push goes through
+
+### Requirement: A push the hook cannot read is refused
+
+The `pre-push` hook SHALL refuse a push, saying that it cannot read it, when what git reports for a ref lacks an object name.
+
+#### Scenario: A report with a missing field
+
+- **WHEN** the hook is handed a line that ends after the remote ref
+- **THEN** the push is refused, whichever branch it targets
 
 ### Requirement: A push to the remote's own default branch is refused
 
@@ -363,7 +377,7 @@ The `pre-push` hook SHALL refuse a push that deletes a tag on the remote or poin
 #### Scenario: Moving a tag
 
 - **WHEN** a forced push would point a tag the remote already has at another commit or tag object
-- **THEN** git refuses the push and the remote tag stays where it was
+- **THEN** git refuses the push and the remote tag stays where it was, also when the commit is named by words of its message
 
 #### Scenario: A new tag
 

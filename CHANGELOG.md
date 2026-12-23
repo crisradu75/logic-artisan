@@ -10,6 +10,11 @@ the pull request that made them. Releases before 2.0.0 are in the git tags;
 
 ### Fixed
 
+- **The `pre-push` hook reads a local ref that contains spaces.** `git push origin 'HEAD^{/fix the
+  bug}:refs/heads/main'` went through, because the hook split git's line from the front and took a
+  word of the local ref for the target; a tag could be moved the same way. It now reads the line from
+  its end, and refuses a line whose object names are missing. The hook is a copy in each clone, so
+  install it again to get this.
 - **The destructive-git guard asks when its check could not run.** On a slow machine the git calls
   behind the rebase, rebasing `git pull`, `switch -C`/`checkout -B` and merging-switch checks ran
   out of time, and the guard then let the command through without a word, a rebase of pushed commits

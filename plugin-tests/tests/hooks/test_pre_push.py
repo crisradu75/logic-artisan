@@ -467,3 +467,108 @@ def test_a_mirror_push_deletes_a_protected_branch_without_consulting_the_hook(cl
     r = clone.push("--mirror")
     assert r.returncode == 0, r.stderr
     assert clone.remote_ref("refs/heads/master") is None, "the mirror push deleted master"
+
+
+# ------------------------------------------------------ a local ref with spaces
+#
+# `HEAD^{/some words}` names a commit by its message, and git writes that text to
+# the hook as the local ref, spaces included. The last three fields can hold no
+# space, so the hook reads the line from its end.
+
+
+# requirement: git-guards / Direct pushes to main are refused
+@pytest.mark.parametrize("source", ["HEAD^{/fix the bug}", "HEAD^{/a  0 b}", "HEAD^{/ c\td }", ":/a  0 b"])
+def test_a_real_push_of_a_spaced_local_ref_to_main_is_refused(clone, source):
+    before = clone.remote_ref("refs/heads/main")
+    for message in ("fix the bug", "a  0 b", "x c\td y"):
+        clone.commit(message)
+    r = clone.push(f"{source}:refs/heads/main")
+    assert r.returncode != 0
+    assert "refusing to push directly to 'main'" in r.stderr
+    assert clone.remote_ref("refs/heads/main") == before, "the remote did not move"
+
+
+# requirement: git-guards / A push that deletes or moves a tag on the remote is refused
+def test_a_real_push_of_a_spaced_local_ref_that_moves_a_tag_is_refused(clone):
+    clone.tag("v1.0.0", False)
+    assert clone.push("v1.0.0").returncode == 0
+    before = clone.remote_ref("refs/tags/v1.0.0")
+    clone.commit("fix the bug")
+    r = clone.push("--force", "HEAD^{/fix the bug}:refs/tags/v1.0.0")
+    assert r.returncode != 0
+    assert "refusing to move tag 'v1.0.0'" in r.stderr
+    assert clone.remote_ref("refs/tags/v1.0.0") == before, "the remote tag did not move"
+
+
+# requirement: git-guards / A push that deletes or moves a tag on the remote is refused
+def test_a_real_tag_delete_beside_a_spaced_local_ref_is_refused(clone):
+    """git writes `(delete)` as a deletion's local ref, so a spaced one can only
+    stand beside it in the same push."""
+    clone.tag("v1.0.0", False)
+    assert clone.push("v1.0.0").returncode == 0
+    clone.commit("fix the bug")
+    r = clone.push("HEAD^{/fix the bug}:refs/heads/feature/x", ":refs/tags/v1.0.0")
+    assert r.returncode != 0
+    assert "refusing to delete tag 'v1.0.0'" in r.stderr
+    assert clone.remote_ref("refs/tags/v1.0.0")
+
+
+def test_a_real_push_of_a_spaced_local_ref_to_another_branch_or_new_tag_goes_through(clone):
+    clone.commit("fix the bug")
+    head = clone.git(clone.work, "rev-parse", "HEAD").stdout.strip()
+    for ref in ("refs/heads/feature/x", "refs/tags/v1.0.0"):
+        r = clone.push("HEAD^{/fix the bug}:" + ref)
+        assert r.returncode == 0, r.stderr
+        assert clone.remote_ref(ref) == head
+
+
+@pytest.mark.parametrize("local", ["a b", "a  b   c", " a", "a ", "a\tb", "\ta b\t", "* $(x) `y` \\"])
+def test_the_local_ref_never_shifts_the_other_fields(local):
+    def run(local_sha, remote_ref, remote_sha):
+        return _run(f"{local} {local_sha} {remote_ref} {remote_sha}\n")
+
+    assert "'main'" in run(_SHA, "refs/heads/main", _ZERO).stderr
+    assert "refusing to delete tag" in run(_ZERO, "refs/tags/v1", _SHA).stderr
+    assert "refusing to move tag" in run(_OTHER, "refs/tags/v1", _SHA).stderr
+    for allowed in (run(_SHA, "refs/heads/x", _ZERO), run(_SHA, "refs/tags/v1", _ZERO)):
+        assert allowed.returncode == 0 and allowed.stderr == ""
+
+
+def test_crlf_lines_read_like_lf_lines():
+    def run(line):
+        return _run(line.replace("\n", "\r\n"))
+
+    assert run(_line("refs/heads/main")).returncode == 1
+    assert run(_line("refs/heads/feature/x") + "\n").returncode == 0
+    assert run(_tag_line(_ZERO, _SHA)).returncode == 1
+    assert run(_tag_line(_SHA, _ZERO)).returncode == 0, "an all-zero remote sha still reads as a new tag"
+
+
+def test_a_blank_line_is_skipped_and_the_lines_after_it_are_read():
+    assert _run("\n" + _line("refs/heads/feature/x")).returncode == 0
+    assert _run("\n" + _line("refs/heads/main")).returncode == 1
+
+
+def test_a_last_line_without_a_newline_is_still_read():
+    assert _run(_line("refs/heads/main").rstrip("\n")).returncode == 1
+
+
+# requirement: git-guards / A push the hook cannot read is refused
+@pytest.mark.parametrize("line", [
+    f"refs/heads/x {_SHA} refs/heads/main",  # no remote sha
+    f"refs/heads/main {_SHA}",
+    "refs/heads/main",
+    f"refs/heads/x {_SHA} refs/heads/feature/y",
+    " ",
+])
+def test_a_line_missing_a_field_is_refused_not_passed(line):
+    """git writes four fields. With one missing, the hook cannot tell which ref
+    the push targets, so it refuses and says so."""
+    r = _run(line + "\n")
+    assert r.returncode == 1
+    assert "cannot read" in r.stderr
+
+
+def test_a_line_missing_only_its_local_ref_is_still_judged():
+    r = _run(f"{_SHA} refs/heads/main {_ZERO}\n")
+    assert r.returncode == 1 and "'main'" in r.stderr

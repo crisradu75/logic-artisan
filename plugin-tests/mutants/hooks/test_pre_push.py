@@ -74,16 +74,16 @@ MUTANTS = [
     (
         # Capability: the refspec parsing git hands the hook on stdin
         # (`<local ref> <local sha> <remote ref> <remote sha>`). Swapping which
-        # field lands in `remote_ref` (here: field 2, the local sha, instead of
-        # field 3, the actual remote ref) means the case statement is now
-        # matching a SHA against `refs/heads/main`, which never matches — so
+        # field lands in `remote_ref` (here: the start of the line, the local ref,
+        # instead of field 3, the actual remote ref) means the case statement is now
+        # matching the local ref against `refs/heads/main`, which does not match — so
         # nothing is ever refused, on any ref, including main itself. This is
         # exactly the class of bug a `pre-push` hook is supposed to make
         # impossible by construction; getting the field order wrong reopens it.
         "the refspec field order is scrambled, so remote_ref never holds the actual ref",
         HOOK,
-        'while read -r _local_ref local_sha remote_ref remote_sha; do',
-        'while read -r _local_ref remote_ref local_sha remote_sha; do',
+        'remote_ref=${line##* }',
+        'remote_ref=${line%% *}',
         TARGETS,
     ),
     (
@@ -134,8 +134,8 @@ MUTANTS = [
         # let `git push origin :main` through and delete the default branch.
         "lines with an all-zero local sha (a branch deletion) are skipped entirely",
         HOOK,
-        '[ -n "$remote_ref" ] || continue',
-        '[ -n "$remote_ref" ] && ! is_zero "$local_sha" || continue',
+        '    target="$remote_ref"',
+        '    is_zero "$local_sha" && continue; target="$remote_ref"',
         TARGETS,
     ),
     # ---------------------------------------------------------------- tags
