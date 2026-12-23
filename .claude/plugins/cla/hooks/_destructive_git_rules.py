@@ -637,6 +637,12 @@ def _drive_path(base: str, path: str) -> str:
     return native if os.path.isdir(native) else path
 
 
+class _Unresolved(str):
+    """A `-C` target only the shell can work out, as the command spells it.
+    `_Probes.git` never runs git there: it answers as for a directory that is
+    not found."""
+
+
 def _invocation_dir(opts: str, scanned: str, cwd: str) -> str | None:
     """The directory one git invocation runs in, from its raw global options.
 
@@ -645,11 +651,22 @@ def _invocation_dir(opts: str, scanned: str, cwd: str) -> str | None:
     when this hook cannot name the repository:
     `--git-dir`/`--work-tree` or a `GIT_DIR=`/`GIT_WORK_TREE=` anywhere in the
     command.
+
+    `_Unresolved` when any `-C` value holds a `$` or a backtick or starts with
+    `~`, decided on the text before any path is joined: `normpath` turns
+    `$REPO/..` into the hook's own directory, which exists. Quotes do not
+    exempt a value, because a single-quoted `$` inside a double-quoted wrapper
+    body is still expanded.
     """
     if re.search(r"--(?:git-dir|work-tree)\b", opts) or _GIT_ENV_REPO.search(scanned):
         return None
     d = cwd
-    for c in _DASH_C.finditer(opts):
+    moves = list(_DASH_C.finditer(opts))
+    # The whole shell word: the match ends at a closing quote (`"/x"/$Y`).
+    words = [c.group(1) + re.match(r"\S*", opts[c.end(1):]).group() for c in moves]
+    if any("$" in w or "`" in w or w.lstrip("'\"").startswith("~") for w in words):
+        return _Unresolved(" -C ".join(words))
+    for c in moves:
         to = _drive_path(d, c.group(1).strip("'\""))
         d = os.path.normpath(os.path.join(d, to))
     return d

@@ -43,7 +43,7 @@ The guard hooks SHALL ask the user before `gh pr merge`, and setting `ALLOW_PR_M
 
 ### Requirement: Discarding uncommitted work asks first
 
-The guard hooks SHALL ask the user before a checkout, restore or clean that would discard uncommitted work, in the directory `git -C` names when the command has one.
+The guard hooks SHALL ask the user before a checkout, restore, forced switch (`switch -f`) or clean that would discard uncommitted work in the directory it runs in, moved by its `git -C`; under `--git-dir`, `--work-tree`, `GIT_DIR` or `GIT_WORK_TREE` they SHALL check the current directory instead.
 
 #### Scenario: A checkout over a modified file
 
@@ -198,7 +198,7 @@ The guard hooks SHALL ask the user before a `git switch` or `git checkout` with 
 
 ### Requirement: A git check that could not run asks first
 
-The guard hooks SHALL ask the user, saying that the check could not run and why, before a rebase, a `git pull` that rebases or may rebase, a branch reset, a merging branch change, a checkout, restore or clean that can discard work, or a `git stash` that saves, when git cannot be started, does not answer in time or would run in a directory they cannot find. They SHALL stay silent for a rebase, pull or branch change under `--git-dir`, `--work-tree`, `GIT_DIR` or `GIT_WORK_TREE`.
+The guard hooks SHALL ask the user, saying that the check could not run and why, before a rebase, a `git pull` that rebases or may rebase, a branch reset, a merging branch change, a checkout, restore, `switch -f` or clean that can discard work, or a `git stash` that saves, when git cannot be started, does not answer in time or would run in a directory they cannot find. They SHALL stay silent for a rebase, pull or branch change under `--git-dir`, `--work-tree`, `GIT_DIR` or `GIT_WORK_TREE`.
 
 #### Scenario: A rebase on a machine too slow to check
 

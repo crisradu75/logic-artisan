@@ -76,11 +76,15 @@ Detection scope
   no-op and the hook stays silent, so ordinary flow is untouched. A probe that
   could not run asks, and says that it could not look. The probe runs in the
   directory a `git -C` names (on Windows a Git Bash `/c/x` is read as `C:/x`),
-  and a `-C` path that is not there asks as one that could not run. That holds
-  for `git clone <url> d && git -C d checkout main` too: `d` is not there when
-  this hook runs. Known miss: a repository named by `--git-dir`, `--work-tree`,
-  `GIT_DIR=` or `GIT_WORK_TREE=` is not resolved, so the hook's own directory is
-  probed instead.
+  and a `-C` path that is not there, or that only the shell can work out (it
+  holds a `$` or a backtick, or starts with `~`), asks as one that could not
+  run. That holds for `git clone <url> d && git -C d checkout main` too: `d` is
+  not there when this hook runs. Known misses, where the hook's own directory is
+  probed instead: a repository named by `--git-dir` or `--work-tree`; every
+  discard and clean in a command with a `GIT_DIR=` or `GIT_WORK_TREE=` anywhere
+  in it, `-C` or not; and one after a `cd` in the same command (`cd ../other &&
+  git checkout -- f`), which every check here ignores. Also missed: a file named
+  by a Git Bash drive path (`git checkout -- /c/repo/f.txt`), which git refuses.
 
   Pathless `git checkout <branch>` stays out of scope: git already refuses it
   when it would clobber uncommitted changes. No branch-versus-path parser

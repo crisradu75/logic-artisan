@@ -193,6 +193,44 @@ def test_a_history_check_in_a_directory_that_is_not_there_asks(
     assert gitprobes._NO_DIRECTORY in reason and Path(directory.strip('"')).name in reason
 
 
+# requirement: git-guards / A git check that could not run asks first
+@pytest.mark.parametrize(
+    "target",
+    ['-C "$REPO/.."', "-C $REPO/..", "-C $REPO/../..", "-C ~/..", '-C "$A" -C ..', '-C .. -C "$A" -C ..',
+     "-C `pwd`/..", '-C "."/$A/..', "-C '$REPO/..'"],
+)
+@pytest.mark.parametrize(
+    "rest,unchecked",
+    [
+        ("rebase main", "HISTORY_UNCHECKED_REASON"),
+        ("clean -fd", "UNCHECKED_REASON"),
+        ("checkout -- tracked.txt", "UNCHECKED_REASON"),
+        ("stash", "STASH_UNCHECKED_REASON"),
+    ],
+)
+def test_a_dash_c_only_the_shell_can_work_out_asks(
+    rest, unchecked, target, history, monkeypatch, capsys
+):
+    """Joined and normalised, each of these is a directory that exists (the
+    hook's own, or its parent), so the hook probed that and was silent. git is
+    not run at all: whatever it said would be about another directory."""
+    _git(history, "switch", "-q", "uniq")  # nothing at stake where the hook is
+    calls = _history_probe(monkeypatch)
+    payload = _run(f"git {target} {rest}", monkeypatch, capsys, cwd=str(history))
+    assert payload is not None, (target, rest)
+    reason = _reason(payload)
+    assert getattr(rules, unchecked) in reason and gitprobes._NO_DIRECTORY in reason
+    assert calls == [], calls
+
+
+@pytest.mark.parametrize("target", ["-C .", '-C "."', "-C .. -C repo", "-C sub/..", "-C 'a~b'"])
+def test_a_plain_dash_c_to_an_existing_directory_does_not_ask(target, history, monkeypatch, capsys):
+    (history / "sub").mkdir()
+    (history / "a~b").mkdir()
+    for rest in ("rebase origin/feat", "clean -fd", "checkout -- tracked.txt", "stash"):
+        assert _run(f"git {target} {rest}", monkeypatch, capsys, cwd=str(history)) is None, rest
+
+
 def _shell_path(path: Path, prefix: str) -> str:
     """`C:\\x\\y` as Git Bash (`/c/x/y`) or Cygwin (`/cygdrive/c/x/y`) spells it."""
     drive, rest = os.path.splitdrive(str(path))

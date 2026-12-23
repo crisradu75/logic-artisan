@@ -6,3 +6,5 @@ Leftover review suggestions. The inbox is emptied by regular sweep PRs.
   that fails, exits non-zero and so reads as a refusal, which is silence. Unproven.
 - `_destructive_git_probes.py`, `_Probes.git`: `missed` is set only when a call is first made, not
   when its remembered `None` is read again. Latent: it matters only if two checks share a call.
+- `_destructive_git_rules.py`, `_drive_path`: `os.path.isdir` runs outside the git deadline and may block on a disconnected network drive. Unproven.
+- `_destructive_git_probes.py`, `_Probes.missed`: when several directories are missing, the prompt names only the first.

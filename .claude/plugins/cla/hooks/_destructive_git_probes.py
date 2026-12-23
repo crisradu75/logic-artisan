@@ -17,8 +17,9 @@ there are. What a call that is never started returns is `None`, the same "could
 not run" answer as a missing git or a timeout, and every check ASKS on it, with
 a reason that says the check could not run (fail closed). `_Probes.missed` holds
 why. A call git REFUSES (non-zero) did run, and is an answer, unless its
-directory does not exist: the shell may resolve a path this hook cannot (`$REPO`,
-`~/x`), or an earlier part of the command may create it, so that is `None` too. Each identical call runs
+directory does not exist: the shell may resolve it (`/tmp/x` under Git Bash), or
+an earlier part of the command may create it, so that is `None` too. git is never
+run for a `-C` only the shell can work out (`$REPO`, `~/x`): `None` as well. Each identical call runs
 once per command.
 
 Split out of `ask-destructive-git.py`, which imports only the names its decision
@@ -49,6 +50,7 @@ from _destructive_git_rules import (  # noqa: E402
     _OPERATION_MARKERS,
     _PULL,
     _REBASE,
+    _Unresolved,
     BRANCH_RESET_REASON,
     HISTORY_UNCHECKED_REASON,
     MERGE_SWITCH_REASON,
@@ -115,10 +117,12 @@ class _Probes:
             left = self.deadline - time.monotonic()
             out = (
                 _run_git(directory, args, timeout=min(GIT_TIMEOUT_SECONDS, left))
-                if left > 0 else None
+                if left > 0 and not isinstance(directory, _Unresolved) else None
             )
             why = _NO_ANSWER if left > 0 else _BUDGET_SPENT
-            if out is not None and out.returncode != 0 and not os.path.isdir(directory):
+            if isinstance(directory, _Unresolved) or (
+                out is not None and out.returncode != 0 and not os.path.isdir(directory)
+            ):
                 out, why = None, _NO_DIRECTORY + directory
             self.asked[key] = out
             if out is None:
