@@ -43,7 +43,7 @@ The guard hooks SHALL ask the user before `gh pr merge`, and setting `ALLOW_PR_M
 
 ### Requirement: Discarding uncommitted work asks first
 
-The guard hooks SHALL ask the user before a checkout, restore, forced switch (`switch -f`) or clean that would discard uncommitted work in the directory it runs in, moved by its `git -C`; under `--git-dir`, `--work-tree`, `GIT_DIR` or `GIT_WORK_TREE` they SHALL check the current directory instead.
+The guard hooks SHALL ask the user before a checkout, restore, forced switch (`switch -f`) or clean that would discard uncommitted work in the directory it runs in, moved by its `git -C`; under `--git-dir`, `--work-tree`, `GIT_DIR` or `GIT_WORK_TREE` they SHALL check the current directory instead. A redirection or a comment SHALL NOT count as a path, and they SHALL ask when they cannot tell where a redirection's target ends.
 
 #### Scenario: A checkout over a modified file
 
@@ -52,7 +52,7 @@ The guard hooks SHALL ask the user before a checkout, restore, forced switch (`s
 
 #### Scenario: A clean in another repository
 
-- **WHEN** an agent runs `git -C ../other clean -fd` and only `../other` holds untracked files
+- **WHEN** an agent runs `git -C ../other clean -fd 2>/dev/null` and only `../other` holds untracked files
 - **THEN** the user is asked before it runs
 
 #### Scenario: A checkout on a clean tree
@@ -104,17 +104,31 @@ The guard hooks SHALL ask the user before a `git push` that skips the `pre-push`
 
 ### Requirement: Direct pushes to main are refused
 
-The plugin SHALL ship a git `pre-push` hook that, once copied into a clone's `.git/hooks/`, refuses any push that updates or deletes `main` or `master` on the remote, from any tool, unless `ALLOW_PUSH_TO_MAIN=1` is set; a deletion git does not report to the hook, as in a mirror push, is outside what it can refuse.
+The plugin SHALL ship a git `pre-push` hook that, once copied into a clone's `.git/hooks/`, refuses any push that updates or deletes `main` or `master` on the remote, from any tool and however the push names its commit, unless `ALLOW_PUSH_TO_MAIN=1` is set; a deletion git does not report to the hook, as in a mirror push, is outside what it can refuse.
 
 #### Scenario: Pushing to main
 
 - **WHEN** a push from a clone with the hook installed would update the remote's `main`
 - **THEN** git refuses the push and suggests a branch and a pull request
 
+#### Scenario: A commit named by words of its message
+
+- **WHEN** a push from a clone with the hook installed is `git push origin 'HEAD^{/fix the bug}:refs/heads/main'`
+- **THEN** git refuses the push and the remote's `main` stays where it was
+
 #### Scenario: An emergency override
 
 - **WHEN** the push is run with `ALLOW_PUSH_TO_MAIN=1`
 - **THEN** the push goes through
+
+### Requirement: A push the hook cannot read is refused
+
+The `pre-push` hook SHALL refuse a push, saying that it cannot read it, when what git reports for a ref lacks an object name or a full remote ref.
+
+#### Scenario: A report with a missing field
+
+- **WHEN** the hook is handed a line that ends after the remote ref
+- **THEN** the push is refused, whichever branch it targets
 
 ### Requirement: A push to the remote's own default branch is refused
 
@@ -214,6 +228,34 @@ The guard hooks SHALL ask the user, saying that the check could not run and why,
 
 - **WHEN** an agent runs `git rebase --continue` and git does not answer in time
 - **THEN** no prompt is shown
+
+### Requirement: A directory only the shell can work out asks first
+
+The guard hooks SHALL ask the user, saying that the check could not run, before a git command they need to check whose `git -C` directory holds a shell variable, a command substitution, a leading `~`, an unquoted glob or, on Windows, a cmd `%NAME%`.
+
+#### Scenario: A directory only the shell can work out
+
+- **WHEN** an agent runs `git -C repo*/.. clean -fd`, or on Windows `git -C "%REPO%/.." clean -fd`
+- **THEN** the user is asked before it runs, whatever the guard's own directory holds
+
+#### Scenario: A quoted glob character
+
+- **WHEN** an agent runs `git -C "app[1]" checkout main`, and that directory exists with nothing to lose
+- **THEN** no prompt is shown
+
+### Requirement: A file named by a drive path is checked where it points
+
+On Windows, the guard hooks SHALL check a file that a checkout, restore or clean names as `/c/<path>` or `/cygdrive/c/<path>`, for any drive letter, on the drive it stands for when it does not exist as written, and SHALL ask the user, saying that the check could not run and why, when it does not exist there either.
+
+#### Scenario: A modified file by drive path
+
+- **WHEN** an agent on Windows runs `git checkout -- /c/repo/f.txt` in `C:/repo`, and `C:/repo/f.txt` has uncommitted changes
+- **THEN** the user is asked before it runs
+
+#### Scenario: A file by drive path that maps nowhere
+
+- **WHEN** an agent on Windows runs `git restore /c/repo/gone.txt` and there is no `C:/repo/gone.txt`
+- **THEN** the user is asked, and is told the path could not be found
 
 ### Requirement: A Git Bash drive path is checked where it points
 
@@ -363,7 +405,7 @@ The `pre-push` hook SHALL refuse a push that deletes a tag on the remote or poin
 #### Scenario: Moving a tag
 
 - **WHEN** a forced push would point a tag the remote already has at another commit or tag object
-- **THEN** git refuses the push and the remote tag stays where it was
+- **THEN** git refuses the push and the remote tag stays where it was, also when the commit is named by words of its message
 
 #### Scenario: A new tag
 

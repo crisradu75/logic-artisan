@@ -4,8 +4,8 @@ r"""The rule tables and text classifiers of `ask-destructive-git.py`.
 Pure text: the matchers, flag patterns and reason strings for each shape that
 hook asks about, and the functions that read an invocation's words (operands,
 option clusters, a rebase's range, a pull's mode, a branch reset's target). No
-function here runs git, and none reads the filesystem except `_drive_path`,
-which asks whether a directory exists; the probes live in `_destructive_git_probes.py` and the
+function here runs git, and none reads the filesystem except `_drive_path` and
+`_probe_paths`, which ask whether a path exists; the probes live in `_destructive_git_probes.py` and the
 decision in `ask-destructive-git.py`, whose module docstring states the
 detection scope these tables implement. Every matcher reads text that hook's
 `_scan` has already quote-stripped, part by part.
@@ -28,11 +28,12 @@ if _HOOKS_DIR not in sys.path:
     sys.path.insert(0, _HOOKS_DIR)
 
 from _shell_text import GitInvocation  # noqa: E402
-from _shell_read import _SEP, _TAIL, _abbrev, _unquote  # noqa: E402
+from _shell_read import _SEP, _TAIL, _abbrev, _unquote, _word_end  # noqa: E402
 
 # Group 1 is the global options (for `-C`), group 2 the tail.
 _STASH = GitInvocation(r"stash\b" + _TAIL, capture_opts=True)
-_DASH_C = re.compile(r"(?<![\w-])-C" + _SEP + r"""("[^"]*"|'[^']*'|\S+)""")
+# The value is the whole shell word, quoted anywhere in it (`"/repo"/sub`).
+_DASH_C = re.compile(r"(?<![\w-])-C" + _SEP + r"""((?:"[^"]*"|'[^']*'|\S)+)""")
 # These stash subcommands do not save-and-reset the tree. Anything else does,
 # including operand-less `git stash`, `push`, `save`, option-only forms, and a
 # tail the matcher cannot read (`2>&1`, `)`, `# note`): an allow-list of saving
@@ -52,8 +53,9 @@ _OPERATION_MARKERS = ("MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD")
 # `git branch -D` and NOT carried to `--force`/`--hard`, which left the two
 # oldest and most-cited rules in this file bypassable by a line continuation
 # long after the same bug was closed one rule over. `)` and a backtick end a flag
-# too: `echo "$(git reset --hard)"` closes the substitution right against it.
-_END = r"(?:[\s\\)`]|=|$)"
+# too: `echo "$(git reset --hard)"` closes the substitution right against it. So
+# does a redirection: `git reset --hard>log`.
+_END = r"(?:[\s\\)`<>]|=|$)"
 
 # Two shapes force a push. The long flag, where the terminator is what spares
 # `--force-with-lease` / `--force-if-includes` (both are followed by `-`, which
@@ -271,8 +273,60 @@ _VALUE_OPTS = frozenset(
 )
 
 
+# A redirection's operator with the blanks after it. The number belongs to it only
+# as a word of its own: `f2>out` names `f2`.
+_REDIRECTION = re.compile(r"(?:(?<!\S)\d+)?(?<!\\)(?:<<<|<<-?|<>|>>|<|>)(?:[ \t]|\\\r?\n)*")
+# To the end of the line, a `\` there or not. Only after a blank that is not
+# escaped: in `my\ #1.txt`, and in a word a `\`-newline joins, `#` is text.
+_COMMENT = re.compile(r"(?<=[^\\][ \t])#[^\n]*")
+
+
+def _arguments(scanned_tail: str, raw_tail: str) -> tuple[str, str] | None:
+    """Both texts of a discard's or clean's tail with its redirections and
+    comments blanked out, their offsets unchanged, or None when the end of a
+    redirection's target cannot be told, which the caller asks about.
+
+    Neither is an argument of git's. Read as one, `git clean -fd 2>/dev/null`
+    was a clean of the path `/dev/null` rather than of the whole tree. Operators
+    are found on the quote-stripped text, so a quoted `"#x"` or `">"` stays. A
+    target ends where `_word_end` ends the raw word, so quotes and escaped
+    blanks are part of it. One holding `$(...)`, a backtick or a process
+    substitution (`>(tee log)`) is the None case: the tail may be cut inside it.
+    """
+    pieces = [scanned_tail, raw_tail]
+
+    def blank(spans: list[tuple[int, int]]) -> None:
+        for i, text in enumerate(pieces):
+            kept, at = [], 0
+            for start, end in spans:
+                kept += [text[at:start], " " * (end - start)]
+                at = end
+            pieces[i] = "".join(kept) + text[at:]
+
+    blank([m.span() for m in _COMMENT.finditer(scanned_tail)])
+    raw = pieces[1]
+    # A backtick that ends the tail closes a span git itself is in.
+    limit = len(raw.rstrip())
+    limit -= raw[:limit].endswith("`")
+    spans: list[tuple[int, int]] = []
+    at = 0
+    while (m := _REDIRECTION.search(pieces[0], at)) is not None:
+        end = _word_end(raw, m.end(), max(limit, m.end()))
+        target = raw[m.end():end]
+        # No target is one cut at the `&` of `2>&1`, or prose (`<path>`).
+        if "$(" in target or "`" in target or (not target and raw[m.end():m.end() + 1] in tuple("<>(")):
+            return None
+        while raw[end:end + 1] == ")":  # closes a subshell git is in
+            end += 1
+        spans.append((m.start(), end))
+        at = end
+    blank(spans)
+    return pieces[0], pieces[1]
+
+
 def _operands(scanned_tail: str, raw_tail: str) -> list[str]:
-    """The path operands in a `checkout`/`restore`/`clean` tail.
+    """The path operands in a `checkout`/`restore`/`clean` tail, given as
+    `_arguments` leaves it.
 
     Tokenised against the QUOTE-STRIPPED tail so a quoted path containing
     spaces stays one token, then re-sliced out of the RAW tail at the same
@@ -620,27 +674,76 @@ _WINDOWS = os.name == "nt"  # a test replaces this, not `os.name`, which pathlib
 _DRIVE_PATH = re.compile(r"(?:/cygdrive)?/([A-Za-z])(/.*)?", re.DOTALL)
 
 
-def _drive_path(base: str, path: str) -> str:
-    """`path`, a `-C` value, as Windows spells it when it is a Git Bash or Cygwin
-    drive path (`/c/x`, `/c`, `/cygdrive/c/x`); every other path unchanged.
+def _drive_path(base: str, path: str, file: bool = False) -> str:
+    """`path`, a `-C` value or (with `file`) a file operand, as Windows spells it
+    when it is a Git Bash or Cygwin drive path (`/c/x`, `/c`, `/cygdrive/c/x`);
+    every other path unchanged.
 
     Windows only, because `/c/x` is an ordinary path elsewhere. The shell turns
     it into `C:/x` before git sees it, but this hook reads the raw text, where
     Windows takes it for a folder `c` on the current drive. Translated only when
     `path` is no directory as given (from `base`) and the translation is one, so
-    a path that maps nowhere is still reported as not found.
+    a path that maps nowhere is still reported as not found. For an operand,
+    anything that exists counts, a file as well as a directory.
     """
     m = _DRIVE_PATH.fullmatch(path) if _WINDOWS else None
-    if m is None or os.path.isdir(os.path.join(base, path)):
+    there = os.path.lexists if file else os.path.isdir
+    if m is None or there(os.path.join(base, path)):
         return path
     native = m.group(1).upper() + ":" + (m.group(2) or "/")
-    return native if os.path.isdir(native) else path
+    return native if there(native) else path
+
+
+def _probe_paths(base: str, operands: list[str]) -> tuple[list[str], list[str]]:
+    """`operands` as git is to be asked about them, and the ones to ask the user
+    about instead.
+
+    git refuses `/c/x` as outside the repository, and `_holds_work` reads one
+    refused path as nothing at stake, while Git Bash hands the real command
+    `C:/x`. So a drive path is translated as `_drive_path` says, and one that
+    exists neither way is not probed at all but returned second: this hook
+    cannot tell what it names. Every other path stays as it is.
+    """
+    paths: list[str] = []
+    lost: list[str] = []
+    for operand in operands:
+        path = _drive_path(base, operand, file=True)
+        if (
+            _WINDOWS and path == operand and _DRIVE_PATH.fullmatch(path)
+            and not os.path.lexists(os.path.join(base, path))
+        ):
+            lost.append(operand)
+        else:
+            paths.append(path)
+    return paths, lost
 
 
 class _Unresolved(str):
     """A `-C` target only the shell can work out, as the command spells it.
     `_Probes.git` never runs git there: it answers as for a directory that is
     not found."""
+
+
+_QUOTED_SPAN = re.compile(r"""\"[^"]*\"|'[^']*'""")
+_GLOB = re.compile(r"[*?\[]")
+# cmd's `%NAME%`, with its `%NAME:a=b%` and `%NAME(x86)%` forms. A name that
+# starts with a digit is left out: `a%20b%20c` is percent-encoded text.
+_CMD_VARIABLE = re.compile(r"%[A-Za-z_][^%]*%")
+
+
+def _shell_only(word: str) -> bool:
+    """True when only the shell can work out the directory `word`, one raw `-C`
+    value, names: it holds a `$` or a backtick, starts with `~`, holds a glob
+    character outside quotes or, on Windows, a cmd `%NAME%`.
+
+    Quotes exempt only a glob. A single-quoted `$` inside a double-quoted
+    wrapper body is still expanded, and cmd expands `%NAME%` inside quotes.
+    """
+    return (
+        "$" in word or "`" in word or word.lstrip("'\"").startswith("~")
+        or _GLOB.search(_QUOTED_SPAN.sub("", word)) is not None
+        or (_WINDOWS and _CMD_VARIABLE.search(word) is not None)
+    )
 
 
 def _invocation_dir(opts: str, scanned: str, cwd: str) -> str | None:
@@ -652,22 +755,20 @@ def _invocation_dir(opts: str, scanned: str, cwd: str) -> str | None:
     `--git-dir`/`--work-tree` or a `GIT_DIR=`/`GIT_WORK_TREE=` anywhere in the
     command.
 
-    `_Unresolved` when any `-C` value holds a `$` or a backtick or starts with
-    `~`, decided on the text before any path is joined: `normpath` turns
-    `$REPO/..` into the hook's own directory, which exists. Quotes do not
-    exempt a value, because a single-quoted `$` inside a double-quoted wrapper
-    body is still expanded.
+    `_Unresolved` when any `-C` value is one `_shell_only` names, decided on the
+    text before any path is joined: `normpath` turns `$REPO/..` into the hook's
+    own directory, which exists.
     """
     if re.search(r"--(?:git-dir|work-tree)\b", opts) or _GIT_ENV_REPO.search(scanned):
         return None
     d = cwd
     moves = list(_DASH_C.finditer(opts))
-    # The whole shell word: the match ends at a closing quote (`"/x"/$Y`).
-    words = [c.group(1) + re.match(r"\S*", opts[c.end(1):]).group() for c in moves]
-    if any("$" in w or "`" in w or w.lstrip("'\"").startswith("~") for w in words):
+    words = [c.group(1) for c in moves]
+    if any(_shell_only(w) for w in words):
         return _Unresolved(" -C ".join(words))
-    for c in moves:
-        to = _drive_path(d, c.group(1).strip("'\""))
+    for w in words:
+        # Not `_unquote`, which would eat the backslashes of a Windows path.
+        to = _drive_path(d, _QUOTED_SPAN.sub(lambda q: q.group()[1:-1], w).strip("'\""))
         d = os.path.normpath(os.path.join(d, to))
     return d
 

@@ -19,6 +19,11 @@
 #
 # git passes one line per ref on stdin:
 #   <local ref> <local sha> <remote ref> <remote sha>
+# The local ref is whatever the push named, and it may hold spaces
+# (`HEAD^{/fix the bug}`); the other three fields cannot. So a line is read from
+# its END. Splitting it from the front let a spaced local ref shift a word of
+# itself into the remote ref, which then matched no rule below. A line without
+# its two shas and a full remote ref is refused, because its target cannot be told.
 # A branch DELETION arrives with an all-zero local sha and the same remote ref,
 # so deleting the default branch is refused by the same case below.
 #
@@ -76,9 +81,42 @@ if head=$(git symbolic-ref --quiet "refs/remotes/$remote_name/HEAD" 2>/dev/null)
     default_ref="refs/heads/${head#refs/remotes/"$remote_name"/}"
 fi
 
+# True when $1 is an object name: hex digits only, and at least one.
+is_sha() {
+    case $1 in
+        ''|*[!0123456789abcdef]*) return 1 ;;
+        *) return 0 ;;
+    esac
+}
+
+cr=$(printf '\r')
 status=0
-while read -r _local_ref local_sha remote_ref remote_sha; do
-    [ -n "$remote_ref" ] || continue
+# `|| [ -n "$line" ]` reads a last line that ends without a newline.
+while IFS= read -r line || [ -n "$line" ]; do
+    line=${line%"$cr"}  # git writes bare newlines; a CRLF line reads the same
+    [ -n "$line" ] || continue
+    remote_sha=${line##* }
+    line=${line% *}
+    remote_ref=${line##* }
+    line=${line% *}
+    local_sha=${line##* }
+    if ! is_sha "$local_sha" || ! is_sha "$remote_sha"; then
+        echo "cla: refusing a push this hook cannot read: git's line for one ref is not" >&2
+        echo "     <local ref> <local sha> <remote ref> <remote sha>." >&2
+        status=1
+        continue
+    fi
+    # git writes the remote ref in full. Anything else is a line short of a field
+    # (`<sha> <sha>` would fill all three) or a ref whose branch is not named.
+    case $remote_ref in
+        refs/*) ;;
+        *)
+            echo "cla: refusing a push this hook cannot read: git's line for one ref has no" >&2
+            echo "     full remote ref (refs/...), so the branch it targets cannot be told." >&2
+            status=1
+            continue
+            ;;
+    esac
     target="$remote_ref"
     if [ -n "$default_ref" ] && [ "$remote_ref" = "$default_ref" ]; then
         target=refs/heads/main  # route the remote's default through the refusal below

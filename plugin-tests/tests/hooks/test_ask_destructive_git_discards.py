@@ -1,7 +1,7 @@
 """Tests for `ask-destructive-git.py`: working-tree discards (`git checkout <path>`, `git restore`, `git clean`, forced switches), the probes behind them and abbreviated flags. One of the files split from `test_ask_destructive_git.py`; helpers are in `ask_destructive_git_harness.py`."""
 
 from __future__ import annotations
-from ask_destructive_git_harness import _build_repo, _completed, _counting_probe, _git, _reason, _run, dirty, hook, repo, staged_only  # noqa: F401
+from ask_destructive_git_harness import _build_repo, _completed, _counting_probe, _git, _reason, _run, _shell_path, dirty, hook, repo, staged_only, windows_only  # noqa: F401
 import io
 import json
 import subprocess
@@ -215,6 +215,203 @@ def test_work_in_the_hooks_own_directory_is_not_at_stake_in_another(
 def test_a_discard_in_a_directory_that_is_not_there_is_unchecked(command, repo, monkeypatch, capsys):
     reason = _reason(_run(command, monkeypatch, capsys, cwd=str(repo)))
     assert rules.UNCHECKED_REASON in reason and gitprobes._NO_DIRECTORY in reason
+
+
+# requirement: git-guards / A file named by a drive path is checked where it points
+@windows_only
+@pytest.mark.parametrize("prefix", ["", "/cygdrive"], ids=["git-bash", "cygwin"])
+@pytest.mark.parametrize(
+    "command,expected",
+    [
+        ("git checkout -- {repo}/tracked.txt", "DISCARD_REASON"),
+        ("git checkout {repo}/tracked.txt", "DISCARD_REASON"),
+        ("git checkout HEAD -- '{repo}/tracked.txt'", "DISCARD_REASON"),
+        ("git restore {repo}/tracked.txt", "DISCARD_REASON"),
+        ("git restore --staged --worktree -- {repo}", "DISCARD_REASON"),
+        ("git -C {repo} restore {repo}/tracked.txt", "DISCARD_REASON"),
+        ("git clean -f {repo}/new.txt", "CLEAN_REASON"),
+        ("git clean -fd -- {repo}", "CLEAN_REASON"),
+        # Nothing at stake in what these name.
+        ("git checkout -- {repo}/clean.txt", None),
+        ("git restore {repo}/clean.txt", None),
+        ("git clean -f {repo}/tracked.txt", None),
+    ],
+)
+def test_a_drive_path_operand_is_probed_where_it_points(
+    command, expected, prefix, repo, monkeypatch, capsys
+):
+    """git refuses `/c/x` as outside the repository, and one refused path was
+    read as nothing at stake; the shell hands git `C:/x`, which it discards."""
+    (repo / "clean.txt").write_text("clean\n", encoding="utf-8")
+    _git(repo, "add", "clean.txt")
+    _git(repo, "commit", "-qm", "clean")
+    (repo / "tracked.txt").write_text("original\nwork\n", encoding="utf-8")
+    (repo / "new.txt").write_text("untracked\n", encoding="utf-8")
+    command = command.format(repo=_shell_path(repo, prefix))
+    payload = _run(command, monkeypatch, capsys, cwd=str(repo))
+    if expected is None:
+        assert payload is None, command
+    else:
+        reason = _reason(payload)
+        assert getattr(rules, expected) in reason and "COULD NOT BE RUN" not in reason
+
+
+# requirement: git-guards / Discarding uncommitted work asks first
+@pytest.mark.parametrize("command,expected", [
+    ("git clean -fd", "CLEAN_REASON"),
+    ("git checkout -- tracked.txt", "DISCARD_REASON"),
+    ("git checkout -- .", "DISCARD_REASON"),
+    ("git restore .", "DISCARD_REASON"),
+    ("git checkout -f", "WHOLE_TREE_REASON"),
+])
+@pytest.mark.parametrize("tail", [
+    " > out.log", " >out.log", ">out.log", " >> out.log", " 2> out.log", " 2>/dev/null",
+    " &> out.log", " 2>&1", " > out.log 2>&1", " < out.log", " <out.log", ' > "out log.txt"',
+    " 2>'out log.txt'", " # a note", " 2>/dev/null # a note",
+])
+def test_a_redirection_or_comment_is_not_an_operand(
+    command, expected, tail, dirty, monkeypatch, capsys
+):
+    """`git clean -fd 2>/dev/null` cleans the whole tree. Its redirection read as
+    a path made the probe ask about `/dev/null` alone, which is silence."""
+    for name in ("out.log", "out log.txt"):  # there and clean, so naming one hides the rest
+        (dirty / name).write_text("log\n", encoding="utf-8")
+    _git(dirty, "add", "out.log", "out log.txt")
+    _git(dirty, "commit", "-qm", "logs", "--", "out.log", "out log.txt")
+    (dirty / "new.txt").write_text("untracked\n", encoding="utf-8")
+    payload = _run(command + tail, monkeypatch, capsys, cwd=str(dirty))
+    assert payload is not None, command + tail
+    assert getattr(rules, expected) in _reason(payload)
+
+
+# requirement: git-guards / Discarding uncommitted work asks first
+@windows_only
+@pytest.mark.parametrize("operator", [">", "> ", "2>> ", "< "])
+def test_a_drive_path_redirect_target_is_not_probed(operator, repo, monkeypatch, capsys):
+    """The log exists and is tracked and clean. Translated and probed as a path,
+    it was all git was asked about, and `new.txt` went unseen."""
+    (repo / "clean.log").write_text("log\n", encoding="utf-8")
+    _git(repo, "add", "clean.log")
+    _git(repo, "commit", "-qm", "log")
+    (repo / "new.txt").write_text("untracked\n", encoding="utf-8")
+    command = f"git clean -fd {operator}{_shell_path(repo, '')}/clean.log"
+    payload = _run(command, monkeypatch, capsys, cwd=str(repo))
+    assert payload is not None and rules.CLEAN_REASON in _reason(payload), command
+
+
+@pytest.mark.parametrize("command", [
+    "git checkout main # see /c/old", "git checkout main # not tracked.txt",
+    "git checkout main > /c/no/such.log", "git checkout main >/c/no/such.log 2>/dev/null",
+    "git checkout main < tracked.txt",
+])
+def test_a_comment_or_redirect_target_is_never_the_work_at_stake(command, dirty, monkeypatch, capsys):
+    assert _run(command, monkeypatch, capsys, cwd=str(dirty)) is None, command
+
+
+@pytest.mark.parametrize("name,typed", [("a#b.txt", "a#b.txt"), ("#c.txt", "'#c.txt'"), ("#d.txt", '"#d.txt"')])
+def test_a_hash_inside_a_word_or_quotes_is_not_a_comment(name, typed, repo, monkeypatch, capsys):
+    (repo / name).write_text("untracked\n", encoding="utf-8")
+    payload = _run(f"git clean -f {typed}", monkeypatch, capsys, cwd=str(repo))
+    assert payload is not None and rules.CLEAN_REASON in _reason(payload)
+    # Beside another path, a word dropped as a comment would leave only that one.
+    payload = _run(f"git clean -f tracked.txt {typed}", monkeypatch, capsys, cwd=str(repo))
+    assert payload is not None and rules.CLEAN_REASON in _reason(payload)
+
+
+@pytest.mark.parametrize("scanned,expected", [
+    ("-- f.txt>out", "-- f.txt"), ("f2>out g", "f2 g"), ("a 2>out b", "a b"), ("a <<<x b", "a b"),
+    ("a > \\\n out b", "a b"), ("a \\> b", "a \\> b"), ("a 2>", "a"), ("a#b #c d", "a#b"),
+    ("a #c \\\nb", "a b"), ("a\\ #c b", "a\\ #c b"), ("a\\\n#c b", "a\\\n#c b"),
+    ("a > x\\ y b", "a b"), ("a > log) b", "a b"), ("a 2>/dev/null`", "a `"), ("<path>", ""),
+])
+def test_what_is_left_of_a_tail_without_redirections(scanned, expected):
+    left, raw = rules._arguments(scanned, scanned.upper())
+    assert left.split() == expected.split() and raw.split() == expected.upper().split()
+    assert len(left) == len(raw) == len(scanned), "the two texts keep their offsets"
+
+
+# requirement: git-guards / Discarding uncommitted work asks first
+@pytest.mark.parametrize("command", [
+    # A comment ends at the newline, a backslash before it or not.
+    "git checkout -- clean.txt # undo \\\ngit checkout -- tracked.txt",
+    "git checkout -- my\\ #1.txt tracked.txt",
+    "git checkout -- clean.txt > my\\ log tracked.txt",
+    "git checkout -- clean.txt > 'my log' tracked.txt",
+])
+def test_blanking_never_swallows_an_argument(command, dirty, monkeypatch, capsys):
+    payload = _run(command, monkeypatch, capsys, cwd=str(dirty))
+    assert payload is not None and "COULD NOT" not in _reason(payload), command
+
+
+# requirement: git-guards / Discarding uncommitted work asks first
+@pytest.mark.parametrize("target", ["my\\ log", '"my log"', "'my log'", 'my" "log', "$HOME/log"])
+def test_a_redirect_target_with_a_space_is_one_word(target, repo, monkeypatch, capsys):
+    assert _run(f"git clean -fd > {target}", monkeypatch, capsys, cwd=str(repo)) is None
+    (repo / "new.txt").write_text("untracked\n", encoding="utf-8")
+    payload = _run(f"git clean -fd > {target}", monkeypatch, capsys, cwd=str(repo))
+    assert payload is not None and rules.CLEAN_REASON in _reason(payload), target
+
+
+# requirement: git-guards / Discarding uncommitted work asks first
+@pytest.mark.parametrize("target", [
+    '"clean-$(date +%F).log"', '"a$(date "+%F %H").log"', "$(date; echo x)", "`date +%F`", ">(tee log)",
+])
+@pytest.mark.parametrize("rest", ["clean -fd", "checkout -- tracked.txt", "restore .", "switch -f main"])
+def test_a_redirect_target_that_cannot_be_read_asks(rest, target, repo, monkeypatch, capsys):
+    reason = _reason(_run(f"git {rest} > {target}", monkeypatch, capsys, cwd=str(repo)))
+    assert rules.UNCHECKED_REASON + " (why: " + gitprobes._NO_TARGET in reason
+
+
+# requirement: git-guards / Discarding uncommitted work asks first
+@pytest.mark.parametrize("typed", [
+    '"{parent}"/other', "'{parent}'/other", '{parent}/"other"', '"{parent}/oth"er', '{parent}/ot"he"r',
+])
+def test_a_partly_quoted_dash_c_is_read_whole(typed, repo, other, monkeypatch, capsys):
+    typed = typed.format(parent=repo.parent.as_posix())
+    payload = _run(f"git -C {typed} checkout -- tracked.txt", monkeypatch, capsys, cwd=str(repo))
+    assert payload is not None and rules.DISCARD_REASON in _reason(payload), typed
+
+
+def test_a_dash_c_whose_quotes_hold_a_space_mid_word_is_read_whole(repo, other, monkeypatch, capsys):
+    other.rename(repo.parent / "my other")
+    payload = _run('git -C ../"my oth"er checkout -- tracked.txt', monkeypatch, capsys, cwd=str(repo))
+    assert payload is not None and rules.DISCARD_REASON in _reason(payload)
+
+
+# requirement: git-guards / A file named by a drive path is checked where it points
+@windows_only
+@pytest.mark.parametrize("rest", ["checkout --", "restore", "clean -fd"])
+def test_a_drive_path_operand_that_maps_nowhere_asks(rest, repo, monkeypatch, capsys):
+    lost = _shell_path(repo, "") + "/no/such.txt"
+    calls = _counting_probe(monkeypatch)
+    reason = _reason(_run(f"git {rest} {lost}", monkeypatch, capsys, cwd=str(repo)))
+    assert rules.UNCHECKED_REASON + " (why: " + gitprobes._NO_PATH + lost in reason
+    assert rules.DISCARD_REASON not in reason and rules.CLEAN_REASON not in reason
+    assert calls == [], "no path to probe is not the whole tree"
+
+
+# requirement: git-guards / A file named by a drive path is checked where it points
+@windows_only
+def test_a_lost_drive_path_does_not_hide_the_path_beside_it(dirty, monkeypatch, capsys):
+    lost = _shell_path(dirty, "") + "/no/such.txt"
+    reason = _reason(_run(
+        f"git checkout -- tracked.txt {lost}", monkeypatch, capsys, cwd=str(dirty)
+    ))
+    assert rules.DISCARD_REASON in reason and rules.UNCHECKED_REASON in reason
+
+
+@windows_only
+@pytest.mark.parametrize(
+    "command",
+    [
+        "git checkout -- tracked.txt", "git checkout -- gone.txt", "git restore tracked.txt",
+        "git checkout main", "git clean -fd .", "git checkout main > {repo}/new.log",
+        "git switch -c feature", "git -C {repo} status",
+    ],
+)
+def test_a_command_in_a_clean_repository_still_does_not_ask(command, repo, monkeypatch, capsys):
+    command = command.format(repo=_shell_path(repo, ""))
+    assert _run(command, monkeypatch, capsys, cwd=str(repo)) is None, command
 
 
 def test_a_discard_is_not_given_the_stash_checks_cause(repo, monkeypatch, capsys):

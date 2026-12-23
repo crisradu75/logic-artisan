@@ -77,14 +77,26 @@ Detection scope
   could not run asks, and says that it could not look. The probe runs in the
   directory a `git -C` names (on Windows a Git Bash `/c/x` is read as `C:/x`),
   and a `-C` path that is not there, or that only the shell can work out (it
-  holds a `$` or a backtick, or starts with `~`), asks as one that could not
-  run. That holds for `git clone <url> d && git -C d checkout main` too: `d` is
-  not there when this hook runs. Known misses, where the hook's own directory is
-  probed instead: a repository named by `--git-dir` or `--work-tree`; every
+  holds a `$`, a backtick, an unquoted `*`, `?` or `[` or, on Windows, a cmd
+  `%NAME%`, or starts with `~`), asks as one that could not run. That
+  holds for `git clone <url> d && git -C d checkout main` too: `d` is not there
+  when this hook runs. On Windows a file named by a drive path (`git checkout --
+  /c/x`) is read as `C:/x` too when it does not exist as written, and asks when
+  that does not exist either, so restoring a file already deleted, named that
+  way, asks too. Known misses for such a file: one that exists as written as
+  well is checked there, not on the drive the shell means; and a path under any
+  other Git Bash mount (`git checkout -- /tmp/repo/f.txt`) is not translated, and
+  git refusing it reads as nothing at stake. Known misses, where the hook's own
+  directory is probed instead: a repository named by `--git-dir` or `--work-tree`; every
   discard and clean in a command with a `GIT_DIR=` or `GIT_WORK_TREE=` anywhere
   in it, `-C` or not; and one after a `cd` in the same command (`cd ../other &&
-  git checkout -- f`), which every check here ignores. Also missed: a file named
-  by a Git Bash drive path (`git checkout -- /c/repo/f.txt`), which git refuses.
+  git checkout -- f`), which every check here ignores. Arguments after an `&`
+  are not read (`git clean 2>&1 -fd`, `git checkout &>log -- f`). A redirection
+  outside a wrapper (`bash -c "git clean -fd" > out.log`) leaves its target as an
+  operand of the command inside. A short force flag with a redirection glued on
+  (`git push -f>log`, `git branch -D>log`) is not seen. A redirection whose target holds a `$(...)`, a
+  backtick or a process substitution (`> >(tee log)`) asks, as a check that could
+  not run.
 
   Pathless `git checkout <branch>` stays out of scope: git already refuses it
   when it would clobber uncommitted changes. No branch-versus-path parser
@@ -305,6 +317,7 @@ from _shell_read import (  # noqa: E402
     expand,
 )
 from _destructive_git_rules import (  # noqa: E402
+    _arguments,
     _ALLOW_PUSH_TO_MAIN,
     _CHECKOUT,
     _CLEAN,
@@ -340,10 +353,13 @@ from _destructive_git_rules import (  # noqa: E402
     _invocation_dir,
     _names_a_tree_ish,
     _operands,
+    _probe_paths,
     _stash_dirs,
     _unchecked,
 )
 from _destructive_git_probes import (  # noqa: E402
+    _NO_PATH,
+    _NO_TARGET,
     _Probes,
     _history_reasons,
     _holds_work,
@@ -448,6 +464,20 @@ def _reasons(command: str, cwd: str) -> list[str]:
         One whose repository cannot be named is probed where the hook is."""
         return _invocation_dir(command[m.start(1):m.end(1)], scanned, cwd) or cwd
 
+    def arguments(m) -> tuple[str, str] | None:
+        """A matched discard's or clean's tail, quote-stripped and raw, without
+        its redirections and comments. None when it cannot be read, to ask."""
+        return _arguments(m.group(2), command[m.start(2):m.end(2)])
+
+    def named(where: str, operands: list[str]) -> list[str]:
+        """`operands` as git is asked about them. One that cannot be found is
+        noted in `lost` instead."""
+        paths, missing = _probe_paths(where, operands)
+        lost.extend(missing)
+        return paths
+
+    lost: list[str] = []
+
     # Everything below this point parses operands and leaves the process. It is
     # wrapped because `main()` calls `_reasons()` once and the dispatcher
     # DISCARDS an errored hook's stdout entirely — so an exception raised here,
@@ -496,10 +526,17 @@ def _reasons(command: str, cwd: str) -> list[str]:
         # really wiping the staged content. Widening the whole `else` branch
         # instead would put the routine prompt back on a bare
         # `git checkout -- <path>`, which is what `_line_kind` exists to avoid.
+        unchecked = False
         for pattern in (_CHECKOUT, _SWITCH, _RESTORE):
             for m in pattern.finditer(scanned):
-                tail = m.group(2)
-                discard = discards[runs_in(m)]
+                read = arguments(m)
+                if read is None:
+                    unchecked = True
+                    probes.missed = _NO_TARGET
+                    continue
+                tail, raw_tail = read
+                where = runs_in(m)
+                discard = discards[where]
                 if pattern is _RESTORE:
                     if _RESTORE_STAGED.search(tail):
                         if not _RESTORE_WORKTREE.search(tail):
@@ -531,8 +568,7 @@ def _reasons(command: str, cwd: str) -> list[str]:
                     # the index too.
                     discard.wanted.add("index")
                 discard.wanted.add("worktree")
-                discard.paths += _operands(tail, command[m.start(2):m.end(2)])
-        unchecked = False
+                discard.paths += named(where, _operands(tail, raw_tail))
         for where, discard in discards.items():
             if not (discard.whole_tree or discard.paths):
                 continue
@@ -551,19 +587,25 @@ def _reasons(command: str, cwd: str) -> list[str]:
 
         cleans: dict[str, _AtStake] = collections.defaultdict(_AtStake)
         for m in _CLEAN.finditer(scanned):
-            tail = m.group(2)
+            read = arguments(m)
+            if read is None:
+                unchecked = True
+                probes.missed = probes.missed or _NO_TARGET
+                continue
+            tail, raw_tail = read
             if not _CLEAN_FORCE.search(tail) or _CLEAN_DRY_RUN.search(tail):
                 continue
-            clean = cleans[runs_in(m)]
+            where = runs_in(m)
+            clean = cleans[where]
             if _CLEAN_IGNORED_ONLY.search(tail):
                 clean.wanted.add("ignored")
             elif _CLEAN_ALSO_IGNORED.search(tail):
                 clean.wanted |= {"untracked", "ignored"}
             else:
                 clean.wanted.add("untracked")
-            paths = _operands(tail, command[m.start(2):m.end(2)])
-            if paths:
-                clean.paths += paths
+            operands = _operands(tail, raw_tail)
+            if operands:
+                clean.paths += named(where, operands)
             else:
                 # A pathless clean means the whole tree, and merging it into the
                 # union as "no paths" LOST that: `git clean -fd && git clean -fd
@@ -571,6 +613,8 @@ def _reasons(command: str, cwd: str) -> list[str]:
                 # the root the first command would have deleted.
                 clean.whole_tree = True
         for where, clean in cleans.items():
+            if not (clean.whole_tree or clean.paths):
+                continue  # every path it names is in `lost`
             holds = _holds_work(
                 where,
                 [] if clean.whole_tree else clean.paths,
@@ -582,6 +626,9 @@ def _reasons(command: str, cwd: str) -> list[str]:
             unchecked = unchecked or holds is None
             if holds and CLEAN_REASON not in found:
                 found.append(CLEAN_REASON)
+        if lost:
+            unchecked = True
+            probes.missed = probes.missed or _NO_PATH + ", ".join(lost)
         if unchecked:
             found.append(_unchecked(UNCHECKED_REASON, probes.missed))
     except Exception as exc:  # noqa: BLE001 — see the comment above the `try`
