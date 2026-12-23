@@ -51,6 +51,11 @@ def _load():
 
 hook = _load()
 
+# The limits the hook ships with, read at import: `_ample_git_time` in
+# `conftest.py` raises both for every test.
+SHIPPED_GIT_TIMEOUT = gitprobes.GIT_TIMEOUT_SECONDS
+SHIPPED_PROBE_BUDGET = gitprobes._PROBE_BUDGET_SECONDS
+
 
 def _run(command: str, monkeypatch, capsys, cwd: str | None = None) -> dict | None:
     """Run the hook on `command`; return its parsed stdout JSON, or None.

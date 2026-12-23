@@ -8,6 +8,25 @@ the pull request that made them. Releases before 2.0.0 are in the git tags;
 
 ## [Unreleased]
 
+### Fixed
+
+- **The destructive-git guard asks when its check could not run.** On a slow machine the git calls
+  behind the rebase, rebasing `git pull`, `switch -C`/`checkout -B` and merging-switch checks ran
+  out of time, and the guard then let the command through without a word, a rebase of pushed commits
+  included. It now asks, and says that the check could not run and why. A `checkout`, `restore`,
+  `switch -f` or `clean` whose check could not run already asked, but claimed it had found
+  uncommitted work; it now says it could not look. A command in a directory the guard cannot find
+  (one made earlier in the same command, or a `-C` path with a `$`, a backtick or a leading `~`, such
+  as `git -C "$REPO/.."`) counts as a check that could not run, for these and for `git stash`, so it
+  asks and names the directory. The time limits are unchanged.
+- **The destructive-git guard reads Git Bash drive paths.** On Windows, `git -C /c/repo` is checked in
+  `C:/repo` when that directory exists (`/cygdrive/c/repo` too), so a rebase of pushed commits there
+  asks for the real reason and a harmless command there does not ask.
+- **The destructive-git guard looks where `git -C` points.** `git -C ../other checkout -- <path>`,
+  and the same for `restore`, `switch -f` and `clean`, was checked in the current directory, so work
+  in `../other` could be discarded unasked. The guard also keeps a reason it already found when a
+  later part of the same command makes the check fail, and names the failure.
+
 ## [2.8.2] — 2026-12-20
 
 ### Added

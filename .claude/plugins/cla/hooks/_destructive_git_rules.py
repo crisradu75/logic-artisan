@@ -4,8 +4,8 @@ r"""The rule tables and text classifiers of `ask-destructive-git.py`.
 Pure text: the matchers, flag patterns and reason strings for each shape that
 hook asks about, and the functions that read an invocation's words (operands,
 option clusters, a rebase's range, a pull's mode, a branch reset's target). No
-function here runs git or reads the filesystem except `_invocation_dir`, which
-only joins paths; the probes live in `_destructive_git_probes.py` and the
+function here runs git, and none reads the filesystem except `_drive_path`,
+which asks whether a directory exists; the probes live in `_destructive_git_probes.py` and the
 decision in `ask-destructive-git.py`, whose module docstring states the
 detection scope these tables implement. Every matcher reads text that hook's
 `_scan` has already quote-stripped, part by part.
@@ -192,10 +192,11 @@ def _force_deletes_a_branch(tail: str) -> bool:
 # ordinary and frequent on a clean path, where they destroy nothing. See the
 # module docstring's detection-scope bullet for the incident and for why the
 # condition is what makes the rule affordable.
-_CHECKOUT = GitInvocation(r"checkout\b" + _TAIL)
-_SWITCH = GitInvocation(r"switch\b" + _TAIL)
-_RESTORE = GitInvocation(r"restore\b" + _TAIL)
-_CLEAN = GitInvocation(r"clean\b" + _TAIL)
+# Group 1 the global options (for the directory a `-C` names), 2 the tail.
+_CHECKOUT = GitInvocation(r"checkout\b" + _TAIL, capture_opts=True)
+_SWITCH = GitInvocation(r"switch\b" + _TAIL, capture_opts=True)
+_RESTORE = GitInvocation(r"restore\b" + _TAIL, capture_opts=True)
+_CLEAN = GitInvocation(r"clean\b" + _TAIL, capture_opts=True)
 
 # A FORCED checkout or switch needs no path operand to destroy the tree, and
 # this is where the first cut of this rule was wrong. `git checkout -f`
@@ -555,9 +556,15 @@ WHOLE_TREE_REASON = (
 
 UNCHECKED_REASON = (
     "a command that can discard uncommitted work, whose safety check COULD NOT "
-    "BE RUN — the hook is asking because it was unable to look, not because it "
-    "found work at stake"
+    "BE RUN — this reason means the hook was unable to look, not that it found "
+    "work at stake"
 )
+
+
+def _unchecked(reason: str, why: str) -> str:
+    """An unchecked reason, with why its check could not run when that is known."""
+    return f"{reason} (why: {why})" if why else reason
+
 
 CLEAN_REASON = (
     "`git clean`, which deletes untracked files outright — the path(s) named "
@@ -609,19 +616,59 @@ def _stash_dirs(scanned: str, command: str, cwd: str) -> list[str | None]:
     return dirs
 
 
+_WINDOWS = os.name == "nt"  # a test replaces this, not `os.name`, which pathlib reads
+_DRIVE_PATH = re.compile(r"(?:/cygdrive)?/([A-Za-z])(/.*)?", re.DOTALL)
+
+
+def _drive_path(base: str, path: str) -> str:
+    """`path`, a `-C` value, as Windows spells it when it is a Git Bash or Cygwin
+    drive path (`/c/x`, `/c`, `/cygdrive/c/x`); every other path unchanged.
+
+    Windows only, because `/c/x` is an ordinary path elsewhere. The shell turns
+    it into `C:/x` before git sees it, but this hook reads the raw text, where
+    Windows takes it for a folder `c` on the current drive. Translated only when
+    `path` is no directory as given (from `base`) and the translation is one, so
+    a path that maps nowhere is still reported as not found.
+    """
+    m = _DRIVE_PATH.fullmatch(path) if _WINDOWS else None
+    if m is None or os.path.isdir(os.path.join(base, path)):
+        return path
+    native = m.group(1).upper() + ":" + (m.group(2) or "/")
+    return native if os.path.isdir(native) else path
+
+
+class _Unresolved(str):
+    """A `-C` target only the shell can work out, as the command spells it.
+    `_Probes.git` never runs git there: it answers as for a directory that is
+    not found."""
+
+
 def _invocation_dir(opts: str, scanned: str, cwd: str) -> str | None:
     """The directory one git invocation runs in, from its raw global options.
 
     Each `-C <dir>` moves it, relative to the one before, the way git applies
-    repeated `-C`. `None` when this hook cannot name the repository:
+    repeated `-C`, with a Git Bash drive path read as `_drive_path` says. `None`
+    when this hook cannot name the repository:
     `--git-dir`/`--work-tree` or a `GIT_DIR=`/`GIT_WORK_TREE=` anywhere in the
     command.
+
+    `_Unresolved` when any `-C` value holds a `$` or a backtick or starts with
+    `~`, decided on the text before any path is joined: `normpath` turns
+    `$REPO/..` into the hook's own directory, which exists. Quotes do not
+    exempt a value, because a single-quoted `$` inside a double-quoted wrapper
+    body is still expanded.
     """
     if re.search(r"--(?:git-dir|work-tree)\b", opts) or _GIT_ENV_REPO.search(scanned):
         return None
     d = cwd
-    for c in _DASH_C.finditer(opts):
-        d = os.path.normpath(os.path.join(d, c.group(1).strip("'\"")))
+    moves = list(_DASH_C.finditer(opts))
+    # The whole shell word: the match ends at a closing quote (`"/x"/$Y`).
+    words = [c.group(1) + re.match(r"\S*", opts[c.end(1):]).group() for c in moves]
+    if any("$" in w or "`" in w or w.lstrip("'\"").startswith("~") for w in words):
+        return _Unresolved(" -C ".join(words))
+    for c in moves:
+        to = _drive_path(d, c.group(1).strip("'\""))
+        d = os.path.normpath(os.path.join(d, to))
     return d
 
 
@@ -632,12 +679,12 @@ def _invocation_dir(opts: str, scanned: str, cwd: str) -> str | None:
 # Each is CONDITIONAL, like the discards above: the same commands are routine
 # when nothing is at stake, so each probes first.
 #
-# What these protect is recoverable with effort (the reflog keeps the old tips,
-# the object store keeps a staged blob until `gc`), unlike the uncommitted work
-# above, which nothing keeps. So they fail OPEN: a probe that cannot run, a
-# refusal, a repository this hook cannot name and an exception are all silence.
-# Asking on every rebase whenever git is slow would make the prompt routine. A
-# probe that did not run says so on stderr, so a missed check is visible.
+# A probe that cannot run (no git, a timeout, the deadline spent, a directory
+# that is not there) and an exception ASK, as `HISTORY_UNCHECKED_REASON`. They were silence once, because
+# the reflog keeps what these protect; but on a loaded machine the probes run
+# out of time, and a rebase of pushed commits then went through as if it had
+# been checked. A refusal by git in a directory that exists, and a repository
+# this hook cannot name (`--git-dir`, `GIT_DIR=`), are still silence.
 #
 # NO TEXT FROM THE COMMAND REACHES GIT AS AN ARGUMENT, except as the value of an
 # `=` option or behind `--end-of-options`. A quoted `"--output=<file>"` operand
@@ -732,6 +779,13 @@ BRANCH_RESET_REASON = (
     "that are on no other branch, tag, remote-tracking branch or the start point — "
     "the reset orphans them, recoverable only from the reflog and only within its "
     "expiry window"
+)
+HISTORY_UNCHECKED_REASON = (
+    "a rebase, a `git pull` or a branch change whose safety check COULD NOT BE RUN "
+    "— the hook could not tell whether it rewrites commits already on a "
+    "remote-tracking branch, orphans a branch's commits or puts staged changes at "
+    "risk; this reason means it was unable to look, not that it found something "
+    "at stake"
 )
 MERGE_SWITCH_REASON = (
     "a merging branch change (`-m`, `--merge` or `--conflict`) while changes are "

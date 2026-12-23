@@ -1,7 +1,7 @@
 """Tests for `ask-destructive-git.py`: working-tree discards (`git checkout <path>`, `git restore`, `git clean`, forced switches), the probes behind them and abbreviated flags. One of the files split from `test_ask_destructive_git.py`; helpers are in `ask_destructive_git_harness.py`."""
 
 from __future__ import annotations
-from ask_destructive_git_harness import _completed, _counting_probe, _git, _reason, _run, dirty, hook, repo, staged_only  # noqa: F401
+from ask_destructive_git_harness import _build_repo, _completed, _counting_probe, _git, _reason, _run, dirty, hook, repo, staged_only  # noqa: F401
 import io
 import json
 import subprocess
@@ -146,9 +146,113 @@ def test_a_wedged_git_prompts_rather_than_going_silent(dirty, monkeypatch, capsy
     that allows because it failed to look is indistinguishable from one that
     looked and approved, which is the worst failure this layer has."""
     monkeypatch.setattr(gitprobes, "_run_git", lambda cwd, args, timeout=None: None)
-    payload = _run("git checkout tracked.txt", monkeypatch, capsys, cwd=str(dirty))
-    assert payload is not None
-    assert "discard of uncommitted work" in _reason(payload)
+    for command in ("git checkout tracked.txt", "git switch -f main", "git clean -fd"):
+        payload = _run(command, monkeypatch, capsys, cwd=str(dirty))
+        assert payload is not None, command
+        reason = _reason(payload)
+        assert "COULD NOT BE RUN" in reason and gitprobes._NO_ANSWER in reason, command
+        # Nothing was measured, so nothing may be claimed.
+        for finding in (rules.DISCARD_REASON, rules.WHOLE_TREE_REASON, rules.CLEAN_REASON):
+            assert finding not in reason, command
+
+
+@pytest.fixture
+def other(tmp_path: Path) -> Path:
+    """A second repository beside `repo`, holding a modified and an untracked file."""
+    root = tmp_path / "other"
+    root.mkdir()
+    _build_repo(root)
+    (root / "tracked.txt").write_text("original\nwork\n", encoding="utf-8")
+    (root / "new.txt").write_text("untracked\n", encoding="utf-8")
+    return root
+
+
+# requirement: git-guards / Discarding uncommitted work asks first
+@pytest.mark.parametrize(
+    "command,expected",
+    [
+        ("git -C ../other checkout -- tracked.txt", "DISCARD_REASON"),
+        ("git -C ../other restore tracked.txt", "DISCARD_REASON"),
+        ("git -C .. -C other checkout tracked.txt", "DISCARD_REASON"),
+        ("git -C ../other switch -f main", "WHOLE_TREE_REASON"),
+        ("git -C ../other clean -fd", "CLEAN_REASON"),
+        # Beside a harmless one here: each directory is probed for its own.
+        ("git checkout -- tracked.txt && git -C ../other checkout -- tracked.txt", "DISCARD_REASON"),
+        ("git clean -fd && git -C ../other clean -fd", "CLEAN_REASON"),
+        # A refused batch falls back to the tree of its own directory.
+        ("git -C ../other checkout -- ../outside && git -C ../other checkout -- tracked.txt",
+         "DISCARD_REASON"),
+    ],
+)
+def test_a_discard_is_probed_where_dash_c_points(
+    command, expected, repo, other, monkeypatch, capsys
+):
+    """`repo`, the hook's own directory, is clean: probing it was silence."""
+    payload = _run(command, monkeypatch, capsys, cwd=str(repo))
+    assert payload is not None, command
+    reason = _reason(payload)
+    assert reason.count(getattr(rules, expected)) == 1
+    assert "COULD NOT BE RUN" not in reason
+
+
+@pytest.mark.parametrize(
+    "command", ["git -C ../other checkout -- tracked.txt", "git -C ../other clean -fd"]
+)
+def test_work_in_the_hooks_own_directory_is_not_at_stake_in_another(
+    command, repo, other, monkeypatch, capsys
+):
+    """The mirror: the hook's directory is dirty and the one named is clean."""
+    assert _run(command, monkeypatch, capsys, cwd=str(repo)) is not None, "non-vacuity"
+    command = command.replace("../other", "../repo")
+    assert _run(command, monkeypatch, capsys, cwd=str(other)) is None, command
+
+
+# requirement: git-guards / A git check that could not run asks first
+@pytest.mark.parametrize(
+    "command",
+    ["git -C gone checkout -- tracked.txt", 'git -C "$REPO" clean -fd', "git -C ~/x switch -f main"],
+)
+def test_a_discard_in_a_directory_that_is_not_there_is_unchecked(command, repo, monkeypatch, capsys):
+    reason = _reason(_run(command, monkeypatch, capsys, cwd=str(repo)))
+    assert rules.UNCHECKED_REASON in reason and gitprobes._NO_DIRECTORY in reason
+
+
+def test_a_discard_is_not_given_the_stash_checks_cause(repo, monkeypatch, capsys):
+    """Two checks that could not run for two causes: each reason gives its own."""
+    real = gitprobes._run_git
+    monkeypatch.setattr(
+        gitprobes, "_run_git",
+        lambda cwd, args, timeout=None: None if args[0] == "status" else real(cwd, args, timeout=timeout),
+    )
+    reason = _reason(_run(
+        "git -C gone stash && git checkout -- tracked.txt", monkeypatch, capsys, cwd=str(repo)
+    ))
+    assert rules.STASH_UNCHECKED_REASON + " (why: " + gitprobes._NO_DIRECTORY in reason
+    assert rules.UNCHECKED_REASON + " (why: " + gitprobes._NO_ANSWER in reason
+
+
+def test_two_working_tree_probes_that_cannot_run_give_one_reason(dirty, monkeypatch, capsys):
+    monkeypatch.setattr(gitprobes, "_run_git", lambda cwd, args, timeout=None: None)
+    reason = _reason(_run(
+        "git checkout tracked.txt && git clean -fd", monkeypatch, capsys, cwd=str(dirty)
+    ))
+    assert reason.count(rules.UNCHECKED_REASON) == 1
+
+
+def test_an_unchecked_discard_does_not_hide_what_the_clean_probe_found(
+    dirty, monkeypatch, capsys
+):
+    """One probe fails and the other answers: both are reported, each as what it is."""
+    (dirty / "new.txt").write_text("untracked\n", encoding="utf-8")
+    real = gitprobes._run_git
+    monkeypatch.setattr(
+        gitprobes, "_run_git",
+        lambda cwd, args, timeout=None: None if "tracked.txt" in args else real(cwd, args, timeout=timeout),
+    )
+    reason = _reason(_run(
+        "git checkout tracked.txt && git clean -fd", monkeypatch, capsys, cwd=str(dirty)
+    ))
+    assert rules.UNCHECKED_REASON in reason and rules.CLEAN_REASON in reason
 
 
 def test_a_pathspec_git_itself_rejects_stays_silent(repo, monkeypatch, capsys):
@@ -533,6 +637,13 @@ def test_the_same_output_with_a_zero_return_is_read_as_an_answer(repo, monkeypat
     ) is True
 
 
+def test_a_refused_batch_whose_fallback_cannot_run_is_unchecked(repo, monkeypatch):
+    monkeypatch.setattr(gitprobes, "_run_git", lambda cwd, args, timeout=None: _completed(128, ""))
+    assert gitprobes._holds_work(
+        str(repo), ["x", "y"], {"untracked"}, False, lambda: None
+    ) is None
+
+
 def test_a_raise_in_the_probe_does_not_drop_the_other_guards(
     dirty, monkeypatch, capsys
 ):
@@ -551,7 +662,7 @@ def test_a_raise_in_the_probe_does_not_drop_the_other_guards(
         )
     )
     assert "force-push" in reason
-    assert "COULD NOT BE RUN" in reason
+    assert "COULD NOT BE RUN" in reason and "the check raised RuntimeError" in reason
 
 
 def test_the_unchecked_reason_does_not_claim_a_measurement(

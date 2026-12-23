@@ -19,6 +19,8 @@ import pytest
 # patching the hook's copy of a name would change nothing they call. All are on
 # `sys.path` once the hook has loaded, and are the same module objects the hook
 # imported.
+import _destructive_git_probes as gitprobes  # noqa: E402
+import _destructive_git_rules as rules  # noqa: E402
 import _shell_read as shell  # noqa: E402
 import _shell_text as shell_text  # noqa: E402
 
@@ -344,10 +346,11 @@ def test_the_dispatcher_asks_on_a_wrapped_command(tool, command, tmp_path):
 def test_the_history_probes_stop_at_a_measured_handler_deadline(history, monkeypatch, capsys):
     """A stamp 14s old leaves `15 - 14 - 1` = 0s of handler: the history probes,
     which run last, start none rather than risk a kill that would drop every
-    reason already found."""
+    reason already found, and the hook asks because it could not look."""
     monkeypatch.setenv("CLA_HOOK_T0", f"{time.time() - 14.0:.6f}")
     calls = _history_probe(monkeypatch)
-    assert _run("git rebase main", monkeypatch, capsys, cwd=str(history)) is None
+    reason = _reason(_run("git rebase main", monkeypatch, capsys, cwd=str(history)))
+    assert rules.HISTORY_UNCHECKED_REASON in reason and gitprobes._BUDGET_SPENT in reason
     assert calls == []
     monkeypatch.setenv("CLA_HOOK_T0", f"{time.time() - 0.5:.6f}")
     _run("git rebase main", monkeypatch, capsys, cwd=str(history))

@@ -73,7 +73,18 @@ Detection scope
   The noise objection is answered by a CONDITION rather than by dropping the
   rule, because these commands only destroy something when their paths are
   dirty. `_holds_work` (in `_destructive_git_probes.py`) probes that. On a clean path the command is a
-  no-op and the hook stays silent, so ordinary flow is untouched.
+  no-op and the hook stays silent, so ordinary flow is untouched. A probe that
+  could not run asks, and says that it could not look. The probe runs in the
+  directory a `git -C` names (on Windows a Git Bash `/c/x` is read as `C:/x`),
+  and a `-C` path that is not there, or that only the shell can work out (it
+  holds a `$` or a backtick, or starts with `~`), asks as one that could not
+  run. That holds for `git clone <url> d && git -C d checkout main` too: `d` is
+  not there when this hook runs. Known misses, where the hook's own directory is
+  probed instead: a repository named by `--git-dir` or `--work-tree`; every
+  discard and clean in a command with a `GIT_DIR=` or `GIT_WORK_TREE=` anywhere
+  in it, `-C` or not; and one after a `cd` in the same command (`cd ../other &&
+  git checkout -- f`), which every check here ignores. Also missed: a file named
+  by a Git Bash drive path (`git checkout -- /c/repo/f.txt`), which git refuses.
 
   Pathless `git checkout <branch>` stays out of scope: git already refuses it
   when it would clobber uncommitted changes. No branch-versus-path parser
@@ -145,9 +156,10 @@ Detection scope
   may be lost this way; git 2.43 refuses instead (measured), so on recent git
   this prompt is one extra keystroke on a rare command. Unstaged changes are
   silent: a conflicted merge keeps them in the markers and as index stage 3.
-  These three fail OPEN when their probe cannot run, unlike the discards above:
-  what they protect is still in the reflog or the object store. A probe that
-  did not run leaves one note on stderr. Their words are read by their unquoted
+  These history checks ask too when a probe cannot run (git missing, a timeout,
+  the hook's git time spent, a `-C` path that is not there), in a reason that
+  says so and why. A probe git refuses, and a repository this hook cannot name (`--git-dir`, `GIT_DIR=`),
+  stay silent for them. Their words are read by their unquoted
   text, so `"-i"` is `-i`, and no command text reaches git as an option: every
   revision is resolved by `rev-parse --end-of-options` and only commit SHAs go
   on to the other probes (a quoted `"--output=<file>"` once made `rev-list`
@@ -248,16 +260,17 @@ HOOK_CLASS = "ask"
 # 2 x run_git(3s), as ONE deadline every git call of this hook shares
 # (`_PROBE_BUDGET_SECONDS` in `_destructive_git_probes.py`, pinned equal by a
 # test): each call gets `min(3s, time left)` and none starts once it is gone,
-# so this holds however many call sites run. Up to four fail-closed probes
+# so this holds however many call sites run. Up to four probes
 # (a `git status --porcelain` for checkout/restore/switch, one for `git
 # clean`, a memoised pathless fallback, a `rev-parse --absolute-git-dir` for a
-# saving `git stash`), then the fail-open history checks, spending what is left.
+# saving `git stash`), then the history checks, spending what is left.
 HOOK_WORST_CASE_SECONDS = 6.0
 # It reads the wrapper bodies itself (`_scan`, the same cached expansion),
 # joined so its checks see every part at once, and asks for what it could not
 # read; running it once per part would multiply its git calls.
 HOOK_READS_COMMAND_ONLY = True
 
+import collections
 import functools
 import json
 import os
@@ -313,6 +326,7 @@ from _destructive_git_rules import (  # noqa: E402
     _SWITCH,
     CLEAN_REASON,
     DISCARD_REASON,
+    HISTORY_UNCHECKED_REASON,
     MERGE_REASON,
     MIRROR_REASON,
     PUSH_GUARD_SKIP_REASON,
@@ -323,9 +337,11 @@ from _destructive_git_rules import (  # noqa: E402
     WHOLE_TREE_REASON,
     _every_merge_is_authorized,
     _force_deletes_a_branch,
+    _invocation_dir,
     _names_a_tree_ish,
     _operands,
     _stash_dirs,
+    _unchecked,
 )
 from _destructive_git_probes import (  # noqa: E402
     _Probes,
@@ -352,6 +368,17 @@ def _scan(command: str) -> tuple[str, str, str | None]:
     )
 
 
+class _AtStake:
+    """What one command's discards, or its cleans, touch in one directory: the
+    paths they name, whether any takes the whole tree, and the kinds of work
+    they destroy."""
+
+    def __init__(self) -> None:
+        self.paths: list[str] = []
+        self.whole_tree = False
+        self.wanted: set[str] = set()
+
+
 def _reasons(command: str, cwd: str) -> list[str]:
     """Every destructive shape present in `command`, as human-readable causes.
 
@@ -365,8 +392,8 @@ def _reasons(command: str, cwd: str) -> list[str]:
     """
     started = time.monotonic()
     command, scanned, unread = _scan(command)
-    # Every git call below, fail-closed or fail-open, draws on this one
-    # deadline: `_destructive_git_probes.py` says how it bounds the hook.
+    # Every git call below draws on this one deadline:
+    # `_destructive_git_probes.py` says how it bounds the hook.
     probes = _Probes(started)
     found: list[str] = []
     if any(
@@ -400,20 +427,26 @@ def _reasons(command: str, cwd: str) -> list[str]:
     if unread:
         found.append(unread)
     # Operands are collected across EVERY matching invocation in the command and
-    # asked in one `git status` each, so a `&&` chain of six checkouts is two
-    # subprocesses, not twelve. Three is the ceiling: those two plus the shared
-    # whole-tree fallback below, which is memoised so a batch refusal on both
-    # halves still costs one. The time they spend is bounded by `probes`'
+    # asked in one `git status` per directory for the discards and one for the
+    # cleans, so a `&&` chain of six checkouts is one subprocess, not six. Three
+    # is the ceiling for a directory: those two plus the shared whole-tree
+    # fallback below, memoised so a batch refusal on both halves still costs one.
+    # The time they spend is bounded by `probes`'
     # deadline, not by their count; the count keeps a long chain from spending
     # it on one probe per invocation.
-    tree_cache: list = []
+    tree_cache: dict = {}
 
-    def whole_tree():
-        if not tree_cache:
+    def whole_tree(where: str):
+        if where not in tree_cache:
             # `--ignored` unconditionally, so one cached answer serves the
             # discard check and a `git clean -x` alike.
-            tree_cache.append(_status_lines(cwd, [], ignored=True, probes=probes))
-        return tree_cache[0]
+            tree_cache[where] = _status_lines(where, [], ignored=True, probes=probes)
+        return tree_cache[where]
+
+    def runs_in(m) -> str:
+        """The directory a matched discard or clean runs in, moved by its `-C`.
+        One whose repository cannot be named is probed where the hook is."""
+        return _invocation_dir(command[m.start(1):m.end(1)], scanned, cwd) or cwd
 
     # Everything below this point parses operands and leaves the process. It is
     # wrapped because `main()` calls `_reasons()` once and the dispatcher
@@ -438,10 +471,9 @@ def _reasons(command: str, cwd: str) -> list[str]:
             if in_progress:
                 found.append(STASH_REASON)
             elif in_progress is None:
-                found.append(STASH_UNCHECKED_REASON)
+                found.append(_unchecked(STASH_UNCHECKED_REASON, probes.missed))
     except Exception as exc:  # noqa: BLE001 — see the comment above the `try`
-        if STASH_UNCHECKED_REASON not in found:
-            found.append(STASH_UNCHECKED_REASON)
+        found.append(_unchecked(STASH_UNCHECKED_REASON, f"the check raised {type(exc).__name__}"))
         print(
             f"[ask-destructive-git] the stash check raised "
             f"{type(exc).__name__}: {exc} — asking rather than assuming. "
@@ -451,27 +483,29 @@ def _reasons(command: str, cwd: str) -> list[str]:
 
     # Wrapped for the same reason as the stash check: see the comment above it.
     try:
-        discard_paths: list[str] = []
-        discard_whole_tree = False
-        # Accumulated per invocation and unioned, because the kinds at stake are
+        # `missed` is counted from here, so a stash probe's cause is not given
+        # as the reason one of these did not run.
+        probes.missed = ""
+        discards: dict[str, _AtStake] = collections.defaultdict(_AtStake)
+        # The kinds are accumulated per invocation and unioned, because they are
         # a property of the COMMAND, not of the batch. A first cut decided them
-        # once from `discard_whole_tree`, which gave every pathed discard
+        # once from the whole-tree flag, which gave every pathed discard
         # `{"worktree"}` — and `git checkout HEAD -- <path>` and
         # `git restore --staged --worktree <path>` are pathed AND reset the
         # index, so on a staged-but-clean-in-tree file they were silent while
         # really wiping the staged content. Widening the whole `else` branch
         # instead would put the routine prompt back on a bare
         # `git checkout -- <path>`, which is what `_line_kind` exists to avoid.
-        discard_wanted: set[str] = set()
         for pattern in (_CHECKOUT, _SWITCH, _RESTORE):
             for m in pattern.finditer(scanned):
-                tail = m.group(1)
+                tail = m.group(2)
+                discard = discards[runs_in(m)]
                 if pattern is _RESTORE:
                     if _RESTORE_STAGED.search(tail):
                         if not _RESTORE_WORKTREE.search(tail):
                             continue
                         # `--staged --worktree` resets the index by definition.
-                        discard_wanted.add("index")
+                        discard.wanted.add("index")
                 elif _FORCE_DISCARD.search(tail):
                     # Force overrides git's own refusal, so the operands say
                     # nothing about the blast radius — the whole tree is at risk,
@@ -480,8 +514,8 @@ def _reasons(command: str, cwd: str) -> list[str]:
                     # colliding with one in the target branch: measured, a tree
                     # holding only `?? collide.txt` was silent, and the real
                     # command overwrote it with the branch's version.
-                    discard_whole_tree = True
-                    discard_wanted |= {"worktree", "index", "untracked"}
+                    discard.whole_tree = True
+                    discard.wanted |= {"worktree", "index", "untracked"}
                     continue
                 elif pattern is _SWITCH:
                     # `git switch` is matched ONLY in its forced form, which the
@@ -495,53 +529,61 @@ def _reasons(command: str, cwd: str) -> list[str]:
                 if pattern is _CHECKOUT and _names_a_tree_ish(tail):
                     # `git checkout HEAD -- <path>` writes the named tree into
                     # the index too.
-                    discard_wanted.add("index")
-                discard_wanted.add("worktree")
-                discard_paths += _operands(tail, command[m.start(1):m.end(1)])
-        if discard_whole_tree or discard_paths:
-            if _holds_work(
-                cwd,
-                [] if discard_whole_tree else discard_paths,
-                discard_wanted,
-                "ignored" in discard_wanted,
-                whole_tree,
+                    discard.wanted.add("index")
+                discard.wanted.add("worktree")
+                discard.paths += _operands(tail, command[m.start(2):m.end(2)])
+        unchecked = False
+        for where, discard in discards.items():
+            if not (discard.whole_tree or discard.paths):
+                continue
+            holds = _holds_work(
+                where,
+                [] if discard.whole_tree else discard.paths,
+                discard.wanted,
+                "ignored" in discard.wanted,
+                functools.partial(whole_tree, where),
                 probes,
-            ):
-                found.append(
-                    WHOLE_TREE_REASON if discard_whole_tree else DISCARD_REASON
-                )
+            )
+            unchecked = unchecked or holds is None
+            reason = WHOLE_TREE_REASON if discard.whole_tree else DISCARD_REASON
+            if holds and reason not in found:
+                found.append(reason)
 
-        clean_paths: list[str] = []
-        clean_wanted: set[str] = set()
-        clean_whole_tree = False
+        cleans: dict[str, _AtStake] = collections.defaultdict(_AtStake)
         for m in _CLEAN.finditer(scanned):
-            tail = m.group(1)
+            tail = m.group(2)
             if not _CLEAN_FORCE.search(tail) or _CLEAN_DRY_RUN.search(tail):
                 continue
+            clean = cleans[runs_in(m)]
             if _CLEAN_IGNORED_ONLY.search(tail):
-                clean_wanted.add("ignored")
+                clean.wanted.add("ignored")
             elif _CLEAN_ALSO_IGNORED.search(tail):
-                clean_wanted |= {"untracked", "ignored"}
+                clean.wanted |= {"untracked", "ignored"}
             else:
-                clean_wanted.add("untracked")
-            paths = _operands(tail, command[m.start(1):m.end(1)])
+                clean.wanted.add("untracked")
+            paths = _operands(tail, command[m.start(2):m.end(2)])
             if paths:
-                clean_paths += paths
+                clean.paths += paths
             else:
                 # A pathless clean means the whole tree, and merging it into the
                 # union as "no paths" LOST that: `git clean -fd && git clean -fd
                 # sub` probed only `sub` and went silent on an untracked file at
                 # the root the first command would have deleted.
-                clean_whole_tree = True
-        if clean_wanted and _holds_work(
-            cwd,
-            [] if clean_whole_tree else clean_paths,
-            clean_wanted,
-            "ignored" in clean_wanted,
-            whole_tree,
-            probes,
-        ):
-            found.append(CLEAN_REASON)
+                clean.whole_tree = True
+        for where, clean in cleans.items():
+            holds = _holds_work(
+                where,
+                [] if clean.whole_tree else clean.paths,
+                clean.wanted,
+                "ignored" in clean.wanted,
+                functools.partial(whole_tree, where),
+                probes,
+            )
+            unchecked = unchecked or holds is None
+            if holds and CLEAN_REASON not in found:
+                found.append(CLEAN_REASON)
+        if unchecked:
+            found.append(_unchecked(UNCHECKED_REASON, probes.missed))
     except Exception as exc:  # noqa: BLE001 — see the comment above the `try`
         # A DISTINCT reason, not `DISCARD_REASON`. That text ends "the path(s)
         # named here hold such changes right now", which is a measurement — and
@@ -549,8 +591,7 @@ def _reasons(command: str, cwd: str) -> list[str]:
         # prompt assert a fact it did not have, in exactly the case where the
         # guard is blind, and for commands (`git clean -fdx`, `git switch -f`)
         # that name no path and run no checkout.
-        if UNCHECKED_REASON not in found:
-            found.append(UNCHECKED_REASON)
+        found.append(_unchecked(UNCHECKED_REASON, f"the check raised {type(exc).__name__}"))
         # stderr from an exit-0 hook reaches the debug log only, so this costs
         # nothing and is the difference between a guard silently degraded for
         # weeks and a report someone can act on.
@@ -562,15 +603,16 @@ def _reasons(command: str, cwd: str) -> list[str]:
         )
 
     # After every probe above, never before: these spend only what those left
-    # of the shared deadline, so the fail-closed checks are the ones a slow git
-    # cannot starve. Fail open, unlike the two handlers above; the section
-    # comment above `_REBASE` in `_destructive_git_rules.py` says why.
+    # of the shared deadline, so a slow git starves these before the checks on
+    # uncommitted work, which nothing else keeps. An exception asks, like the
+    # two handlers above.
     try:
-        found += _history_reasons(command, scanned, cwd, probes)
+        _history_reasons(command, scanned, cwd, probes, found)
     except Exception as exc:  # noqa: BLE001 — see the comment above the `try`
+        found.append(_unchecked(HISTORY_UNCHECKED_REASON, f"the check raised {type(exc).__name__}"))
         print(
             f"[ask-destructive-git] the rebase and branch-change check raised "
-            f"{type(exc).__name__}: {exc} — not asking about them. "
+            f"{type(exc).__name__}: {exc} — asking rather than assuming. "
             "(hook: ask-destructive-git.py)",
             file=sys.stderr,
         )
@@ -685,7 +727,7 @@ def main() -> int:
     # the fixed order force-push, mirror push, push-guard skip, reset --hard,
     # branch force-delete, unread, stash, working-tree
     # discard (or the forced whole-tree one), clean, unchecked, rebase, branch
-    # reset, merging switch, merge — never in
+    # reset, merging switch, history unchecked, merge — never in
     # the order the command text names them. Only one property is load-bearing:
     # MERGE STAYS LAST, and it does so structurally, because its check is the
     # only one outside the `try` above and sits after it. That is what makes list

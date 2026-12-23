@@ -513,6 +513,7 @@ def test_a_raising_stash_check_still_runs_the_discard_and_clean_checks(
     assert reason.count(rules.STASH_UNCHECKED_REASON) == 1
     assert rules.DISCARD_REASON in reason
     assert rules.CLEAN_REASON in reason
+    assert "the check raised ValueError" in reason
     assert "the stash check raised ValueError: embedded null byte" in captured.err
     assert "discard check raised" not in captured.err
 

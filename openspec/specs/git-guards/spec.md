@@ -43,11 +43,16 @@ The guard hooks SHALL ask the user before `gh pr merge`, and setting `ALLOW_PR_M
 
 ### Requirement: Discarding uncommitted work asks first
 
-The guard hooks SHALL ask the user before a checkout, restore or clean that would discard uncommitted work.
+The guard hooks SHALL ask the user before a checkout, restore, forced switch (`switch -f`) or clean that would discard uncommitted work in the directory it runs in, moved by its `git -C`; under `--git-dir`, `--work-tree`, `GIT_DIR` or `GIT_WORK_TREE` they SHALL check the current directory instead.
 
 #### Scenario: A checkout over a modified file
 
 - **WHEN** an agent runs `git checkout <path>` on a path with uncommitted changes
+- **THEN** the user is asked before it runs
+
+#### Scenario: A clean in another repository
+
+- **WHEN** an agent runs `git -C ../other clean -fd` and only `../other` holds untracked files
 - **THEN** the user is asked before it runs
 
 #### Scenario: A checkout on a clean tree
@@ -146,7 +151,7 @@ The guard hooks SHALL ask the user before a `git add` of the current directory, 
 
 ### Requirement: A rebase of pushed commits asks first
 
-The guard hooks SHALL ask the user before a `git rebase` that would rewrite a commit already on a remote-tracking branch, and SHALL stay silent for a rebase of local-only commits, for continuing, skipping or aborting a rebase under way, and when they cannot check.
+The guard hooks SHALL ask the user before a `git rebase` that would rewrite a commit already on a remote-tracking branch, and SHALL stay silent for a rebase of local-only commits, for continuing, skipping or aborting a rebase under way, and when git refuses the check.
 
 #### Scenario: A rebase of a pushed branch onto main
 
@@ -191,9 +196,47 @@ The guard hooks SHALL ask the user before a `git switch` or `git checkout` with 
 - **WHEN** an agent runs `git switch -m main` and its changes are unstaged
 - **THEN** no prompt is shown
 
+### Requirement: A git check that could not run asks first
+
+The guard hooks SHALL ask the user, saying that the check could not run and why, before a rebase, a `git pull` that rebases or may rebase, a branch reset, a merging branch change, a checkout, restore, `switch -f` or clean that can discard work, or a `git stash` that saves, when git cannot be started, does not answer in time or would run in a directory they cannot find. They SHALL stay silent for a rebase, pull or branch change under `--git-dir`, `--work-tree`, `GIT_DIR` or `GIT_WORK_TREE`.
+
+#### Scenario: A rebase on a machine too slow to check
+
+- **WHEN** an agent runs `git rebase main` and the guard's git calls run out of time
+- **THEN** the user is asked before it runs, and is told the check could not run and why
+
+#### Scenario: A directory the guard cannot find
+
+- **WHEN** an agent runs `git -C "$REPO" rebase main`
+- **THEN** the user is asked before it runs, and is told which directory the guard could not find
+
+#### Scenario: A command that needs no check
+
+- **WHEN** an agent runs `git rebase --continue` and git does not answer in time
+- **THEN** no prompt is shown
+
+### Requirement: A Git Bash drive path is checked where it points
+
+On Windows, the guard hooks SHALL check a `git -C /c/<path>`, `/c` or `/cygdrive/c/<path>`, for any drive letter, in the drive directory it stands for, when the path is no directory as written and that drive directory exists, and SHALL otherwise treat it as written.
+
+#### Scenario: A harmless command by drive path
+
+- **WHEN** an agent on Windows runs `git -C /c/repo checkout main`, and `C:/repo` exists with no uncommitted changes to lose
+- **THEN** no prompt is shown
+
+#### Scenario: A rebase by drive path
+
+- **WHEN** an agent on Windows runs `git -C /c/repo rebase main`, and the branch checked out in `C:/repo` has commits on `origin/feat`
+- **THEN** the user is asked before it runs, because the commits are pushed
+
+#### Scenario: A drive path that maps nowhere
+
+- **WHEN** an agent on Windows runs `git -C /z/repo rebase main` and there is no `Z:/repo`
+- **THEN** the user is asked, and is told the directory could not be found
+
 ### Requirement: A rebasing pull of pushed commits asks first
 
-The guard hooks SHALL ask the user before a `git pull` that rebases, by its own option or by the repository's settings, when the commits it would rewrite include one already on a remote-tracking branch, and SHALL stay silent for a pull that merges, one that moves only local commits, and when they cannot check.
+The guard hooks SHALL ask the user before a `git pull` that rebases, by its own option or by the repository's settings, when the commits it would rewrite include one already on a remote-tracking branch, and SHALL stay silent for a pull that merges, one that moves only local commits, and when git refuses the check.
 
 #### Scenario: Pulling main into a pushed branch with rebase
 

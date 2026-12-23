@@ -1,9 +1,11 @@
 """Tests for `ask-destructive-git.py`: the history rules (rebase, branch reset, merging switch, rebasing pull), their probes and the shared probe budget. One of the files split from `test_ask_destructive_git.py`; helpers are in `ask_destructive_git_harness.py`."""
 
 from __future__ import annotations
-from ask_destructive_git_harness import _commit_off, _completed, _git, _history_probe, _reason, _run, _sha, history, hook  # noqa: F401
+from ask_destructive_git_harness import SHIPPED_GIT_TIMEOUT, SHIPPED_PROBE_BUDGET, _commit_off, _completed, _git, _history_probe, _reason, _run, _sha, history, hook  # noqa: F401
 import io
 import json
+import os
+import subprocess
 import sys
 import types
 from pathlib import Path
@@ -167,8 +169,151 @@ def test_a_rebase_on_a_dirty_tree_of_local_commits_stays_silent(
 def test_a_rebase_whose_repository_cannot_be_named_stays_silent(
     command, history, monkeypatch, capsys
 ):
-    """Fail-open, unlike the stash check: the old commits stay in the reflog."""
+    """Unlike the stash check, which asks: no probe failed here, there was no
+    repository to probe."""
     assert _run(command, monkeypatch, capsys, cwd=str(history)) is None, command
+
+
+# requirement: git-guards / A git check that could not run asks first
+@pytest.mark.parametrize("directory", ["gone", '"$REPO"', "~/repo", "/c/no/such/repo"])
+@pytest.mark.parametrize(
+    "rest",
+    ["rebase main", "pull --rebase origin main", "switch -C uniq", "checkout -B uniq", "switch -m main"],
+)
+def test_a_history_check_in_a_directory_that_is_not_there_asks(
+    rest, directory, history, monkeypatch, capsys
+):
+    """git exits 128 for a missing directory, as for a repository it refuses, but
+    the shell may resolve a path this hook cannot, or create it first, so it is
+    no answer. The prompt names the directory."""
+    payload = _run(f"git -C {directory} {rest}", monkeypatch, capsys, cwd=str(history))
+    assert payload is not None, rest
+    reason = _reason(payload)
+    assert rules.HISTORY_UNCHECKED_REASON in reason
+    assert gitprobes._NO_DIRECTORY in reason and Path(directory.strip('"')).name in reason
+
+
+# requirement: git-guards / A git check that could not run asks first
+@pytest.mark.parametrize(
+    "target",
+    ['-C "$REPO/.."', "-C $REPO/..", "-C $REPO/../..", "-C ~/..", '-C "$A" -C ..', '-C .. -C "$A" -C ..',
+     "-C `pwd`/..", '-C "."/$A/..', "-C '$REPO/..'"],
+)
+@pytest.mark.parametrize(
+    "rest,unchecked",
+    [
+        ("rebase main", "HISTORY_UNCHECKED_REASON"),
+        ("clean -fd", "UNCHECKED_REASON"),
+        ("checkout -- tracked.txt", "UNCHECKED_REASON"),
+        ("stash", "STASH_UNCHECKED_REASON"),
+    ],
+)
+def test_a_dash_c_only_the_shell_can_work_out_asks(
+    rest, unchecked, target, history, monkeypatch, capsys
+):
+    """Joined and normalised, each of these is a directory that exists (the
+    hook's own, or its parent), so the hook probed that and was silent. git is
+    not run at all: whatever it said would be about another directory."""
+    _git(history, "switch", "-q", "uniq")  # nothing at stake where the hook is
+    calls = _history_probe(monkeypatch)
+    payload = _run(f"git {target} {rest}", monkeypatch, capsys, cwd=str(history))
+    assert payload is not None, (target, rest)
+    reason = _reason(payload)
+    assert getattr(rules, unchecked) in reason and gitprobes._NO_DIRECTORY in reason
+    assert calls == [], calls
+
+
+@pytest.mark.parametrize("target", ["-C .", '-C "."', "-C .. -C repo", "-C sub/..", "-C 'a~b'"])
+def test_a_plain_dash_c_to_an_existing_directory_does_not_ask(target, history, monkeypatch, capsys):
+    (history / "sub").mkdir()
+    (history / "a~b").mkdir()
+    for rest in ("rebase origin/feat", "clean -fd", "checkout -- tracked.txt", "stash"):
+        assert _run(f"git {target} {rest}", monkeypatch, capsys, cwd=str(history)) is None, rest
+
+
+def _shell_path(path: Path, prefix: str) -> str:
+    """`C:\\x\\y` as Git Bash (`/c/x/y`) or Cygwin (`/cygdrive/c/x/y`) spells it."""
+    drive, rest = os.path.splitdrive(str(path))
+    return prefix + "/" + drive[0].lower() + rest.replace("\\", "/")
+
+
+windows_only = pytest.mark.skipif(os.name != "nt", reason="drive paths exist on Windows only")
+
+
+# requirement: git-guards / A Git Bash drive path is checked where it points
+@windows_only
+@pytest.mark.parametrize("prefix", ["", "/cygdrive"], ids=["git-bash", "cygwin"])
+@pytest.mark.parametrize(
+    "command,expected",
+    [
+        ("git -C {repo} rebase main", "REBASE_REASON"),
+        ('git -C "{repo}" pull --rebase origin main', "REBASE_REASON"),
+        ("git -C {parent} -C repo switch -C uniq", "BRANCH_RESET_REASON"),
+        ("git -C {repo} checkout -- tracked.txt", "DISCARD_REASON"),
+        # Nothing at stake there: the prompt this translation removes.
+        ("git -C {repo} rebase origin/feat", None),
+        ("git -C {repo} checkout main", None),
+        ("git -C {repo} pull origin main", None),
+        ("git -C {repo} clean -fd", None),
+        ("git -C {repo} stash", None),
+    ],
+)
+def test_a_git_bash_drive_path_is_probed_where_it_points(
+    command, expected, prefix, history, tmp_path, monkeypatch, capsys
+):
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    if expected == "DISCARD_REASON":
+        (history / "tracked.txt").write_text("edited\n", encoding="utf-8")
+    command = command.format(
+        repo=_shell_path(history, prefix), parent=_shell_path(history.parent, prefix)
+    )
+    payload = _run(command, monkeypatch, capsys, cwd=str(elsewhere))
+    if expected is None:
+        assert payload is None, command
+    else:
+        reason = _reason(payload)
+        assert getattr(rules, expected) in reason and "COULD NOT BE RUN" not in reason
+
+
+# requirement: git-guards / A Git Bash drive path is checked where it points
+@windows_only
+def test_a_drive_path_that_maps_nowhere_still_asks(history, monkeypatch, capsys):
+    unused = next(d for d in "zyxwvutsrqponmlkji" if not os.path.isdir(d + ":/"))
+    reason = _reason(_run(
+        f"git -C /{unused}/no/such/repo rebase main", monkeypatch, capsys, cwd=str(history)
+    ))
+    assert rules.HISTORY_UNCHECKED_REASON in reason and gitprobes._NO_DIRECTORY in reason
+    assert "may be created earlier in the same command" in reason
+
+
+@pytest.mark.parametrize(
+    "path,present,windows,expected",
+    [
+        ("/c/x", {"C:/x"}, True, "C:/x"),
+        ("/C/x", {"C:/x"}, True, "C:/x"),
+        ("/c", {"C:/"}, True, "C:/"),
+        ("/cygdrive/d/x", {"D:/x"}, True, "D:/x"),
+        # As given wins when it is there.
+        ("/c/x", {"/c/x", "C:/x"}, True, "/c/x"),
+        ("/c/x", set(), True, "/c/x"),
+        # Not a drive path.
+        ("/cc/x", {"C:/x", "CC:/x"}, True, "/cc/x"),
+        ("c/x", {"C:/x"}, True, "c/x"),
+        ("/tmp/x", {"T:/x"}, True, "/tmp/x"),
+        # Elsewhere `/c/x` is an ordinary path.
+        ("/c/x", {"C:/x"}, False, "/c/x"),
+    ],
+)
+def test_drive_path_translates_only_to_a_directory_that_is_there(
+    path, present, windows, expected, monkeypatch
+):
+    """The helper on any platform: `present` is every directory that exists."""
+    monkeypatch.setattr(rules, "_WINDOWS", windows)
+    monkeypatch.setattr(rules, "os", types.SimpleNamespace(path=types.SimpleNamespace(
+        isdir=present.__contains__, join=lambda base, p: p,
+    )))
+    assert rules._drive_path("base", path) == expected
 
 
 def test_a_rebase_outside_a_repository_stays_silent(tmp_path, monkeypatch, capsys):
@@ -338,7 +483,7 @@ def test_an_untracked_file_is_not_staged_work(history, monkeypatch, capsys):
     assert _run("git switch -m main", monkeypatch, capsys, cwd=str(history)) is None
 
 
-# --- shared behaviour: override, fail-open, budget --------------------------
+# --- shared behaviour: override, probes that cannot run, budget --------------------------
 
 
 @pytest.mark.parametrize(
@@ -434,22 +579,99 @@ def test_a_history_reason_keeps_the_merge_prompt_last(history, monkeypatch, caps
     assert found == [rules.REBASE_REASON, rules.MERGE_REASON]
 
 
+# requirement: git-guards / A git check that could not run asks first
+@pytest.mark.parametrize(
+    "error",
+    [
+        subprocess.TimeoutExpired(["git"], 3),
+        FileNotFoundError("git"),
+    ],
+    ids=["timeout", "git-missing"],
+)
+@pytest.mark.parametrize(
+    "command",
+    [
+        "git rebase main",
+        # Silent when the probes run: the guard cannot know that here.
+        "git rebase origin/feat",
+        "git rebase",
+        "git switch -C uniq",
+        "git checkout -B brand-new",
+        "git switch -m main",
+        "git pull --rebase origin main",
+        "git pull origin main",
+    ],
+)
+def test_a_history_probe_that_cannot_run_asks(command, error, history, monkeypatch, capsys):
+    """Not looking is not evidence that nothing is at stake: on a loaded machine
+    these probes time out, and silence then let a rebase of pushed commits
+    through as if it had been checked. The reason says the check did not run and
+    why, and claims no finding."""
+    import _dispatch_lib
+
+    def fail(*args, **kwargs):
+        raise error
+
+    # What `run_git` calls, so its own handling of both errors is covered too.
+    monkeypatch.setattr(_dispatch_lib, "subprocess", types.SimpleNamespace(
+        run=fail, SubprocessError=subprocess.SubprocessError,
+    ))
+    payload = _run(command, monkeypatch, capsys, cwd=str(history))
+    assert payload is not None, f"expected an ask for: {command!r}"
+    reason = _reason(payload)
+    assert rules.HISTORY_UNCHECKED_REASON in reason
+    assert gitprobes._NO_ANSWER in reason
+    for finding in (rules.REBASE_REASON, rules.BRANCH_RESET_REASON, rules.MERGE_SWITCH_REASON):
+        assert finding not in reason
+
+
 @pytest.mark.parametrize(
     "command,fixture",
     [
         ("git rebase main", "history"),
+        ("git rebase", "history"),
+        ("git pull origin main", "history"),
         ("git switch -C uniq", "history"),
         ("git switch -m main", "staged"),
     ],
 )
-def test_a_history_probe_that_cannot_run_stays_silent(
+def test_whichever_history_probe_cannot_run_the_guard_asks(
     command, fixture, request, monkeypatch, capsys
 ):
-    """Fail-OPEN, the opposite of the discard and stash checks: what these
-    protect is still in the reflog or the object store."""
-    directory = request.getfixturevalue(fixture)
+    """Each probe has its own return path, so each is failed in turn while git
+    answers the others for real."""
+    directory = str(request.getfixturevalue(fixture))
+    _git(Path(directory), "config", "pull.rebase", "true")
+    real = gitprobes._run_git
+    calls = _history_probe(monkeypatch)
+    _run(command, monkeypatch, capsys, cwd=directory)
+    total = len(calls)
+    assert total, "non-vacuity: this command is probed"
+    for failing in range(total):
+        seen: list = []
+
+        def run(cwd, args, timeout=None):
+            seen.append(args)
+            return None if len(seen) == failing + 1 else real(cwd, args, timeout=timeout)
+
+        monkeypatch.setattr(gitprobes, "_run_git", run)
+        payload = _run(command, monkeypatch, capsys, cwd=directory)
+        assert payload is not None, (command, seen[failing])
+        assert rules.HISTORY_UNCHECKED_REASON in _reason(payload), (command, seen[failing])
+
+
+# requirement: git-guards / A git check that could not run asks first
+@pytest.mark.parametrize(
+    "command",
+    ["git rebase --continue", "git pull --no-rebase origin main", "git switch main", "git status"],
+)
+def test_a_command_that_needs_no_history_probe_stays_silent_when_git_cannot_run(
+    command, history, monkeypatch, capsys
+):
+    """The ask is for a check that was needed and did not run, not for every git
+    command on a slow machine."""
     monkeypatch.setattr(gitprobes, "_run_git", lambda cwd, args, timeout=None: None)
-    assert _run(command, monkeypatch, capsys, cwd=str(directory)) is None
+    assert _run(command, monkeypatch, capsys, cwd=str(history)) is None, command
 
 
 @pytest.mark.parametrize(
@@ -489,7 +711,19 @@ def test_a_raise_in_the_history_check_keeps_the_other_guards_and_says_so(
     reason = _reason(json.loads(captured.out))
     assert "force-push" in reason
     assert rules.REBASE_REASON not in reason
+    assert rules.HISTORY_UNCHECKED_REASON in reason
+    assert "the check raised RuntimeError" in reason
     assert "the rebase and branch-change check raised RuntimeError" in captured.err
+
+
+def test_a_raise_after_a_history_reason_keeps_that_reason(history, monkeypatch, capsys):
+    """The real raising site, with nothing patched: a NUL in a `-C` value makes
+    the second command's probe raise after the first one's rebase was found."""
+    reason = _reason(_run(
+        "git rebase main && git -C a\u0000b switch -m main", monkeypatch, capsys, cwd=str(history)
+    ))
+    assert rules.REBASE_REASON in reason
+    assert rules.HISTORY_UNCHECKED_REASON in reason and "the check raised ValueError" in reason
 
 
 def test_the_history_probes_share_the_hook_budget(history, monkeypatch, capsys):
@@ -498,7 +732,9 @@ def test_the_history_probes_share_the_hook_budget(history, monkeypatch, capsys):
     `GIT_TIMEOUT_SECONDS`, and less as the deadline nears."""
     import _dispatch_lib
 
-    assert gitprobes._PROBE_BUDGET_SECONDS == hook.HOOK_WORST_CASE_SECONDS
+    assert SHIPPED_PROBE_BUDGET == hook.HOOK_WORST_CASE_SECONDS
+    monkeypatch.setattr(gitprobes, "_PROBE_BUDGET_SECONDS", SHIPPED_PROBE_BUDGET)
+    monkeypatch.setattr(gitprobes, "GIT_TIMEOUT_SECONDS", SHIPPED_GIT_TIMEOUT)
     # `_reasons` reads the clock once, then each probe once: two rev-parses, the
     # ancestry check, and the first rev-list, after which the 6s are spent.
     clock = iter([100.0, 100.0, 103.5, 104.0, 105.0, 106.5])
@@ -512,20 +748,25 @@ def test_the_history_probes_share_the_hook_budget(history, monkeypatch, capsys):
         {"tool_input": {"command": "git rebase main"}, "cwd": str(history)}
     )))
     assert hook.main() == 0
-    captured = capsys.readouterr()
-    assert captured.out.strip() == ""
+    reason = _reason(json.loads(capsys.readouterr().out))
     # The library's constant, not the hook's own name for it.
     assert [t for _, t in calls] == [_dispatch_lib.GIT_TIMEOUT_SECONDS, 2.5, 2.0, 1.0], calls
-    assert "probe did not run" in captured.err
+    # The second count never started, so whether f1 is pushed is not known.
+    assert rules.HISTORY_UNCHECKED_REASON in reason
+    assert gitprobes._BUDGET_SPENT in reason
+    assert rules.REBASE_REASON not in reason
 
 
 def test_no_history_probe_starts_once_the_budget_is_spent(history, monkeypatch, capsys):
     monkeypatch.setattr(gitprobes, "_PROBE_BUDGET_SECONDS", 0.0)
     calls = _history_probe(monkeypatch)
-    assert _run(
+    reason = _reason(_run(
         "git rebase main && git switch -C uniq", monkeypatch, capsys, cwd=str(history)
-    ) is None
+    ))
     assert calls == []
+    # One reason for both commands, not one each.
+    assert reason.count(rules.HISTORY_UNCHECKED_REASON) == 1
+    assert gitprobes._BUDGET_SPENT in reason
 
 
 def test_an_identical_history_probe_runs_once(history, monkeypatch, capsys):
@@ -813,20 +1054,19 @@ def test_checkout_has_no_force_create(command, history, monkeypatch, capsys):
     assert _run(command, monkeypatch, capsys, cwd=str(history)) is None, command
 
 
-def test_a_probe_that_does_not_run_says_so(history, monkeypatch, capsys):
+def test_a_probe_that_runs_adds_no_unchecked_reason(history, monkeypatch, capsys):
+    reason = _reason(_run(
+        "git rebase main && git switch -C uniq", monkeypatch, capsys, cwd=str(history)
+    ))
+    assert "COULD NOT BE RUN" not in reason
+
+
+def test_the_unchecked_history_reason_keeps_the_merge_prompt_last(history, monkeypatch):
+    """`main()` relies on the merge reason being appended last."""
     monkeypatch.setattr(gitprobes, "_run_git", lambda cwd, args, timeout=None: None)
-    monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps(
-        {"tool_input": {"command": "git rebase main"}, "cwd": str(history)}
-    )))
-    assert hook.main() == 0
-    captured = capsys.readouterr()
-    assert captured.out.strip() == ""
-    assert captured.err.count("probe did not run") == 1
-
-
-def test_a_probe_that_runs_leaves_no_note(history, monkeypatch, capsys):
-    _run("git rebase main && git switch -C uniq", monkeypatch, capsys, cwd=str(history))
-    assert "did not run" not in capsys.readouterr().err
+    found = hook._reasons("gh pr merge 3 && git rebase main", str(history))
+    assert len(found) == 2 and found[0].startswith(rules.HISTORY_UNCHECKED_REASON)
+    assert found[1] == rules.MERGE_REASON
 
 
 def test_a_revision_starting_with_a_dash_is_never_probed(history, monkeypatch):
@@ -889,7 +1129,7 @@ def test_an_unresolvable_revision_is_silence_not_an_error(
     assert "raised" not in captured.err, captured.err
 
 
-def test_a_pull_whose_setting_probes_cannot_run_is_silence_not_an_error(
+def test_a_pull_whose_setting_probes_cannot_run_asks_without_an_error(
     history, monkeypatch, capsys
 ):
     monkeypatch.setattr(gitprobes, "_run_git", lambda cwd, args, timeout=None: None)
@@ -898,5 +1138,5 @@ def test_a_pull_whose_setting_probes_cannot_run_is_silence_not_an_error(
     )))
     assert hook.main() == 0
     captured = capsys.readouterr()
-    assert captured.out.strip() == ""
-    assert "raised" not in captured.err and "did not run" in captured.err
+    assert rules.HISTORY_UNCHECKED_REASON in _reason(json.loads(captured.out))
+    assert "raised" not in captured.err
