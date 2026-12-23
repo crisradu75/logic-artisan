@@ -10,7 +10,8 @@ with their result lines:
 - `pytest plugin-tests -q -n 4 --dist loadfile`:
 - `openspec validate --specs --strict`:
 
-<!-- Format of the Risk line: .claude/rules/cla-economy.md, "The PR-body line". Keep it on one line. -->
-Risk: <level> — <reason>; reviewers: <list>.
+<!-- Format of the Risk line: .claude/rules/cla-economy.md, "The PR-body line". Keep it on one line. LEVEL is low or high. -->
+Risk: LEVEL — REASON; reviewers: LIST.
 
+<!-- Delete the next line if this closes no issue. -->
 Closes #N
