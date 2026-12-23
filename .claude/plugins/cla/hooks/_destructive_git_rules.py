@@ -559,6 +559,12 @@ UNCHECKED_REASON = (
     "found work at stake"
 )
 
+
+def _unchecked(reason: str, why: str) -> str:
+    """An unchecked reason, with why its check could not run when that is known."""
+    return f"{reason} (why: {why})" if why else reason
+
+
 CLEAN_REASON = (
     "`git clean`, which deletes untracked files outright — the path(s) named "
     "here hold untracked files right now, and nothing recovers them"
@@ -632,12 +638,12 @@ def _invocation_dir(opts: str, scanned: str, cwd: str) -> str | None:
 # Each is CONDITIONAL, like the discards above: the same commands are routine
 # when nothing is at stake, so each probes first.
 #
-# What these protect is recoverable with effort (the reflog keeps the old tips,
-# the object store keeps a staged blob until `gc`), unlike the uncommitted work
-# above, which nothing keeps. So they fail OPEN: a probe that cannot run, a
-# refusal, a repository this hook cannot name and an exception are all silence.
-# Asking on every rebase whenever git is slow would make the prompt routine. A
-# probe that did not run says so on stderr, so a missed check is visible.
+# A probe that cannot run (no git, a timeout, the deadline spent) and an
+# exception ASK, as `HISTORY_UNCHECKED_REASON`. They were silence once, because
+# the reflog keeps what these protect; but on a loaded machine the probes run
+# out of time, and a rebase of pushed commits then went through as if it had
+# been checked. A refusal by git, and a repository this hook cannot name, are
+# still silence.
 #
 # NO TEXT FROM THE COMMAND REACHES GIT AS AN ARGUMENT, except as the value of an
 # `=` option or behind `--end-of-options`. A quoted `"--output=<file>"` operand
@@ -732,6 +738,13 @@ BRANCH_RESET_REASON = (
     "that are on no other branch, tag, remote-tracking branch or the start point — "
     "the reset orphans them, recoverable only from the reflog and only within its "
     "expiry window"
+)
+HISTORY_UNCHECKED_REASON = (
+    "a rebase, a `git pull` or a branch change whose safety check COULD NOT BE RUN "
+    "— the hook could not tell whether it rewrites commits already on a "
+    "remote-tracking branch, orphans a branch's commits or puts staged changes at "
+    "risk, and is asking because it was unable to look, not because it found "
+    "something at stake"
 )
 MERGE_SWITCH_REASON = (
     "a merging branch change (`-m`, `--merge` or `--conflict`) while changes are "

@@ -170,7 +170,8 @@ them in one Python process each; `warn-wholesale-rewrite` runs on its own after 
   `git switch -C`/`git checkout -B` over a branch whose commits nothing else reaches; a merging
   `switch`/`checkout -m` while changes are staged; a push that skips or overrides the `pre-push`
   guard (`--no-verify`, `core.hooksPath`, `ALLOW_PUSH_TO_MAIN=1` or `ALLOW_TAG_REWRITE=1`,
-  PowerShell's `$env:` form included); a `git push --mirror`. Also inside a shell wrapper's body
+  PowerShell's `$env:` form included); a `git push --mirror`. When a check needs git and git cannot
+  be started or does not answer in time, it asks and says the check could not run. Also inside a shell wrapper's body
   (the wrappers are listed under *What the guards are, and what they are not* below), and when a
   subcommand or flag comes from a variable it cannot resolve.
 - **`ask-plugin-cache-edit`** asks before an Edit or Write whose target, resolved through symlinks

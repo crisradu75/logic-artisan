@@ -303,8 +303,9 @@ class _Answers:
 
 
 def test_a_probe_that_cannot_run_counts_as_up_to_date():
-    """`_replays_nothing` fails open, as its docstring says: no ancestry answer,
-    or no fork-point answer, reads as up to date, never as a replay."""
+    """No ancestry answer, or no fork-point answer, reads as up to date, never as
+    a replay: the guard then asks because the check could not run
+    (`_Probes.missed`), not because it found a rewrite."""
     base, tip = "a" * 40, "b" * 40
     assert gitprobes._replays_nothing("d", "origin/main", base, tip, False, _Answers({}))
     ancestor = {("merge-base", "--is-ancestor"): (0, "")}
@@ -364,26 +365,29 @@ def _clock_past_the_deadline(monkeypatch) -> None:
 @pytest.mark.parametrize(
     "command,reason",
     [
-        ("git checkout -- tracked.txt", "DISCARD_REASON"),
-        ("git clean -f", "CLEAN_REASON"),
+        ("git checkout -- tracked.txt", "UNCHECKED_REASON"),
+        ("git clean -f", "UNCHECKED_REASON"),
         ("git stash", "STASH_UNCHECKED_REASON"),
+        ("git switch -m main", "HISTORY_UNCHECKED_REASON"),
     ],
 )
 def test_a_fail_closed_probe_past_the_shared_deadline_asks(command, reason, repo, monkeypatch, capsys):
     """Clean tree, no merge: with time left each of these is silent."""
     assert _run(command, monkeypatch, capsys, cwd=str(repo)) is None, "non-vacuity"
     _clock_past_the_deadline(monkeypatch)
-    assert getattr(rules, reason) in _reason(_run(command, monkeypatch, capsys, cwd=str(repo)))
+    prompt = _reason(_run(command, monkeypatch, capsys, cwd=str(repo)))
+    assert getattr(rules, reason) in prompt
+    assert gitprobes._BUDGET_SPENT in prompt
 
 
 def test_a_refused_working_tree_probe_is_not_reported_as_a_history_one(repo, monkeypatch, capsys):
-    """The history note counts history probes only: a discard probe the deadline
-    refused asks on its own and does not add the history note."""
+    """The history reason counts history probes only: a discard probe the deadline
+    refused asks on its own and does not add the history reason."""
     _clock_past_the_deadline(monkeypatch)
     monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps(
         {"tool_input": {"command": "git checkout -- tracked.txt"}, "cwd": str(repo)}
     )))
     assert hook.main() == 0
-    captured = capsys.readouterr()
-    assert rules.DISCARD_REASON in _reason(json.loads(captured.out))
-    assert "probe did not run" not in captured.err
+    reason = _reason(json.loads(capsys.readouterr().out))
+    assert rules.UNCHECKED_REASON in reason
+    assert rules.HISTORY_UNCHECKED_REASON not in reason

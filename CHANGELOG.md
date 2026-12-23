@@ -8,6 +8,16 @@ the pull request that made them. Releases before 2.0.0 are in the git tags;
 
 ## [Unreleased]
 
+### Fixed
+
+- **The destructive-git guard asks when its check could not run.** On a slow machine the git calls
+  behind the rebase, rebasing `git pull`, `switch -C`/`checkout -B` and merging-switch checks ran
+  out of time, and the guard then let the command through without a word, a rebase of pushed commits
+  included. It now asks, and says that the check could not run and why. A `checkout`, `restore`,
+  `switch -f` or `clean` whose check could not run already asked, but claimed it had found
+  uncommitted work; it now says it could not look. The time limits are unchanged, and so is every
+  answer when the checks do run.
+
 ## [2.8.2] — 2026-12-20
 
 ### Added

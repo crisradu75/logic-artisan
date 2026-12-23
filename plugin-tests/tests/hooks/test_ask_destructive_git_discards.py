@@ -146,9 +146,38 @@ def test_a_wedged_git_prompts_rather_than_going_silent(dirty, monkeypatch, capsy
     that allows because it failed to look is indistinguishable from one that
     looked and approved, which is the worst failure this layer has."""
     monkeypatch.setattr(gitprobes, "_run_git", lambda cwd, args, timeout=None: None)
-    payload = _run("git checkout tracked.txt", monkeypatch, capsys, cwd=str(dirty))
-    assert payload is not None
-    assert "discard of uncommitted work" in _reason(payload)
+    for command in ("git checkout tracked.txt", "git switch -f main", "git clean -fd"):
+        payload = _run(command, monkeypatch, capsys, cwd=str(dirty))
+        assert payload is not None, command
+        reason = _reason(payload)
+        assert "COULD NOT BE RUN" in reason and gitprobes._NO_ANSWER in reason, command
+        # Nothing was measured, so nothing may be claimed.
+        for finding in (rules.DISCARD_REASON, rules.WHOLE_TREE_REASON, rules.CLEAN_REASON):
+            assert finding not in reason, command
+
+
+def test_two_working_tree_probes_that_cannot_run_give_one_reason(dirty, monkeypatch, capsys):
+    monkeypatch.setattr(gitprobes, "_run_git", lambda cwd, args, timeout=None: None)
+    reason = _reason(_run(
+        "git checkout tracked.txt && git clean -fd", monkeypatch, capsys, cwd=str(dirty)
+    ))
+    assert reason.count(rules.UNCHECKED_REASON) == 1
+
+
+def test_an_unchecked_discard_does_not_hide_what_the_clean_probe_found(
+    dirty, monkeypatch, capsys
+):
+    """One probe fails and the other answers: both are reported, each as what it is."""
+    (dirty / "new.txt").write_text("untracked\n", encoding="utf-8")
+    real = gitprobes._run_git
+    monkeypatch.setattr(
+        gitprobes, "_run_git",
+        lambda cwd, args, timeout=None: None if "tracked.txt" in args else real(cwd, args, timeout=timeout),
+    )
+    reason = _reason(_run(
+        "git checkout tracked.txt && git clean -fd", monkeypatch, capsys, cwd=str(dirty)
+    ))
+    assert rules.UNCHECKED_REASON in reason and rules.CLEAN_REASON in reason
 
 
 def test_a_pathspec_git_itself_rejects_stays_silent(repo, monkeypatch, capsys):
@@ -531,6 +560,13 @@ def test_the_same_output_with_a_zero_return_is_read_as_an_answer(repo, monkeypat
     assert gitprobes._holds_work(
         str(repo), ["x"], {"untracked"}, False, lambda: []
     ) is True
+
+
+def test_a_refused_batch_whose_fallback_cannot_run_is_unchecked(repo, monkeypatch):
+    monkeypatch.setattr(gitprobes, "_run_git", lambda cwd, args, timeout=None: _completed(128, ""))
+    assert gitprobes._holds_work(
+        str(repo), ["x", "y"], {"untracked"}, False, lambda: None
+    ) is None
 
 
 def test_a_raise_in_the_probe_does_not_drop_the_other_guards(

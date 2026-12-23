@@ -13,11 +13,11 @@ every call below goes through its `git()`, which gives each call at most
 `GIT_TIMEOUT_SECONDS` and never more than is left of `_PROBE_BUDGET_SECONDS`
 (the `HOOK_WORST_CASE_SECONDS` that `ask-destructive-git.py` declares), and starts
 none once it is gone. So that declared cost is the deadline itself, however many call sites
-there are. What a call that is never started returns is `None`, the "could not
-run" answer each caller already handles: the discard, clean and stash checks
-ask (fail closed), the history checks stay silent and say so on stderr (fail
-open; the section comment above `_REBASE` in `_destructive_git_rules.py` says
-why). Each identical call runs once per command.
+there are. What a call that is never started returns is `None`, the same "could
+not run" answer as a missing git or a timeout, and every check ASKS on it, with
+a reason that says the check could not run (fail closed). `_Probes.missed` holds
+why. A call git REFUSES (non-zero) did run, and is an answer. Each identical
+call runs once per command.
 
 Split out of `ask-destructive-git.py`, which imports only the names its decision
 calls. A test reaches the rest here, and one that replaces `_run_git`, `time` or
@@ -48,6 +48,7 @@ from _destructive_git_rules import (  # noqa: E402
     _PULL,
     _REBASE,
     BRANCH_RESET_REASON,
+    HISTORY_UNCHECKED_REASON,
     MERGE_SWITCH_REASON,
     REBASE_REASON,
     _config_key,
@@ -59,6 +60,7 @@ from _destructive_git_rules import (  # noqa: E402
     _pull_upstream,
     _rebase_range,
     _reset_target,
+    _unchecked,
     _words,
 )
 
@@ -69,17 +71,23 @@ from _destructive_git_rules import (  # noqa: E402
 # history calls spending whatever those left); one deadline for every call
 # keeps the worst case at this figure however many call sites there are, and
 # frees 6s of the handler for another enforcing guard. The cost, named: on a
-# git slow enough to spend the deadline, a later fail-closed probe is never
-# started and its check asks as unchecked rather than running late.
+# git slow enough to spend the deadline, a later probe is never started and its
+# check asks as unchecked rather than running late.
 # Equal to `ask-destructive-git.py`'s `HOOK_WORST_CASE_SECONDS`, which a test pins.
 _PROBE_BUDGET_SECONDS = 6.0
+
+# Why a probe did not run, as the prompt words it. `run_git` answers None for a
+# git it could not start and for a timeout alike, so the first names both.
+_NO_ANSWER = "git could not be started or did not answer in time"
+_BUDGET_SPENT = "this hook's time for git calls ran out before the check was done"
 
 
 class _Probes:
     """Every git call one command's checks make: one shared deadline, each
     identical call run once, and every revision from the command resolved to
-    a SHA before it goes anywhere else. `missed` is True once a call could not
-    run (no git, a timeout, or the deadline spent)."""
+    a SHA before it goes anywhere else. `missed` says why the first call that
+    could not run did not (`_NO_ANSWER` or `_BUDGET_SPENT`), and is empty while
+    every call has run."""
 
     def __init__(self, started: float) -> None:
         # Also no later than the handler's own deadline, when the probe measured
@@ -93,7 +101,7 @@ class _Probes:
             budget = min(budget, handler.remaining())
         self.deadline = started + budget
         self.asked: dict = {}
-        self.missed = False
+        self.missed = ""
 
     def git(self, directory: str, args: list[str]):
         key = (directory, tuple(args))
@@ -103,7 +111,8 @@ class _Probes:
                 _run_git(directory, args, timeout=min(GIT_TIMEOUT_SECONDS, left))
                 if left > 0 else None
             )
-            self.missed = self.missed or self.asked[key] is None
+            if self.asked[key] is None:
+                self.missed = self.missed or (_NO_ANSWER if left > 0 else _BUDGET_SPENT)
         return self.asked[key]
 
     def commit(self, directory: str, rev: str) -> str | None:
@@ -173,8 +182,10 @@ def _status_lines(cwd: str, paths: list[str], ignored: bool, probes: _Probes | N
     return [line for line in result.stdout.splitlines() if line.strip()]
 
 
-def _holds_work(cwd, paths, wanted, ignored, whole_tree, probes: _Probes | None = None) -> bool:
-    """True when the matched commands would destroy something of kind `wanted`.
+def _holds_work(cwd, paths, wanted, ignored, whole_tree, probes: _Probes | None = None) -> bool | None:
+    """True when the matched commands would destroy something of kind `wanted`,
+    and None when the probe could not run, which the caller asks about as
+    unchecked: nothing was measured, so it must not say work was found.
 
     `whole_tree` is a zero-argument callable returning the pathless probe's
     lines, memoised by the caller so it costs at most one extra subprocess per
@@ -195,13 +206,13 @@ def _holds_work(cwd, paths, wanted, ignored, whole_tree, probes: _Probes | None 
     """
     lines = _status_lines(cwd, paths, ignored, probes)
     if lines is None:
-        return True
+        return None
     if lines is False:
         if len(paths) <= 1:
             return False
         lines = whole_tree()
         if lines is None:
-            return True
+            return None
         if lines is False:
             return False
     return any(_line_kind(line) in wanted for line in lines)
@@ -238,6 +249,9 @@ def _rewrites_published(
     of it) replays nothing, unless `rewrites` says an option may force it, or
     fork-point finds an older point in the upstream's reflog: there git drops
     the commits the upstream has since lost and replays the rest.
+
+    False also when a probe could not run; `probes.missed` then says so, and
+    `_history_reasons` asks. The same holds for every history check below.
     """
     tip = probes.commit(directory, branch)
     if tip is None:
@@ -264,7 +278,8 @@ def _replays_nothing(
 ) -> bool:
     """True when git would report the branch up to date: `base` is an ancestor
     of `tip` and, under fork-point, the fork point is `base` or there is none.
-    A probe that cannot run counts as up to date, so the check fails open."""
+    A probe that cannot run counts as up to date, so no replay is claimed;
+    `probes.missed` makes `_history_reasons` ask about it as unchecked."""
     ancestor = probes.git(directory, ["merge-base", "--is-ancestor", base, tip])
     if ancestor is None:
         return True
@@ -334,9 +349,10 @@ def _holds_staged_work(directory: str, probes: _Probes) -> bool:
 
 def _history_reasons(command: str, scanned: str, cwd: str, probes: _Probes) -> list[str]:
     """The rebase, branch-reset and merging-switch reasons in `command`, probed
-    on `probes`, the command's shared deadline; `missed` is counted from here,
-    so a working-tree probe refused earlier does not read as a history one."""
-    probes.missed = False
+    on `probes`, the command's shared deadline. When any of these probes could
+    not run, one more reason says so and why. `missed` is counted from here, so
+    a working-tree probe that did not run does not read as a history one."""
+    probes.missed = ""
     found: list[str] = []
     for m in _REBASE.finditer(scanned):
         directory = _invocation_dir(command[m.start(1):m.end(1)], scanned, cwd)
@@ -374,10 +390,5 @@ def _history_reasons(command: str, scanned: str, cwd: str, probes: _Probes) -> l
             if _holds_staged_work(directory, probes):
                 found.append(MERGE_SWITCH_REASON)
     if probes.missed:
-        print(
-            "[ask-destructive-git] a rebase or branch-change probe did not run "
-            "(git missing, a timeout, or the hook's time budget spent) — not "
-            "asking about it. (hook: ask-destructive-git.py)",
-            file=sys.stderr,
-        )
+        found.append(_unchecked(HISTORY_UNCHECKED_REASON, probes.missed))
     return found

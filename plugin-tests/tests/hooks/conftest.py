@@ -24,6 +24,8 @@ runs this fixture at setup, before the test body, so a later `setenv` wins.
 
 from __future__ import annotations
 
+import sys
+
 import pytest
 
 # Every environment-read escape hatch in `hooks/`. Grep for `environ.get` there
@@ -45,6 +47,22 @@ def _neutralise_escape_hatches(monkeypatch: pytest.MonkeyPatch) -> None:
     test added later would inherit the vacuity without anyone opting in."""
     for name in _ESCAPE_HATCHES:
         monkeypatch.delenv(name, raising=False)
+
+
+@pytest.fixture(autouse=True)
+def _ample_git_time(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Give `ask-destructive-git`'s probes far more time than any machine needs.
+
+    Its tests run real git, under the shipped limits of 3s a call and 6s a
+    command. On a loaded machine that ran out, so a test about what git answered
+    failed on how fast it answered, a different one each run. A test about the
+    limits sets the ones it needs; the shipped values are pinned from
+    `SHIPPED_GIT_TIMEOUT` and `SHIPPED_PROBE_BUDGET` in
+    `ask_destructive_git_harness.py`, read before this fixture runs."""
+    probes = sys.modules.get("_destructive_git_probes")
+    if probes is not None:
+        monkeypatch.setattr(probes, "GIT_TIMEOUT_SECONDS", 60)
+        monkeypatch.setattr(probes, "_PROBE_BUDGET_SECONDS", 600.0)
 
 
 @pytest.fixture(autouse=True)

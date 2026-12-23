@@ -146,7 +146,7 @@ The guard hooks SHALL ask the user before a `git add` of the current directory, 
 
 ### Requirement: A rebase of pushed commits asks first
 
-The guard hooks SHALL ask the user before a `git rebase` that would rewrite a commit already on a remote-tracking branch, and SHALL stay silent for a rebase of local-only commits, for continuing, skipping or aborting a rebase under way, and when they cannot check.
+The guard hooks SHALL ask the user before a `git rebase` that would rewrite a commit already on a remote-tracking branch, and SHALL stay silent for a rebase of local-only commits, for continuing, skipping or aborting a rebase under way, and when git refuses the check.
 
 #### Scenario: A rebase of a pushed branch onto main
 
@@ -191,9 +191,23 @@ The guard hooks SHALL ask the user before a `git switch` or `git checkout` with 
 - **WHEN** an agent runs `git switch -m main` and its changes are unstaged
 - **THEN** no prompt is shown
 
+### Requirement: A git check that could not run asks first
+
+The guard hooks SHALL ask the user, saying that the check could not run and why, before a rebase, a `git pull` that rebases or may rebase, a branch reset, a merging branch change, a discard of uncommitted work or a `git stash` that saves, when git cannot be started or does not answer in time.
+
+#### Scenario: A rebase on a machine too slow to check
+
+- **WHEN** an agent runs `git rebase main` and the guard's git calls run out of time
+- **THEN** the user is asked before it runs, and is told the check could not run and why
+
+#### Scenario: A command that needs no check
+
+- **WHEN** an agent runs `git rebase --continue` and git does not answer in time
+- **THEN** no prompt is shown
+
 ### Requirement: A rebasing pull of pushed commits asks first
 
-The guard hooks SHALL ask the user before a `git pull` that rebases, by its own option or by the repository's settings, when the commits it would rewrite include one already on a remote-tracking branch, and SHALL stay silent for a pull that merges, one that moves only local commits, and when they cannot check.
+The guard hooks SHALL ask the user before a `git pull` that rebases, by its own option or by the repository's settings, when the commits it would rewrite include one already on a remote-tracking branch, and SHALL stay silent for a pull that merges, one that moves only local commits, and when git refuses the check.
 
 #### Scenario: Pulling main into a pushed branch with rebase
 

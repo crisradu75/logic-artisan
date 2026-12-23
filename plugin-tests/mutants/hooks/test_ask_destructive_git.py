@@ -209,13 +209,13 @@ MUTANTS.append((
 # `git switch -f`, `git clean -fdx`, the commands this hook sees most often --
 # is a CONDITIONAL probe rather than shape-matching: it asks git what would be
 # lost, and only prompts if something would. `_holds_work`'s `if lines is None:
-# return True` is the arm that decides what to do when the probe itself could
+# return None` is the arm that decides what to do when the probe itself could
 # not run, and the module docstring calls the alternative the worst outcome this
 # layer has -- a guard that allows because it failed to look is indistinguishable
 # from one that looked and approved.
 #
-# Mutating the CALL rather than the `return True`, because `return True` occurs
-# four times in this file and `_line` would refuse it. `or False` turns a None
+# Mutating the CALL rather than the `return None`, because `return None` occurs
+# many times in these files and `_line` would refuse it. `or False` turns a None
 # into the "probe ran, found nothing" value, so the single-path branch below
 # returns False and the prompt never fires -- fail-open, from one token.
 #
@@ -571,11 +571,12 @@ for _what, _args in (
     ("a probe starts after the budget is spent",
      ("if left > 0 else None", "left > 0", "left > -1")),
     ("a probe that did not run is not noted",
-     ("self.missed = self.missed or self.asked[key] is None", "is None", "is False")),
-    # Not planted: "a missed probe is noted from the start" (`self.missed = True`
-    # in `_Probes.__init__`) SURVIVED as equivalent once every probe shared one
-    # `_Probes`: `_history_reasons` resets `missed` before its first probe, so
-    # the constructor's value is never read.
+     ("            if self.asked[key] is None:", "is None", "is False")),
+    ("a spent deadline is reported as a git that did not answer",
+     ("(_NO_ANSWER if left > 0 else _BUDGET_SPENT)", "left > 0", "True")),
+    # Not planted: "a missed probe is noted from the start" (`self.missed` set in
+    # `_Probes.__init__`) SURVIVED as equivalent once every probe shared one
+    # `_Probes`: `_history_reasons` resets `missed` before its first probe.
     ("the memo returns nothing",
      ("        return self.asked[key]", "self.asked[key]", "None")),
     ("a revision starting with a dash is probed",
@@ -695,12 +696,16 @@ for _what, _args in (
      ("if _holds_staged_work(directory, probes):", "if _holds", "if not _holds")),
     ("the merging switch reports the rebase reason",
      ("found.append(MERGE_SWITCH_REASON)", "MERGE_SWITCH_REASON", "REBASE_REASON")),
-    ("a missed probe leaves no note",
+    ("a history probe that could not run no longer asks",
      ("    if probes.missed:", "if probes.missed:", "if False:")),
-    ("the missed-probe note changes its wording",
-     ("a rebase or branch-change probe did not run", "did not run", "was skipped")),
     ("the history reasons are dropped",
-     ('"asking about it. (hook: ask-destructive-git.py)",', "return found", "return []", 4, 3)),
+     ("found.append(_unchecked(HISTORY_UNCHECKED_REASON, probes.missed))", "return found", "return []", 2, 1)),
+    ("a history check that raises no longer asks",
+     ('found.append(_unchecked(HISTORY_UNCHECKED_REASON, f"the check raised', "found.append(", "str(")),
+    ("a working-tree probe that could not run no longer asks",
+     ("        if unchecked:", "if unchecked:", "if False:")),
+    ("a clean probe that ran hides a discard probe that did not",
+     ("unchecked = unchecked or holds is None", "unchecked or ", "")),
     # _reasons
     ("the deadline starts at the epoch",
      ("    started = time.monotonic()", "time.monotonic()", "0.0")),
@@ -1105,7 +1110,7 @@ for _what, _args in (
     ("the stash probe gets a deadline of its own",
      ("            in_progress = _operation_in_progress(stash_dirs[0], probes)", ", probes)", ")")),
     ("a refused working-tree probe reads as a missed history probe",
-     ("    probes.missed = False", "probes.missed = False", "pass")),
+     ('    probes.missed = ""', 'probes.missed = ""', "pass")),
 ):
     _mut(_what, *_args)
 
