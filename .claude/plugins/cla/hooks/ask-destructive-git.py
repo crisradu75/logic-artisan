@@ -75,8 +75,10 @@ Detection scope
   dirty. `_holds_work` (in `_destructive_git_probes.py`) probes that. On a clean path the command is a
   no-op and the hook stays silent, so ordinary flow is untouched. A probe that
   could not run asks, and says that it could not look. The probe runs in the
-  directory a `git -C` names, and a `-C` path that is not there asks as one that
-  could not run. Known miss: a repository named by `--git-dir`, `--work-tree`,
+  directory a `git -C` names (on Windows a Git Bash `/c/x` is read as `C:/x`),
+  and a `-C` path that is not there asks as one that could not run. That holds
+  for `git clone <url> d && git -C d checkout main` too: `d` is not there when
+  this hook runs. Known miss: a repository named by `--git-dir`, `--work-tree`,
   `GIT_DIR=` or `GIT_WORK_TREE=` is not resolved, so the hook's own directory is
   probed instead.
 

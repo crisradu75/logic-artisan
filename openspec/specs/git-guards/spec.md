@@ -215,6 +215,25 @@ The guard hooks SHALL ask the user, saying that the check could not run and why,
 - **WHEN** an agent runs `git rebase --continue` and git does not answer in time
 - **THEN** no prompt is shown
 
+### Requirement: A Git Bash drive path is checked where it points
+
+On Windows, the guard hooks SHALL check a `git -C /c/<path>`, `/c` or `/cygdrive/c/<path>`, for any drive letter, in the drive directory it stands for, when the path is no directory as written and that drive directory exists, and SHALL otherwise treat it as written.
+
+#### Scenario: A harmless command by drive path
+
+- **WHEN** an agent on Windows runs `git -C /c/repo checkout main`, and `C:/repo` exists with no uncommitted changes to lose
+- **THEN** no prompt is shown
+
+#### Scenario: A rebase by drive path
+
+- **WHEN** an agent on Windows runs `git -C /c/repo rebase main`, and the branch checked out in `C:/repo` has commits on `origin/feat`
+- **THEN** the user is asked before it runs, because the commits are pushed
+
+#### Scenario: A drive path that maps nowhere
+
+- **WHEN** an agent on Windows runs `git -C /z/repo rebase main` and there is no `Z:/repo`
+- **THEN** the user is asked, and is told the directory could not be found
+
 ### Requirement: A rebasing pull of pushed commits asks first
 
 The guard hooks SHALL ask the user before a `git pull` that rebases, by its own option or by the repository's settings, when the commits it would rewrite include one already on a remote-tracking branch, and SHALL stay silent for a pull that merges, one that moves only local commits, and when git refuses the check.

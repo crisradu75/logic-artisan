@@ -4,8 +4,8 @@ r"""The rule tables and text classifiers of `ask-destructive-git.py`.
 Pure text: the matchers, flag patterns and reason strings for each shape that
 hook asks about, and the functions that read an invocation's words (operands,
 option clusters, a rebase's range, a pull's mode, a branch reset's target). No
-function here runs git or reads the filesystem except `_invocation_dir`, which
-only joins paths; the probes live in `_destructive_git_probes.py` and the
+function here runs git, and none reads the filesystem except `_drive_path`,
+which asks whether a directory exists; the probes live in `_destructive_git_probes.py` and the
 decision in `ask-destructive-git.py`, whose module docstring states the
 detection scope these tables implement. Every matcher reads text that hook's
 `_scan` has already quote-stripped, part by part.
@@ -616,11 +616,33 @@ def _stash_dirs(scanned: str, command: str, cwd: str) -> list[str | None]:
     return dirs
 
 
+_WINDOWS = os.name == "nt"  # a test replaces this, not `os.name`, which pathlib reads
+_DRIVE_PATH = re.compile(r"(?:/cygdrive)?/([A-Za-z])(/.*)?", re.DOTALL)
+
+
+def _drive_path(base: str, path: str) -> str:
+    """`path`, a `-C` value, as Windows spells it when it is a Git Bash or Cygwin
+    drive path (`/c/x`, `/c`, `/cygdrive/c/x`); every other path unchanged.
+
+    Windows only, because `/c/x` is an ordinary path elsewhere. The shell turns
+    it into `C:/x` before git sees it, but this hook reads the raw text, where
+    Windows takes it for a folder `c` on the current drive. Translated only when
+    `path` is no directory as given (from `base`) and the translation is one, so
+    a path that maps nowhere is still reported as not found.
+    """
+    m = _DRIVE_PATH.fullmatch(path) if _WINDOWS else None
+    if m is None or os.path.isdir(os.path.join(base, path)):
+        return path
+    native = m.group(1).upper() + ":" + (m.group(2) or "/")
+    return native if os.path.isdir(native) else path
+
+
 def _invocation_dir(opts: str, scanned: str, cwd: str) -> str | None:
     """The directory one git invocation runs in, from its raw global options.
 
     Each `-C <dir>` moves it, relative to the one before, the way git applies
-    repeated `-C`. `None` when this hook cannot name the repository:
+    repeated `-C`, with a Git Bash drive path read as `_drive_path` says. `None`
+    when this hook cannot name the repository:
     `--git-dir`/`--work-tree` or a `GIT_DIR=`/`GIT_WORK_TREE=` anywhere in the
     command.
     """
@@ -628,7 +650,8 @@ def _invocation_dir(opts: str, scanned: str, cwd: str) -> str | None:
         return None
     d = cwd
     for c in _DASH_C.finditer(opts):
-        d = os.path.normpath(os.path.join(d, c.group(1).strip("'\"")))
+        to = _drive_path(d, c.group(1).strip("'\""))
+        d = os.path.normpath(os.path.join(d, to))
     return d
 
 

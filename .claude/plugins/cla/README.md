@@ -172,7 +172,10 @@ them in one Python process each; `warn-wholesale-rewrite` runs on its own after 
   guard (`--no-verify`, `core.hooksPath`, `ALLOW_PUSH_TO_MAIN=1` or `ALLOW_TAG_REWRITE=1`,
   PowerShell's `$env:` form included); a `git push --mirror`. When a check needs git and git cannot
   be started, does not answer in time or would run in a directory the guard cannot find, it asks and
-  says the check could not run and why. Not covered: a repository named by `--git-dir`,
+  says the check could not run and why. On Windows a Git Bash or Cygwin drive path after `-C`
+  (`/c/x`, `/cygdrive/c/x`) is read as `C:/x` when that directory exists; other shell-only paths
+  (`$REPO`, `~/x`, `/tmp/x`) are not resolved, and neither is a directory made earlier in the same
+  command (`git clone <url> d && git -C d checkout main`), so those ask. Not covered: a repository named by `--git-dir`,
   `--work-tree`, `GIT_DIR` or `GIT_WORK_TREE`, where the rebase, pull and branch checks stay silent
   and the `checkout`, `restore`, `switch -f` and `clean` checks look at the current directory
   instead. Also inside a shell wrapper's body

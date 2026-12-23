@@ -17,8 +17,8 @@ there are. What a call that is never started returns is `None`, the same "could
 not run" answer as a missing git or a timeout, and every check ASKS on it, with
 a reason that says the check could not run (fail closed). `_Probes.missed` holds
 why. A call git REFUSES (non-zero) did run, and is an answer, unless its
-directory does not exist: the shell may resolve a path this hook cannot (`/c/...`
-under Git Bash, `$REPO`, `~/x`), so that is `None` too. Each identical call runs
+directory does not exist: the shell may resolve a path this hook cannot (`$REPO`,
+`~/x`), or an earlier part of the command may create it, so that is `None` too. Each identical call runs
 once per command.
 
 Split out of `ask-destructive-git.py`, which imports only the names its decision
@@ -82,7 +82,10 @@ _PROBE_BUDGET_SECONDS = 6.0
 # git it could not start and for a timeout alike, so the first names both.
 _NO_ANSWER = "git could not be started or did not answer in time"
 _BUDGET_SPENT = "this hook's time for git calls ran out before the check was done"
-_NO_DIRECTORY = "this hook cannot find the directory the command names: "
+_NO_DIRECTORY = (
+    "this hook cannot find the directory the command names, which may be created "
+    "earlier in the same command: "
+)
 
 
 class _Probes:

@@ -16,8 +16,11 @@ the pull request that made them. Releases before 2.0.0 are in the git tags;
   included. It now asks, and says that the check could not run and why. A `checkout`, `restore`,
   `switch -f` or `clean` whose check could not run already asked, but claimed it had found
   uncommitted work; it now says it could not look. A command in a directory the guard cannot find
-  (`git -C "$REPO"`, or `/c/...` under Git Bash) counts as a check that could not run, for these and
-  for `git stash`, so it asks and names the directory. The time limits are unchanged.
+  (`git -C "$REPO"`, or one made earlier in the same command) counts as a check that could not run,
+  for these and for `git stash`, so it asks and names the directory. The time limits are unchanged.
+- **The destructive-git guard reads Git Bash drive paths.** On Windows, `git -C /c/repo` is checked in
+  `C:/repo` when that directory exists (`/cygdrive/c/repo` too), so a rebase of pushed commits there
+  asks for the real reason and a harmless command there does not ask.
 - **The destructive-git guard looks where `git -C` points.** `git -C ../other checkout -- <path>`,
   and the same for `restore`, `switch -f` and `clean`, was checked in the current directory, so work
   in `../other` could be discarded unasked. The guard also keeps a reason it already found when a

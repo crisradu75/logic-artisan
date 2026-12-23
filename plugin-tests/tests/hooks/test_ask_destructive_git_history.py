@@ -4,6 +4,7 @@ from __future__ import annotations
 from ask_destructive_git_harness import SHIPPED_GIT_TIMEOUT, SHIPPED_PROBE_BUDGET, _commit_off, _completed, _git, _history_probe, _reason, _run, _sha, history, hook  # noqa: F401
 import io
 import json
+import os
 import subprocess
 import sys
 import types
@@ -183,13 +184,98 @@ def test_a_history_check_in_a_directory_that_is_not_there_asks(
     rest, directory, history, monkeypatch, capsys
 ):
     """git exits 128 for a missing directory, as for a repository it refuses, but
-    the shell may resolve a path this hook cannot (`/c/...` under Git Bash), so
-    it is no answer. The prompt names the directory."""
+    the shell may resolve a path this hook cannot, or create it first, so it is
+    no answer. The prompt names the directory."""
     payload = _run(f"git -C {directory} {rest}", monkeypatch, capsys, cwd=str(history))
     assert payload is not None, rest
     reason = _reason(payload)
     assert rules.HISTORY_UNCHECKED_REASON in reason
     assert gitprobes._NO_DIRECTORY in reason and Path(directory.strip('"')).name in reason
+
+
+def _shell_path(path: Path, prefix: str) -> str:
+    """`C:\\x\\y` as Git Bash (`/c/x/y`) or Cygwin (`/cygdrive/c/x/y`) spells it."""
+    drive, rest = os.path.splitdrive(str(path))
+    return prefix + "/" + drive[0].lower() + rest.replace("\\", "/")
+
+
+windows_only = pytest.mark.skipif(os.name != "nt", reason="drive paths exist on Windows only")
+
+
+# requirement: git-guards / A Git Bash drive path is checked where it points
+@windows_only
+@pytest.mark.parametrize("prefix", ["", "/cygdrive"], ids=["git-bash", "cygwin"])
+@pytest.mark.parametrize(
+    "command,expected",
+    [
+        ("git -C {repo} rebase main", "REBASE_REASON"),
+        ('git -C "{repo}" pull --rebase origin main', "REBASE_REASON"),
+        ("git -C {parent} -C repo switch -C uniq", "BRANCH_RESET_REASON"),
+        ("git -C {repo} checkout -- tracked.txt", "DISCARD_REASON"),
+        # Nothing at stake there: the prompt this translation removes.
+        ("git -C {repo} rebase origin/feat", None),
+        ("git -C {repo} checkout main", None),
+        ("git -C {repo} pull origin main", None),
+        ("git -C {repo} clean -fd", None),
+        ("git -C {repo} stash", None),
+    ],
+)
+def test_a_git_bash_drive_path_is_probed_where_it_points(
+    command, expected, prefix, history, tmp_path, monkeypatch, capsys
+):
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    if expected == "DISCARD_REASON":
+        (history / "tracked.txt").write_text("edited\n", encoding="utf-8")
+    command = command.format(
+        repo=_shell_path(history, prefix), parent=_shell_path(history.parent, prefix)
+    )
+    payload = _run(command, monkeypatch, capsys, cwd=str(elsewhere))
+    if expected is None:
+        assert payload is None, command
+    else:
+        reason = _reason(payload)
+        assert getattr(rules, expected) in reason and "COULD NOT BE RUN" not in reason
+
+
+# requirement: git-guards / A Git Bash drive path is checked where it points
+@windows_only
+def test_a_drive_path_that_maps_nowhere_still_asks(history, monkeypatch, capsys):
+    unused = next(d for d in "zyxwvutsrqponmlkji" if not os.path.isdir(d + ":/"))
+    reason = _reason(_run(
+        f"git -C /{unused}/no/such/repo rebase main", monkeypatch, capsys, cwd=str(history)
+    ))
+    assert rules.HISTORY_UNCHECKED_REASON in reason and gitprobes._NO_DIRECTORY in reason
+    assert "may be created earlier in the same command" in reason
+
+
+@pytest.mark.parametrize(
+    "path,present,windows,expected",
+    [
+        ("/c/x", {"C:/x"}, True, "C:/x"),
+        ("/C/x", {"C:/x"}, True, "C:/x"),
+        ("/c", {"C:/"}, True, "C:/"),
+        ("/cygdrive/d/x", {"D:/x"}, True, "D:/x"),
+        # As given wins when it is there.
+        ("/c/x", {"/c/x", "C:/x"}, True, "/c/x"),
+        ("/c/x", set(), True, "/c/x"),
+        # Not a drive path.
+        ("/cc/x", {"C:/x", "CC:/x"}, True, "/cc/x"),
+        ("c/x", {"C:/x"}, True, "c/x"),
+        ("/tmp/x", {"T:/x"}, True, "/tmp/x"),
+        # Elsewhere `/c/x` is an ordinary path.
+        ("/c/x", {"C:/x"}, False, "/c/x"),
+    ],
+)
+def test_drive_path_translates_only_to_a_directory_that_is_there(
+    path, present, windows, expected, monkeypatch
+):
+    """The helper on any platform: `present` is every directory that exists."""
+    monkeypatch.setattr(rules, "_WINDOWS", windows)
+    monkeypatch.setattr(rules, "os", types.SimpleNamespace(path=types.SimpleNamespace(
+        isdir=present.__contains__, join=lambda base, p: p,
+    )))
+    assert rules._drive_path("base", path) == expected
 
 
 def test_a_rebase_outside_a_repository_stays_silent(tmp_path, monkeypatch, capsys):
