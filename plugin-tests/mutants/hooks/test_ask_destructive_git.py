@@ -339,9 +339,9 @@ for _what, _args in (
     ("a drive path is translated off Windows too",
      ("m = _DRIVE_PATH.fullmatch(path) if _WINDOWS else None", " if _WINDOWS else None", "")),
     ("a drive path is translated to a directory that is not there",
-     ("return native if os.path.isdir(native) else path", " if os.path.isdir(native) else path", "")),
+     ("return native if there(native) else path", " if there(native) else path", "")),
     ("a drive path is translated though it is there as given",
-     ("if m is None or os.path.isdir(os.path.join(base, path)):", " or os.path.isdir(os.path.join(base, path))", "")),
+     ("if m is None or there(os.path.join(base, path)):", " or there(os.path.join(base, path))", "")),
     ("the resolved directory is dropped for the cwd",
      ("os.path.normpath(os.path.join(d,", "return d", "return cwd", 2, 1)),
     # matchers and tables

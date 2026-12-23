@@ -21,6 +21,7 @@ from __future__ import annotations
 import importlib.util
 import io
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -72,6 +73,15 @@ def _run(command: str, monkeypatch, capsys, cwd: str | None = None) -> dict | No
     assert code == 0, "this hook must never block — it escalates instead"
     out = capsys.readouterr().out.strip()
     return json.loads(out) if out else None
+
+
+def _shell_path(path: Path, prefix: str) -> str:
+    """`C:\\x\\y` as Git Bash (`/c/x/y`) or Cygwin (`/cygdrive/c/x/y`) spells it."""
+    drive, rest = os.path.splitdrive(str(path))
+    return prefix + "/" + drive[0].lower() + rest.replace("\\", "/")
+
+
+windows_only = pytest.mark.skipif(os.name != "nt", reason="drive paths exist on Windows only")
 
 
 def _reason(payload: dict) -> str:

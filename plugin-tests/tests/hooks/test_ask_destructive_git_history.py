@@ -1,7 +1,7 @@
 """Tests for `ask-destructive-git.py`: the history rules (rebase, branch reset, merging switch, rebasing pull), their probes and the shared probe budget. One of the files split from `test_ask_destructive_git.py`; helpers are in `ask_destructive_git_harness.py`."""
 
 from __future__ import annotations
-from ask_destructive_git_harness import SHIPPED_GIT_TIMEOUT, SHIPPED_PROBE_BUDGET, _commit_off, _completed, _git, _history_probe, _reason, _run, _sha, history, hook  # noqa: F401
+from ask_destructive_git_harness import SHIPPED_GIT_TIMEOUT, SHIPPED_PROBE_BUDGET, _commit_off, _completed, _git, _history_probe, _reason, _run, _sha, _shell_path, history, hook, windows_only  # noqa: F401
 import io
 import json
 import os
@@ -223,21 +223,67 @@ def test_a_dash_c_only_the_shell_can_work_out_asks(
     assert calls == [], calls
 
 
-@pytest.mark.parametrize("target", ["-C .", '-C "."', "-C .. -C repo", "-C sub/..", "-C 'a~b'"])
+# requirement: git-guards / A directory only the shell can work out asks first
+@pytest.mark.parametrize(
+    "target", ["-C sub*/..", "-C ?ub/..", "-C [s]ub/..", "-C .. -C re*", '-C "."/s*/..']
+)
+def test_a_glob_in_a_dash_c_asks(target, history, monkeypatch, capsys):
+    """The shell picks the directory. Joined and normalised, `sub*/..` is the
+    hook's own directory, which exists and has nothing at stake."""
+    calls = _history_probe(monkeypatch)
+    payload = _run(f"git {target} clean -fd", monkeypatch, capsys, cwd=str(history))
+    assert payload is not None, target
+    assert rules.UNCHECKED_REASON in _reason(payload) and gitprobes._NO_DIRECTORY in _reason(payload)
+    assert calls == [], calls
+
+
+# requirement: git-guards / A directory only the shell can work out asks first
+@pytest.mark.parametrize(
+    "command",
+    [
+        'git -C "%REPO%/.." clean -fd',
+        "git -C %REPO%/.. clean -fd",
+        "git -C %REPO:a=b%/.. clean -fd",
+        'cmd /c "git -C %REPO%/.. clean -fd"',
+        "git -C %ProgramFiles(x86)%/.. clean -fd",
+    ],
+)
+def test_a_cmd_variable_in_a_dash_c_asks_on_windows(command, history, monkeypatch, capsys):
+    """cmd expands `%NAME%`, inside quotes too; no other platform has cmd."""
+    calls = _history_probe(monkeypatch)
+    monkeypatch.setattr(rules, "_WINDOWS", True)
+    payload = _run(command, monkeypatch, capsys, cwd=str(history))
+    assert payload is not None, command
+    assert rules.UNCHECKED_REASON in _reason(payload) and gitprobes._NO_DIRECTORY in _reason(payload)
+    assert calls == [], calls
+
+
+@pytest.mark.parametrize(
+    "word,windows,expected",
+    [
+        ("$REPO/..", False, True), ("`pwd`/..", False, True), ("~/x", False, True), ('"~/x"', False, True),
+        ("a*/..", False, True), ("a?", False, True), ("[ab]", False, True), ('"/x/"*', False, True),
+        # A quoted glob is literal text to every shell.
+        ('"app/[id]"', True, False), ("'a*'", True, False), ("a~b", True, False),
+        ("%REPO%/..", True, True), ('"%REPO%/.."', True, True), ("%REPO%/..", False, False),
+        # Not a variable: a lone percent sign, and percent-encoded text.
+        ("50%", True, False), ("feature%2Ffoo%2Fbar", True, False), ("a%20b%20c", True, False),
+    ],
+)
+def test_which_dash_c_words_only_the_shell_can_work_out(word, windows, expected, monkeypatch):
+    monkeypatch.setattr(rules, "_WINDOWS", windows)
+    assert rules._shell_only(word) is expected
+
+
+@pytest.mark.parametrize(
+    "target",
+    ["-C .", '-C "."', "-C .. -C repo", "-C sub/..", "-C 'a~b'", '-C "a[1]/.."', "-C 100%/..", "-C a%2Fb%2Fc/.."],
+)
 def test_a_plain_dash_c_to_an_existing_directory_does_not_ask(target, history, monkeypatch, capsys):
-    (history / "sub").mkdir()
-    (history / "a~b").mkdir()
+    for name in ("sub", "a~b", "a[1]", "100%", "a%2Fb%2Fc"):
+        (history / name).mkdir()
     for rest in ("rebase origin/feat", "clean -fd", "checkout -- tracked.txt", "stash"):
         assert _run(f"git {target} {rest}", monkeypatch, capsys, cwd=str(history)) is None, rest
-
-
-def _shell_path(path: Path, prefix: str) -> str:
-    """`C:\\x\\y` as Git Bash (`/c/x/y`) or Cygwin (`/cygdrive/c/x/y`) spells it."""
-    drive, rest = os.path.splitdrive(str(path))
-    return prefix + "/" + drive[0].lower() + rest.replace("\\", "/")
-
-
-windows_only = pytest.mark.skipif(os.name != "nt", reason="drive paths exist on Windows only")
 
 
 # requirement: git-guards / A Git Bash drive path is checked where it points
@@ -305,15 +351,41 @@ def test_a_drive_path_that_maps_nowhere_still_asks(history, monkeypatch, capsys)
         ("/c/x", {"C:/x"}, False, "/c/x"),
     ],
 )
-def test_drive_path_translates_only_to_a_directory_that_is_there(
-    path, present, windows, expected, monkeypatch
+@pytest.mark.parametrize("file", [False, True], ids=["directory", "file"])
+def test_drive_path_translates_only_to_a_path_that_is_there(
+    path, present, windows, expected, file, monkeypatch
 ):
-    """The helper on any platform: `present` is every directory that exists."""
+    """The helper on any platform: `present` is every path that exists, all of
+    them directories for a `-C` value and files for an operand."""
     monkeypatch.setattr(rules, "_WINDOWS", windows)
     monkeypatch.setattr(rules, "os", types.SimpleNamespace(path=types.SimpleNamespace(
-        isdir=present.__contains__, join=lambda base, p: p,
+        isdir=lambda p: not file and p in present, lexists=lambda p: file and p in present,
+        join=lambda base, p: p,
     )))
-    assert rules._drive_path("base", path) == expected
+    assert rules._drive_path("base", path, file=file) == expected
+
+
+@pytest.mark.parametrize(
+    "operands,windows,expected",
+    [
+        (["f.txt", "/c/x"], True, (["f.txt", "C:/x"], [])),
+        (["f.txt", "/c/gone", "/cygdrive/z/g"], True, (["f.txt"], ["/c/gone", "/cygdrive/z/g"])),
+        (["/d/as-given"], True, (["/d/as-given"], [])),
+        (["gone.txt", "../gone", "C:/gone", "/tmp/gone"], True, (["gone.txt", "../gone", "C:/gone", "/tmp/gone"], [])),
+        # The target of a redirection is not an operand of git's.
+        (["main", ">", "/c/new.log"], True, (["main", ">", "/c/new.log"], [])),
+        (["main", "2>>", "/c/new.log"], True, (["main", "2>>", "/c/new.log"], [])),
+        (["/c/x", "/c/gone"], False, (["/c/x", "/c/gone"], [])),
+        ([], True, ([], [])),
+    ],
+)
+def test_operands_are_translated_or_reported_as_not_found(operands, windows, expected, monkeypatch):
+    present = {"C:/x", "/d/as-given"}
+    monkeypatch.setattr(rules, "_WINDOWS", windows)
+    monkeypatch.setattr(rules, "os", types.SimpleNamespace(path=types.SimpleNamespace(
+        lexists=present.__contains__, join=lambda base, p: p,
+    )))
+    assert rules._probe_paths("base", operands) == expected
 
 
 def test_a_rebase_outside_a_repository_stays_silent(tmp_path, monkeypatch, capsys):

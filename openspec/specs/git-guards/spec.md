@@ -229,6 +229,34 @@ The guard hooks SHALL ask the user, saying that the check could not run and why,
 - **WHEN** an agent runs `git rebase --continue` and git does not answer in time
 - **THEN** no prompt is shown
 
+### Requirement: A directory only the shell can work out asks first
+
+The guard hooks SHALL ask the user, saying that the check could not run, before a git command they need to check whose `git -C` directory holds a shell variable, a command substitution, a leading `~`, an unquoted glob or, on Windows, a cmd `%NAME%`.
+
+#### Scenario: A directory only the shell can work out
+
+- **WHEN** an agent runs `git -C repo*/.. clean -fd`, or on Windows `git -C "%REPO%/.." clean -fd`
+- **THEN** the user is asked before it runs, whatever the guard's own directory holds
+
+#### Scenario: A quoted glob character
+
+- **WHEN** an agent runs `git -C "app[1]" checkout main`, and that directory exists with nothing to lose
+- **THEN** no prompt is shown
+
+### Requirement: A file named by a drive path is checked where it points
+
+On Windows, the guard hooks SHALL check a file that a checkout, restore or clean names as `/c/<path>` or `/cygdrive/c/<path>`, for any drive letter, on the drive it stands for when it does not exist as written, and SHALL ask the user, saying that the check could not run and why, when it does not exist there either.
+
+#### Scenario: A modified file by drive path
+
+- **WHEN** an agent on Windows runs `git checkout -- /c/repo/f.txt` in `C:/repo`, and `C:/repo/f.txt` has uncommitted changes
+- **THEN** the user is asked before it runs
+
+#### Scenario: A file by drive path that maps nowhere
+
+- **WHEN** an agent on Windows runs `git restore /c/repo/gone.txt` and there is no `C:/repo/gone.txt`
+- **THEN** the user is asked, and is told the path could not be found
+
 ### Requirement: A Git Bash drive path is checked where it points
 
 On Windows, the guard hooks SHALL check a `git -C /c/<path>`, `/c` or `/cygdrive/c/<path>`, for any drive letter, in the drive directory it stands for, when the path is no directory as written and that drive directory exists, and SHALL otherwise treat it as written.

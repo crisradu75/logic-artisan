@@ -26,7 +26,12 @@ the pull request that made them. Releases before 2.0.0 are in the git tags;
   asks and names the directory. The time limits are unchanged.
 - **The destructive-git guard reads Git Bash drive paths.** On Windows, `git -C /c/repo` is checked in
   `C:/repo` when that directory exists (`/cygdrive/c/repo` too), so a rebase of pushed commits there
-  asks for the real reason and a harmless command there does not ask.
+  asks for the real reason and a harmless command there does not ask. A file named that way (`git
+  checkout -- /c/repo/f.txt`, `restore`, `clean`) is checked too, where it was passed without a word;
+  one the guard cannot find on that drive asks.
+- **The destructive-git guard asks about a `git -C` directory only the shell knows.** With a glob
+  (`git -C repo*/.. clean -fd`) or, on Windows, a cmd variable (`git -C "%REPO%/.."`) in the path, it
+  checked its own directory and could stay silent. It now asks. A quoted glob is read as written.
 - **The destructive-git guard looks where `git -C` points.** `git -C ../other checkout -- <path>`,
   and the same for `restore`, `switch -f` and `clean`, was checked in the current directory, so work
   in `../other` could be discarded unasked. The guard also keeps a reason it already found when a

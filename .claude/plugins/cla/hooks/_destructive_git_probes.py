@@ -19,7 +19,7 @@ a reason that says the check could not run (fail closed). `_Probes.missed` holds
 why. A call git REFUSES (non-zero) did run, and is an answer, unless its
 directory does not exist: the shell may resolve it (`/tmp/x` under Git Bash), or
 an earlier part of the command may create it, so that is `None` too. git is never
-run for a `-C` only the shell can work out (`$REPO`, `~/x`): `None` as well. Each identical call runs
+run for a `-C` only the shell can work out (`$REPO`, `~/x`, `repo*`): `None` as well. Each identical call runs
 once per command.
 
 Split out of `ask-destructive-git.py`, which imports only the names its decision
@@ -88,6 +88,7 @@ _NO_DIRECTORY = (
     "this hook cannot find the directory the command names, which may be created "
     "earlier in the same command: "
 )
+_NO_PATH = "this hook cannot find the drive path the command names: "
 
 
 class _Probes:
@@ -95,7 +96,8 @@ class _Probes:
     identical call run once, and every revision from the command resolved to
     a SHA before it goes anywhere else. `missed` says why the first call that
     could not run did not (`_NO_ANSWER`, `_BUDGET_SPENT` or `_NO_DIRECTORY` with
-    the directory), and is empty while every call has run."""
+    the directory), or names a path that was never probed (`_NO_PATH`), and is
+    empty while every check has run."""
 
     def __init__(self, started: float) -> None:
         # Also no later than the handler's own deadline, when the probe measured

@@ -4,8 +4,8 @@ r"""The rule tables and text classifiers of `ask-destructive-git.py`.
 Pure text: the matchers, flag patterns and reason strings for each shape that
 hook asks about, and the functions that read an invocation's words (operands,
 option clusters, a rebase's range, a pull's mode, a branch reset's target). No
-function here runs git, and none reads the filesystem except `_drive_path`,
-which asks whether a directory exists; the probes live in `_destructive_git_probes.py` and the
+function here runs git, and none reads the filesystem except `_drive_path` and
+`_probe_paths`, which ask whether a path exists; the probes live in `_destructive_git_probes.py` and the
 decision in `ask-destructive-git.py`, whose module docstring states the
 detection scope these tables implement. Every matcher reads text that hook's
 `_scan` has already quote-stripped, part by part.
@@ -620,27 +620,80 @@ _WINDOWS = os.name == "nt"  # a test replaces this, not `os.name`, which pathlib
 _DRIVE_PATH = re.compile(r"(?:/cygdrive)?/([A-Za-z])(/.*)?", re.DOTALL)
 
 
-def _drive_path(base: str, path: str) -> str:
-    """`path`, a `-C` value, as Windows spells it when it is a Git Bash or Cygwin
-    drive path (`/c/x`, `/c`, `/cygdrive/c/x`); every other path unchanged.
+def _drive_path(base: str, path: str, file: bool = False) -> str:
+    """`path`, a `-C` value or (with `file`) a file operand, as Windows spells it
+    when it is a Git Bash or Cygwin drive path (`/c/x`, `/c`, `/cygdrive/c/x`);
+    every other path unchanged.
 
     Windows only, because `/c/x` is an ordinary path elsewhere. The shell turns
     it into `C:/x` before git sees it, but this hook reads the raw text, where
     Windows takes it for a folder `c` on the current drive. Translated only when
     `path` is no directory as given (from `base`) and the translation is one, so
-    a path that maps nowhere is still reported as not found.
+    a path that maps nowhere is still reported as not found. For an operand,
+    anything that exists counts, a file as well as a directory.
     """
     m = _DRIVE_PATH.fullmatch(path) if _WINDOWS else None
-    if m is None or os.path.isdir(os.path.join(base, path)):
+    there = os.path.lexists if file else os.path.isdir
+    if m is None or there(os.path.join(base, path)):
         return path
     native = m.group(1).upper() + ":" + (m.group(2) or "/")
-    return native if os.path.isdir(native) else path
+    return native if there(native) else path
+
+
+def _probe_paths(base: str, operands: list[str]) -> tuple[list[str], list[str]]:
+    """`operands` as git is to be asked about them, and the ones to ask the user
+    about instead.
+
+    git refuses `/c/x` as outside the repository, and `_holds_work` reads one
+    refused path as nothing at stake, while Git Bash hands the real command
+    `C:/x`. So a drive path is translated as `_drive_path` says, and one that
+    exists neither way is not probed at all but returned second: this hook
+    cannot tell what it names. The target of a redirection (`> /c/new.log`) is
+    not an operand of git's and stays as it is, as does every other path.
+    """
+    paths: list[str] = []
+    lost: list[str] = []
+    before = ""
+    for operand in operands:
+        path = _drive_path(base, operand, file=True)
+        if (
+            _WINDOWS and path == operand and _DRIVE_PATH.fullmatch(path)
+            and not _REDIRECT.fullmatch(before)
+            and not os.path.lexists(os.path.join(base, path))
+        ):
+            lost.append(operand)
+        else:
+            paths.append(path)
+        before = operand
+    return paths, lost
 
 
 class _Unresolved(str):
     """A `-C` target only the shell can work out, as the command spells it.
     `_Probes.git` never runs git there: it answers as for a directory that is
     not found."""
+
+
+_QUOTED_SPAN = re.compile(r"""\"[^"]*\"|'[^']*'""")
+_GLOB = re.compile(r"[*?\[]")
+# cmd's `%NAME%`, with its `%NAME:a=b%` and `%NAME(x86)%` forms. A name that
+# starts with a digit is left out: `a%20b%20c` is percent-encoded text.
+_CMD_VARIABLE = re.compile(r"%[A-Za-z_][^%]*%")
+
+
+def _shell_only(word: str) -> bool:
+    """True when only the shell can work out the directory `word`, one raw `-C`
+    value, names: it holds a `$` or a backtick, starts with `~`, holds a glob
+    character outside quotes or, on Windows, a cmd `%NAME%`.
+
+    Quotes exempt only a glob. A single-quoted `$` inside a double-quoted
+    wrapper body is still expanded, and cmd expands `%NAME%` inside quotes.
+    """
+    return (
+        "$" in word or "`" in word or word.lstrip("'\"").startswith("~")
+        or _GLOB.search(_QUOTED_SPAN.sub("", word)) is not None
+        or (_WINDOWS and _CMD_VARIABLE.search(word) is not None)
+    )
 
 
 def _invocation_dir(opts: str, scanned: str, cwd: str) -> str | None:
@@ -652,11 +705,9 @@ def _invocation_dir(opts: str, scanned: str, cwd: str) -> str | None:
     `--git-dir`/`--work-tree` or a `GIT_DIR=`/`GIT_WORK_TREE=` anywhere in the
     command.
 
-    `_Unresolved` when any `-C` value holds a `$` or a backtick or starts with
-    `~`, decided on the text before any path is joined: `normpath` turns
-    `$REPO/..` into the hook's own directory, which exists. Quotes do not
-    exempt a value, because a single-quoted `$` inside a double-quoted wrapper
-    body is still expanded.
+    `_Unresolved` when any `-C` value is one `_shell_only` names, decided on the
+    text before any path is joined: `normpath` turns `$REPO/..` into the hook's
+    own directory, which exists.
     """
     if re.search(r"--(?:git-dir|work-tree)\b", opts) or _GIT_ENV_REPO.search(scanned):
         return None
@@ -664,7 +715,7 @@ def _invocation_dir(opts: str, scanned: str, cwd: str) -> str | None:
     moves = list(_DASH_C.finditer(opts))
     # The whole shell word: the match ends at a closing quote (`"/x"/$Y`).
     words = [c.group(1) + re.match(r"\S*", opts[c.end(1):]).group() for c in moves]
-    if any("$" in w or "`" in w or w.lstrip("'\"").startswith("~") for w in words):
+    if any(_shell_only(w) for w in words):
         return _Unresolved(" -C ".join(words))
     for c in moves:
         to = _drive_path(d, c.group(1).strip("'\""))
