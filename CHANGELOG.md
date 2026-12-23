@@ -13,8 +13,8 @@ the pull request that made them. Releases before 2.0.0 are in the git tags;
 - **The `pre-push` hook reads a local ref that contains spaces.** `git push origin 'HEAD^{/fix the
   bug}:refs/heads/main'` went through, because the hook split git's line from the front and took a
   word of the local ref for the target; a tag could be moved the same way. It now reads the line from
-  its end, and refuses a line whose object names are missing. The hook is a copy in each clone, so
-  install it again to get this.
+  its end, and refuses a line without its object names or a full remote ref. The hook is a copy in each
+  clone, so install it again to get this.
 - **The destructive-git guard asks when its check could not run.** On a slow machine the git calls
   behind the rebase, rebasing `git pull`, `switch -C`/`checkout -B` and merging-switch checks ran
   out of time, and the guard then let the command through without a word, a rebase of pushed commits
@@ -32,6 +32,10 @@ the pull request that made them. Releases before 2.0.0 are in the git tags;
 - **The destructive-git guard asks about a `git -C` directory only the shell knows.** With a glob
   (`git -C repo*/.. clean -fd`) or, on Windows, a cmd variable (`git -C "%REPO%/.."`) in the path, it
   checked its own directory and could stay silent. It now asks. A quoted glob is read as written.
+  A path quoted in part (`git -C "/repo"/sub`) is now read whole.
+- **The destructive-git guard no longer reads a redirection as a path.** `git clean -fd 2>/dev/null`
+  deleted untracked files without a prompt, because `/dev/null` was all the guard checked. The words
+  of a trailing comment are left out too.
 - **The destructive-git guard looks where `git -C` points.** `git -C ../other checkout -- <path>`,
   and the same for `restore`, `switch -f` and `clean`, was checked in the current directory, so work
   in `../other` could be discarded unasked. The guard also keeps a reason it already found when a

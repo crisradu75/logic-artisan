@@ -372,9 +372,6 @@ def test_drive_path_translates_only_to_a_path_that_is_there(
         (["f.txt", "/c/gone", "/cygdrive/z/g"], True, (["f.txt"], ["/c/gone", "/cygdrive/z/g"])),
         (["/d/as-given"], True, (["/d/as-given"], [])),
         (["gone.txt", "../gone", "C:/gone", "/tmp/gone"], True, (["gone.txt", "../gone", "C:/gone", "/tmp/gone"], [])),
-        # The target of a redirection is not an operand of git's.
-        (["main", ">", "/c/new.log"], True, (["main", ">", "/c/new.log"], [])),
-        (["main", "2>>", "/c/new.log"], True, (["main", "2>>", "/c/new.log"], [])),
         (["/c/x", "/c/gone"], False, (["/c/x", "/c/gone"], [])),
         ([], True, ([], [])),
     ],

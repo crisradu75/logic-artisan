@@ -43,7 +43,7 @@ The guard hooks SHALL ask the user before `gh pr merge`, and setting `ALLOW_PR_M
 
 ### Requirement: Discarding uncommitted work asks first
 
-The guard hooks SHALL ask the user before a checkout, restore, forced switch (`switch -f`) or clean that would discard uncommitted work in the directory it runs in, moved by its `git -C`; under `--git-dir`, `--work-tree`, `GIT_DIR` or `GIT_WORK_TREE` they SHALL check the current directory instead.
+The guard hooks SHALL ask the user before a checkout, restore, forced switch (`switch -f`) or clean that would discard uncommitted work in the directory it runs in, moved by its `git -C`; under `--git-dir`, `--work-tree`, `GIT_DIR` or `GIT_WORK_TREE` they SHALL check the current directory instead. A redirection or a comment SHALL NOT count as a path.
 
 #### Scenario: A checkout over a modified file
 
@@ -52,7 +52,7 @@ The guard hooks SHALL ask the user before a checkout, restore, forced switch (`s
 
 #### Scenario: A clean in another repository
 
-- **WHEN** an agent runs `git -C ../other clean -fd` and only `../other` holds untracked files
+- **WHEN** an agent runs `git -C ../other clean -fd 2>/dev/null` and only `../other` holds untracked files
 - **THEN** the user is asked before it runs
 
 #### Scenario: A checkout on a clean tree
@@ -123,7 +123,7 @@ The plugin SHALL ship a git `pre-push` hook that, once copied into a clone's `.g
 
 ### Requirement: A push the hook cannot read is refused
 
-The `pre-push` hook SHALL refuse a push, saying that it cannot read it, when what git reports for a ref lacks an object name.
+The `pre-push` hook SHALL refuse a push, saying that it cannot read it, when what git reports for a ref lacks an object name or a full remote ref.
 
 #### Scenario: A report with a missing field
 

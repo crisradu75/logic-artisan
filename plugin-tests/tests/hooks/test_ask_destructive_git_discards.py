@@ -256,6 +256,94 @@ def test_a_drive_path_operand_is_probed_where_it_points(
         assert getattr(rules, expected) in reason and "COULD NOT BE RUN" not in reason
 
 
+# requirement: git-guards / Discarding uncommitted work asks first
+@pytest.mark.parametrize("command,expected", [
+    ("git clean -fd", "CLEAN_REASON"),
+    ("git checkout -- tracked.txt", "DISCARD_REASON"),
+    ("git checkout -- .", "DISCARD_REASON"),
+    ("git restore .", "DISCARD_REASON"),
+    ("git checkout -f", "WHOLE_TREE_REASON"),
+])
+@pytest.mark.parametrize("tail", [
+    " > out.log", " >out.log", ">out.log", " >> out.log", " 2> out.log", " 2>/dev/null",
+    " &> out.log", " 2>&1", " > out.log 2>&1", " < out.log", " <out.log", ' > "out log.txt"',
+    " 2>'out log.txt'", " # a note", " 2>/dev/null # a note",
+])
+def test_a_redirection_or_comment_is_not_an_operand(
+    command, expected, tail, dirty, monkeypatch, capsys
+):
+    """`git clean -fd 2>/dev/null` cleans the whole tree. Its redirection read as
+    a path made the probe ask about `/dev/null` alone, which is silence."""
+    for name in ("out.log", "out log.txt"):  # there and clean, so naming one hides the rest
+        (dirty / name).write_text("log\n", encoding="utf-8")
+    _git(dirty, "add", "out.log", "out log.txt")
+    _git(dirty, "commit", "-qm", "logs", "--", "out.log", "out log.txt")
+    (dirty / "new.txt").write_text("untracked\n", encoding="utf-8")
+    payload = _run(command + tail, monkeypatch, capsys, cwd=str(dirty))
+    assert payload is not None, command + tail
+    assert getattr(rules, expected) in _reason(payload)
+
+
+# requirement: git-guards / Discarding uncommitted work asks first
+@windows_only
+@pytest.mark.parametrize("operator", [">", "> ", "2>> ", "< "])
+def test_a_drive_path_redirect_target_is_not_probed(operator, repo, monkeypatch, capsys):
+    """The log exists and is tracked and clean. Translated and probed as a path,
+    it was all git was asked about, and `new.txt` went unseen."""
+    (repo / "clean.log").write_text("log\n", encoding="utf-8")
+    _git(repo, "add", "clean.log")
+    _git(repo, "commit", "-qm", "log")
+    (repo / "new.txt").write_text("untracked\n", encoding="utf-8")
+    command = f"git clean -fd {operator}{_shell_path(repo, '')}/clean.log"
+    payload = _run(command, monkeypatch, capsys, cwd=str(repo))
+    assert payload is not None and rules.CLEAN_REASON in _reason(payload), command
+
+
+@pytest.mark.parametrize("command", [
+    "git checkout main # see /c/old", "git checkout main # not tracked.txt",
+    "git checkout main > /c/no/such.log", "git checkout main >/c/no/such.log 2>/dev/null",
+    "git checkout main < tracked.txt",
+])
+def test_a_comment_or_redirect_target_is_never_the_work_at_stake(command, dirty, monkeypatch, capsys):
+    assert _run(command, monkeypatch, capsys, cwd=str(dirty)) is None, command
+
+
+@pytest.mark.parametrize("name,typed", [("a#b.txt", "a#b.txt"), ("#c.txt", "'#c.txt'"), ("#d.txt", '"#d.txt"')])
+def test_a_hash_inside_a_word_or_quotes_is_not_a_comment(name, typed, repo, monkeypatch, capsys):
+    (repo / name).write_text("untracked\n", encoding="utf-8")
+    payload = _run(f"git clean -f {typed}", monkeypatch, capsys, cwd=str(repo))
+    assert payload is not None and rules.CLEAN_REASON in _reason(payload)
+    # Beside another path, a word dropped as a comment would leave only that one.
+    payload = _run(f"git clean -f tracked.txt {typed}", monkeypatch, capsys, cwd=str(repo))
+    assert payload is not None and rules.CLEAN_REASON in _reason(payload)
+
+
+@pytest.mark.parametrize("scanned,expected", [
+    ("-- f.txt>out", "-- f.txt"), ("f2>out g", "f2 g"), ("a 2>out b", "a b"), ("a <<<x b", "a b"),
+    ("a > \\\n out b", "a b"), ("a \\> b", "a \\> b"), ("a 2>", "a"), ("a#b #c d", "a#b"),
+])
+def test_what_is_left_of_a_tail_without_redirections(scanned, expected):
+    left, raw = rules._arguments(scanned, scanned.upper())
+    assert left.split() == expected.split() and raw.split() == expected.upper().split()
+    assert len(left) == len(raw) == len(scanned), "the two texts keep their offsets"
+
+
+# requirement: git-guards / Discarding uncommitted work asks first
+@pytest.mark.parametrize("typed", [
+    '"{parent}"/other', "'{parent}'/other", '{parent}/"other"', '"{parent}/oth"er', '{parent}/ot"he"r',
+])
+def test_a_partly_quoted_dash_c_is_read_whole(typed, repo, other, monkeypatch, capsys):
+    typed = typed.format(parent=repo.parent.as_posix())
+    payload = _run(f"git -C {typed} checkout -- tracked.txt", monkeypatch, capsys, cwd=str(repo))
+    assert payload is not None and rules.DISCARD_REASON in _reason(payload), typed
+
+
+def test_a_dash_c_whose_quotes_hold_a_space_mid_word_is_read_whole(repo, other, monkeypatch, capsys):
+    other.rename(repo.parent / "my other")
+    payload = _run('git -C ../"my oth"er checkout -- tracked.txt', monkeypatch, capsys, cwd=str(repo))
+    assert payload is not None and rules.DISCARD_REASON in _reason(payload)
+
+
 # requirement: git-guards / A file named by a drive path is checked where it points
 @windows_only
 @pytest.mark.parametrize("rest", ["checkout --", "restore", "clean -fd"])

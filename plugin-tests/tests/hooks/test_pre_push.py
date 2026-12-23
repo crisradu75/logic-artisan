@@ -560,6 +560,10 @@ def test_a_last_line_without_a_newline_is_still_read():
     "refs/heads/main",
     f"refs/heads/x {_SHA} refs/heads/feature/y",
     " ",
+    _SHA,  # every field read from it is an object name
+    f"{_SHA} {_SHA}",
+    f"{_SHA} {_SHA} {_SHA}",
+    f"refs/heads/x {_SHA} main {_ZERO}",  # a target git always writes in full
 ])
 def test_a_line_missing_a_field_is_refused_not_passed(line):
     """git writes four fields. With one missing, the hook cannot tell which ref
@@ -567,6 +571,17 @@ def test_a_line_missing_a_field_is_refused_not_passed(line):
     r = _run(line + "\n")
     assert r.returncode == 1
     assert "cannot read" in r.stderr
+
+
+def test_a_ref_in_another_namespace_goes_through(clone):
+    clone.commit("two")
+    for ref in ("refs/for/main", "refs/notes/x", "refs/changes/01/1/1"):
+        r = clone.push("HEAD:" + ref)
+        assert r.returncode == 0, r.stderr
+        assert clone.remote_ref(ref)
+        r = clone.push(":" + ref)
+        assert r.returncode == 0, r.stderr
+        assert clone.remote_ref(ref) is None
 
 
 def test_a_line_missing_only_its_local_ref_is_still_judged():

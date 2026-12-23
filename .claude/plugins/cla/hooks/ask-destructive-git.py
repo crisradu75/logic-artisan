@@ -82,8 +82,12 @@ Detection scope
   holds for `git clone <url> d && git -C d checkout main` too: `d` is not there
   when this hook runs. On Windows a file named by a drive path (`git checkout --
   /c/x`) is read as `C:/x` too when it does not exist as written, and asks when
-  that does not exist either. Known misses, where the hook's own directory is
-  probed instead: a repository named by `--git-dir` or `--work-tree`; every
+  that does not exist either, so restoring a file already deleted, named that
+  way, asks too. Known misses for such a file: one that exists as written as
+  well is checked there, not on the drive the shell means; and a path under any
+  other Git Bash mount (`git checkout -- /tmp/repo/f.txt`) is not translated, and
+  git refusing it reads as nothing at stake. Known misses, where the hook's own
+  directory is probed instead: a repository named by `--git-dir` or `--work-tree`; every
   discard and clean in a command with a `GIT_DIR=` or `GIT_WORK_TREE=` anywhere
   in it, `-C` or not; and one after a `cd` in the same command (`cd ../other &&
   git checkout -- f`), which every check here ignores.
@@ -307,6 +311,7 @@ from _shell_read import (  # noqa: E402
     expand,
 )
 from _destructive_git_rules import (  # noqa: E402
+    _arguments,
     _ALLOW_PUSH_TO_MAIN,
     _CHECKOUT,
     _CLEAN,
@@ -452,10 +457,15 @@ def _reasons(command: str, cwd: str) -> list[str]:
         One whose repository cannot be named is probed where the hook is."""
         return _invocation_dir(command[m.start(1):m.end(1)], scanned, cwd) or cwd
 
-    def named(where: str, m) -> list[str]:
-        """The paths a matched discard or clean names, as git is asked about
-        them. One that cannot be found is noted in `lost` instead."""
-        paths, missing = _probe_paths(where, _operands(m.group(2), command[m.start(2):m.end(2)]))
+    def arguments(m) -> tuple[str, str]:
+        """A matched discard's or clean's tail, quote-stripped and raw, without
+        its redirections and comment."""
+        return _arguments(m.group(2), command[m.start(2):m.end(2)])
+
+    def named(where: str, operands: list[str]) -> list[str]:
+        """`operands` as git is asked about them. One that cannot be found is
+        noted in `lost` instead."""
+        paths, missing = _probe_paths(where, operands)
         lost.extend(missing)
         return paths
 
@@ -511,7 +521,7 @@ def _reasons(command: str, cwd: str) -> list[str]:
         # `git checkout -- <path>`, which is what `_line_kind` exists to avoid.
         for pattern in (_CHECKOUT, _SWITCH, _RESTORE):
             for m in pattern.finditer(scanned):
-                tail = m.group(2)
+                tail, raw_tail = arguments(m)
                 where = runs_in(m)
                 discard = discards[where]
                 if pattern is _RESTORE:
@@ -545,7 +555,7 @@ def _reasons(command: str, cwd: str) -> list[str]:
                     # the index too.
                     discard.wanted.add("index")
                 discard.wanted.add("worktree")
-                discard.paths += named(where, m)
+                discard.paths += named(where, _operands(tail, raw_tail))
         unchecked = False
         for where, discard in discards.items():
             if not (discard.whole_tree or discard.paths):
@@ -565,7 +575,7 @@ def _reasons(command: str, cwd: str) -> list[str]:
 
         cleans: dict[str, _AtStake] = collections.defaultdict(_AtStake)
         for m in _CLEAN.finditer(scanned):
-            tail = m.group(2)
+            tail, raw_tail = arguments(m)
             if not _CLEAN_FORCE.search(tail) or _CLEAN_DRY_RUN.search(tail):
                 continue
             where = runs_in(m)
@@ -576,8 +586,9 @@ def _reasons(command: str, cwd: str) -> list[str]:
                 clean.wanted |= {"untracked", "ignored"}
             else:
                 clean.wanted.add("untracked")
-            if _operands(tail, command[m.start(2):m.end(2)]):
-                clean.paths += named(where, m)
+            operands = _operands(tail, raw_tail)
+            if operands:
+                clean.paths += named(where, operands)
             else:
                 # A pathless clean means the whole tree, and merging it into the
                 # union as "no paths" LOST that: `git clean -fd && git clean -fd

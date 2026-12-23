@@ -32,7 +32,8 @@ from _shell_read import _SEP, _TAIL, _abbrev, _unquote  # noqa: E402
 
 # Group 1 is the global options (for `-C`), group 2 the tail.
 _STASH = GitInvocation(r"stash\b" + _TAIL, capture_opts=True)
-_DASH_C = re.compile(r"(?<![\w-])-C" + _SEP + r"""("[^"]*"|'[^']*'|\S+)""")
+# The value is the whole shell word, quoted anywhere in it (`"/repo"/sub`).
+_DASH_C = re.compile(r"(?<![\w-])-C" + _SEP + r"""((?:"[^"]*"|'[^']*'|\S)+)""")
 # These stash subcommands do not save-and-reset the tree. Anything else does,
 # including operand-less `git stash`, `push`, `save`, option-only forms, and a
 # tail the matcher cannot read (`2>&1`, `)`, `# note`): an allow-list of saving
@@ -271,8 +272,41 @@ _VALUE_OPTS = frozenset(
 )
 
 
+# A redirection with its target (`> f`, `2>>f`, `<<<x`), the target up to the
+# next blank or redirection; none is there when the tail was cut at the `&` of
+# `2>&1`. The number belongs to it only as a word of its own: `f2>out` names `f2`.
+_REDIRECTION = re.compile(
+    r"(?:(?<!\S)\d+)?(?<!\\)(?:<<<|<<-?|<>|>>|<|>)(?:[ \t]|\\\r?\n)*[^\s<>]*"
+)
+_COMMENT = re.compile(r"(?<!\S)#.*", re.DOTALL)
+
+
+def _arguments(scanned_tail: str, raw_tail: str) -> tuple[str, str]:
+    """Both texts of a discard's or clean's tail with every redirection and the
+    trailing comment blanked out, their offsets unchanged.
+
+    Neither is an argument of git's. Read as one, `git clean -fd 2>/dev/null`
+    was a clean of the path `/dev/null` rather than of the whole tree. Both are
+    recognised on the quote-stripped text, so a quoted `"#x"` or `">"` stays.
+    """
+    comment = _COMMENT.search(scanned_tail)
+    end = comment.start() if comment else len(scanned_tail)
+    spans = [m.span() for m in _REDIRECTION.finditer(scanned_tail, 0, end)]
+    spans.append((end, len(scanned_tail)))
+
+    def blanked(text: str) -> str:
+        kept, at = [], 0
+        for a, b in spans:
+            kept += [text[at:a], " " * (b - a)]
+            at = b
+        return "".join(kept)
+
+    return blanked(scanned_tail), blanked(raw_tail)
+
+
 def _operands(scanned_tail: str, raw_tail: str) -> list[str]:
-    """The path operands in a `checkout`/`restore`/`clean` tail.
+    """The path operands in a `checkout`/`restore`/`clean` tail, given as
+    `_arguments` leaves it.
 
     Tokenised against the QUOTE-STRIPPED tail so a quoted path containing
     spaces stays one token, then re-sliced out of the RAW tail at the same
@@ -648,23 +682,19 @@ def _probe_paths(base: str, operands: list[str]) -> tuple[list[str], list[str]]:
     refused path as nothing at stake, while Git Bash hands the real command
     `C:/x`. So a drive path is translated as `_drive_path` says, and one that
     exists neither way is not probed at all but returned second: this hook
-    cannot tell what it names. The target of a redirection (`> /c/new.log`) is
-    not an operand of git's and stays as it is, as does every other path.
+    cannot tell what it names. Every other path stays as it is.
     """
     paths: list[str] = []
     lost: list[str] = []
-    before = ""
     for operand in operands:
         path = _drive_path(base, operand, file=True)
         if (
             _WINDOWS and path == operand and _DRIVE_PATH.fullmatch(path)
-            and not _REDIRECT.fullmatch(before)
             and not os.path.lexists(os.path.join(base, path))
         ):
             lost.append(operand)
         else:
             paths.append(path)
-        before = operand
     return paths, lost
 
 
@@ -713,12 +743,12 @@ def _invocation_dir(opts: str, scanned: str, cwd: str) -> str | None:
         return None
     d = cwd
     moves = list(_DASH_C.finditer(opts))
-    # The whole shell word: the match ends at a closing quote (`"/x"/$Y`).
-    words = [c.group(1) + re.match(r"\S*", opts[c.end(1):]).group() for c in moves]
+    words = [c.group(1) for c in moves]
     if any(_shell_only(w) for w in words):
         return _Unresolved(" -C ".join(words))
-    for c in moves:
-        to = _drive_path(d, c.group(1).strip("'\""))
+    for w in words:
+        # Not `_unquote`, which would eat the backslashes of a Windows path.
+        to = _drive_path(d, _QUOTED_SPAN.sub(lambda q: q.group()[1:-1], w).strip("'\""))
         d = os.path.normpath(os.path.join(d, to))
     return d
 

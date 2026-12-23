@@ -177,12 +177,15 @@ them in one Python process each; `warn-wholesale-rewrite` runs on its own after 
   any other path counts only when no such directory exists as written, so `/tmp/x` is checked in
   `C:\tmp\x` where that exists. On Windows a Git Bash or Cygwin
   drive path (`/c/x`, `/cygdrive/c/x`), after `-C` or as a file (`git checkout -- /c/repo/f.txt`), is
-  read as `C:/x` when it does not exist as written and `C:/x` does; when neither exists, it asks. A
+  read as `C:/x` when it does not exist as written and `C:/x` does; when neither exists, it asks,
+  also for a file already deleted that the command would restore. A
   directory made earlier in the same command (`git clone <url> d && git -C d checkout main`) is not there yet, so that asks too. Known misses: under `--git-dir` or
   `--work-tree`, or with a `GIT_DIR=` or `GIT_WORK_TREE=` anywhere in the command, the rebase, pull
   and branch checks stay silent and the `checkout`, `restore`, `switch -f` and `clean` checks look
   at the current directory; a `cd` earlier in the same command is ignored (`cd ../other && git
-  checkout -- f` is checked in the current directory). Also inside a shell wrapper's body
+  checkout -- f` is checked in the current directory); on Windows, a file under another Git Bash mount
+  (`git checkout -- /tmp/repo/f.txt`) stays silent, and a drive path that also exists as written is
+  checked there. Also inside a shell wrapper's body
   (the wrappers are listed under *What the guards are, and what they are not* below), and when a
   subcommand or flag comes from a variable it cannot resolve.
 - **`ask-plugin-cache-edit`** asks before an Edit or Write whose target, resolved through symlinks
