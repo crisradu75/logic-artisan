@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Security vulnerability
+    url: https://github.com/crisradu75/logic-artisan/security/advisories/new
+    about: Report a security problem privately, not in a public issue.
