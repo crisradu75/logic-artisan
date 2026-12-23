@@ -100,7 +100,7 @@ in full in [docs/evidence.md](docs/evidence.md) and [docs/history.md](docs/histo
   ([the decision](docs/evidence.md#no-ci-the-decision-behind-the-rule)).
 
 <details>
-<summary>Where the numbers come from (counted 2026-12-19 on <code>main</code> after #656 merged)</summary>
+<summary>Where the numbers come from (counted 2026-12-19 on <code>main</code> after #656 merged; the commit and pull request counts on 2026-12-23)</summary>
 
 ```bash
 git ls-files .claude/plugins/cla/skills | cut -d/ -f5 | grep -v '^_' | sort -u | wc -l   # skills (tracked only)
@@ -114,7 +114,25 @@ Stdlib-only: `plugin-tests/tests/conformance/test_shipped_imports_are_stdlib.py`
 import in the Python files under `.claude/plugins/cla/` against `sys.stdlib_module_names`. The
 numbers move as the code does; re-run the commands rather than quoting them.
 
+The commit and pull request counts in [How this was built](#how-this-was-built) were counted on
+2026-12-23, with `main` at `48574d61`:
+
+```bash
+git log 48574d61 --format='%an|%(trailers:key=Co-Authored-By,valueonly,separator=%x2C)' | grep -c Claude   # commits by or with Claude
+git rev-list --count 48574d61                                                                           # all commits
+gh pr list --repo crisradu75/logic-artisan --state merged --search "merged:<=2026-12-23" --limit 2000 --json number --jq length   # merged PRs
+```
+
 </details>
+
+## How this was built
+
+Cris Radu built CLA with Claude Code, and develops CLA with CLA: `./cla` starts a session on the
+plugin in the working tree, with its skills and guard hooks on. Agents write and review; the owner
+decides, and [docs/evidence.md](docs/evidence.md) records many of those decisions by date. As of
+2026-12-23, 611 of the 746 commits on `main` name Claude as author or co-author, and 485 pull
+requests have been merged. Failures feed back: `codify-learnings` turns a session's failures into
+fixes, and `spec-to-pr-retro` tunes `spec-to-pr` from its log of past runs.
 
 ## Quick start (Claude Code)
 
@@ -193,6 +211,8 @@ The Claude Code install above is unchanged by any of this.
 | [docs/evidence.md](docs/evidence.md) | The measurement, incident or decision behind each rule |
 | [docs/history.md](docs/history.md) | How CLA is released and distributed, and what was retired and why |
 | [CHANGELOG.md](CHANGELOG.md) | What changed in each release |
+| [CONTRIBUTING.md](CONTRIBUTING.md) | To send a change: setup, the gate and pull request rules |
+| [SECURITY.md](SECURITY.md) | To report a vulnerability, and to know what the guard hooks do not protect against |
 
 ## Working on CLA itself
 
