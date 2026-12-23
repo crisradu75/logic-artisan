@@ -35,6 +35,7 @@ a time.
 
 ## Pull requests and issues
 
+- There are templates for bug reports, feature requests and pull requests under [`.github/`](.github/).
 - The PR body carries one `Risk:` line. The format is in
   [the economy rules](.claude/rules/cla-economy.md#review-sizing-by-risk).
 - To close an issue, write `Closes #N` in the PR body. A squash merge closes no issue without a closing
