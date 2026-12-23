@@ -19,6 +19,8 @@ import pytest
 # patching the hook's copy of a name would change nothing they call. All are on
 # `sys.path` once the hook has loaded, and are the same module objects the hook
 # imported.
+import _destructive_git_probes as gitprobes  # noqa: E402
+import _destructive_git_rules as rules  # noqa: E402
 import _shell_read as shell  # noqa: E402
 import _shell_text as shell_text  # noqa: E402
 
