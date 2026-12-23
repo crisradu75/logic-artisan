@@ -44,6 +44,7 @@ import _destructive_git_rules as rules  # noqa: E402
         "git push origin feature/x \\\n--force",
         "git \\\npush origin +feat:feat",
         "git push \\\r\n  --force origin feature/x",
+        "git push --force>log origin feature/x",
     ],
 )
 def test_force_push_shapes_prompt(command, monkeypatch, capsys):
@@ -57,6 +58,7 @@ def test_force_push_shapes_prompt(command, monkeypatch, capsys):
     "command",
     [
         "git reset --hard",
+        "git reset --hard>log",
         "git reset --hard HEAD~3",
         "git -C /some/path reset --hard origin/main",
         "git reset \\\n  --hard",

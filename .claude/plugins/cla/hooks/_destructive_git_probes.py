@@ -88,6 +88,7 @@ _NO_DIRECTORY = (
     "this hook cannot find the directory the command names, which may be created "
     "earlier in the same command: "
 )
+_NO_TARGET = "this hook cannot tell where the target of a redirection ends"
 _NO_PATH = "this hook cannot find the drive path the command names: "
 
 
@@ -96,8 +97,8 @@ class _Probes:
     identical call run once, and every revision from the command resolved to
     a SHA before it goes anywhere else. `missed` says why the first call that
     could not run did not (`_NO_ANSWER`, `_BUDGET_SPENT` or `_NO_DIRECTORY` with
-    the directory), or names a path that was never probed (`_NO_PATH`), and is
-    empty while every check has run."""
+    the directory), or says why paths were never probed (`_NO_PATH`,
+    `_NO_TARGET`), and is empty while every check has run."""
 
     def __init__(self, started: float) -> None:
         # Also no later than the handler's own deadline, when the probe measured

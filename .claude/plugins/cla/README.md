@@ -185,7 +185,12 @@ them in one Python process each; `warn-wholesale-rewrite` runs on its own after 
   at the current directory; a `cd` earlier in the same command is ignored (`cd ../other && git
   checkout -- f` is checked in the current directory); on Windows, a file under another Git Bash mount
   (`git checkout -- /tmp/repo/f.txt`) stays silent, and a drive path that also exists as written is
-  checked there. Also inside a shell wrapper's body
+  checked there. Arguments after an `&` are not read (`git clean 2>&1 -fd`, `git checkout &>log --
+  f`). A redirection outside a wrapper (`bash -c "git clean -fd" > out.log`) leaves its target as an
+  operand of the command inside. A short force flag with a redirection glued on (`git push -f>log`,
+  `git branch -D>log`) is not seen. A `checkout`, `switch`, `restore` or `clean` redirected to a
+  target that holds a `$(...)`, a backtick or a process substitution (`> >(tee log)`) asks, because
+  the guard cannot tell where that target ends. Also inside a shell wrapper's body
   (the wrappers are listed under *What the guards are, and what they are not* below), and when a
   subcommand or flag comes from a variable it cannot resolve.
 - **`ask-plugin-cache-edit`** asks before an Edit or Write whose target, resolved through symlinks

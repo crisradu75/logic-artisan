@@ -321,11 +321,45 @@ def test_a_hash_inside_a_word_or_quotes_is_not_a_comment(name, typed, repo, monk
 @pytest.mark.parametrize("scanned,expected", [
     ("-- f.txt>out", "-- f.txt"), ("f2>out g", "f2 g"), ("a 2>out b", "a b"), ("a <<<x b", "a b"),
     ("a > \\\n out b", "a b"), ("a \\> b", "a \\> b"), ("a 2>", "a"), ("a#b #c d", "a#b"),
+    ("a #c \\\nb", "a b"), ("a\\ #c b", "a\\ #c b"), ("a\\\n#c b", "a\\\n#c b"),
+    ("a > x\\ y b", "a b"), ("a > log) b", "a b"), ("a 2>/dev/null`", "a `"), ("<path>", ""),
 ])
 def test_what_is_left_of_a_tail_without_redirections(scanned, expected):
     left, raw = rules._arguments(scanned, scanned.upper())
     assert left.split() == expected.split() and raw.split() == expected.upper().split()
     assert len(left) == len(raw) == len(scanned), "the two texts keep their offsets"
+
+
+# requirement: git-guards / Discarding uncommitted work asks first
+@pytest.mark.parametrize("command", [
+    # A comment ends at the newline, a backslash before it or not.
+    "git checkout -- clean.txt # undo \\\ngit checkout -- tracked.txt",
+    "git checkout -- my\\ #1.txt tracked.txt",
+    "git checkout -- clean.txt > my\\ log tracked.txt",
+    "git checkout -- clean.txt > 'my log' tracked.txt",
+])
+def test_blanking_never_swallows_an_argument(command, dirty, monkeypatch, capsys):
+    payload = _run(command, monkeypatch, capsys, cwd=str(dirty))
+    assert payload is not None and "COULD NOT" not in _reason(payload), command
+
+
+# requirement: git-guards / Discarding uncommitted work asks first
+@pytest.mark.parametrize("target", ["my\\ log", '"my log"', "'my log'", 'my" "log', "$HOME/log"])
+def test_a_redirect_target_with_a_space_is_one_word(target, repo, monkeypatch, capsys):
+    assert _run(f"git clean -fd > {target}", monkeypatch, capsys, cwd=str(repo)) is None
+    (repo / "new.txt").write_text("untracked\n", encoding="utf-8")
+    payload = _run(f"git clean -fd > {target}", monkeypatch, capsys, cwd=str(repo))
+    assert payload is not None and rules.CLEAN_REASON in _reason(payload), target
+
+
+# requirement: git-guards / Discarding uncommitted work asks first
+@pytest.mark.parametrize("target", [
+    '"clean-$(date +%F).log"', '"a$(date "+%F %H").log"', "$(date; echo x)", "`date +%F`", ">(tee log)",
+])
+@pytest.mark.parametrize("rest", ["clean -fd", "checkout -- tracked.txt", "restore .", "switch -f main"])
+def test_a_redirect_target_that_cannot_be_read_asks(rest, target, repo, monkeypatch, capsys):
+    reason = _reason(_run(f"git {rest} > {target}", monkeypatch, capsys, cwd=str(repo)))
+    assert rules.UNCHECKED_REASON + " (why: " + gitprobes._NO_TARGET in reason
 
 
 # requirement: git-guards / Discarding uncommitted work asks first

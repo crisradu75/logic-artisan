@@ -28,7 +28,7 @@ if _HOOKS_DIR not in sys.path:
     sys.path.insert(0, _HOOKS_DIR)
 
 from _shell_text import GitInvocation  # noqa: E402
-from _shell_read import _SEP, _TAIL, _abbrev, _unquote  # noqa: E402
+from _shell_read import _SEP, _TAIL, _abbrev, _unquote, _word_end  # noqa: E402
 
 # Group 1 is the global options (for `-C`), group 2 the tail.
 _STASH = GitInvocation(r"stash\b" + _TAIL, capture_opts=True)
@@ -53,8 +53,9 @@ _OPERATION_MARKERS = ("MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD")
 # `git branch -D` and NOT carried to `--force`/`--hard`, which left the two
 # oldest and most-cited rules in this file bypassable by a line continuation
 # long after the same bug was closed one rule over. `)` and a backtick end a flag
-# too: `echo "$(git reset --hard)"` closes the substitution right against it.
-_END = r"(?:[\s\\)`]|=|$)"
+# too: `echo "$(git reset --hard)"` closes the substitution right against it. So
+# does a redirection: `git reset --hard>log`.
+_END = r"(?:[\s\\)`<>]|=|$)"
 
 # Two shapes force a push. The long flag, where the terminator is what spares
 # `--force-with-lease` / `--force-if-includes` (both are followed by `-`, which
@@ -272,36 +273,55 @@ _VALUE_OPTS = frozenset(
 )
 
 
-# A redirection with its target (`> f`, `2>>f`, `<<<x`), the target up to the
-# next blank or redirection; none is there when the tail was cut at the `&` of
-# `2>&1`. The number belongs to it only as a word of its own: `f2>out` names `f2`.
-_REDIRECTION = re.compile(
-    r"(?:(?<!\S)\d+)?(?<!\\)(?:<<<|<<-?|<>|>>|<|>)(?:[ \t]|\\\r?\n)*[^\s<>]*"
-)
-_COMMENT = re.compile(r"(?<!\S)#.*", re.DOTALL)
+# A redirection's operator with the blanks after it. The number belongs to it only
+# as a word of its own: `f2>out` names `f2`.
+_REDIRECTION = re.compile(r"(?:(?<!\S)\d+)?(?<!\\)(?:<<<|<<-?|<>|>>|<|>)(?:[ \t]|\\\r?\n)*")
+# To the end of the line, a `\` there or not. Only after a blank that is not
+# escaped: in `my\ #1.txt`, and in a word a `\`-newline joins, `#` is text.
+_COMMENT = re.compile(r"(?<=[^\\][ \t])#[^\n]*")
 
 
-def _arguments(scanned_tail: str, raw_tail: str) -> tuple[str, str]:
-    """Both texts of a discard's or clean's tail with every redirection and the
-    trailing comment blanked out, their offsets unchanged.
+def _arguments(scanned_tail: str, raw_tail: str) -> tuple[str, str] | None:
+    """Both texts of a discard's or clean's tail with its redirections and
+    comments blanked out, their offsets unchanged, or None when the end of a
+    redirection's target cannot be told, which the caller asks about.
 
     Neither is an argument of git's. Read as one, `git clean -fd 2>/dev/null`
-    was a clean of the path `/dev/null` rather than of the whole tree. Both are
-    recognised on the quote-stripped text, so a quoted `"#x"` or `">"` stays.
+    was a clean of the path `/dev/null` rather than of the whole tree. Operators
+    are found on the quote-stripped text, so a quoted `"#x"` or `">"` stays. A
+    target ends where `_word_end` ends the raw word, so quotes and escaped
+    blanks are part of it. One holding `$(...)`, a backtick or a process
+    substitution (`>(tee log)`) is the None case: the tail may be cut inside it.
     """
-    comment = _COMMENT.search(scanned_tail)
-    end = comment.start() if comment else len(scanned_tail)
-    spans = [m.span() for m in _REDIRECTION.finditer(scanned_tail, 0, end)]
-    spans.append((end, len(scanned_tail)))
+    pieces = [scanned_tail, raw_tail]
 
-    def blanked(text: str) -> str:
-        kept, at = [], 0
-        for a, b in spans:
-            kept += [text[at:a], " " * (b - a)]
-            at = b
-        return "".join(kept)
+    def blank(spans: list[tuple[int, int]]) -> None:
+        for i, text in enumerate(pieces):
+            kept, at = [], 0
+            for start, end in spans:
+                kept += [text[at:start], " " * (end - start)]
+                at = end
+            pieces[i] = "".join(kept) + text[at:]
 
-    return blanked(scanned_tail), blanked(raw_tail)
+    blank([m.span() for m in _COMMENT.finditer(scanned_tail)])
+    raw = pieces[1]
+    # A backtick that ends the tail closes a span git itself is in.
+    limit = len(raw.rstrip())
+    limit -= raw[:limit].endswith("`")
+    spans: list[tuple[int, int]] = []
+    at = 0
+    while (m := _REDIRECTION.search(pieces[0], at)) is not None:
+        end = _word_end(raw, m.end(), max(limit, m.end()))
+        target = raw[m.end():end]
+        # No target is one cut at the `&` of `2>&1`, or prose (`<path>`).
+        if "$(" in target or "`" in target or (not target and raw[m.end():m.end() + 1] in tuple("<>(")):
+            return None
+        while raw[end:end + 1] == ")":  # closes a subshell git is in
+            end += 1
+        spans.append((m.start(), end))
+        at = end
+    blank(spans)
+    return pieces[0], pieces[1]
 
 
 def _operands(scanned_tail: str, raw_tail: str) -> list[str]:

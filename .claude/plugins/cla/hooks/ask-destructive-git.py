@@ -90,7 +90,13 @@ Detection scope
   directory is probed instead: a repository named by `--git-dir` or `--work-tree`; every
   discard and clean in a command with a `GIT_DIR=` or `GIT_WORK_TREE=` anywhere
   in it, `-C` or not; and one after a `cd` in the same command (`cd ../other &&
-  git checkout -- f`), which every check here ignores.
+  git checkout -- f`), which every check here ignores. Arguments after an `&`
+  are not read (`git clean 2>&1 -fd`, `git checkout &>log -- f`). A redirection
+  outside a wrapper (`bash -c "git clean -fd" > out.log`) leaves its target as an
+  operand of the command inside. A short force flag with a redirection glued on
+  (`git push -f>log`, `git branch -D>log`) is not seen. A redirection whose target holds a `$(...)`, a
+  backtick or a process substitution (`> >(tee log)`) asks, as a check that could
+  not run.
 
   Pathless `git checkout <branch>` stays out of scope: git already refuses it
   when it would clobber uncommitted changes. No branch-versus-path parser
@@ -353,6 +359,7 @@ from _destructive_git_rules import (  # noqa: E402
 )
 from _destructive_git_probes import (  # noqa: E402
     _NO_PATH,
+    _NO_TARGET,
     _Probes,
     _history_reasons,
     _holds_work,
@@ -457,9 +464,9 @@ def _reasons(command: str, cwd: str) -> list[str]:
         One whose repository cannot be named is probed where the hook is."""
         return _invocation_dir(command[m.start(1):m.end(1)], scanned, cwd) or cwd
 
-    def arguments(m) -> tuple[str, str]:
+    def arguments(m) -> tuple[str, str] | None:
         """A matched discard's or clean's tail, quote-stripped and raw, without
-        its redirections and comment."""
+        its redirections and comments. None when it cannot be read, to ask."""
         return _arguments(m.group(2), command[m.start(2):m.end(2)])
 
     def named(where: str, operands: list[str]) -> list[str]:
@@ -519,9 +526,15 @@ def _reasons(command: str, cwd: str) -> list[str]:
         # really wiping the staged content. Widening the whole `else` branch
         # instead would put the routine prompt back on a bare
         # `git checkout -- <path>`, which is what `_line_kind` exists to avoid.
+        unchecked = False
         for pattern in (_CHECKOUT, _SWITCH, _RESTORE):
             for m in pattern.finditer(scanned):
-                tail, raw_tail = arguments(m)
+                read = arguments(m)
+                if read is None:
+                    unchecked = True
+                    probes.missed = _NO_TARGET
+                    continue
+                tail, raw_tail = read
                 where = runs_in(m)
                 discard = discards[where]
                 if pattern is _RESTORE:
@@ -556,7 +569,6 @@ def _reasons(command: str, cwd: str) -> list[str]:
                     discard.wanted.add("index")
                 discard.wanted.add("worktree")
                 discard.paths += named(where, _operands(tail, raw_tail))
-        unchecked = False
         for where, discard in discards.items():
             if not (discard.whole_tree or discard.paths):
                 continue
@@ -575,7 +587,12 @@ def _reasons(command: str, cwd: str) -> list[str]:
 
         cleans: dict[str, _AtStake] = collections.defaultdict(_AtStake)
         for m in _CLEAN.finditer(scanned):
-            tail, raw_tail = arguments(m)
+            read = arguments(m)
+            if read is None:
+                unchecked = True
+                probes.missed = probes.missed or _NO_TARGET
+                continue
+            tail, raw_tail = read
             if not _CLEAN_FORCE.search(tail) or _CLEAN_DRY_RUN.search(tail):
                 continue
             where = runs_in(m)

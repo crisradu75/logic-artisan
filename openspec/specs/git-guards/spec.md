@@ -43,7 +43,7 @@ The guard hooks SHALL ask the user before `gh pr merge`, and setting `ALLOW_PR_M
 
 ### Requirement: Discarding uncommitted work asks first
 
-The guard hooks SHALL ask the user before a checkout, restore, forced switch (`switch -f`) or clean that would discard uncommitted work in the directory it runs in, moved by its `git -C`; under `--git-dir`, `--work-tree`, `GIT_DIR` or `GIT_WORK_TREE` they SHALL check the current directory instead. A redirection or a comment SHALL NOT count as a path.
+The guard hooks SHALL ask the user before a checkout, restore, forced switch (`switch -f`) or clean that would discard uncommitted work in the directory it runs in, moved by its `git -C`; under `--git-dir`, `--work-tree`, `GIT_DIR` or `GIT_WORK_TREE` they SHALL check the current directory instead. A redirection or a comment SHALL NOT count as a path, and they SHALL ask when they cannot tell where a redirection's target ends.
 
 #### Scenario: A checkout over a modified file
 

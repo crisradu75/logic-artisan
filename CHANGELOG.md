@@ -34,8 +34,11 @@ the pull request that made them. Releases before 2.0.0 are in the git tags;
   checked its own directory and could stay silent. It now asks. A quoted glob is read as written.
   A path quoted in part (`git -C "/repo"/sub`) is now read whole.
 - **The destructive-git guard no longer reads a redirection as a path.** `git clean -fd 2>/dev/null`
-  deleted untracked files without a prompt, because `/dev/null` was all the guard checked. The words
-  of a trailing comment are left out too.
+  deleted untracked files without a prompt, because `/dev/null` was all the guard checked. A
+  comment, up to the end of its line, is left out too. A target that holds a `$(...)`, a backtick or a
+  process substitution (`> >(tee log)`) asks, because the guard cannot tell where it ends.
+- **A redirection glued to a long flag no longer hides it.** `git reset --hard>log` and `git push
+  --force>log` ran without a prompt.
 - **The destructive-git guard looks where `git -C` points.** `git -C ../other checkout -- <path>`,
   and the same for `restore`, `switch -f` and `clean`, was checked in the current directory, so work
   in `../other` could be discarded unasked. The guard also keeps a reason it already found when a
