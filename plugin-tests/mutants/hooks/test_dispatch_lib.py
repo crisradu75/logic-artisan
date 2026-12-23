@@ -281,8 +281,8 @@ MUTANTS = [
         # Killed by the no-trailing-operand ask-cases (`$(git reset --hard)`).
         "the flag terminator no longer accepts `)` or a backtick",
         ASK,
-        '_END = r"(?:[\\s\\\\)`]|=|$)"',
-        '_END = r"(?:[\\s\\\\]|=|$)"',
+        '_END = r"(?:[\\s\\\\)`<>]|=|$)"',
+        '_END = r"(?:[\\s\\\\<>]|=|$)"',
         TARGETS,
     ),
     (
