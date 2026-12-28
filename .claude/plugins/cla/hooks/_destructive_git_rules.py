@@ -16,7 +16,6 @@ the names its decision uses; a test or mutant batch reaches every name here.
 
 from __future__ import annotations
 
-import bisect
 import os
 import re
 import sys
@@ -30,7 +29,7 @@ if _HOOKS_DIR not in sys.path:
 
 from _shell_text import GitInvocation  # noqa: E402
 from _shell_read import (  # noqa: E402
-    _SEP, _TAIL, _abbrev, _command_words, _live_ticks, _nested_word_end, _unquote, _word_end,
+    _SEP, _TAIL, _abbrev, _command_words, _nested_word_end, _unquote, _word_end,
 )
 
 # Group 1 is the global options (for `-C`), group 2 the tail.
@@ -577,6 +576,8 @@ _GH_API = re.compile(
     + r"api(?![\w-])"
 )
 _TICK = re.compile(r"(?<!\\)`")
+_MAY_MERGE = re.compile(r"(?i)merge|enqueuePullRequest")
+_QUOTING = re.compile(r"[\\\"'`\r\n]")
 _ALL_EXPANSION = re.compile(r"\$|`(?!\r?\n)")
 _PS_CONTINUATION = re.compile(r"`(?=\r?\n)")
 # How a merge route ends. Whatever comes before `pulls/` (a slash, a host, a
@@ -697,6 +698,8 @@ def _api_merges(command: str, scanned: str) -> list[int]:
     (`gh "api" ...`), as for `gh pr merge`. Asking on the first two would prompt
     on ordinary API calls."""
     found: list[int] = []
+    if not _MAY_MERGE.search(_QUOTING.sub("", command)):
+        return found  # no route or mutation to find, however long the script of calls
     left = max(_API_READ_LIMIT * len(command), _API_READ_FLOOR)
     joined = _PS_CONTINUATION.sub(r"\\", command) if "`" in command else command
 
@@ -726,10 +729,6 @@ def _api_merges(command: str, scanned: str) -> list[int]:
         left -= end - start
         return left < 0 or _GRAPHQL_MERGE_NAME.search(text, start, end) is not None
 
-    ticks = _live_ticks(scanned)[0] if "`" in command else []
-    # Backticks pair up to the first that would open a span at a line's end, which is
-    # how PowerShell continues a line.
-    paired = next((t for t in ticks[::2] if _PS_CONTINUATION.match(scanned, t)), len(scanned))
     tick = -1  # the next backtick; searched for again only once a call has passed it
     # Each call is read from its own name, even inside another call's words: skipping
     # one there once hid a real merge behind a call in backticks.
@@ -738,17 +737,13 @@ def _api_merges(command: str, scanned: str) -> list[int]:
         if tick < start:
             next_tick = _TICK.search(command, start)
             tick = next_tick.start() if next_tick else len(command)
-        if start < paired and bisect.bisect_left(ticks, start) % 2:
-            # In a backtick span, whose end is the call's. Read past it, a script of
-            # such calls would be read to its last line from each of them.
-            merges = reads_as_merge(command, start, tick)
-        else:
-            merges = reads_as_merge(command, start) or (
-                # The span may not be plain to see, and in PowerShell a backtick
-                # before a newline joins the lines.
-                tick < len(command)
-                and (reads_as_merge(command, start, tick) or (joined is not command and reads_as_merge(joined, start)))
-            )
+        # Every reading is tried. A backtick does not say whether the call stands inside
+        # a span: an earlier stray one (a comment, PowerShell's `n) shifts the pairs, and
+        # trusting them once cut a real merge short.
+        merges = reads_as_merge(command, start) or (
+            tick < len(command)
+            and (reads_as_merge(command, start, tick) or (joined is not command and reads_as_merge(joined, start)))
+        )
         if merges:
             found.append(m.start())
         if left < 0:

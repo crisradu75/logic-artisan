@@ -99,6 +99,7 @@ _SPELLINGS = [
     "gh api -X PUT $env:PR_URL/merge",
     "gh api -X PUT ${PULLS}/27/merge-async",
     "gh api -X PUT $PULLS/$N/ccr/auto_merge",
+    f"gh api -X PUT {_PR}mer'ge'",
     # GraphQL
     "gh api graphql -f query='mutation($i:ID!){mergePullRequest # note\n (input:{pullRequestId:$i}){x}}'",
     "gh api graphql -f query=\"mutation{mergePullRequest(input:{pullRequestId:\\\"$ID\\\"}){x}}\"",
@@ -116,6 +117,18 @@ _SPELLINGS = [
     f'gh api {_PR}merge -f sha="$(gh pr view 5 --jq ".headRefOid | x")" -X PUT',
     f'x="$(gh api {_PR}merge -f a="$(echo "it\'s | b" $(echo ")"))" -X PUT)"',
     f"gh api {_PR}merge -f a=\"$(cat <<'Q'\nit's :) \"a b\nQ\n)\" -X PUT",
+    *(
+        f'gh api {_PR}merge -f a="$({inner})" -X PUT'
+        for inner in (
+            "cat <<'END-X'\nit's \"a b\nEND-X\n", "cat <<Q\nQ it's \"a b\nQ\n", 'echo "a | b" # it\'s\n',
+            'x "a | b" $((1<<2))',
+        )
+    ),
+    # a stray backtick earlier says nothing about where a later call ends
+    f"cat > n <<'E'\nuse the ` key\nE\ngh api -f a=`date` -X PUT {_PR}merge",
+    f"# don`t squash\ngh api {_PR}merge -f sha=`git rev-parse HEAD` -X PUT",
+    f'Write-Host "Merging`n"\ngh api `\n  -X PUT `\n  {_PR}merge',
+    f"Write-Host a`tb; gh api `\n -X PUT {_PR}merge",
     f'gh api {_PR}merge -f a="`echo \\`x\\` "b c"`" -X PUT',
     'gh api -f query="$(echo "mutation { mergePullRequest(input:{}){x} }")" graphql',
     'gh api graphql -f query="$(echo "mutation { mergePullRequest(input:{}){x} }")"',
@@ -197,6 +210,7 @@ def test_the_merge_override_silences_every_api_form(command, monkeypatch, capsys
         f"{_EVERY_FORM[0]}; ALLOW_PR_MERGE=1 true",
         f"ALLOW_PR_MERGE=1 x=`y=1 gh api a`\n{_EVERY_FORM[0]}",
         f'ALLOW_PR_MERGE=1 {_EVERY_FORM[0]} -f a="`{_EVERY_FORM[1]}`"',
+        f"# the ` key\nALLOW_PR_MERGE=1 {_EVERY_FORM[0]}\ngh api {_PR}merge -f sha=`git rev-parse HEAD` -X PUT",
         'ALLOW_PR_MERGE=1 gh pr merge 4; gh api graphql -f query="$(echo "mutation { mergePullRequest(input:{}){x} }")"',
         f'ALLOW_PR_MERGE=1 {_EVERY_FORM[0]} -f a="$(gh pr view --jq ".a | .b")" && {_EVERY_FORM[1]}',
         f'{_EVERY_FORM[0]} -f commit_title="; ALLOW_PR_MERGE=1 "',
@@ -266,7 +280,7 @@ def test_a_long_run_of_gh_words_is_read_in_time(unit, monkeypatch, capsys):
     """Each `gh` once walked the rest of the line again: 22 s on 84 KB, past the
     hook's timeout, which lets the call through."""
     for head in ("", "`", "gh api `"):
-        command = head + unit * (100_000 // len(unit))
+        command = head + unit * (100_000 // len(unit)) + " merge"
         started = time.process_time()
         _run(command, monkeypatch, capsys)
         elapsed = time.process_time() - started
@@ -308,7 +322,7 @@ def test_a_merge_after_a_long_run_of_gh_words_still_asks(monkeypatch, capsys):
 
 
 def test_past_the_work_cap_the_call_is_taken_for_a_merge(monkeypatch, capsys):
-    command = "gh api repos/o/r"
+    command = "gh api repos/o/r/branches/merge-x"
     assert _run(command, monkeypatch, capsys) is None
     monkeypatch.setattr(rules, "_API_READ_LIMIT", -1)
     monkeypatch.setattr(rules, "_API_READ_FLOOR", -1)
@@ -323,7 +337,7 @@ def test_past_the_work_cap_the_call_is_taken_for_a_merge(monkeypatch, capsys):
     [
         "\n".join(f"n{i}=`gh api repos/o/r/issues/{i} --jq .title`" for i in range(1000)),
         "cat > notes.md <<EOF\n" + "- `gh api repos/o/r/issues/1`\n" * 1000 + "EOF",
-        "ls `\n  -a\n" + "x=`gh api a`\n" * 100,
+        "ls `\n  -a\n" + "x=`gh api a`\n" * 100 + "# merge",
     ],
 )
 def test_many_calls_in_backticks_that_merge_nothing_are_silent(command, monkeypatch, capsys):

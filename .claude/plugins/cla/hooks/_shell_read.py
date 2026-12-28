@@ -347,8 +347,8 @@ def _word_end(text: str, i: int, limit: int | None = None) -> int:
     return end
 
 
-_NESTED_PLAIN = re.compile(r"[^\\\"'`$()<>;&|\s]+")
-_NESTED_HEREDOC = re.compile(r"<<-?[ \t]*(['\"]?)([A-Za-z0-9_]+)\1")
+_NESTED_PLAIN = re.compile(r"[^\\\"'`$()<>;&|#\s]+")
+_NESTED_HEREDOC = re.compile(r"<<-?[ \t]*(?:(['\"])([^'\"\n]+)\1|([A-Za-z_][\w.-]*))")
 _NESTED_TICK = re.compile(r"(?<!\\)`")
 
 
@@ -358,7 +358,7 @@ def _nested_word_end(text: str, i: int, limit: int | None = None) -> int:
     the first inner `"`, which in `"$(gh x --jq ".[0] | .id")" -X PUT` hides what
     follows. Anything left open runs to the limit."""
     n = len(text) if limit is None else limit
-    start = i
+    first = i
     open_: list[str] = []  # the `"` and `(` still open
     while i < n:
         plain = _NESTED_PLAIN.match(text, i, n)
@@ -390,17 +390,21 @@ def _nested_word_end(text: str, i: int, limit: int | None = None) -> int:
             open_.append(ch)
         elif ch == ")":
             open_.pop()
+        elif ch == "#" and text[i - 1].isspace():
+            j = text.find("\n", i, n)
+            step = (n if j < 0 else j) - i
         elif text.startswith("<<<", i):
             step = 3
         elif text.startswith("<<", i):
             heredoc = _NESTED_HEREDOC.match(text, i, n)
             if heredoc:
-                last = re.compile(r"\n[ \t]*" + heredoc.group(2) + r"(?![A-Za-z0-9_])").search(text, heredoc.end(), n)
+                word = re.escape(heredoc.group(2) or heredoc.group(3))
+                last = re.compile(r"\n[ \t]*" + word + r"[ \t]*(?=[\r\n)]|\Z)").search(text, heredoc.end(), n)
                 step = (last.end() if last else n) - i
         i += step
-    end = min(i, n)
-    _spend(end - start)
-    return end
+    i = min(i, n)
+    _spend(i - first)
+    return i
 
 
 def _command_words(text: str, i: int, limit: int | None = None, word_end=_word_end) -> list[tuple[int, int]]:
