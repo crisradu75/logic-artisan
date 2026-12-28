@@ -12,9 +12,9 @@ the pull request that made them. Releases before 2.0.0 are in the git tags;
 
 - **The merge guard sees a merge made through `gh api`.** A `PUT` to `pulls/N/merge`, `merge-async` or
   a cloud session's `ccr/auto_merge` ran without a prompt, and so did a GraphQL `mergePullRequest`,
-  `enablePullRequestAutoMerge` or `enqueuePullRequest`. Each now asks, however the method and the route
-  are spelled, and `ALLOW_PR_MERGE=1` covers each as it does `gh pr merge`. A route that is wholly a
-  variable, and a query from a file or standard input, still pass.
+  `enablePullRequestAutoMerge` or `enqueuePullRequest`. Each now asks, in the spellings of
+  the method and the route that `gh` accepts, and `ALLOW_PR_MERGE=1` covers each as it does `gh pr merge`. A route that is wholly a
+  variable, and a query from a file, a variable or a pipe, still pass.
 - **A pull request or issue body sent through `gh api` is read as a `gh pr create` body.** One that only
   mentions a destructive command in a quoted heredoc no longer asks, and a multi-line inline one warns
   to use `-F body=@<file>`.

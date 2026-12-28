@@ -576,7 +576,10 @@ _GH_API = re.compile(
     + r"api(?![\w-])"
 )
 _TICK = re.compile(r"(?<!\\)`")
-_MAY_MERGE = re.compile(r"(?i)merge|enqueuePullRequest")
+_MAY_MERGE = re.compile(r"(?i)/merge|auto_?merge|mergePullRequest|enqueuePullRequest|\$'")
+# The two halves of a merge as plain text, for a call that was read only in part.
+_PUT_TEXT = re.compile(r"(?i)(?:-X|--method)[ \t=]*[\"']?PUT\b")
+_ROUTE_TEXT = re.compile(r"(?i)\bpulls/[^\s\"'`/]+/(?:merge|ccr/auto_merge)\b")
 _QUOTING = re.compile(r"[\\\"'`\r\n]")
 _ALL_EXPANSION = re.compile(r"\$|`(?!\r?\n)")
 _PS_CONTINUATION = re.compile(r"`(?=\r?\n)")
@@ -679,6 +682,21 @@ def _is_api_merge(words: list[str]) -> bool:
     return False
 
 
+def _is_half_a_merge(words: list[str], rest: str) -> bool:
+    """True when a call that reads as no merge names one half of it (a merge route,
+    a `PUT` with no route, `graphql` with no query) and the text up to the next call holds the other. The
+    word readers lose track in some quoting (`$'it\\'s'`, PowerShell's `` `" ``); what
+    follows is then unread, and this asks instead."""
+    operands, method, fields = _api_call(words)
+    if any(_API_GRAPHQL.fullmatch(o) for o in operands) and not any(f.startswith("query=") for f in fields):
+        return _GRAPHQL_MERGE_NAME.search(rest) is not None
+    if method is None:
+        return any(_is_merge_route(o) for o in operands) and _PUT_TEXT.search(rest) is not None
+    if method.strip().upper() != "PUT" or any("/" in o for o in operands):
+        return False
+    return _ROUTE_TEXT.search(rest) is not None
+
+
 def _query_from_command(words: list[str]) -> bool:
     """True when a GraphQL call's query comes from a command substitution."""
     operands, _, fields = _api_call(words)
@@ -698,7 +716,7 @@ def _api_merges(command: str, scanned: str) -> list[int]:
     (`gh "api" ...`), as for `gh pr merge`. Asking on the first two would prompt
     on ordinary API calls."""
     found: list[int] = []
-    if not _MAY_MERGE.search(_QUOTING.sub("", command)):
+    if not _MAY_MERGE.search(command) and not _MAY_MERGE.search(_QUOTING.sub("", command)):
         return found  # no route or mutation to find, however long the script of calls
     left = max(_API_READ_LIMIT * len(command), _API_READ_FLOOR)
     joined = _PS_CONTINUATION.sub(r"\\", command) if "`" in command else command
@@ -719,7 +737,7 @@ def _api_merges(command: str, scanned: str) -> list[int]:
                 words.append(_unquote(text[a:b]))
             before = b
         left -= before - start
-        if left < 0 or _is_api_merge(words):
+        if left < 0 or _is_api_merge(words) or _is_half_a_merge(words, command[start:upto]):
             return True
         if not _query_from_command(words):
             return False
@@ -729,11 +747,14 @@ def _api_merges(command: str, scanned: str) -> list[int]:
         left -= end - start
         return left < 0 or _GRAPHQL_MERGE_NAME.search(text, start, end) is not None
 
+    upto = len(command)
     tick = -1  # the next backtick; searched for again only once a call has passed it
     # Each call is read from its own name, even inside another call's words: skipping
     # one there once hid a real merge behind a call in backticks.
-    for m in _GH_API.finditer(scanned):
+    calls = list(_GH_API.finditer(scanned))
+    for k, m in enumerate(calls):
         start = m.end(1)
+        upto = calls[k + 1].start() if k + 1 < len(calls) else len(command)
         if tick < start:
             next_tick = _TICK.search(command, start)
             tick = next_tick.start() if next_tick else len(command)

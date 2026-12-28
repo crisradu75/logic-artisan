@@ -124,6 +124,18 @@ _SPELLINGS = [
             'x "a | b" $((1<<2))',
         )
     ),
+    # shapes the word readers lose track in: the other half of the merge is found as text
+    f"gh api {_PR}merge -f m=$'it\\'s done' -X PUT",
+    f"gh api -f m=$'it\\'s done' -X PUT {_PR}merge",
+    f"gh api -X PUT -f m=$'it\\'s | b' {_PR}merge-async",
+    f'gh api {_PR}merge -f a="x `"y | b`" w" -X PUT',
+    f'gh api {_PR}merge -f m="$(git log --author=Jo\\ #1 --format="%s | %b")" -X PUT',
+    f'gh api {_PR}merge -f a="$(echo ${{t%% #*}} "a | b")" -X PUT',
+    f'gh api {_PR}merge -f m="$(cat <<1\nx "a b\n1\n)" --method PUT',
+    f"gh api -X PUT $'repos/o/r/pulls/27/\\x6derge'",
+    "gh api graphql -f id=$'it\\'s | b' -f query='mutation{mergePullRequest(input:{}){x}}'",
+    "gh api graphql --input - <<'E'\n{\"query\":\"mutation{mergePullRequest(input:{}){x}}\"}\nE",
+    f'gh api {_PR}merge -f a="$(cat <<\'Q\'\nit\'s :) "a b\nQ\n)" "$M"',
     # a stray backtick earlier says nothing about where a later call ends
     f"cat > n <<'E'\nuse the ` key\nE\ngh api -f a=`date` -X PUT {_PR}merge",
     f"# don`t squash\ngh api {_PR}merge -f sha=`git rev-parse HEAD` -X PUT",
@@ -175,6 +187,9 @@ def test_each_route_asks_inside_another_shell(command, monkeypatch, capsys):
         "gh api graphql -f query='{__type(name:\"mergePullRequest\"){name}}'",
         "gh api graphql -f query='mutation($i:ID!){addComment(input:{subjectId:$i,body:\"use mergePullRequest(x)\"}){x}}' -f i=1",
         f'gh api {_PR}merge > "$OUT"',
+        f"s=$(gh api {_PR}merge --silent); gh api -X PUT repos/o/r/subscription",
+        f"gh api -X PUT repos/o/r/subscription; gh api {_PR}merge",
+        "gh api -X PUT repos/o/r/contents/x -f message='see pulls/27/merge'",
         f"gh api {_PR}merge `\n  --jq .merged",
         f"gh api {_PR}merge 2> $null",
         'gh api -X PUT "repos/$R/contents/docs/merge" -f message=x',
@@ -280,7 +295,7 @@ def test_a_long_run_of_gh_words_is_read_in_time(unit, monkeypatch, capsys):
     """Each `gh` once walked the rest of the line again: 22 s on 84 KB, past the
     hook's timeout, which lets the call through."""
     for head in ("", "`", "gh api `"):
-        command = head + unit * (100_000 // len(unit)) + " merge"
+        command = head + unit * (100_000 // len(unit)) + " /merge"
         started = time.process_time()
         _run(command, monkeypatch, capsys)
         elapsed = time.process_time() - started
@@ -336,8 +351,8 @@ def test_past_the_work_cap_the_call_is_taken_for_a_merge(monkeypatch, capsys):
     "command",
     [
         "\n".join(f"n{i}=`gh api repos/o/r/issues/{i} --jq .title`" for i in range(1000)),
-        "cat > notes.md <<EOF\n" + "- `gh api repos/o/r/issues/1`\n" * 1000 + "EOF",
-        "ls `\n  -a\n" + "x=`gh api a`\n" * 100 + "# merge",
+        "cat > notes.md <<EOF\nHow we merge\n" + "- `gh api repos/o/r/issues/1`\n" * 1000 + "EOF",
+        "ls `\n  -a\n" + "x=`gh api a`\n" * 100 + "# /merge",
     ],
 )
 def test_many_calls_in_backticks_that_merge_nothing_are_silent(command, monkeypatch, capsys):
@@ -347,5 +362,5 @@ def test_many_calls_in_backticks_that_merge_nothing_are_silent(command, monkeypa
 
 def test_the_hook_names_the_misses_that_are_left():
     text = " ".join(hook.__doc__.split())
-    assert "a route that is wholly a variable, and a query from a file, a variable or standard input" in text
+    assert "a route that is wholly a variable, and a query from a file, a variable or a pipe" in text
     assert "and the REST form" not in text

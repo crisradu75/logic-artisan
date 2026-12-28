@@ -198,9 +198,11 @@ Detection scope
   `mergePullRequest`, `enablePullRequestAutoMerge` or `enqueuePullRequest`. A
   method the shell fills in asks. A read, a `DELETE`, and a merge named only in
   text the call sends stay silent; where a command substitution builds the
-  query, a mutation's name anywhere after it asks. NOT matched: a route that is wholly a
-  variable, and a query from a file, a variable or standard input, because
-  asking there would prompt on ordinary API calls. See `_api_merges`.
+  query, a mutation's name anywhere after it asks. When quoting hides part of a
+  call, one half of a merge asks if the other half follows as text. NOT
+  matched: a route that is wholly a variable, and a query from a file, a
+  variable or a pipe, because asking there would prompt on ordinary API calls.
+  See `_api_merges`.
 - Every shape above also when a shell wrapper runs it from quoted text
   (`bash -c "..."`, `sh -c`, `zsh -c`, `eval "..."`, `pwsh -Command`,
   `-EncodedCommand`, `Invoke-Expression`/`iex`, `cmd /c`), nested up to three

@@ -390,7 +390,7 @@ def _nested_word_end(text: str, i: int, limit: int | None = None) -> int:
             open_.append(ch)
         elif ch == ")":
             open_.pop()
-        elif ch == "#" and text[i - 1].isspace():
+        elif ch == "#" and text[i - 1].isspace() and text[i - 2] != "\\":
             j = text.find("\n", i, n)
             step = (n if j < 0 else j) - i
         elif text.startswith("<<<", i):
@@ -478,9 +478,8 @@ def _live_ticks(scanned: str) -> tuple[list[int], list[int]]:
     close a span, and the offset each line starts at. A backtick is escaped
     only by an odd run of backslashes right before it (`\\\\`` is an escaped
     backslash, then a live backtick); quoted ones are blanked there already.
-    One pass per text: the lookbehind keeps a long run of backslashes from being
-    read again from each one."""
-    ticks = [m.end() - 1 for m in re.finditer(r"(?<!\\)(\\*)`", scanned) if len(m.group(1)) % 2 == 0]
+    One pass per text."""
+    ticks = [m.end() - 1 for m in re.finditer(r"(\\*)`", scanned) if len(m.group(1)) % 2 == 0]
     starts = [0] + [m.end() for m in re.finditer(r"\n", scanned)]
     return ticks, starts
 
