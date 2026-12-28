@@ -28,7 +28,7 @@ if _HOOKS_DIR not in sys.path:
     sys.path.insert(0, _HOOKS_DIR)
 
 from _shell_text import GitInvocation  # noqa: E402
-from _shell_read import _SEP, _TAIL, _abbrev, _command_words, _unquote, _word_end  # noqa: E402
+from _shell_read import _SEP, _TAIL, _abbrev, _command_words, _paren_close, _unquote, _word_end  # noqa: E402
 
 # Group 1 is the global options (for `-C`), group 2 the tail.
 _STASH = GitInvocation(r"stash\b" + _TAIL, capture_opts=True)
@@ -587,7 +587,7 @@ _API_GRAPHQL = re.compile(r"(?i)(?:.*/)?graphql/*")
 # The text may end at the name: a word is read only up to a quote inside its `$(...)`.
 _GRAPHQL_MERGE = re.compile(r"\b(?:mergePullRequest|enablePullRequestAutoMerge|enqueuePullRequest)\b\s*(?:\(|\Z)")
 # A GraphQL string or comment: text the query sends, not a mutation it calls.
-# Group 1 is set on a string that never closes. It is matched all the same, so that the
+# Group 1 (a block string) or 2 is set on a string that never closes. It is matched all the same, so that the
 # text is read once, and kept (`_graphql_code`).
 _GRAPHQL_TEXT = re.compile(
     r'"""(?:[^"\\]|\\.|"(?!""))*(?:"""|(\\?\Z))|"(?:[^"\\\n]|\\.)*(?:"|((?=\n)|\\?\Z))|#[^\n]*', re.S
@@ -599,8 +599,12 @@ _API_VALUE_LONG = frozenset({
     "--preview", "--cache", "--hostname",
 })
 # Characters read per command, as a multiple of its length: `gh api $(gh api $(...`
-# would otherwise be walked once per level. Past it the call is taken for a merge.
+# would otherwise be walked once per level. Past it the call is taken for a merge that
+# no prefix authorizes. The floor is for a short script of many calls in backticks,
+# each read past its closing backtick to the end.
 _API_READ_LIMIT = 8
+_API_READ_FLOOR = 800_000
+_QUERY_FROM_COMMAND = re.compile(r"[\"']?query=[\"']?\$(?=\()")
 
 
 def _api_call(words: list[str]) -> tuple[list[str], str | None, list[str]]:
@@ -675,7 +679,8 @@ def _is_api_merge(words: list[str]) -> bool:
 
 def _api_merges(command: str, scanned: str) -> list[int]:
     """Where each `gh api` call that merges a pull request, queues it or turns on
-    its auto-merge starts in `command`, whose quote-stripped twin is `scanned`.
+    its auto-merge starts in `command`, whose quote-stripped twin is `scanned`. A -1
+    says the command was too long to read to its end.
 
     Known misses, stated rather than implied: a route that is wholly a variable
     (`gh api -X PUT "$ROUTE"`) or whose last part is one, a GraphQL query from
@@ -683,19 +688,28 @@ def _api_merges(command: str, scanned: str) -> list[int]:
     (`gh "api" ...`), as for `gh pr merge`. Asking on the first two would prompt
     on ordinary API calls."""
     found: list[int] = []
-    left = _API_READ_LIMIT * (len(command) + 4096)
+    left = max(_API_READ_LIMIT * len(command), _API_READ_FLOOR)
     joined = _PS_CONTINUATION.sub(r"\\", command) if "`" in command else command
 
     def reads_as_merge(text: str, start: int, limit: int | None = None) -> bool:
         nonlocal left
-        words, before = [], start
+        words, before, query = [], start, None
         for a, b in _command_words(text, start, limit):
             # Between two words stand only blanks and redirections, whose target is no operand.
             if "<" not in text[before:a] and ">" not in text[before:a]:
                 words.append(_unquote(text[a:b]))
+                query = query or _QUERY_FROM_COMMAND.match(text, a)
             before = b
         left -= before - start
-        return left < 0 or _is_api_merge(words)
+        if left < 0 or _is_api_merge(words):
+            return True
+        if query is None or not any(_API_GRAPHQL.fullmatch(w) for w in words):
+            return False
+        # A word is read only up to a quote inside its `"$(...)"`, so the query is read
+        # again up to the `)` that closes it.
+        end = _paren_close(text).get(query.end(), len(text))
+        left -= end - query.end()
+        return left < 0 or _GRAPHQL_MERGE.search(_graphql_code(text[query.end():end])) is not None
 
     tick = -1  # the next backtick; searched for again only once a call has passed it
     # Each call is read from its own name, even inside another call's words: skipping
@@ -713,6 +727,7 @@ def _api_merges(command: str, scanned: str) -> list[int]:
         if merges:
             found.append(m.start())
         if left < 0:
+            found.append(-1)  # what follows is unread, so nothing vouches for it
             break
     return found
 
@@ -760,6 +775,8 @@ def _every_merge_is_authorized(scanned: str, command: str) -> bool:
     if not merges:
         return False
     for at in merges:
+        if at < 0:
+            return False
         start = _segment_start(scanned, at)
         if not _MERGE_AUTH_HEAD.fullmatch(scanned[start:at]):
             return False
