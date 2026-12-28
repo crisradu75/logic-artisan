@@ -91,6 +91,7 @@ _SPELLINGS = [
     f"gh api -X PUT -f a=b\\> {_PR}merge",
     f'echo "`gh api -X PUT {_PR}merge`"',
     f"gh api `\n  -X PUT `\n  {_PR}merge",
+    f"ls `\n  -a; gh api `\n  -X PUT {_PR}merge",
     f"gh `\r\n  api -X PUT {_PR}merge",
     "gh api graphql `\n  -f query='mutation{mergePullRequest(input:{}){x}}'",
     # a variable that holds the start of the route
@@ -109,6 +110,14 @@ _SPELLINGS = [
         )
         for field in ('-f query="%s"', '-fquery="%s"', '--raw-field=query="%s"', '-f query=" %s"', '-f "query=%s"')
     ),
+    # quotes nested in a `"$(...)"` before the part that makes it a merge
+    "gh api graphql -f id=\"$(gh pr list --jq \".[0] | .id\")\" -f query='mutation($id:ID!){mergePullRequest(input:{pullRequestId:$id}){x}}'",
+    "gh api graphql -f id=\"$(gh pr list --jq \".[0] | .id\")\" -f query=\"$(echo 'mutation{mergePullRequest(input:{}){x}}')\"",
+    f'gh api {_PR}merge -f sha="$(gh pr view 5 --jq ".headRefOid | x")" -X PUT',
+    f'x="$(gh api {_PR}merge -f a="$(echo "it\'s | b" $(echo ")"))" -X PUT)"',
+    f"gh api {_PR}merge -f a=\"$(cat <<'Q'\nit's :) \"a b\nQ\n)\" -X PUT",
+    f'gh api {_PR}merge -f a="`echo \\`x\\` "b c"`" -X PUT',
+    'gh api -f query="$(echo "mutation { mergePullRequest(input:{}){x} }")" graphql',
     'gh api graphql -f query="$(echo "mutation { mergePullRequest(input:{}){x} }")"',
     'gh api graphql -f query="`cat <<Q\nmutation { a(b:"c d") mergePullRequest(input:{}){x} }\nQ\n`"',
     "gh api graphql -f query=\"$(printf '%s' \"mutation{mergePullRequest(input:{}){x}}\")\"",
@@ -189,6 +198,7 @@ def test_the_merge_override_silences_every_api_form(command, monkeypatch, capsys
         f"ALLOW_PR_MERGE=1 x=`y=1 gh api a`\n{_EVERY_FORM[0]}",
         f'ALLOW_PR_MERGE=1 {_EVERY_FORM[0]} -f a="`{_EVERY_FORM[1]}`"',
         'ALLOW_PR_MERGE=1 gh pr merge 4; gh api graphql -f query="$(echo "mutation { mergePullRequest(input:{}){x} }")"',
+        f'ALLOW_PR_MERGE=1 {_EVERY_FORM[0]} -f a="$(gh pr view --jq ".a | .b")" && {_EVERY_FORM[1]}',
         f'{_EVERY_FORM[0]} -f commit_title="; ALLOW_PR_MERGE=1 "',
     ],
 )
@@ -249,13 +259,13 @@ def test_a_command_the_shell_runs_beside_a_body_still_asks(command, word, monkey
     "unit",
     ["gh api ", "gh api $(", 'gh api "$(', "gh pr ", f"gh api -X PUT {_PR}merge ", "gh api pulls/ graphql ",
      "gh pr merge ", "gh -a ", "gh -X a ", "gh api `", "gh api `\n ", "gh api -f query=$(mergePullRequest# ",
-     "gh pr gh `", ")gh api ", "&& gh api ",
+     "gh pr gh `", ")gh api ", "&& gh api ", "gh api \"$( ", "gh api \"$(\" ", "gh api $(<<a ", "gh api $((", "\\",
      "gh api graphql -f query=\"$( ", "`gh api graphql -f query=$(\" ` ", 'gh api graphql -f query="$(" ;'],
 )
 def test_a_long_run_of_gh_words_is_read_in_time(unit, monkeypatch, capsys):
     """Each `gh` once walked the rest of the line again: 22 s on 84 KB, past the
     hook's timeout, which lets the call through."""
-    for head in ("", "`"):
+    for head in ("", "`", "gh api `"):
         command = head + unit * (100_000 // len(unit))
         started = time.process_time()
         _run(command, monkeypatch, capsys)
@@ -311,8 +321,9 @@ def test_past_the_work_cap_the_call_is_taken_for_a_merge(monkeypatch, capsys):
 @pytest.mark.parametrize(
     "command",
     [
-        "\n".join(f"n{i}=`gh api repos/o/r/issues/{i} --jq .title`" for i in range(100)),
-        "cat > notes.md <<EOF\n" + "- `gh api repos/o/r/issues/1`\n" * 100 + "EOF",
+        "\n".join(f"n{i}=`gh api repos/o/r/issues/{i} --jq .title`" for i in range(1000)),
+        "cat > notes.md <<EOF\n" + "- `gh api repos/o/r/issues/1`\n" * 1000 + "EOF",
+        "ls `\n  -a\n" + "x=`gh api a`\n" * 100,
     ],
 )
 def test_many_calls_in_backticks_that_merge_nothing_are_silent(command, monkeypatch, capsys):

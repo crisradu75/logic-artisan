@@ -347,7 +347,63 @@ def _word_end(text: str, i: int, limit: int | None = None) -> int:
     return end
 
 
-def _command_words(text: str, i: int, limit: int | None = None) -> list[tuple[int, int]]:
+_NESTED_PLAIN = re.compile(r"[^\\\"'`$()<>;&|\s]+")
+_NESTED_HEREDOC = re.compile(r"<<-?[ \t]*(['\"]?)([A-Za-z0-9_]+)\1")
+_NESTED_TICK = re.compile(r"(?<!\\)`")
+
+
+def _nested_word_end(text: str, i: int, limit: int | None = None) -> int:
+    """`_word_end`, except that a `$(...)` inside double quotes has quotes of its
+    own, and a heredoc in it is passed over whole. `_word_end` ends the string at
+    the first inner `"`, which in `"$(gh x --jq ".[0] | .id")" -X PUT` hides what
+    follows. Anything left open runs to the limit."""
+    n = len(text) if limit is None else limit
+    start = i
+    open_: list[str] = []  # the `"` and `(` still open
+    while i < n:
+        plain = _NESTED_PLAIN.match(text, i, n)
+        if plain:
+            i = plain.end()
+            continue
+        ch = text[i]
+        quoted = bool(open_) and open_[-1] == '"'
+        step = 1
+        if ch == "\\":
+            step = 2
+        elif ch == '"':
+            open_.pop() if quoted else open_.append(ch)
+        elif ch == "`":
+            tick = _NESTED_TICK.search(text, i + 1, n)
+            step = (tick.end() if tick else n) - i
+        elif text.startswith("$(", i):
+            open_.append("(")
+            step = 2
+        elif quoted:
+            pass
+        elif ch == "'":
+            j = text.find("'", i + 1, n)
+            step = (n if j < 0 else j + 1) - i
+        elif not open_:
+            if ch in _STOP:
+                break
+        elif ch == "(":
+            open_.append(ch)
+        elif ch == ")":
+            open_.pop()
+        elif text.startswith("<<<", i):
+            step = 3
+        elif text.startswith("<<", i):
+            heredoc = _NESTED_HEREDOC.match(text, i, n)
+            if heredoc:
+                last = re.compile(r"\n[ \t]*" + heredoc.group(2) + r"(?![A-Za-z0-9_])").search(text, heredoc.end(), n)
+                step = (last.end() if last else n) - i
+        i += step
+    end = min(i, n)
+    _spend(end - start)
+    return end
+
+
+def _command_words(text: str, i: int, limit: int | None = None, word_end=_word_end) -> list[tuple[int, int]]:
     """The `(start, end)` of each word from `i` to the end of its simple
     command, or to `limit`. A redirection operator is skipped (its target stays
     a word); a line continuation is not an end."""
@@ -368,7 +424,7 @@ def _command_words(text: str, i: int, limit: int | None = None) -> list[tuple[in
         elif ch in _STOP:
             break
         else:
-            end = _word_end(text, i, n)
+            end = word_end(text, i, n)
             spans.append((i, end))
             i = end
     return spans
@@ -418,8 +474,9 @@ def _live_ticks(scanned: str) -> tuple[list[int], list[int]]:
     close a span, and the offset each line starts at. A backtick is escaped
     only by an odd run of backslashes right before it (`\\\\`` is an escaped
     backslash, then a live backtick); quoted ones are blanked there already.
-    One pass per text."""
-    ticks = [m.end() - 1 for m in re.finditer(r"(\\*)`", scanned) if len(m.group(1)) % 2 == 0]
+    One pass per text: the lookbehind keeps a long run of backslashes from being
+    read again from each one."""
+    ticks = [m.end() - 1 for m in re.finditer(r"(?<!\\)(\\*)`", scanned) if len(m.group(1)) % 2 == 0]
     starts = [0] + [m.end() for m in re.finditer(r"\n", scanned)]
     return ticks, starts
 

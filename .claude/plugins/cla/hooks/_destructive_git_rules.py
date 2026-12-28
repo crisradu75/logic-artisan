@@ -16,6 +16,7 @@ the names its decision uses; a test or mutant batch reaches every name here.
 
 from __future__ import annotations
 
+import bisect
 import os
 import re
 import sys
@@ -28,7 +29,9 @@ if _HOOKS_DIR not in sys.path:
     sys.path.insert(0, _HOOKS_DIR)
 
 from _shell_text import GitInvocation  # noqa: E402
-from _shell_read import _SEP, _TAIL, _abbrev, _command_words, _unquote, _word_end  # noqa: E402
+from _shell_read import (  # noqa: E402
+    _SEP, _TAIL, _abbrev, _command_words, _live_ticks, _nested_word_end, _unquote, _word_end,
+)
 
 # Group 1 is the global options (for `-C`), group 2 the tail.
 _STASH = GitInvocation(r"stash\b" + _TAIL, capture_opts=True)
@@ -600,8 +603,7 @@ _API_VALUE_LONG = frozenset({
 })
 # Characters read per command, as a multiple of its length: `gh api $(gh api $(...`
 # would otherwise be walked once per level. Past it the call is taken for a merge that
-# no prefix authorizes. The floor is for a short script of many calls in backticks,
-# each read past its closing backtick to the end.
+# no prefix authorizes. The floor is for a short script of nested calls.
 _API_READ_LIMIT = 4
 _API_READ_FLOOR = 500_000
 
@@ -699,9 +701,16 @@ def _api_merges(command: str, scanned: str) -> list[int]:
     joined = _PS_CONTINUATION.sub(r"\\", command) if "`" in command else command
 
     def reads_as_merge(text: str, start: int, limit: int | None = None) -> bool:
+        # Read both ways: quotes nested in a `"$(...)"` are clear to the second alone,
+        # and PowerShell's quotes, which it misreads, to the first.
+        return merge_in(text, start, limit, _word_end) or (
+            "$(" in text and merge_in(text, start, limit, _nested_word_end)
+        )
+
+    def merge_in(text: str, start: int, limit: int | None, word_end) -> bool:
         nonlocal left
         words, before = [], start
-        for a, b in _command_words(text, start, limit):
+        for a, b in _command_words(text, start, limit, word_end):
             # Between two words stand only blanks and redirections, whose target is no operand.
             if "<" not in text[before:a] and ">" not in text[before:a]:
                 words.append(_unquote(text[a:b]))
@@ -717,19 +726,29 @@ def _api_merges(command: str, scanned: str) -> list[int]:
         left -= end - start
         return left < 0 or _GRAPHQL_MERGE_NAME.search(text, start, end) is not None
 
+    ticks = _live_ticks(scanned)[0] if "`" in command else []
+    # Backticks pair up to the first that would open a span at a line's end, which is
+    # how PowerShell continues a line.
+    paired = next((t for t in ticks[::2] if _PS_CONTINUATION.match(scanned, t)), len(scanned))
     tick = -1  # the next backtick; searched for again only once a call has passed it
     # Each call is read from its own name, even inside another call's words: skipping
     # one there once hid a real merge behind a call in backticks.
     for m in _GH_API.finditer(scanned):
         start = m.end(1)
-        merges = reads_as_merge(command, start)
         if tick < start:
             next_tick = _TICK.search(command, start)
             tick = next_tick.start() if next_tick else len(command)
-        if not merges and tick < len(command):
-            # A backtick closes a call that itself stands in backticks, and in
-            # PowerShell one before a newline joins the lines.
-            merges = reads_as_merge(command, start, tick) or reads_as_merge(joined, start)
+        if start < paired and bisect.bisect_left(ticks, start) % 2:
+            # In a backtick span, whose end is the call's. Read past it, a script of
+            # such calls would be read to its last line from each of them.
+            merges = reads_as_merge(command, start, tick)
+        else:
+            merges = reads_as_merge(command, start) or (
+                # The span may not be plain to see, and in PowerShell a backtick
+                # before a newline joins the lines.
+                tick < len(command)
+                and (reads_as_merge(command, start, tick) or (joined is not command and reads_as_merge(joined, start)))
+            )
         if merges:
             found.append(m.start())
         if left < 0:
