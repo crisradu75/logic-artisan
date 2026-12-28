@@ -28,7 +28,7 @@ if _HOOKS_DIR not in sys.path:
     sys.path.insert(0, _HOOKS_DIR)
 
 from _shell_text import GitInvocation  # noqa: E402
-from _shell_read import _SEP, _TAIL, _abbrev, _command_words, _paren_close, _unquote, _word_end  # noqa: E402
+from _shell_read import _SEP, _TAIL, _abbrev, _command_words, _unquote, _word_end  # noqa: E402
 
 # Group 1 is the global options (for `-C`), group 2 the tail.
 _STASH = GitInvocation(r"stash\b" + _TAIL, capture_opts=True)
@@ -584,8 +584,8 @@ _API_ROUTE_IN_VARIABLE = re.compile(
     r"\$(?:(?:env:)?\w+|\{[^}]*\}|\([^()]*\))(?:/(?:\d+|\$\w+|\$\{[^}]*\}))?/(?:merge|merge-async|ccr/auto_merge)"
 )
 _API_GRAPHQL = re.compile(r"(?i)(?:.*/)?graphql/*")
-# The text may end at the name: a word is read only up to a quote inside its `$(...)`.
-_GRAPHQL_MERGE = re.compile(r"\b(?:mergePullRequest|enablePullRequestAutoMerge|enqueuePullRequest)\b\s*(?:\(|\Z)")
+_GRAPHQL_MERGE_NAME = re.compile(r"\b(?:mergePullRequest|enablePullRequestAutoMerge|enqueuePullRequest)\b")
+_GRAPHQL_MERGE = re.compile(_GRAPHQL_MERGE_NAME.pattern + r"\s*\(")
 # A GraphQL string or comment: text the query sends, not a mutation it calls.
 # Group 1 (a block string) or 2 is set on a string that never closes. It is matched all the same, so that the
 # text is read once, and kept (`_graphql_code`).
@@ -602,9 +602,8 @@ _API_VALUE_LONG = frozenset({
 # would otherwise be walked once per level. Past it the call is taken for a merge that
 # no prefix authorizes. The floor is for a short script of many calls in backticks,
 # each read past its closing backtick to the end.
-_API_READ_LIMIT = 8
-_API_READ_FLOOR = 800_000
-_QUERY_FROM_COMMAND = re.compile(r"[\"']?query=[\"']?\$(?=\()")
+_API_READ_LIMIT = 4
+_API_READ_FLOOR = 500_000
 
 
 def _api_call(words: list[str]) -> tuple[list[str], str | None, list[str]]:
@@ -677,6 +676,14 @@ def _is_api_merge(words: list[str]) -> bool:
     return False
 
 
+def _query_from_command(words: list[str]) -> bool:
+    """True when a GraphQL call's query comes from a command substitution."""
+    operands, _, fields = _api_call(words)
+    return any(_API_GRAPHQL.fullmatch(o) for o in operands) and any(
+        f.startswith("query=") and ("$(" in f or "`" in f) for f in fields
+    )
+
+
 def _api_merges(command: str, scanned: str) -> list[int]:
     """Where each `gh api` call that merges a pull request, queues it or turns on
     its auto-merge starts in `command`, whose quote-stripped twin is `scanned`. A -1
@@ -693,23 +700,22 @@ def _api_merges(command: str, scanned: str) -> list[int]:
 
     def reads_as_merge(text: str, start: int, limit: int | None = None) -> bool:
         nonlocal left
-        words, before, query = [], start, None
+        words, before = [], start
         for a, b in _command_words(text, start, limit):
             # Between two words stand only blanks and redirections, whose target is no operand.
             if "<" not in text[before:a] and ">" not in text[before:a]:
                 words.append(_unquote(text[a:b]))
-                query = query or _QUERY_FROM_COMMAND.match(text, a)
             before = b
         left -= before - start
         if left < 0 or _is_api_merge(words):
             return True
-        if query is None or not any(_API_GRAPHQL.fullmatch(w) for w in words):
+        if not _query_from_command(words):
             return False
-        # A word is read only up to a quote inside its `"$(...)"`, so the query is read
-        # again up to the `)` that closes it.
-        end = _paren_close(text).get(query.end(), len(text))
-        left -= end - query.end()
-        return left < 0 or _GRAPHQL_MERGE.search(_graphql_code(text[query.end():end])) is not None
+        # Where the `$(...)` ends and which quotes are GraphQL's is not worth telling
+        # apart, so a mutation's name anywhere after such a call asks.
+        end = len(text) if limit is None else limit
+        left -= end - start
+        return left < 0 or _GRAPHQL_MERGE_NAME.search(text, start, end) is not None
 
     tick = -1  # the next backtick; searched for again only once a call has passed it
     # Each call is read from its own name, even inside another call's words: skipping

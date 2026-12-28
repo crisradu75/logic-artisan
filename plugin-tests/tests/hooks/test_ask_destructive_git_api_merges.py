@@ -102,8 +102,15 @@ _SPELLINGS = [
     "gh api graphql -f query='mutation($i:ID!){mergePullRequest # note\n (input:{pullRequestId:$i}){x}}'",
     "gh api graphql -f query=\"mutation{mergePullRequest(input:{pullRequestId:\\\"$ID\\\"}){x}}\"",
     "gh api graphql -f query=$(printf '%s' \"mutation{mergePullRequest(input:{}){x}}\")",
-    "gh api graphql -f query=\"$(cat <<'Q'\nmutation{addComment(input:{body:\"see fix 5\"}){x}\n"
-    'mergePullRequest(input:{pullRequestId:"y"}){x}}\nQ\n)"',
+    *(
+        "gh api graphql " + field % (
+            "$(cat <<'Q'\nmutation{addComment(input:{body:\"see fix 5 :)\"}){x}\n"
+            'mergePullRequest(input:{pullRequestId:"y"}){x}}\nQ\n)'
+        )
+        for field in ('-f query="%s"', '-fquery="%s"', '--raw-field=query="%s"', '-f query=" %s"', '-f "query=%s"')
+    ),
+    'gh api graphql -f query="$(echo "mutation { mergePullRequest(input:{}){x} }")"',
+    'gh api graphql -f query="`cat <<Q\nmutation { a(b:"c d") mergePullRequest(input:{}){x} }\nQ\n`"',
     "gh api graphql -f query=\"$(printf '%s' \"mutation{mergePullRequest(input:{}){x}}\")\"",
     'gh api graphql -f query="mutation{mergePullRequest (input:{})}"',
     "gh api /graphql --raw-field 'query=mutation{m:mergePullRequest(input:{}){x}}'",
@@ -139,8 +146,8 @@ def test_each_route_asks_inside_another_shell(command, monkeypatch, capsys):
         f'gh api repos/o/r/issues/2/comments -f body="then gh api -X PUT {_PR}merge"',
         'gh api repos/o/r/issues/2/comments -f body="call mergePullRequest(input)"',
         "gh api graphql -f query='mutation{addComment(input:{body:\"mergePullRequest(x)\"}){x}}'",
-        "gh api graphql -f query=\"$(cat <<'Q'\nmutation{addComment(input:{body:\"use mergePullRequest(x) now\"}){x}}\nQ\n)\"",
-        "gh api graphql -f query=\"$(cat q.graphql)\" -f body=\"use mergePullRequest(x)\"",
+        "gh api graphql -f query=\"$(cat <<'Q'\nmutation{addComment(input:{body:\"see :)\"}){x}}\nQ\n)\"",
+        "gh api graphql -f query=\"$(cat q.graphql)\" -f body=\"use it\"",
         "gh api graphql -f query='{x} # mergePullRequest(input)'",
         "gh api graphql -f query='{x}' -f body='mergePullRequest(input)'",
         "gh api graphql -f query='{__type(name:\"mergePullRequest\"){name}}'",
@@ -181,6 +188,7 @@ def test_the_merge_override_silences_every_api_form(command, monkeypatch, capsys
         f"{_EVERY_FORM[0]}; ALLOW_PR_MERGE=1 true",
         f"ALLOW_PR_MERGE=1 x=`y=1 gh api a`\n{_EVERY_FORM[0]}",
         f'ALLOW_PR_MERGE=1 {_EVERY_FORM[0]} -f a="`{_EVERY_FORM[1]}`"',
+        'ALLOW_PR_MERGE=1 gh pr merge 4; gh api graphql -f query="$(echo "mutation { mergePullRequest(input:{}){x} }")"',
         f'{_EVERY_FORM[0]} -f commit_title="; ALLOW_PR_MERGE=1 "',
     ],
 )
@@ -242,7 +250,7 @@ def test_a_command_the_shell_runs_beside_a_body_still_asks(command, word, monkey
     ["gh api ", "gh api $(", 'gh api "$(', "gh pr ", f"gh api -X PUT {_PR}merge ", "gh api pulls/ graphql ",
      "gh pr merge ", "gh -a ", "gh -X a ", "gh api `", "gh api `\n ", "gh api -f query=$(mergePullRequest# ",
      "gh pr gh `", ")gh api ", "&& gh api ",
-     "gh api graphql -f query=\"$( ", "`gh api graphql -f query=$(\" ` "],
+     "gh api graphql -f query=\"$( ", "`gh api graphql -f query=$(\" ` ", 'gh api graphql -f query="$(" ;'],
 )
 def test_a_long_run_of_gh_words_is_read_in_time(unit, monkeypatch, capsys):
     """Each `gh` once walked the rest of the line again: 22 s on 84 KB, past the

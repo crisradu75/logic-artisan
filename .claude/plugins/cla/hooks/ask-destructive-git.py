@@ -197,7 +197,8 @@ Detection scope
   session's auto-merge route), and a `graphql` query that calls
   `mergePullRequest`, `enablePullRequestAutoMerge` or `enqueuePullRequest`. A
   method the shell fills in asks. A read, a `DELETE`, and a merge named only in
-  text the call sends stay silent. NOT matched: a route that is wholly a
+  text the call sends stay silent; where a command substitution builds the
+  query, a mutation's name anywhere after it asks. NOT matched: a route that is wholly a
   variable, and a query from a file, a variable or standard input, because
   asking there would prompt on ordinary API calls. See `_api_merges`.
 - Every shape above also when a shell wrapper runs it from quoted text
