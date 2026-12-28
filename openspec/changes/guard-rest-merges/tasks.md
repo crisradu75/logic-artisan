@@ -19,7 +19,7 @@ Every test feeds a hook JSON on stdin; none calls GitHub. Tests are in `plugin-t
 
 ## 3. Checks and docs
 
-- [ ] 3.1 Break each guard fix from groups 1 and 2 by hand once, confirm a test fails, and restore it. Accept: the pull request body lists each break and the test that caught it.
+- [x] 3.1 Break each guard fix from groups 1 and 2 by hand once, confirm a test fails, and restore it. Accept: the pull request body lists each break and the test that caught it.
 - [x] 3.2 Repair every stale mutation-batch anchor the edits cause, without running a batch. Accept: `test_mutation_batches_preflight.py` passes.
-- [ ] 3.3 `pytest plugin-tests -q -n 4 --dist loadfile` and `openspec validate --specs --strict` both pass on the final commit.
+- [x] 3.3 `pytest plugin-tests -q -n 4 --dist loadfile` and `openspec validate --specs --strict` both pass on the final commit.
 - [x] 3.4 docs and spec map: `CHANGELOG.md` (`[Unreleased]`), and the guard tables in `DEVELOPER-GUIDE.md` and `.claude/plugins/cla/README.md`, plus `docs/rule-ledger.md` if a hook's absolute rule changes; none affected: `openspec/spec-map.md`, `README.md` and `CLAUDE.md`, because no capability, command or install step changes.

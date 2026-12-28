@@ -567,25 +567,31 @@ _GH_PR_MERGE = _GhPrMerge()
 # the route, the method and the query are usually quoted.
 # `gh` takes options before `api` too, and PowerShell continues a line with a backtick.
 # The option count is capped so that a long run of `gh -a` is not read again from each `gh`.
-_API_SEP = r"(?:" + _SEP + r"|`\r?\n)+"
+# One flat repeat: around `_SEP`, itself a repeat, a second one took exponential time.
+_API_SEP = r"(?:[ \t]|\\\r?\n|`\r?\n)+"
 _GH_API = re.compile(
     r"(" + _GH_NAME + r")" + _API_SEP + r"(?:-[^\s&|;]*" + _API_SEP + r"(?:[^\s&|;-][^\s&|;]*" + _API_SEP + r")??){0,6}"
     + r"api(?![\w-])"
 )
 _TICK = re.compile(r"(?<!\\)`")
+_ALL_EXPANSION = re.compile(r"\$|`(?!\r?\n)")
 _PS_CONTINUATION = re.compile(r"`(?=\r?\n)")
 # How a merge route ends. Whatever comes before `pulls/` (a slash, a host, a
 # variable for the repository) is the same merge. A variable may also hold everything
 # up to the pull request's number or the `/merge` after it.
 _API_MERGE_ENDS = ("/merge", "/merge-async", "/ccr/auto_merge")
 _API_ROUTE_IN_VARIABLE = re.compile(
-    r"\$(?:\w+|\{[^}]*\}|\([^()]*\))(?:/(?:\d+|\$\w+|\$\{[^}]*\}))?/(?:merge|merge-async|ccr/auto_merge)"
+    r"\$(?:(?:env:)?\w+|\{[^}]*\}|\([^()]*\))(?:/(?:\d+|\$\w+|\$\{[^}]*\}))?/(?:merge|merge-async|ccr/auto_merge)"
 )
 _API_GRAPHQL = re.compile(r"(?i)(?:.*/)?graphql/*")
 # The text may end at the name: a word is read only up to a quote inside its `$(...)`.
 _GRAPHQL_MERGE = re.compile(r"\b(?:mergePullRequest|enablePullRequestAutoMerge|enqueuePullRequest)\b\s*(?:\(|\Z)")
 # A GraphQL string or comment: text the query sends, not a mutation it calls.
-_GRAPHQL_TEXT = re.compile(r'"""(?:[^"\\]|\\.|"(?!""))*"""|"(?:[^"\\\n]|\\.)*"|#[^\n]*', re.S)
+# Group 1 is set on a string that never closes. It is matched all the same, so that the
+# text is read once, and kept (`_graphql_code`).
+_GRAPHQL_TEXT = re.compile(
+    r'"""(?:[^"\\]|\\.|"(?!""))*(?:"""|(\\?\Z))|"(?:[^"\\\n]|\\.)*(?:"|((?=\n)|\\?\Z))|#[^\n]*', re.S
+)
 # `gh api`'s options that take a value. The one-letter flag that takes none is `-i`.
 _API_VALUE_SHORT = "XfFHqtp"
 _API_VALUE_LONG = frozenset({
@@ -646,28 +652,25 @@ def _is_merge_route(word: str) -> bool:
     return "/pulls/" in "/" + route or _API_ROUTE_IN_VARIABLE.fullmatch(route) is not None
 
 
+def _graphql_code(text: str) -> str:
+    """`text` without its GraphQL strings and comments."""
+    return _GRAPHQL_TEXT.sub(lambda m: " " if m.group(1) is None and m.group(2) is None else m.group(), text)
+
+
 def _is_api_merge(words: list[str]) -> bool:
     operands, method, fields = _api_call(words)
     if any(_is_merge_route(o) for o in operands):
         if method is None:
             # A word that is all expansion may hold the method (`gh api $OPTS <route>`).
-            return any(o.startswith(("$", "`")) and not _is_merge_route(o) for o in operands)
+            return any(_ALL_EXPANSION.match(o) and not _is_merge_route(o) for o in operands)
         return method.strip().upper() == "PUT" or _expands(method)
     if any(_API_GRAPHQL.fullmatch(o) for o in operands):
         for field in fields:
             # The text is stripped first, so no pattern here has to read past a comment:
             # one that did took exponential time on a run of `#`.
-            if field.startswith("query=") and _GRAPHQL_MERGE.search(_GRAPHQL_TEXT.sub(" ", field)):
+            if field.startswith("query=") and _GRAPHQL_MERGE.search(_graphql_code(field)):
                 return True
     return False
-
-
-def _is_redirect_target(text: str, at: int) -> bool:
-    """True when the word at `at` is where a redirection writes or reads."""
-    at -= 1
-    while at >= 0 and text[at] in " \t":
-        at -= 1
-    return at >= 0 and (text[at] in "<>" or (text[at] in "&|" and at > 0 and text[at - 1] in "<>"))
 
 
 def _api_merges(command: str, scanned: str) -> list[int]:
@@ -680,28 +683,33 @@ def _api_merges(command: str, scanned: str) -> list[int]:
     (`gh "api" ...`), as for `gh pr merge`. Asking on the first two would prompt
     on ordinary API calls."""
     found: list[int] = []
-    read_ends: set[int] = set()
     left = _API_READ_LIMIT * (len(command) + 4096)
     joined = _PS_CONTINUATION.sub(r"\\", command) if "`" in command else command
 
     def reads_as_merge(text: str, start: int, limit: int | None = None) -> bool:
         nonlocal left
-        spans = _command_words(text, start, limit)
-        if spans:
-            left -= spans[-1][1] - start
-            read_ends.update(end for _, end in spans)
-        return left < 0 or _is_api_merge([_unquote(text[a:b]) for a, b in spans if not _is_redirect_target(text, a)])
+        words, before = [], start
+        for a, b in _command_words(text, start, limit):
+            # Between two words stand only blanks and redirections, whose target is no operand.
+            if "<" not in text[before:a] and ">" not in text[before:a]:
+                words.append(_unquote(text[a:b]))
+            before = b
+        left -= before - start
+        return left < 0 or _is_api_merge(words)
 
+    tick = -1  # the next backtick; searched for again only once a call has passed it
+    # Each call is read from its own name, even inside another call's words: skipping
+    # one there once hid a real merge behind a call in backticks.
     for m in _GH_API.finditer(scanned):
-        name_end = re.compile(r"[^\s\\]*").match(scanned, m.start()).end()
-        if name_end in read_ends:
-            continue  # an argument of the call read before it, not a command
-        merges = reads_as_merge(command, m.end(1))
-        tick = _TICK.search(command, m.end(1)) if "`" in command else None
-        if not merges and tick is not None:
+        start = m.end(1)
+        merges = reads_as_merge(command, start)
+        if tick < start:
+            next_tick = _TICK.search(command, start)
+            tick = next_tick.start() if next_tick else len(command)
+        if not merges and tick < len(command):
             # A backtick closes a call that itself stands in backticks, and in
             # PowerShell one before a newline joins the lines.
-            merges = reads_as_merge(command, m.end(1), tick.start()) or reads_as_merge(joined, m.end(1))
+            merges = reads_as_merge(command, start, tick) or reads_as_merge(joined, start)
         if merges:
             found.append(m.start())
         if left < 0:

@@ -86,12 +86,16 @@ _SPELLINGS = [
     f"gh --method=PUT api {_PR}merge",
     # backticks: a substitution, and PowerShell's line continuation
     f"x=`gh api -X PUT {_PR}merge`",
+    f"sha=`gh api repos/o/r`\ny=`gh api -X PUT {_PR}merge`",
+    f"a=`gh api user`; b=`gh api -X PUT {_PR}merge`",
+    f"gh api -X PUT -f a=b\\> {_PR}merge",
     f'echo "`gh api -X PUT {_PR}merge`"',
     f"gh api `\n  -X PUT `\n  {_PR}merge",
     f"gh `\r\n  api -X PUT {_PR}merge",
     "gh api graphql `\n  -f query='mutation{mergePullRequest(input:{}){x}}'",
     # a variable that holds the start of the route
     'gh api -X PUT "$PR_URL/merge"',
+    "gh api -X PUT $env:PR_URL/merge",
     "gh api -X PUT ${PULLS}/27/merge-async",
     "gh api -X PUT $PULLS/$N/ccr/auto_merge",
     # GraphQL
@@ -138,6 +142,7 @@ def test_each_route_asks_inside_another_shell(command, monkeypatch, capsys):
         "gh api graphql -f query='{__type(name:\"mergePullRequest\"){name}}'",
         "gh api graphql -f query='mutation($i:ID!){addComment(input:{subjectId:$i,body:\"use mergePullRequest(x)\"}){x}}' -f i=1",
         f'gh api {_PR}merge > "$OUT"',
+        f"gh api {_PR}merge `\n  --jq .merged",
         f"gh api {_PR}merge 2> $null",
         'gh api -X PUT "repos/$R/contents/docs/merge" -f message=x',
         "gh -R o/r pr view 3",
@@ -170,6 +175,7 @@ def test_the_merge_override_silences_every_api_form(command, monkeypatch, capsys
         f"ALLOW_PR_MERGE=1 {_EVERY_FORM[0]} && gh pr merge 28",
         f"ALLOW_PR_MERGE=1 gh pr merge 28 && {_EVERY_FORM[0]}",
         f"{_EVERY_FORM[0]}; ALLOW_PR_MERGE=1 true",
+        f"ALLOW_PR_MERGE=1 x=`y=1 gh api a`\n{_EVERY_FORM[0]}",
         f'ALLOW_PR_MERGE=1 {_EVERY_FORM[0]} -f a="`{_EVERY_FORM[1]}`"',
         f'{_EVERY_FORM[0]} -f commit_title="; ALLOW_PR_MERGE=1 "',
     ],
@@ -231,25 +237,40 @@ def test_a_command_the_shell_runs_beside_a_body_still_asks(command, word, monkey
     "unit",
     ["gh api ", "gh api $(", 'gh api "$(', "gh pr ", f"gh api -X PUT {_PR}merge ", "gh api pulls/ graphql ",
      "gh pr merge ", "gh -a ", "gh -X a ", "gh api `", "gh api `\n ", "gh api -f query=$(mergePullRequest# ",
-     "gh pr gh `"],
+     "gh pr gh `", ")gh api ", "&& gh api "],
 )
 def test_a_long_run_of_gh_words_is_read_in_time(unit, monkeypatch, capsys):
     """Each `gh` once walked the rest of the line again: 22 s on 84 KB, past the
     hook's timeout, which lets the call through."""
-    command = unit * (100_000 // len(unit))
-    started = time.process_time()
-    _run(command, monkeypatch, capsys)
-    elapsed = time.process_time() - started
-    assert elapsed < 2.0, f"{elapsed:.2f}s"
+    for head in ("", "`"):
+        command = head + unit * (100_000 // len(unit))
+        started = time.process_time()
+        _run(command, monkeypatch, capsys)
+        elapsed = time.process_time() - started
+        assert elapsed < 2.0, f"{elapsed:.2f}s"
 
 
 # requirement: git-guards / A long command is read within the guard's time
-@pytest.mark.parametrize("tail", ["#" * 60, "#" * 90_000, "# mergePullRequest " * 5000, "\n#" * 40_000, " " * 90_000])
+@pytest.mark.parametrize("tail", ["#" * 60, "#" * 90_000, "# mergePullRequest " * 5000, "\n#" * 40_000, " " * 90_000, "\\\"" * 45_000, "\\\"\n" * 30_000])
 @pytest.mark.parametrize("quote", ["'%s $i'", '"%s $(x)"'])
 def test_a_long_graphql_comment_is_read_in_time(quote, tail, monkeypatch, capsys):
     """Forty `#` after a mutation's name once took the hook past its timeout, which
     let the force-push beside it through."""
     command = "gh api graphql -f query=" + quote % ("mergePullRequest " + tail) + " && git push --force origin x"
+    started = time.process_time()
+    payload = _run(command, monkeypatch, capsys)
+    elapsed = time.process_time() - started
+    assert "force-push" in _reason(payload)
+    assert elapsed < 2.0, f"{elapsed:.2f}s"
+
+
+# requirement: git-guards / A long command is read within the guard's time
+@pytest.mark.parametrize("size", [40, 90_000])
+@pytest.mark.parametrize("blank", [" ", "\t", "\\\n", "`\n"])
+@pytest.mark.parametrize("start", ["gh", "gh -a", "gh api"])
+def test_a_long_run_of_blanks_is_read_in_time(start, blank, size, monkeypatch, capsys):
+    """Thirty spaces after `gh` once took the hook past its timeout."""
+    command = start + blank * (size // len(blank)) + "x && git push --force origin x"
     started = time.process_time()
     payload = _run(command, monkeypatch, capsys)
     elapsed = time.process_time() - started
