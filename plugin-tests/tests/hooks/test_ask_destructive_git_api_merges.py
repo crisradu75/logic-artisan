@@ -134,7 +134,16 @@ _SPELLINGS = [
     f'gh api {_PR}merge -f m="$(cat <<1\nx "a b\n1\n)" --method PUT',
     f"gh api -X PUT $'repos/o/r/pulls/27/\\x6derge'",
     "gh api graphql -f id=$'it\\'s | b' -f query='mutation{mergePullRequest(input:{}){x}}'",
-    "gh api graphql --input - <<'E'\n{\"query\":\"mutation{mergePullRequest(input:{}){x}}\"}\nE",
+    f"gh api --method PUT -f commit_message=$'Don\\'t retry' /{_PR}merge --jq .sha",
+    f"gh api -f commit_message=$'it\\'s done' -X PUT {_PR}merge -f merge_method=squash",
+    f'gh api {_PR}merge -f m="$(echo a\\\\ # it\'s "x\n)" -f n="$(echo "a | b")" -X "$M"',
+    'gh api -X PUT repos/o/r/pulls/27/$"merge"',
+    f'gh api -X PUT -f a="x `"y | b`" w" {_PR}merge',
+    f'gh api -X PUT -f a="6`" | b" {_PR}merge',
+    f'gh api {_PR}merge -f m="$(x "a | b" \\ #1 "c | d")" -X "$M"',
+    "gh api graphql -f query=\"$(echo \"mutation { \"'mergePullRequest(input:{}){x} }')\"",
+    "gh api graphql -f query=\"$(printf '{x} # %s\\n' \"a\") mergePullRequest(input:{}){x}\"",
+    'gh api graphql -f id="x `"y | b`" w" -f query=\'mutation{mergePullRequest(input:{}){x}}\'',
     f'gh api {_PR}merge -f a="$(cat <<\'Q\'\nit\'s :) "a b\nQ\n)" "$M"',
     # a stray backtick earlier says nothing about where a later call ends
     f"cat > n <<'E'\nuse the ` key\nE\ngh api -f a=`date` -X PUT {_PR}merge",
@@ -189,6 +198,11 @@ def test_each_route_asks_inside_another_shell(command, monkeypatch, capsys):
         f'gh api {_PR}merge > "$OUT"',
         f"s=$(gh api {_PR}merge --silent); gh api -X PUT repos/o/r/subscription",
         f"gh api -X PUT repos/o/r/subscription; gh api {_PR}merge",
+        f"gh api {_PR}merge --silent && gh pr comment 27 --body 'Merged. Next time use -X PUT'",
+        f'gh api {_PR}merge -f a="$(date)" && gh pr comment 27 --body "use -X PUT"',
+        f'gh api {_PR}merge -f a="$(x "a | b")"; gh api -X PUT repos/o/r/subscription',
+        "gh api graphql --input q.json; grep -rn mergePullRequest src",
+        f"gh api -X PUT notifications -f read=true; echo {_PR}merge",
         "gh api -X PUT repos/o/r/contents/x -f message='see pulls/27/merge'",
         f"gh api {_PR}merge `\n  --jq .merged",
         f"gh api {_PR}merge 2> $null",
@@ -330,6 +344,18 @@ def test_a_long_run_of_blanks_is_read_in_time(start, blank, size, monkeypatch, c
     assert elapsed < 2.0, f"{elapsed:.2f}s"
 
 
+# requirement: git-guards / A long command is read within the guard's time
+@pytest.mark.parametrize("head", ["git push --force origin x ", "git push --force origin x\n# ", "git push --force origin x\nx=`"])
+def test_a_long_run_of_backslashes_is_read_in_time(head, monkeypatch, capsys):
+    """100 KB of them once took 25 s, past the hook's timeout, and the push went through."""
+    command = head + "\\" * 98_000
+    started = time.process_time()
+    payload = _run(command, monkeypatch, capsys)
+    elapsed = time.process_time() - started
+    assert "force-push" in _reason(payload)
+    assert elapsed < 2.0, f"{elapsed:.2f}s"
+
+
 def test_a_merge_after_a_long_run_of_gh_words_still_asks(monkeypatch, capsys):
     _asks_merge("gh api x; " * 2000 + "gh pr merge 27", monkeypatch, capsys)
     _asks_merge("gh x " * 2000 + "&& gh pr merge 27", monkeypatch, capsys)
@@ -362,5 +388,5 @@ def test_many_calls_in_backticks_that_merge_nothing_are_silent(command, monkeypa
 
 def test_the_hook_names_the_misses_that_are_left():
     text = " ".join(hook.__doc__.split())
-    assert "a route that is wholly a variable, and a query from a file, a variable or a pipe" in text
+    assert "a route that is wholly a variable, and a query from a file, a variable or standard input" in text
     assert "and the REST form" not in text

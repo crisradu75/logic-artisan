@@ -580,7 +580,8 @@ _MAY_MERGE = re.compile(r"(?i)/merge|auto_?merge|mergePullRequest|enqueuePullReq
 # The two halves of a merge as plain text, for a call that was read only in part.
 _PUT_TEXT = re.compile(r"(?i)(?:-X|--method)[ \t=]*[\"']?PUT\b")
 _ROUTE_TEXT = re.compile(r"(?i)\bpulls/[^\s\"'`/]+/(?:merge|ccr/auto_merge)\b")
-_QUOTING = re.compile(r"[\\\"'`\r\n]")
+_HARD_QUOTING = re.compile(r"\$[(']|`\"")
+_QUOTING = re.compile(r"\$(?=\")|[\\\"'`\r\n]")
 _ALL_EXPANSION = re.compile(r"\$|`(?!\r?\n)")
 _PS_CONTINUATION = re.compile(r"`(?=\r?\n)")
 # How a merge route ends. Whatever comes before `pulls/` (a slash, a host, a
@@ -685,8 +686,8 @@ def _is_api_merge(words: list[str]) -> bool:
 def _is_half_a_merge(words: list[str], rest: str) -> bool:
     """True when a call that reads as no merge names one half of it (a merge route,
     a `PUT` with no route, `graphql` with no query) and the text up to the next call holds the other. The
-    word readers lose track in some quoting (`$'it\\'s'`, PowerShell's `` `" ``); what
-    follows is then unread, and this asks instead."""
+    caller asks this only of a call whose quoting the word readers may have lost their
+    place in, so that what follows went unread."""
     operands, method, fields = _api_call(words)
     if any(_API_GRAPHQL.fullmatch(o) for o in operands) and not any(f.startswith("query=") for f in fields):
         return _GRAPHQL_MERGE_NAME.search(rest) is not None
@@ -721,14 +722,9 @@ def _api_merges(command: str, scanned: str) -> list[int]:
     left = max(_API_READ_LIMIT * len(command), _API_READ_FLOOR)
     joined = _PS_CONTINUATION.sub(r"\\", command) if "`" in command else command
 
-    def reads_as_merge(text: str, start: int, limit: int | None = None) -> bool:
-        # Read both ways: quotes nested in a `"$(...)"` are clear to the second alone,
-        # and PowerShell's quotes, which it misreads, to the first.
-        return merge_in(text, start, limit, _word_end) or (
-            "$(" in text and merge_in(text, start, limit, _nested_word_end)
-        )
+    hard_quoting = _HARD_QUOTING.search(command) is not None
 
-    def merge_in(text: str, start: int, limit: int | None, word_end) -> bool:
+    def words_of(text: str, start: int, limit: int | None, word_end) -> list[str]:
         nonlocal left
         words, before = [], start
         for a, b in _command_words(text, start, limit, word_end):
@@ -737,7 +733,11 @@ def _api_merges(command: str, scanned: str) -> list[int]:
                 words.append(_unquote(text[a:b]))
             before = b
         left -= before - start
-        if left < 0 or _is_api_merge(words) or _is_half_a_merge(words, command[start:upto]):
+        return words
+
+    def merges_in(words: list[str], text: str, start: int, limit: int | None) -> bool:
+        nonlocal left
+        if left < 0 or _is_api_merge(words):
             return True
         if not _query_from_command(words):
             return False
@@ -746,6 +746,21 @@ def _api_merges(command: str, scanned: str) -> list[int]:
         end = len(text) if limit is None else limit
         left -= end - start
         return left < 0 or _GRAPHQL_MERGE_NAME.search(text, start, end) is not None
+
+    def reads_as_merge(text: str, start: int, limit: int | None = None) -> bool:
+        # Read both ways: nested and `$'...'` quotes are clear to the second alone, and
+        # some of PowerShell's, which it misreads, to the first.
+        words = words_of(text, start, limit, _word_end)
+        if merges_in(words, text, start, limit):
+            return True
+        if not hard_quoting:
+            return False
+        nested = words_of(text, start, limit, _nested_word_end)
+        if merges_in(nested, text, start, limit):
+            return True
+        # Two readings that differ, or PowerShell's `", say one lost its place.
+        rest = command[start:upto]
+        return (words != nested or '`"' in rest) and (_is_half_a_merge(words, rest) or _is_half_a_merge(nested, rest))
 
     upto = len(command)
     tick = -1  # the next backtick; searched for again only once a call has passed it
