@@ -27,12 +27,12 @@ The guard hooks SHALL ask before an API merge in every spelling of the command t
 
 #### Scenario: The method
 
-- **WHEN** the method of an API merge is written `-X PUT`, `-XPUT`, `-X=PUT`, `-iXPUT`, `-iX PUT`, `--method PUT`, `--method=PUT`, quoted, in lower case or taken from a variable, before or after the route
+- **WHEN** the method of an API merge is written `-X PUT`, `-XPUT`, `-X=PUT`, `-iXPUT`, `-iX PUT`, `--method PUT`, `--method=PUT`, quoted, in lower case or taken from a variable, before or after the route, or before the word `api`
 - **THEN** the user is asked before it runs
 
 #### Scenario: The route and the program
 
-- **WHEN** the route is quoted, starts with a slash, is a full URL, or takes the repository or number from a variable or a `{owner}/{repo}` placeholder, or the program is `gh.exe`
+- **WHEN** the route is quoted, starts with a slash, is a full URL, or takes the repository or number from a variable or a `{owner}/{repo}` placeholder, or the program is `gh.exe`, or the call stands in backticks or is continued with PowerShell backticks, or a variable holds the route up to the pull request (`$PR_URL/merge`)
 - **THEN** the user is asked before it runs
 
 #### Scenario: A wrapped API merge
