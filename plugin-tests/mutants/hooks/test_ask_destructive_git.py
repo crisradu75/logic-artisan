@@ -156,11 +156,11 @@ MUTANTS.append((
 # of `gh pr merge` can match. Authorization is the one thing this hook cannot
 # read, so losing this rule silently removes the only check standing between
 # an unattended run and a merge nobody asked for.
-_l5 = _line(')*?pr" + _SEP + r"merge(?![')
-_i5 = _cut(_l5, ')*?pr"')
+_l5 = _line('_VERB = re.compile(r"(?<=[ \\t\\n])pr" + _SEP')
+_i5 = _cut(_l5, ')pr"')
 MUTANTS.append((
     "gh pr merge stops being recognised under any spelling",
-    HOOK, _l5, _l5[:_i5] + ')*?prx"' + _l5[_i5 + len(')*?pr"'):], TARGETS,
+    HOOK, _l5, _l5[:_i5] + ')prx"' + _l5[_i5 + len(')pr"'):], TARGETS,
 ))
 
 # --- 6. `git branch` ---------------------------------------------------------
@@ -1081,7 +1081,7 @@ for _what, _args in (
      ("        _PART_SEP.join(_stripped(p) for p in parts),", "_PART_SEP.join(_stripped(p) for p in parts)", "_stripped(_PART_SEP.join(parts))")),
     ("the unread reason is never given", ("        found.append(unread)", "found.append(unread)", "pass")),
     ("the merge override reads the raw text again",
-     ("        or _every_merge_is_authorized(_scan(command)[1])", "[1]", "[0]")),
+     ("        or _every_merge_is_authorized(_scan(command)[1], _scan(command)[0])", "[1]", "[0]")),
     ("a measured handler deadline is ignored", ("        if handler.measured:", "if handler", "if False and handler")),
     ("the history probes take the later of the two deadlines",
      ("            budget = min(budget, handler.remaining())", "min(", "max(")),

@@ -53,7 +53,8 @@ What it checks, and what each finding does
    knowable from the text).
 
 3. WARN: a multi-line inline message. A `git commit` `-m`/`--message` value, or a
-   `gh pr|issue create|edit|comment|review` `--body`/`-b` value, that holds a
+   `gh pr|issue create|edit|comment|review` `--body`/`-b` value, or the `body`
+   field of a `gh api` call on a `pulls` or `issues` route, that holds a
    real newline (inside quotes, or a `$'...\n...'` string) or a `$(cat <<...)`
    heredoc. Warned, not blocked: the command does what its author meant, and
    the heredoc form is Claude Code's own default commit shape, so a block would
@@ -163,6 +164,13 @@ _COMMIT_VALUE_LONG = frozenset({
     "--date", "--template", "--cleanup", "--trailer", "--pathspec-from-file",
 })
 _GH_MESSAGE_SUBCOMMANDS = frozenset({"create", "edit", "comment", "review"})
+# `gh api` options that take a value, and the routes whose `body` field is a message.
+_API_VALUE_SHORT = "XfFHqtp"
+_API_VALUE_LONG = frozenset({
+    "--method", "--field", "--raw-field", "--header", "--input", "--jq", "--template",
+    "--preview", "--cache", "--hostname",
+})
+_API_BODY_ROUTE = re.compile(r"(?:^|/)(?:pulls|issues)(?:[/?]|$)")
 
 MAX_NAMED = 5
 
@@ -747,6 +755,41 @@ def _gh_bodies(args: list[_Word]) -> list[_Word]:
     return found
 
 
+def _api_bodies(args: list[_Word]) -> list[_Word]:
+    """The `body` field values of a `gh api` call on a pull request or issue route."""
+    found: list[_Word] = []
+    on_route = False
+    i = 0
+    n = len(args)
+    while i < n:
+        w = args[i]
+        v = w.value
+        i += 1
+        if v.startswith("--"):
+            option, eq, value = v.partition("=")
+            if option not in _API_VALUE_LONG:
+                continue
+        elif v.startswith("-") and len(v) > 1:
+            at = next((k for k, ch in enumerate(v) if k and ch in _API_VALUE_SHORT), None)
+            if at is None:
+                continue
+            option, value = "-" + v[at], v[at + 1 :]
+            value = value[1:] if value.startswith("=") else value
+            eq = value
+        else:
+            on_route = on_route or _API_BODY_ROUTE.search(v) is not None
+            continue
+        if not eq:
+            if i >= n:
+                break
+            w = args[i]
+            value = w.value
+            i += 1
+        if option in ("-f", "-F", "--field", "--raw-field") and value.startswith("body="):
+            found.append(w)
+    return found if on_route else []
+
+
 def _inline_messages(name_word: _Word, rest: list[_Word]) -> list[str]:
     """Labels of the multi-line inline messages this command passes."""
     name = _basename(name_word.value)
@@ -763,6 +806,8 @@ def _inline_messages(name_word: _Word, rest: list[_Word]) -> list[str]:
         if group in ("pr", "issue") and action in _GH_MESSAGE_SUBCOMMANDS:
             if any(w.newline or w.heredoc for w in _gh_bodies(rest[2:])):
                 return [f"`gh {group} {action} --body`"]
+        if group == "api" and any(w.newline or w.heredoc for w in _api_bodies(rest[1:])):
+            return ["`gh api -f body=`"]
     return []
 
 
@@ -880,7 +925,7 @@ def _warning(found: _Findings) -> str:
         f"[guard-bash-text] {' and '.join(found.messages)} carries a multi-line inline message "
         "(a real newline, or a `$(cat <<...)` heredoc). Write the text to a file in the "
         "system temp folder or the session scratchpad and pass it with `git commit -F <file>` "
-        "or `--body-file <file>`: a multi-line command defeats permission-allowlist matching, "
+        "or `--body-file <file>` (`-F body=@<file>` for `gh api`): a multi-line command defeats permission-allowlist matching, "
         "so it prompts every time. Single-line `-m` values are fine."
     )
 

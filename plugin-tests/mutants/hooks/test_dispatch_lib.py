@@ -108,16 +108,16 @@ MUTANTS = [
         # substitution NOT wrapped in double quotes has its output run.
         "the message shape no longer requires a double quote before $(",
         TEXT,
-        r'''rf"(?: {_ARG})* \"\$\(cat <<''',
-        r'''rf"(?: {_ARG})* \$\(cat <<''',
+        r'''rf"(?: {_ARG})* \""''',
+        r'''rf"(?: {_ARG})* "''',
         TARGETS,
     ),
     (
         # Killed by the `echo "$(cat <<'EOF'` visible case.
         "echo counts as a message verb",
         TEXT,
-        'r"(?:git (?:commit|tag|notes)|gh (?:pr',
-        'r"(?:echo|git (?:commit|tag|notes)|gh (?:pr',
+        'r"(?:(?:git (?:commit|tag|notes)|gh (?:pr',
+        'r"(?:(?:echo|git (?:commit|tag|notes)|gh (?:pr',
         TARGETS,
     ),
     (

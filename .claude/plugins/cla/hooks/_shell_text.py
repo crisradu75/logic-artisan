@@ -153,16 +153,25 @@ _SHELL_VAR = re.compile(r"\$\{?(?:SHELL|0)\b")
 _W = r"[A-Za-z0-9_.,:=@+%~/-]+"
 _DQ = r"\"[A-Za-z0-9 ._,:/()#@%+=~-]*\""
 _ARG = rf"(?:{_W}|{_DQ})"
+# The same for `gh api`, whose route may hold the placeholders `gh` fills in.
+_API_ARG = (
+    r"(?:(?:[A-Za-z0-9_.,:=@+%~/-]|\{(?:owner|repo|branch)\})+"
+    r"|\"(?:[A-Za-z0-9 ._,:/()#@%+=~-]|\{(?:owner|repo|branch)\})*\")"
+)
 _MESSAGE_COMMAND = re.compile(
     rf"(?:(?:git (?:add|status)|cd)(?: {_ARG})* && )*"
-    r"(?:git (?:commit|tag|notes)|gh (?:pr (?:create|edit|comment|review|merge)"
+    r"(?:(?:git (?:commit|tag|notes)|gh (?:pr (?:create|edit|comment|review|merge)"
     r"|issue (?:create|edit|comment)|release create))"
-    rf"(?: {_ARG})* \"\$\(cat <<(?P<q>['\"])(?P<w>[A-Za-z0-9_]+)(?P=q)[ \t]*\r?\n"
+    rf"(?: {_ARG})* \""
+    # A pull request or issue route before the body, which is the `body` field.
+    r"|gh api(?=[^\n]*/(?:pulls|issues)[/\" ])"
+    rf"(?: {_API_ARG})* (?:-f|-F|--field|--raw-field)[ =](?:body=\"|\"body=))"
+    r"\$\(cat <<(?P<q>['\"])(?P<w>[A-Za-z0-9_]+)(?P=q)[ \t]*\r?\n"
     r"(?P<body>(?:(?!(?P=w))[^\n]*\n)*)"
     r"(?P=w)\r?\n\)\""
-    rf"(?: {_ARG})*"
+    rf"(?: {_API_ARG})*"
     rf"(?: && (?:git (?:status|push|add|log|diff|show|fetch|pull)"
-    rf"|gh pr (?:view|checks|create|edit|comment|ready)|cd)(?: {_ARG})*)*"
+    rf"|gh (?:pr (?:view|checks|create|edit|comment|ready)|api)|cd)(?: {_API_ARG})*)*"
     r"\s*"
 )
 
@@ -188,7 +197,8 @@ def _blank_heredoc_bodies(cmd: str) -> str:
 
     1. The body of a message heredoc, only when the WHOLE command fully matches
        `_MESSAGE_COMMAND` (one `git commit|tag|notes` / `gh pr|issue|release`
-       command whose message is `"$(cat <<'WORD' ... WORD newline )"`, with
+       command, or one `gh api` call with a `body` field on a pull request or issue
+       route, whose message is `"$(cat <<'WORD' ... WORD newline )"`, with
        nothing in the command the shell could read differently).
     2. Markdown backtick spans in the body of the FIRST heredoc operator, which
        main always blanked: only when the body has no quote character (main
@@ -275,7 +285,8 @@ def strip_quoted_spans(cmd: str) -> str:
       only when the WHOLE command fully matches `_MESSAGE_COMMAND`: optional
       `git add|status`/`cd` words and `&&`, then `git commit|tag|notes` or
       `gh pr create|edit|comment|review|merge`, `gh issue create|edit|comment`,
-      `gh release create` (no global options), plain words or short
+      `gh release create` (no global options), or `gh api` with a `body` field on
+      a `pulls` or `issues` route, plain words or short
       double-quoted strings of safe characters, then
       `"$(cat <<'WORD'` newline body newline `WORD` newline `)"`, then optional
       such words and `&& git status|push|add|log|diff|show|fetch|pull`. Because

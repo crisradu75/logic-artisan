@@ -135,7 +135,7 @@ them in one Python process each; `warn-wholesale-rewrite` runs on its own after 
 | | `block-dishonest-commit` | a `git commit` whose message has a `Measured-by: none` trailer, or `--allow-empty` with a review-round subject (any other `--allow-empty` warns) |
 | | `block-worktree-path-escape` | a Write or Edit outside the current worktree |
 | | `guard-bash-text` | three checks on a Bash or PowerShell command's text: it **blocks** a plugin-root path the shell would expand, **asks** before a write that lands outside the checkout, and **warns** on a multi-line commit message or PR body (details below the table) |
-| **Ask**: a permission prompt | `ask-destructive-git` | force-push, `reset --hard`, branch force-delete, PR merges, and other git commands that would destroy uncommitted work or rewrite pushed history (the full list is below the table) |
+| **Ask**: a permission prompt | `ask-destructive-git` | force-push, `reset --hard`, branch force-delete, PR merges (by `gh pr merge` or through `gh api`), and other git commands that would destroy uncommitted work or rewrite pushed history (the full list is below the table) |
 | | `ask-plugin-cache-edit` | an Edit or Write inside an installed plugin copy, which the next update would discard (details below the table) |
 | | `ask-secret-in-checkpoint` | an Edit or Write of a secret-shaped string into a committed `cla.io/` briefing (details below the table) |
 | | `ask-staged-debug-tag` | a `git commit` that would add a line holding a `/cla:diagnose` debug tag (best-effort: reads `git diff --cached`); names up to ten |
@@ -157,8 +157,8 @@ them in one Python process each; `warn-wholesale-rewrite` runs on its own after 
   `references/` file; single quotes, `\$`, a quoted heredoc and a comment stay silent). **Asks**
   before a write redirect, `tee`, `mkdir`, or a `cp`/`mv` destination whose path starts with `..`
   and lands outside the checkout, where a consuming repo keeps the user's other projects. **Warns**
-  on a `git commit -m` or `gh pr`/`gh issue` `--body` holding a real newline or a `$(cat <<...)`
-  heredoc (use `-F` / `--body-file`). Reads only the command text, so it runs on every call at no
+  on a `git commit -m`, a `gh pr`/`gh issue` `--body` or a `gh api` `-f body=` holding a real newline
+  or a `$(cat <<...)` heredoc (use `-F` / `--body-file` / `-F body=@<file>`). Reads only the command text, so it runs on every call at no
   budget cost.
 - **`ask-destructive-git`** asks before force-push, `reset --hard`, branch force-delete and PR
   merges (`ALLOW_PR_MERGE=1` drops only the merge prompt, for the chainers' unattended runs);

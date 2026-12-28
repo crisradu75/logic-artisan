@@ -28,7 +28,7 @@ if _HOOKS_DIR not in sys.path:
     sys.path.insert(0, _HOOKS_DIR)
 
 from _shell_text import GitInvocation  # noqa: E402
-from _shell_read import _SEP, _TAIL, _abbrev, _unquote, _word_end  # noqa: E402
+from _shell_read import _SEP, _TAIL, _abbrev, _command_words, _unquote, _word_end  # noqa: E402
 
 # Group 1 is the global options (for `-C`), group 2 the tail.
 _STASH = GitInvocation(r"stash\b" + _TAIL, capture_opts=True)
@@ -502,8 +502,8 @@ def _line_kind(line: str) -> str:
 # token to the right — `gh pr \`+newline+`merge` was still silent. Same bug,
 # different position, caught only by a review pass that re-probed the fix.
 #
-# The skip is LAZY with no lookahead. An earlier `(?!pr…)` guard was there to
-# stop the skip running past the first `pr`, but laziness does that for free and
+# The first `pr merge` after `gh` wins, with no lookahead. An earlier `(?!pr…)` guard was there to
+# stop the skip running past the first `pr`, but taking the first match does that for free and
 # the guard had its own bug: it could not skip a token that merely began with
 # `pr`, so `gh --repo pr-tools/x pr merge` — and, after that was narrowed,
 # `gh --repo pr pr merge` — were misses. Shortest-match-first handles both.
@@ -514,12 +514,10 @@ def _line_kind(line: str) -> str:
 # `merge(?![\w-])` rather than `merge\b`: `\b` ends at a hyphen, so
 # `gh pr merge-queue status` — a real, read-only subcommand — was prompting.
 #
-# Known misses, stated rather than implied: a shell alias, a case variant
-# (`GH pr merge` — PowerShell resolves commands case-insensitively), and the
-# REST equivalent `gh api -X PUT repos/o/n/pulls/N/merge`. A regex cannot
-# resolve an alias, and the `gh api` surface is too broad to match without
-# false-firing on every read-only API call. Named here so the gap is a known
-# limitation rather than a surprise.
+# Known misses, stated rather than implied: a shell alias, and a case variant
+# (`GH pr merge` — PowerShell resolves commands case-insensitively). A regex
+# cannot resolve an alias. Named here so the gap is a known limitation rather
+# than a surprise. A merge through `gh api` is `_api_merges`, below.
 # `_SEP` is defined once, above, and shared with `_PUSH`/`_RESET`. The
 # extension group is case-folded: it exists because Windows is the primary
 # platform, and that shell resolves `gh.EXE` as readily as `gh.exe`, so a
@@ -529,10 +527,151 @@ def _line_kind(line: str) -> str:
 # inside, the source text would contain a letter-colon-backslash run, which the
 # conformance guard's Windows-drive-path scanner flags as a hardcoded developer
 # path. Same match either way; this spelling avoids the false alarm.
-_GH_PR_MERGE = re.compile(
-    r"\bgh(?:\.(?i:exe|cmd|bat|com|ps1))?" + _SEP
-    + r"(?:[^\s&|;\n]+" + _SEP + r")*?pr" + _SEP + r"merge(?![\w-])"
-)
+_GH_NAME = r"\bgh(?:\.(?i:exe|cmd|bat|com|ps1))?"
+
+
+class _GhPrMerge:
+    """`gh`, any tokens, `pr merge`, found in linear time.
+
+    As one lazy regex it walked the rest of the line again from every `gh` on it:
+    22 s on an 84 KB `gh api gh api ...`, past the hook's timeout, which lets the
+    call through. What one `gh` cannot reach, no later `gh` on the same run of
+    tokens can, so a run is read once.
+    """
+
+    _HEAD = re.compile(_GH_NAME + _SEP)
+    _RUN = re.compile(r"(?:[^\s&|;]+" + _SEP + r")*")
+    _VERB = re.compile(r"(?<=[ \t\n])pr" + _SEP + r"merge(?![\w-])")
+
+    def finditer(self, text: str):
+        at = 0
+        while (head := self._HEAD.search(text, at)) is not None:
+            end = self._RUN.match(text, head.end()).end()
+            # `merge` starts no later than `end`; one more character for its lookahead.
+            verb = self._VERB.search(text, head.end(), end + len("merge") + 1)
+            if verb is not None:
+                yield head
+            at = verb.end() if verb is not None else max(end, head.end())
+
+    def search(self, text: str):
+        return next(self.finditer(text), None)
+
+
+_GH_PR_MERGE = _GhPrMerge()
+
+
+# A merge through `gh api`: a `PUT` to one of three routes, or a GraphQL call of
+# one of three mutations. Only `gh api` itself is found on the quote-stripped
+# text; its words are then read from the raw text at the same offsets, because
+# the route, the method and the query are usually quoted.
+_GH_API = re.compile(_GH_NAME + _SEP + r"api(?![\w-])")
+# How a merge route ends. Whatever comes before `pulls/` (a slash, a host, a
+# variable for the repository) is the same merge.
+_API_MERGE_ENDS = ("/merge", "/merge-async", "/ccr/auto_merge")
+_API_GRAPHQL = re.compile(r"(?i)(?:.*/)?graphql/*")
+_GRAPHQL_MERGE = re.compile(r"\b(?:mergePullRequest|enablePullRequestAutoMerge|enqueuePullRequest)\b\s*(?:#[^\n]*\s*)*\(")
+# A GraphQL string or comment: text the query sends, not a mutation it calls.
+_GRAPHQL_TEXT = re.compile(r'"""(?:[^"\\]|\\.|"(?!""))*"""|"(?:[^"\\\n]|\\.)*"|#[^\n]*', re.S)
+# `gh api`'s options that take a value. The one-letter flag that takes none is `-i`.
+_API_VALUE_SHORT = "XfFHqtp"
+_API_VALUE_LONG = frozenset({
+    "--method", "--field", "--raw-field", "--header", "--input", "--jq", "--template",
+    "--preview", "--cache", "--hostname",
+})
+# Characters read per command, as a multiple of its length: `gh api $(gh api $(...`
+# would otherwise be walked once per level. Past it the call is taken for a merge.
+_API_READ_LIMIT = 8
+
+
+def _api_call(words: list[str]) -> tuple[list[str], str | None, list[str]]:
+    """`(operands, method, field values)` of one `gh api` call's unquoted words.
+    The method is the last one given, as `gh` reads it, or None."""
+    operands: list[str] = []
+    method: str | None = None
+    fields: list[str] = []
+    rest_of = iter(words)
+    for word in rest_of:
+        option, value = "", None
+        if word == "--":
+            operands += rest_of
+            break
+        if word.startswith("--"):
+            option, eq, rest = word.partition("=")
+            if option not in _API_VALUE_LONG:
+                continue
+            value = rest if eq else None
+        elif word.startswith("-") and len(word) > 1:
+            at = next((k for k, ch in enumerate(word) if k and ch in _API_VALUE_SHORT), None)
+            if at is None:
+                continue
+            option = "-" + word[at]
+            value = word[at + 1:] or None
+            if value is not None and value[0] == "=":
+                value = value[1:]
+        else:
+            operands.append(word)
+            continue
+        if value is None:
+            value = next(rest_of, "")
+        if option in ("-X", "--method"):
+            method = value
+        elif option in ("-f", "-F", "--field", "--raw-field"):
+            fields.append(value)
+    return operands, method, fields
+
+
+def _expands(word: str) -> bool:
+    """True when the shell fills in part of `word`, so its text is not what runs."""
+    return "$" in word or "`" in word
+
+
+def _is_merge_route(word: str) -> bool:
+    route = re.split(r"[?#]", word, maxsplit=1)[0].rstrip("/").lower()
+    return route.endswith(_API_MERGE_ENDS) and ("/" + route).find("/pulls/") >= 0
+
+
+def _is_api_merge(words: list[str]) -> bool:
+    operands, method, fields = _api_call(words)
+    # Every operand is tried, because a redirection's target reads as one.
+    if any(_is_merge_route(o) for o in operands):
+        if method is None:
+            # A word that is all expansion may hold the method (`gh api $OPTS <route>`).
+            return any(o.startswith(("$", "`")) and not _is_merge_route(o) for o in operands)
+        return method.strip().upper() == "PUT" or _expands(method)
+    if any(_API_GRAPHQL.fullmatch(o) for o in operands):
+        for field in fields:
+            if field.startswith("query="):
+                # With a substitution in it, the text may not be quoted as GraphQL reads it.
+                text = field if _expands(field) else _GRAPHQL_TEXT.sub(" ", field)
+                if _GRAPHQL_MERGE.search(text) or _GRAPHQL_MERGE.search(_GRAPHQL_TEXT.sub(" ", field)):
+                    return True
+    return False
+
+
+def _api_merges(command: str, scanned: str) -> list[int]:
+    """Where each `gh api` call that merges a pull request, queues it or turns on
+    its auto-merge starts in `command`, whose quote-stripped twin is `scanned`.
+
+    Known misses, stated rather than implied: a route that is wholly a variable
+    (`gh api -X PUT "$ROUTE"`) or whose last part is one, and a GraphQL query from
+    a file, a variable or standard input. Asking on those would prompt on ordinary
+    API calls."""
+    found: list[int] = []
+    read_ends: set[int] = set()
+    left = _API_READ_LIMIT * (len(command) + 4096)
+    for m in _GH_API.finditer(scanned):
+        name_end = re.compile(r"[^\s\\]*").match(scanned, m.start()).end()
+        if name_end in read_ends:
+            continue  # an argument of the call read before it, not a command
+        spans = _command_words(command, m.end())
+        if spans:
+            left -= spans[-1][1] - m.end()
+        if left < 0 or _is_api_merge([_unquote(command[a:b]) for a, b in spans]):
+            found.append(m.start())
+        if left < 0:
+            break
+        read_ends.update(end for _, end in spans)
+    return found
 
 
 # Named so `main()` can suppress THIS reason alone under `ALLOW_PR_MERGE=1`,
@@ -566,20 +705,20 @@ def _segment_start(scanned: str, end: int) -> int:
     return 0
 
 
-def _every_merge_is_authorized(scanned: str) -> bool:
-    """True when every `gh pr merge` in the quote-stripped command is the command its own
-    `ALLOW_PR_MERGE=1` prefix heads.
+def _every_merge_is_authorized(scanned: str, command: str) -> bool:
+    """True when every `gh pr merge` and every `gh api` merge in `command`, whose
+    quote-stripped twin is `scanned`, is the command its own `ALLOW_PR_MERGE=1` prefix heads.
 
     The prefix authorizes the one simple command it is part of. Matching it anywhere let a
     later, unrelated segment authorize an earlier merge (`gh pr merge 27; ALLOW_PR_MERGE=1
     true`), and let one prefixed merge carry an unprefixed second one.
     """
-    merges = list(_GH_PR_MERGE.finditer(scanned))
+    merges = [m.start() for m in _GH_PR_MERGE.finditer(scanned)] + _api_merges(command, scanned)
     if not merges:
         return False
-    for m in merges:
-        start = _segment_start(scanned, m.start())
-        if not _MERGE_AUTH_HEAD.fullmatch(scanned[start:m.start()]):
+    for at in merges:
+        start = _segment_start(scanned, at)
+        if not _MERGE_AUTH_HEAD.fullmatch(scanned[start:at]):
             return False
     return True
 

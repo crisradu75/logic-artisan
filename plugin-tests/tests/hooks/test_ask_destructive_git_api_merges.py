@@ -1,0 +1,236 @@
+"""Tests for `ask-destructive-git.py`: a pull request merge made through `gh api`, what
+stays silent beside it, its override, and the bodies `gh api` sends.
+"""
+
+from __future__ import annotations
+
+import time
+
+import pytest
+
+from ask_destructive_git_harness import _run, hook
+import _destructive_git_rules as rules
+
+_PR = "repos/o/r/pulls/27/"
+_GRAPHQL = "gh api graphql -f query='mutation($i:ID!){%s(input:{pullRequestId:$i}){clientMutationId}}' -f i=x"
+
+
+def _reason(payload) -> str:
+    out = payload["hookSpecificOutput"]
+    assert out["permissionDecision"] == "ask"
+    return out["permissionDecisionReason"]
+
+
+def _asks_merge(command, monkeypatch, capsys):
+    payload = _run(command, monkeypatch, capsys)
+    assert payload is not None, command
+    assert "PR merge" in _reason(payload), command
+
+
+_EVERY_FORM = [
+    f"gh api -X PUT {_PR}merge",
+    f"gh api -X PUT {_PR}merge-async",
+    f"gh api -X PUT {_PR}ccr/auto_merge",
+    _GRAPHQL % "mergePullRequest",
+    _GRAPHQL % "enablePullRequestAutoMerge",
+    _GRAPHQL % "enqueuePullRequest",
+]
+
+
+# requirement: git-guards / A pull request merge through the GitHub API asks first
+@pytest.mark.parametrize("command", _EVERY_FORM)
+def test_an_api_merge_asks(command, monkeypatch, capsys):
+    _asks_merge(command, monkeypatch, capsys)
+
+
+_SPELLINGS = [
+    # the method
+    f"gh api -XPUT {_PR}merge",
+    f"gh api -X=PUT {_PR}merge",
+    f"gh api -iXPUT {_PR}merge",
+    f"gh api -iX PUT {_PR}merge",
+    f"gh api --method PUT {_PR}merge",
+    f"gh api {_PR}merge --method=PUT",
+    f"gh api -X put {_PR}merge",
+    f"gh api {_PR}merge -X 'PUT'",
+    f'gh api -X "PUT" {_PR}merge -f sha=abc -F merge_method=squash',
+    f"gh api -X GET -X PUT {_PR}merge",
+    f'gh api -X "$M" {_PR}merge',
+    f"gh api -X $(echo PUT) {_PR}merge",
+    f"gh api $OPTS {_PR}merge",
+    # the route
+    f'gh api -X PUT "{_PR}merge"',
+    f"gh api -X PUT '/{_PR}merge-async'",
+    f"gh api -X PUT https://api.github.com/{_PR}merge",
+    f"gh api -X PUT {_PR}merge/",
+    f"gh api -X PUT '{_PR}merge?a=b'",
+    'gh api -X PUT "repos/$R/pulls/${N}/merge"',
+    "gh api -X PUT repos/{owner}/{repo}/pulls/27/merge",
+    "gh api -X PUT repos/o/r/pulls/$(gh api x --jq .n)/merge",
+    # the program, and where the command sits
+    f"gh.exe api -X PUT {_PR}merge",
+    f"/usr/bin/gh api -X PUT {_PR}merge",
+    f"gh \\\n  api \\\n  -X PUT \\\n  {_PR}merge",
+    f"gh api > out.json -X PUT {_PR}merge",
+    f"gh api -X PUT {_PR}merge 2>&1 | tail -1",
+    f"git status && gh api -X PUT {_PR}merge",
+    f'echo "$(gh api -X PUT {_PR}merge)"',
+    f'gh api repos/o/r/issues -f title="$(gh api -X PUT {_PR}merge)"',
+    # another shell
+    f'bash -c "gh api -X PUT {_PR}merge"',
+    f"eval 'gh api -X PUT \"{_PR}merge\"'",
+    f'pwsh -Command "gh api -X PUT {_PR}merge"',
+    # GraphQL
+    'gh api graphql -f query="mutation{mergePullRequest (input:{})}"',
+    "gh api /graphql --raw-field 'query=mutation{m:mergePullRequest(input:{}){x}}'",
+    "gh api graphql -F query='mutation{ # \"note\n enqueuePullRequest(input:{}){x}}'",
+    "gh api graphql -f query=\"$(cat <<'Q'\nmutation{mergePullRequest(input:{}){x}}\nQ\n)\"",
+]
+
+
+# requirement: git-guards / An API merge asks however it is spelled
+@pytest.mark.parametrize("command", _SPELLINGS)
+def test_every_spelling_of_an_api_merge_asks(command, monkeypatch, capsys):
+    _asks_merge(command, monkeypatch, capsys)
+
+
+# requirement: git-guards / An API merge asks however it is spelled
+@pytest.mark.parametrize("command", [c for c in _EVERY_FORM if "'" not in c])
+def test_each_route_asks_inside_another_shell(command, monkeypatch, capsys):
+    _asks_merge(f"bash -c '{command}'", monkeypatch, capsys)
+
+
+# requirement: git-guards / An API call that merges nothing raises no merge prompt
+@pytest.mark.parametrize(
+    "command",
+    [
+        f"gh api {_PR}merge",
+        f"gh api -X GET {_PR}merge",
+        f"gh api {_PR}merge-async/some-uuid",
+        f"gh api -X PUT -X GET {_PR}merge",
+        f"gh api -X DELETE {_PR}ccr/auto_merge",
+        "gh api -X PUT repos/o/r/issues/27/lock",
+        "gh api -X PATCH repos/o/r/pulls/27 -f base=main",
+        "gh api -X PUT repos/o/r/contents/docs/merge -f message=x",
+        f'gh api repos/o/r/issues/2/comments -f body="then gh api -X PUT {_PR}merge"',
+        'gh api repos/o/r/issues/2/comments -f body="call mergePullRequest(input)"',
+        "gh api graphql -f query='mutation{addComment(input:{body:\"mergePullRequest(x)\"}){x}}'",
+        "gh api graphql -f query='{x} # mergePullRequest(input)'",
+        "gh api graphql -f query='{x}' -f body='mergePullRequest(input)'",
+        "gh api graphql -f query='{__type(name:\"mergePullRequest\"){name}}'",
+        f"echo 'gh api -X PUT {_PR}merge'",
+        f"mygh api -X PUT {_PR}merge",
+        # named misses: nothing here says it is a merge
+        'gh api -X PUT "$ROUTE"',
+        "gh api graphql -F query=@merge.graphql",
+        "gh api graphql --input -",
+    ],
+)
+def test_an_api_call_that_merges_nothing_is_silent(command, monkeypatch, capsys):
+    assert _run(command, monkeypatch, capsys) is None, command
+
+
+# requirement: git-guards / The merge override covers an API merge
+@pytest.mark.parametrize("command", _EVERY_FORM)
+def test_the_merge_override_silences_every_api_form(command, monkeypatch, capsys):
+    assert _run(f"ALLOW_PR_MERGE=1 {command}", monkeypatch, capsys) is None
+    assert _run(f"GH_HOST=h ALLOW_PR_MERGE=1 {command}", monkeypatch, capsys) is None
+    monkeypatch.setenv("ALLOW_PR_MERGE", "1")
+    assert _run(command, monkeypatch, capsys) is None
+
+
+# requirement: git-guards / The merge override covers an API merge
+@pytest.mark.parametrize(
+    "command",
+    [
+        f"ALLOW_PR_MERGE=1 {_EVERY_FORM[0]} && {_EVERY_FORM[1]}",
+        f"ALLOW_PR_MERGE=1 {_EVERY_FORM[0]} && gh pr merge 28",
+        f"ALLOW_PR_MERGE=1 gh pr merge 28 && {_EVERY_FORM[0]}",
+        f"{_EVERY_FORM[0]}; ALLOW_PR_MERGE=1 true",
+        f'{_EVERY_FORM[0]} -f commit_title="; ALLOW_PR_MERGE=1 "',
+    ],
+)
+def test_one_prefix_covers_only_its_own_command(command, monkeypatch, capsys):
+    _asks_merge(command, monkeypatch, capsys)
+
+
+# requirement: git-guards / The merge override covers an API merge
+def test_the_merge_override_leaves_a_force_push_asking(monkeypatch, capsys):
+    command = f"ALLOW_PR_MERGE=1 {_EVERY_FORM[0]} && git push --force origin x"
+    reason = _reason(_run(command, monkeypatch, capsys))
+    assert "force-push" in reason and "PR merge" not in reason
+
+
+def _heredoc(body: str, opener: str = "body=\"", delimiter: str = "'EOF'") -> str:
+    return f"{opener}$(cat <<{delimiter}\n{body}\nEOF\n)\""
+
+
+_MENTIONS = f"Undo with git push --force, it's fine.\n\n- git reset --hard\n- gh pr merge 3\n- gh api -X PUT {_PR}merge"
+
+
+# requirement: git-guards / A body sent through the GitHub API is read as a gh pr create body
+@pytest.mark.parametrize(
+    "command",
+    [
+        "gh api repos/o/r/pulls -f title=t -f " + _heredoc(_MENTIONS),
+        "gh api repos/o/r/pulls -f " + _heredoc(_MENTIONS, "\"body=") + " --jq .html_url",
+        "gh api -X PATCH repos/{owner}/{repo}/pulls/27 -F " + _heredoc(_MENTIONS),
+        "git add x && gh api repos/o/r/issues/2/comments --raw-field " + _heredoc(_MENTIONS) + " && git status",
+        'gh api "repos/o/r/issues" --field=' + _heredoc(_MENTIONS),
+        'gh api repos/o/r/issues -f body="undo with git push --force"',
+    ],
+)
+def test_a_body_that_only_mentions_a_command_is_silent(command, monkeypatch, capsys):
+    assert _run(command, monkeypatch, capsys) is None, command
+
+
+# requirement: git-guards / A body sent through the GitHub API is read as a gh pr create body
+@pytest.mark.parametrize(
+    ("command", "word"),
+    [
+        ('gh api repos/o/r/pulls -f body="$(git push --force)"', "force-push"),
+        ("gh api repos/o/r/pulls -f " + _heredoc("$(git push --force)", delimiter="EOF"), "force-push"),
+        ("gh api repos/o/r/pulls -f " + _heredoc("git push --force") + " | bash", "force-push"),
+        ("gh api repos/o/r/pulls -f " + _heredoc("x") + " && git push --force", "force-push"),
+        ("gh api repos/o/r/pulls -f " + _heredoc("x") + f" && gh api -X PUT {_PR}merge", "PR merge"),
+        (f"gh api -X PUT {_PR}merge -f " + _heredoc("x"), "PR merge"),
+    ],
+)
+def test_a_command_the_shell_runs_beside_a_body_still_asks(command, word, monkeypatch, capsys):
+    payload = _run(command, monkeypatch, capsys)
+    assert payload is not None, command
+    assert word in _reason(payload), command
+
+
+# requirement: git-guards / A long command is read within the guard's time
+@pytest.mark.parametrize(
+    "unit",
+    ["gh api ", "gh api $(", 'gh api "$(', "gh pr ", f"gh api -X PUT {_PR}merge ", "gh api pulls/ graphql "],
+)
+def test_a_long_run_of_gh_words_is_read_in_time(unit, monkeypatch, capsys):
+    """Each `gh` once walked the rest of the line again: 22 s on 84 KB, past the
+    hook's timeout, which lets the call through."""
+    command = unit * (100_000 // len(unit))
+    started = time.process_time()
+    _run(command, monkeypatch, capsys)
+    elapsed = time.process_time() - started
+    assert elapsed < 2.0, f"{elapsed:.2f}s"
+
+
+def test_a_merge_after_a_long_run_of_gh_words_still_asks(monkeypatch, capsys):
+    _asks_merge("gh api x; " * 2000 + "gh pr merge 27", monkeypatch, capsys)
+    _asks_merge("gh x " * 2000 + "&& gh pr merge 27", monkeypatch, capsys)
+    _asks_merge("gh api x; " * 2000 + _EVERY_FORM[0], monkeypatch, capsys)
+
+
+def test_past_the_work_cap_the_call_is_taken_for_a_merge(monkeypatch, capsys):
+    command = "gh api repos/o/r"
+    assert _run(command, monkeypatch, capsys) is None
+    monkeypatch.setattr(rules, "_API_READ_LIMIT", -1)
+    _asks_merge(command, monkeypatch, capsys)
+
+
+def test_the_hook_names_the_misses_that_are_left():
+    text = " ".join(hook.__doc__.split())
+    assert "a route that is wholly a variable, and a query from a file, a variable or standard input" in text
+    assert "and the REST form" not in text
