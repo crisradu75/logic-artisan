@@ -580,7 +580,10 @@ _MAY_MERGE = re.compile(r"(?i)/merge|auto_?merge|mergePullRequest|enqueuePullReq
 # The two halves of a merge as plain text, for a call that was read only in part.
 _PUT_TEXT = re.compile(r"(?i)(?:-X|--method)[ \t=]*[\"']?PUT\b")
 _ROUTE_TEXT = re.compile(r"(?i)\bpulls/[^\s\"'`/]+/(?:merge|ccr/auto_merge)\b")
-_HARD_QUOTING = re.compile(r"\$[(']|`\"")
+# Quoting a word reader can lose its place in: a substitution, `$'...'`, an escaped
+# quote, a `${...}` that is more than a name, and PowerShell's parentheses,
+# here-strings and backtick escapes. A `(` a reader stopped at is one too.
+_HARD_QUOTING = re.compile(r"[(]|\$['\"]|\\['\"]|\$\{\w+[^\w}]|@['\"]\r?\n|`(?!\r?\n)")
 _QUOTING = re.compile(r"\$(?=\")|[\\\"'`\r\n]")
 _ALL_EXPANSION = re.compile(r"\$|`(?!\r?\n)")
 _PS_CONTINUATION = re.compile(r"`(?=\r?\n)")
@@ -724,7 +727,7 @@ def _api_merges(command: str, scanned: str) -> list[int]:
 
     hard_quoting = _HARD_QUOTING.search(command) is not None
 
-    def words_of(text: str, start: int, limit: int | None, word_end) -> list[str]:
+    def words_of(text: str, start: int, limit: int | None, word_end) -> tuple[list[str], int]:
         nonlocal left
         words, before = [], start
         for a, b in _command_words(text, start, limit, word_end):
@@ -733,7 +736,7 @@ def _api_merges(command: str, scanned: str) -> list[int]:
                 words.append(_unquote(text[a:b]))
             before = b
         left -= before - start
-        return words
+        return words, before
 
     def merges_in(words: list[str], text: str, start: int, limit: int | None) -> bool:
         nonlocal left
@@ -750,17 +753,19 @@ def _api_merges(command: str, scanned: str) -> list[int]:
     def reads_as_merge(text: str, start: int, limit: int | None = None) -> bool:
         # Read both ways: nested and `$'...'` quotes are clear to the second alone, and
         # some of PowerShell's, which it misreads, to the first.
-        words = words_of(text, start, limit, _word_end)
+        words, stop = words_of(text, start, limit, _word_end)
         if merges_in(words, text, start, limit):
             return True
         if not hard_quoting:
             return False
-        nested = words_of(text, start, limit, _nested_word_end)
+        nested, nested_stop = words_of(text, start, limit, _nested_word_end)
         if merges_in(nested, text, start, limit):
             return True
-        # Two readings that differ, or PowerShell's `", say one lost its place.
+        # Past plain quoting alone, a reader is sure of where the call ends.
+        if _HARD_QUOTING.search(text, start, max(stop, nested_stop) + 2) is None:
+            return False
         rest = command[start:upto]
-        return (words != nested or '`"' in rest) and (_is_half_a_merge(words, rest) or _is_half_a_merge(nested, rest))
+        return _is_half_a_merge(words, rest) or _is_half_a_merge(nested, rest)
 
     upto = len(command)
     tick = -1  # the next backtick; searched for again only once a call has passed it
