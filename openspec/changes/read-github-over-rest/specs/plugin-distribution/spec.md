@@ -32,7 +32,7 @@ The plugin's GitHub checks SHALL read the repository that `gh` itself resolves f
 
 #### Scenario: No repository to resolve
 
-- **WHEN** `gh` cannot resolve a repository or its host
+- **WHEN** the checkout has a git remote and `gh` cannot resolve a repository or its host
 - **THEN** the check reports that it could not run, and never reads github.com instead
 
 ### Requirement: GitHub checks work through a gh.cmd shim on Windows

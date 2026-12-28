@@ -38,7 +38,7 @@ Shipped skill text, the narrow permission list and the `pre-push` hook's advice;
 ## Risks noted
 
 - The merge, branch deletion and issue calls are specified from GitHub's published API description. The first real merge is the owner's trial before the release.
-- A merge queue set by classic branch protection may not appear in the branch's rules. Then the refusal of the plain merge is what reveals it. The answer a private repository on a free plan gives there is also unverified.
+- A merge queue set by classic branch protection may not appear in the branch's rules. Then the chain stops, either on `blocked` or on the refusal of the plain merge, and the reason may not name the queue. The answer a private repository on a free plan gives there is also unverified.
 - Deleting a branch that another open pull request is based on closes that pull request. The guard warns and, as today, does not stop it.
 - An agent may still type a `gh pr` command from habit. In the cloud it fails with an error; it does no damage.
 - `commit-commands` stays installed although nothing in CLA runs it after this change; dropping it is a later release's choice.

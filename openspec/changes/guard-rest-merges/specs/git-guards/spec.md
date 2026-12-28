@@ -4,7 +4,7 @@
 
 ### Requirement: A pull request merge through the GitHub API asks first
 
-The guard hooks SHALL ask the user before a `gh api` call that merges a pull request, queues it to merge, or turns on its auto-merge.
+The guard hooks SHALL ask the user before a `gh api` call whose route or query, written in the command, merges a pull request, queues it to merge, or turns on its auto-merge.
 
 #### Scenario: A merge by route
 
@@ -23,11 +23,11 @@ The guard hooks SHALL ask the user before a `gh api` call that merges a pull req
 
 ### Requirement: An API merge asks however it is spelled
 
-The guard hooks SHALL ask before an API merge in every spelling of the command that `gh` accepts for the method and the route, and when another shell runs it from quoted text.
+The guard hooks SHALL ask before an API merge in every spelling of the command that `gh` accepts for the method and a route written in the command, and when another shell runs it from quoted text.
 
 #### Scenario: The method
 
-- **WHEN** the method of an API merge is written `-X PUT`, `-XPUT`, `-X=PUT`, `--method PUT`, `--method=PUT`, quoted, in lower case or taken from a variable, before or after the route
+- **WHEN** the method of an API merge is written `-X PUT`, `-XPUT`, `-X=PUT`, `-iXPUT`, `-iX PUT`, `--method PUT`, `--method=PUT`, quoted, in lower case or taken from a variable, before or after the route
 - **THEN** the user is asked before it runs
 
 #### Scenario: The route and the program

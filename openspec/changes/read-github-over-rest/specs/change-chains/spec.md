@@ -4,7 +4,7 @@
 
 ### Requirement: A chain counts a merge only when the host reports it merged
 
-After a chain's merge command, the chain check's `after-merge` SHALL exit 0 and name the merge commit only when the host reports the pull request merged into the base at the recorded head, SHALL exit 1 with `queued: merges later outside this run` when an automatic merge is pending or it joined a merge queue, and with another reason in every other case, and SHALL exit 2 when the host names no merge commit.
+After a chain's merge command, the chain check's `after-merge` SHALL exit 0 and name the merge commit only when the host reports the pull request merged into the base at the recorded head, SHALL exit 1 with `queued: merges later outside this run` when an automatic merge is pending or it joined a merge queue, and with another reason in every other case it could check, and SHALL exit 2 when it could not check or the host names no merge commit.
 
 #### Scenario: Auto-merge turned on instead of a merge
 
@@ -82,7 +82,7 @@ Given the saved answer of an asynchronous merge call by `--merge-response <file>
 
 ### Requirement: A commit with no checks is not held up
 
-`pr_checks.py` SHALL exit 0 and say no checks were reported when GitHub holds no check run and no commit status for the commit in two reads 60 seconds apart.
+`pr_checks.py` SHALL exit 0 and say no checks were reported when GitHub holds no check run and no commit status for the commit in two reads 60 seconds apart, whatever `--wait` says.
 
 #### Scenario: A repository without CI
 

@@ -15,10 +15,11 @@ Every test feeds a hook JSON on stdin; none calls GitHub. Tests are in `plugin-t
 
 - [ ] 2.1 A quoted-heredoc `body` field, written `body="$(cat ...)"` or `"body=$(cat ...)"`, on a pull request or issue route raises no prompt for commands it mentions. Test: `requirement: git-guards / A body sent through the GitHub API is read as a gh pr create body`.
 - [ ] 2.2 The 2.1 test also proves what must still ask: a substitution the shell runs, an unquoted heredoc delimiter holding one, a heredoc piped to a shell, and a real merge or force-push after the body.
-- [ ] 2.3 A multi-line `body` field given by `-f`, `-F`, `--raw-field` or `--field` warns and names `-F body=@<file>`; a single-line body, a body file and a multi-line GraphQL query do not. Test: `requirement: guard-warnings / A multi-line inline commit message or pull request body warns`.
+- [ ] 2.3 A multi-line `body` field given by `-f`, `-F`, `--raw-field` or `--field` warns and names `-F body=@<file>`; a single-line body, a body file and a multi-line GraphQL query do not. The existing case that pins a `gh api` newline body as silent moves to the warning cases. Test: `requirement: guard-warnings / A multi-line inline commit message or pull request body warns`.
 
 ## 3. Checks and docs
 
 - [ ] 3.1 Break each guard fix from groups 1 and 2 by hand once, confirm a test fails, and restore it. Accept: the pull request body lists each break and the test that caught it.
-- [ ] 3.2 `pytest plugin-tests -q -n 4 --dist loadfile` and `openspec validate --specs --strict` both pass on the final commit.
-- [ ] 3.3 docs and spec map: `CHANGELOG.md` (`[Unreleased]`), and the guard tables in `DEVELOPER-GUIDE.md` and `.claude/plugins/cla/README.md`, plus `docs/rule-ledger.md` if a hook's absolute rule changes; none affected: `openspec/spec-map.md`, `README.md` and `CLAUDE.md`, because no capability, command or install step changes.
+- [ ] 3.2 Repair every stale mutation-batch anchor the edits cause, without running a batch. Accept: `test_mutation_batches_preflight.py` passes.
+- [ ] 3.3 `pytest plugin-tests -q -n 4 --dist loadfile` and `openspec validate --specs --strict` both pass on the final commit.
+- [ ] 3.4 docs and spec map: `CHANGELOG.md` (`[Unreleased]`), and the guard tables in `DEVELOPER-GUIDE.md` and `.claude/plugins/cla/README.md`, plus `docs/rule-ledger.md` if a hook's absolute rule changes; none affected: `openspec/spec-map.md`, `README.md` and `CLAUDE.md`, because no capability, command or install step changes.

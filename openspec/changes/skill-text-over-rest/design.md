@@ -40,7 +40,7 @@ Read on 2026-12-28 with GETs from a cloud session, or from `gh` 2.89.0's source:
 | a 403 saying the plan lacks the feature | as no queue |
 | any other error | no merge |
 
-When the plain call's refusal names a merge queue, the chain makes one `merge-async` call. The `merge-async` answer is saved in the session scratchpad, error answers included, and passed to `after-merge --merge-response`. An answer with a `status` field is a merge result about that pull request; one without is a refusal.
+When the plain call's refusal names a merge queue, the chain makes one `merge-async` call. The `merge-async` answer is saved in the session scratchpad, error answers included, and passed to `after-merge --merge-response`. An answer whose `status` is `pending`, `merged`, `enqueued` or `failed` is a merge result about that pull request; any other is a refusal, because GitHub's error bodies also carry a `status` ("403").
 - Rejected: `merge-async` for every merge, because it adds a wait where the plain call answers at once.
 
 **6. The merge state is read after the queue check and right before the call.** `clean`, `has_hooks` and nothing else goes on, except that `blocked` also goes on where a queue is required: `gh pr merge` skips that check there, and GitHub may report `blocked` merely because direct merging is off. `behind` stops, as `gh pr merge` refuses it too. The note `behind base: merged tree not tested` goes, because that state now stops.
@@ -51,7 +51,7 @@ When the plain call's refusal names a merge queue, the chain makes one `merge-as
 
 **9. `pr_checks.py` runs in the background** with its own 900-second limit, which replaces the watch and its watchdog.
 
-**10. `/cla:lite-pr` commits, pushes and opens the pull request itself.**
+**10. `/cla:lite-pr` commits, pushes and opens the pull request itself,** first creating the feature branch when it is on the default branch, as `commit-push-pr` does today.
 - Rejected: keeping `commit-commands:commit-push-pr`, because it runs `gh pr create`.
 
 **11. The gate test scans every shipped text file** for `gh pr` (except `diff`), `gh issue`, `gh repo` and `commit-push-pr`. Its allowed list names a file, the exact text and a count: the merge line a user runs, the rule that forbids merging, and the hooks that recognise these commands with the guard table that describes them. Every other mention is reworded.

@@ -23,7 +23,7 @@ When `/cla:spec-to-pr` resumes a change and GitHub gives no clear answer about i
 
 ### Requirement: A resume finds only its own branch's pull request
 
-The resume check SHALL report only a pull request whose head is the change's own branch in the repository itself, and SHALL report the open one when that branch has had several.
+The resume check SHALL report only a pull request whose head is the change's own branch in the repository that branch was pushed to, a fork included, and SHALL report the open one when that branch has had several.
 
 #### Scenario: Other pull requests are open
 

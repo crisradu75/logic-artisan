@@ -29,7 +29,7 @@ For the resume probe, a checkout with no git remote at all is a clear "no pull r
 - Rejected: `{owner}/{repo}` placeholders, because `gh api` fills them from the remote but sends the call to the default host.
 - Rejected: parsing `git remote`, because it would repeat `gh`'s own choice between remotes.
 
-**3. The owner in `head=OWNER:BRANCH` comes from the repository's own answer,** not from the remote, because a wrong owner returns `[]`, so after a transfer the old owner would read as "no pull request".
+**3. The owner in `head=OWNER:BRANCH` comes from the own answer of the repository the branch was pushed to** (its push remote; the resolved repository when it has none), not from the remote, because a wrong owner returns `[]`, so after a transfer the old owner would read as "no pull request".
 
 **4. Query values go as `-X GET -f key=value`,** and answers are parsed in Python. A query string or a `--jq` filter with a pipe holds characters the `gh.cmd` check refuses.
 
@@ -37,7 +37,7 @@ For the resume probe, a checkout with no git remote at all is a clear "no pull r
 
 **6. A 404 on a pull request number is settled by listing one page of pull requests.** A listed page proves they are readable, so the 404 means "not found".
 
-**7. `after-merge` takes the saved `merge-async` answer as a file.** It holds both an immediate result (`merged`, `enqueued`, `failed`) and, when `pending`, the id to ask about, so no agent copies an id. A pull request carries no merge queue field in REST, so this is the only source for "queued". The pull request is read first and last, and `merged` there wins over the file. The result is polled every 5 seconds; the 90-second limit fits a default two-minute command. Without the option, `after-merge` behaves as today.
+**7. `after-merge` takes the saved `merge-async` answer as a file.** It holds both an immediate result (`merged`, `enqueued`, `failed`) and, when `pending`, the id to ask about, so no agent copies an id. A pull request carries no merge queue field in REST, so this is the only source for "queued". The pull request is read first and last, and `merged` there wins over the file. The result is polled every 5 seconds; one 90-second deadline covers every read of the command, so it fits a default two-minute command. Only the `status` values `pending`, `merged`, `enqueued` and `failed` are a merge result, because GitHub's error bodies also carry a `status`. Without the option, `after-merge` behaves as today.
 - Rejected: repeating the merge call to learn its state, because it is a write.
 
 **8. `pr_checks.py` is its own script, `--commit <sha> [--wait <seconds>] [--root <dir>]`.** It takes the full commit id the caller tested, so a later push cannot swap the commit. Exit codes and the first line (`OK`, `FAIL`, `UNCHECKED`) follow `chain_check.py`. It polls every 60 seconds; `--wait 0` reads without waiting for unfinished checks. Check suites are ignored, because a suite with no runs can stay `queued` for good.
