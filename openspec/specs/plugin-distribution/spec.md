@@ -155,7 +155,7 @@ In the source repo, `/release` SHALL refresh the repo's own setup stamp to the r
 
 #### Scenario: A release in a repo whose setup copies are current
 
-- **WHEN** a release bumps the version and the repo's economy rules file holds the plugin's text
+- **WHEN** a release bumps the version and both of the repo's economy rules files hold the plugin's text
 - **THEN** the release commit carries a setup stamp that records the new version, so runs after the release do not warn that the setup is stale
 
 #### Scenario: The stamp cannot be written

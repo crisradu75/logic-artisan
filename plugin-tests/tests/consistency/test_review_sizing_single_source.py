@@ -16,6 +16,7 @@ _SKILLS = _ROOT / ".claude" / "plugins" / "cla" / "skills"
 _ROUTING = _SKILLS / "_shared" / "references" / "model-routing.md"
 _ECONOMY = _SKILLS / "_shared" / "references" / "orchestration-economy.md"
 _ECONOMY_RULES_FILE = _SKILLS / "_shared" / "references" / "economy-rules-file.md"
+_ORCHESTRATION_RULES_FILE = _SKILLS / "_shared" / "references" / "orchestration-rules-file.md"
 _REVISE = _SKILLS / "spec-to-pr" / "references" / "revise.md"
 _SHIP = _SKILLS / "_shared" / "references" / "ship.md"
 _BLOCKING = _SKILLS / "_shared" / "references" / "blocking-findings.md"
@@ -232,6 +233,7 @@ def test_other_skills_cite_the_table_and_carry_no_row() -> None:
         "multi-spec/references/review-gate.md": _REVIEW_GATE,
         "multi-pr/references/discover-and-gate.md": _DISCOVER_AND_GATE,
         "_shared/references/economy-rules-file.md": _ECONOMY_RULES_FILE,
+        "_shared/references/orchestration-rules-file.md": _ORCHESTRATION_RULES_FILE,
     }.items():
         assert not _TABLE_ROW.search(_read(path)), f"{name} carries a sizing-table row of its own"
     assert "plugin-dev:skill-reviewer" in _read(_LITE_PR), "lite-pr lost its skill-reviewer trigger"

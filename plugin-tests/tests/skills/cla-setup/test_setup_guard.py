@@ -56,7 +56,7 @@ def _build(root: Path) -> None:
         ".gitignore": "*.local.md\ntemp/\n",
         "CLAUDE.md": "# Rules\n",
         "AGENTS.md": "# Agents\n",
-        NOTES: "# App experience notes\n- a note\n",
+        NOTES: "# Feedback notes\n- a note\n",
         TERMS: "# Terminology\n",
         OVERLAY: "# review-change overlay\n- a rule\n",
         TOKENS: "widgetco\n",
@@ -115,6 +115,7 @@ def test_a_run_that_touches_nothing_protected_passes(work: Path) -> None:
     snap = _snap(work)
     # The writes cla-setup makes unasked, or on a yes to an unprotected file.
     _write(work, ".claude/rules/cla-economy.md", "# Economy rules\n")
+    _write(work, ".claude/cla-orchestration.md", "# Orchestration cost rules\n")
     (work / ".gitignore").write_text("*.local.md\ntemp/\ncla.io/retro/*-run-notes-*.md\n", encoding="utf-8")
     _write(work, "cla.io/project-facts.md", "# Facts\n## Ports\n- 3000\n")
     _write(work, "cla.io/retro/spec-to-pr-runs.jsonl", "")
@@ -142,7 +143,7 @@ def test_a_file_already_dirty_before_the_run_and_left_alone_passes(work: Path) -
 def test_notes_created_where_there_were_none_passes(work: Path) -> None:
     (work / NOTES).unlink()
     snap = _snap(work)
-    _write(work, NOTES, "# App experience notes\n")  # item 3's seed
+    _write(work, NOTES, "# Feedback notes\n")  # item 3's seed
     r = _verify(work, snap)
     assert r.returncode == 0, r.stdout
 
@@ -1058,6 +1059,7 @@ def test_each_protected_path_has_the_class_the_header_promises(rel: str, kind: s
     "rel",
     [
         ".claude/rules/cla-economy.md",       # the skill owns it
+        ".claude/cla-orchestration.md",       # and this one
         ".claude/rules/notes.txt",            # not markdown
         ".claude/settings.local.json",        # Claude Code's own writes
         "cla.io/overlays/sub/deep.md",        # an overlay is a direct child of overlays/

@@ -299,7 +299,7 @@ def test_a_failed_lookup_is_could_not_check_and_each_skill_says_what_it_does_the
         "_shared/references/ship.md": "when that lookup could not check or finds none, open the PR with `Stacked on <pr-base>.`",
         "multi-spec/references/phases.md": "Could not check → open nothing, and report the reason and the pushed branch",
         "multi-pr/references/discover-and-gate.md": "Could not check → a gate question too",
-        "multi-pr/references/cleanup.md": "Could not check → leave the branch alone and say why in the report.",
+        "_shared/references/cleanup.md": "Could not check → leave the branch alone and say why in the report.",
         "multi-lite/references/candidate-loop.md": "**Anything else** (a lookup that could not check, entries only from other branches,",
         "checkpoint/SKILL.md": "say so and why in the briefing, never that none is open, and take the open branches from `git branch -vv` instead",
         "lite-pr/SKILL.md": "a failed search, continue, and say in the report that the search was skipped and why",
@@ -501,6 +501,6 @@ def test_every_chains_report_names_the_branches_left_and_deletes_none_by_force()
         assert "Delete its branch on GitHub if it is still there" in _flat(_SKILLS / name), name
     pointer = '"Merge, then confirm it landed"'
     assert "**Branches left behind**" in _read(_SKILLS / "multi-lite" / "references" / "phase4-and-log.md")
-    assert "each merged change's branch still on GitHub" in _read(_SKILLS / "multi-pr" / "references" / "cleanup.md")
-    for name in ("multi-lite/references/phase4-and-log.md", "multi-pr/references/cleanup.md", "autopilot/SKILL.md"):
+    assert "each merged change's branch still on GitHub" in _read(_SKILLS / "_shared" / "references" / "cleanup.md")
+    for name in ("multi-lite/references/phase4-and-log.md", "_shared/references/cleanup.md", "autopilot/SKILL.md"):
         assert pointer in _flat(_SKILLS / name), name

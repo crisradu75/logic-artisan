@@ -21,7 +21,7 @@ What a calling skill passes and reads. A caller relies on this section only.
 - **Flags:** `--unattended` — nobody is there to answer. This skill runs attended only, because
   every decision in it is the user's answer: with the flag it asks nothing, writes nothing and
   ends with `Stopped: shape-decision — needs a person to answer`.
-- **Mode:** attended unless `--unattended` is passed, which ends the run as above. Nothing is written without the user's explicit yes ("Decision Summary").
+- **Mode:** attended unless `--unattended` is passed, which ends the run as above. The decision file is not written without the user's explicit yes ("Decision Summary"); the one write made before that is a settled term's entry in `cla.io/terminology.md` ("Domain terminology").
 - **Report fields:** the path of the decisions file written under `cla.io/decisions/`, or that
   nothing was written; and, unattended only, the `Stopped:` line.
 
@@ -88,7 +88,7 @@ Before the summary, test the decisions cold: "Assume this failed in six months: 
 
 Show a compact table: each question, the chosen option with any caveat the user attached, and its one-line rationale; mark contested a decision an unsettled cold-check finding contradicts. Under it, list every Noted line, then the final axis list with each axis's level and evidence, so the user sees why the questions stopped.
 
-Then ask one plain y/n question, for example "Write this to `cla.io/decisions/<file>`? (y/n)". Write nothing without an explicit yes.
+Then ask one plain y/n question, for example "Write this to `cla.io/decisions/<file>`? (y/n)". Do not write the decision file without an explicit yes.
 
 ## Persisting the decision
 

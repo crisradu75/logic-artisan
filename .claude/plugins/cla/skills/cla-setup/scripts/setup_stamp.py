@@ -5,10 +5,12 @@
     python3 "${CLAUDE_PLUGIN_ROOT}/skills/cla-setup/scripts/setup_stamp.py" check --root "$ROOT"
 
 ``write`` is /cla:cla-setup item 7b, run after item 7a. It writes only when the repo's
-``.claude/rules/cla-economy.md`` holds the running plugin's text (``render_economy_rules.render()``,
-carriage returns dropped), so a run whose item 7a printed ``NOT written`` leaves an old stamp old
-and the chains keep warning. ``check`` is run by the chains' shared Bootstrap and by spec-to-pr's
-start step, which warn on exit 1 and never stop the run.
+``.claude/rules/cla-economy.md`` and ``.claude/cla-orchestration.md`` both hold the running
+plugin's text (``render_economy_rules.FILES``, carriage returns dropped), so a run whose item 7a
+printed ``NOT written`` leaves an old stamp old and the chains keep warning. ``check`` is run by the chains' shared Bootstrap and by spec-to-pr's
+start step, which warn on exit 1 and never stop the run. With a stamp that is current or ahead,
+``check`` also exits 1 (``setup incomplete``) when either rules file is missing: it reads their
+presence only, never their text, so it needs no other script.
 
 THE RUNNING VERSION is the ``version`` of ``.claude-plugin/plugin.json`` in this script's own
 plugin tree, found from the script's path, so it is never typed. It must be dot-separated
@@ -48,6 +50,8 @@ OUTPUT, one line on stdout.
           /cla:cla-setup`` | ``setup stamp unreadable: ...; run /cla:cla-setup`` (exit 1; for a
           link or junction ``write`` refuses, ``...; remove the link at <path> first, then run
           /cla:cla-setup``)
+          ``setup incomplete: <rules file> missing or empty, ...; run /cla:cla-setup`` (exit 1,
+          with a stamp that is current or ahead)
           ``setup stamp not checked: <reason>`` (exit 2)
   write:  ``cla.io/setup-stamp.json: created ...`` | ``unchanged ...`` | ``refreshed ...`` (it was
           stale, naming the old state and the new version) | ``replaced ...`` (it was newer, or
@@ -82,6 +86,9 @@ STAMP = Path("cla.io") / "setup-stamp.json"
 LABEL = "cla.io/setup-stamp.json"
 _VERSION = re.compile(r"\d+(\.\d+)*")
 _RERUN = "run /cla:cla-setup"
+# The two files item 7a writes, as `render_economy_rules.py` names them. Spelled here so that
+# `check` needs no import of that script, which a broken install may lack.
+_RULES_FILES = (".claude/rules/cla-economy.md", ".claude/cla-orchestration.md")
 
 
 class Problem(Exception):
@@ -175,6 +182,14 @@ def read_stamp(root: Path) -> tuple[str, str | None, tuple[int, ...] | None, byt
     return "ok", version, parsed, raw
 
 
+def _has_text(path: Path) -> bool:
+    """A regular file with something in it; a folder, a dangling link or an empty file is not one."""
+    try:
+        return path.is_file() and path.stat().st_size > 0
+    except OSError:
+        return False
+
+
 def check(root: Path, manifest: Path | None = None) -> tuple[int, str]:
     if not root.is_dir():
         return 2, f"setup stamp not checked: {root.as_posix()} is not a directory"
@@ -192,6 +207,13 @@ def check(root: Path, manifest: Path | None = None) -> tuple[int, str]:
     order = _cmp(parsed, run)
     if order < 0:
         return 1, f"setup stamp stale: {LABEL} records plugin {text}, older than the running plugin {run_text}; {_RERUN}"
+    # A stamp says setup ran, not that its files are still there: the short rules file points
+    # at the second one, and a clone of a repo that ignores it, or a deleted copy, has a pointer
+    # to nothing. Presence is all this reads; `write` is what compares the text.
+    missing = [label for label in _RULES_FILES if not _has_text(root / label)]
+    if missing:
+        return 1, (f"setup incomplete: {' and '.join(missing)} missing or empty, though {LABEL} records plugin {text} "
+                   f"(if git ignores the file, un-ignore it and commit it); {_RERUN}")
     if order > 0:
         return 0, f"setup stamp ahead: {LABEL} records plugin {text}, newer than the running plugin {run_text}"
     return 0, f"setup stamp current: {LABEL} records plugin {text}"
@@ -232,8 +254,8 @@ def _replace(target: Path, data: bytes) -> None:
         raise
 
 
-def _rules_file_is_current(root: Path) -> None:
-    """Raise Problem unless the economy rules file holds the running plugin's text (item 7a wrote it)."""
+def _rules_files_are_current(root: Path) -> None:
+    """Raise Problem unless both economy rules files hold the running plugin's text (item 7a wrote them)."""
     global render_economy_rules
     if render_economy_rules is None:
         try:
@@ -243,19 +265,21 @@ def _rules_file_is_current(root: Path) -> None:
                           "the stamp is left as it was") from None
         render_economy_rules = module
     try:
-        rel = render_economy_rules.LABEL
-        target = root / render_economy_rules.RULES
-        fresh = render_economy_rules.render()
+        files = [(label, root / rel, make()) for rel, label, make in render_economy_rules.FILES]
     except Exception as exc:  # noqa: BLE001 - its NotWritten, a missing name or a crash: nothing was compared
         raise Problem(f"the economy rules text cannot be rendered ({type(exc).__name__}: {exc}); "
                       "the stamp is left as it was") from None
-    try:
-        current = None if target.is_symlink() or not target.is_file() else target.read_bytes()
-    except OSError as exc:
-        raise Problem(f"{rel} cannot be read ({exc}); the stamp is left as it was") from None
-    if current is None or current.replace(b"\r", b"") != fresh:
-        raise Problem(f"{rel} is not the running plugin's text, so item 7a did not write it; "
-                      "the stamp is left as it was")
+    for label, target, fresh in files:
+        try:
+            current = None if target.is_symlink() or not target.is_file() else target.read_bytes()
+        except OSError as exc:
+            raise Problem(f"{label} cannot be read ({exc}); the stamp is left as it was") from None
+        if current is None:
+            raise Problem(f"{label} is missing or is not a regular file, so item 7a did not write it; "
+                          "the stamp is left as it was")
+        if current.replace(b"\r", b"") != fresh:
+            raise Problem(f"{label} is not the running plugin's text, so item 7a did not write it; "
+                          "the stamp is left as it was")
 
 
 def write(root: Path, manifest: Path | None = None) -> str:
@@ -263,7 +287,7 @@ def write(root: Path, manifest: Path | None = None) -> str:
     if not root.is_dir():
         raise Problem(f"{root.as_posix()} is not a directory")
     run_text, run = running_version(manifest)
-    _rules_file_is_current(root)
+    _rules_files_are_current(root)
     folder, target = root / STAMP.parent, root / STAMP
     if folder.is_symlink():
         raise Problem("cla.io/ is a symbolic link; left as it is")

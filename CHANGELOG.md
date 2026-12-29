@@ -15,11 +15,40 @@ a GitHub Action checks the release commit and publishes its tag.
 
 - **A push from a clone with no `pre-push` hook says so.** The plugin's `pre-push` hook is the only
   thing that refuses a push to the default branch or a tag rewrite, and a plugin cannot install it.
-  `ask-destructive-git` now tells the agent on each push from a clone that has no `pre-push` hook at
-  all. It is a note, never a prompt, and a clone with a `pre-push` of its own gets none.
+  `ask-destructive-git` now tells the agent on each push from a clone that has no `pre-push` hook git
+  would run. It is a note, never a prompt, and a clone with a `pre-push` of its own gets none.
+
+### Changed
+
+- **The economy rules every session loads are under a third of their old size** (#687): 12,490 bytes
+  before, 3,593 now, by `wc -c`.
+  `/cla:cla-setup` now writes two files. `.claude/rules/cla-economy.md`, which loads into every session
+  and subagent, keeps model by task and the quality floor. The orchestration cost rules, the
+  review-sizing table and the implementer table moved to `.claude/cla-orchestration.md`, which an agent
+  reads only before it dispatches agents, opens a pull request or sizes its review, or runs parallel test suites
+  (an implementer reads just its debris rule, before its final test run).
+  A read-only reviewer no longer pays for rules only an orchestrator uses. To pick it up, run
+  `/cla:cla-setup` again: that run replaces the old long file.
+- **A plain "take this change to a PR" starts `lite-pr`.** It is the documented default, but the
+  phrase belonged to `spec-to-pr`, so an unqualified request loaded the full path. `spec-to-pr` now
+  answers to "take this OpenSpec change to a PR". `diagnose` no longer triggers on the bare words
+  "bug", "regression" and "flaky", which pulled "fix this bug" away from `lite-pr`. `multi-lite` and
+  `multi-pr` list no spoken trigger: only their typed command starts them.
+- **The chain cleanup reference moved** from `multi-pr/references/` to `_shared/references/cleanup.md`,
+  since four skills read it. `_shared/README.md` records the files that stay with their owner.
+- **The feedback inbox `cla-setup` seeds is titled "Feedback notes"**, not "App experience notes". An
+  existing inbox is left as it is.
 
 ### Fixed
 
+- **`spec-to-pr` tests a Markdown-only change the gate reads.** It decided what skips the test gate by
+  a `src` folder or a suffix list, while `lite-pr` also sent a docs file the gate checks to the gate.
+  Both now read one definition, `_shared/references/source-affecting.md`: every path not clearly docs
+  is tested, whatever its suffix.
+- **`shape-decision` no longer promises that nothing is written before the yes.** It writes a settled
+  term to `cla.io/terminology.md` at once, and now says so beside the promise about the decision file.
+- **`new-worktree`'s env-file step named an `<app-dir>` it never defined.** The command runs at the new
+  worktree's root and needs none.
 - **`block-cd-in-bash` blocks a `cd` with no target.** `cd` alone, `cd;ls`, `cd&&ls` and `cd&` passed,
   because the guard looked for a target after the word. A bare `cd` goes to the home directory and
   persists like any other.

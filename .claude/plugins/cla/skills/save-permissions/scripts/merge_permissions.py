@@ -71,7 +71,7 @@ file is re-serialised, so its spacing may change.
 SYMBOLIC LINKS. A symbolic link at ``.claude/`` or at the settings file is refused ("is a symbolic
 link") and nothing is written through it or over it: replacing it would either write outside the
 project or turn a link the user set up into a plain file. ``cla-setup``'s
-``render_economy_rules.py`` follows the same rule for ``.claude/``, ``.claude/rules/`` and its file.
+``render_economy_rules.py`` follows the same rule for ``.claude/``, ``.claude/rules/`` and its files.
 
 NAMED LIMITS, each the same as the inline snippets this replaced:
   * A read-only settings file is replaced on POSIX, where renaming over it needs only a writable

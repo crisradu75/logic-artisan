@@ -17,3 +17,10 @@ Leftover review suggestions. The inbox is emptied by regular sweep PRs.
 - `block-cd-in-bash.py`: `cd |cat` is blocked while `cd|cat` is allowed, and a `cd` inside a comment is blocked.
 - `guard-hooks` spec, "A write outside the checkout through .. asks first": "delete" could be read to include the source of a `mv`; reword.
 - `hooks/git/pre-push`: a local ref containing a newline makes it refuse the push whatever its target, with no override.
+- `render_economy_rules.py`, `_replace`: when the write fails and removing the temp file fails too, the message names only the first error.
+- `render_economy_rules.py`, `_read`: a frame that is present but unreadable is reported as "missing or empty".
+- `plugin-tests/sweep/docs/test_implementer_model_single_source.py`: the docstring still names `cla-economy.md` as the file holding the implementer table; it is `cla-orchestration.md` now.
+- `economy-rules-file.md`, "Before you orchestrate": an implementer is pointed at rule 7 only, so rule 8's "leave `scratchpad/` lines out of the diff" is not read and such lines may be reported as debris.
+- `_shared/references/cleanup.md`: "Phase 4" and "step 5" are the multi-PR skill's numbering, left from before the move.
+- `setup_stamp.py`: the header's first paragraph and the cla-setup spec say a rules file is "missing"; the check also covers an empty file or a folder at the path.
+- `openspec/changes/archive/`: `port-copilot-cli-guard-hooks` is archived twice; DEVELOPER-GUIDE should say which copy stands.

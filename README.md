@@ -17,7 +17,7 @@ That one line plans the change, implements it on a branch, keeps docs and tests 
 tests, opens the PR, then reviews it and fixes what the review found. It never merges.
 
 **See a real run:** [PR #365](https://github.com/crisradu75/logic-artisan/pull/365), where
-`spec-to-pr` (the full path, for a bigger change) added a checker that ties each requirement to a test. Its body records
+`spec-to-pr` (the full path, for a change to a protected area or to behaviour shipped to other repos) added a checker that ties each requirement to a test. Its body records
 the risk level (how much review the change needs), two review rounds that found 12 issues, each fix
 broken by hand to prove a test catches it, and, plainly, the one check that was not run to
 completion.
@@ -30,8 +30,10 @@ place that defines them and says where each is specified.
 
 ## Why CLA
 
-- **Right-sized process.** A small change goes straight to `lite-pr`. A big one goes through an
-  OpenSpec proposal (a written spec of the change), a pre-build review and `spec-to-pr`. Batches of either run unattended.
+- **Right-sized process.** A change goes straight to `lite-pr` unless it touches a protected area
+  (money, personal data, security, the user's own files and the like) or behaviour shipped to other
+  repos. Those go through an OpenSpec proposal (a written spec of the change), a pre-build review
+  and `spec-to-pr`, however small they are. Batches of either run unattended.
 - **Review built in.** Every PR gets an automated review pass, sized by the risk the change
   declares.
 - **Guardrails always on.** Eighteen hooks block, ask about or warn on risky tool calls: a
@@ -48,9 +50,9 @@ place that defines them and says where each is specified.
 ## The workflow at a glance
 
 ```
-idea ─► feedback / shape-decision ─┬─► lite-pr ─────────────────────────────► PR   small change
-                                   └─► multi-spec ─► review-change ─► spec-to-pr ─► PR   big change
-        batches: multi-lite (small) · multi-pr (big changes)
+idea ─► feedback / shape-decision ─┬─► lite-pr ─────────────────────────────► PR   most changes
+                                   └─► multi-spec ─► review-change ─► spec-to-pr ─► PR   protected area or shipped behaviour
+        batches: multi-lite (lite-pr runs) · multi-pr (spec-to-pr runs)
         a whole plan, unattended to the end: autopilot
         after a session: codify-learnings · periodically: spec-to-pr-retro
 ```

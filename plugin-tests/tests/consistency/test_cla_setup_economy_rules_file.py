@@ -1,9 +1,11 @@
-"""cla-setup writes the repo's economy rules file, and the text comes from sources that exist once.
+"""cla-setup writes the repo's two economy rules files, and the text comes from sources that exist once.
 
-`/cla:cla-setup` item 7a renders `skills/_shared/references/economy-rules-file.md` with two sources
-inlined at its include markers (`orchestration-economy.md` whole, and the span of
-`model-routing.md` between its review-sizing markers) into `.claude/rules/cla-economy.md` in a
-consuming repo. The plugin owns that file whole and replaces it on every run. The work is done by
+`/cla:cla-setup` item 7a copies `skills/_shared/references/economy-rules-file.md` into
+`.claude/rules/cla-economy.md` in a consuming repo, which every session loads, and renders
+`orchestration-rules-file.md` with two sources inlined at its include markers
+(`orchestration-economy.md` whole, and the span of `model-routing.md` between its review-sizing
+markers) into `.claude/cla-orchestration.md`, which is read only on demand. The plugin owns both
+files whole and replaces them on every run. The work is done by
 `cla-setup/scripts/render_economy_rules.py`; the block that runs it is extracted from
 `references/economy-rules-block.md` and run under bash here, with the plugin root substituted as a
 literal (it is text in the skill, not an environment variable), against a copy of the plugin's
@@ -32,7 +34,8 @@ _REFS = _SKILLS / "_shared" / "references"
 _ROUTING = _REFS / "model-routing.md"
 _ECONOMY = _REFS / "orchestration-economy.md"
 _FRAME = _REFS / "economy-rules-file.md"
-_SOURCES = ("economy-rules-file.md", "orchestration-economy.md", "model-routing.md")
+_ORCHESTRATION_FRAME = _REFS / "orchestration-rules-file.md"
+_SOURCES = ("economy-rules-file.md", "orchestration-rules-file.md", "orchestration-economy.md", "model-routing.md")
 _RENDER = _SKILLS / "cla-setup" / "scripts" / "render_economy_rules.py"
 _STAMP_SCRIPT = _SKILLS / "cla-setup" / "scripts" / "setup_stamp.py"
 _MANIFEST = _SKILLS.parent / ".claude-plugin" / "plugin.json"
@@ -68,6 +71,9 @@ _BASH = _find_bash()
 _BASH_TIMEOUT = 120
 _GIT = shutil.which("git")
 _RULES = Path(".claude") / "rules" / "cla-economy.md"
+_ORCHESTRATION = Path(".claude") / "cla-orchestration.md"
+# Bytes of the one file that held all of this before it was split in two, by `wc -c`.
+_OLD_SINGLE_FILE_BYTES = 12490
 _BEGIN = "<!-- economy-rules-file:review-sizing:begin -->"
 _END = "<!-- economy-rules-file:review-sizing:end -->"
 # Names that mean nothing in a repo with no plugin installed.
@@ -91,7 +97,7 @@ def _block() -> str:
 
 
 def _plugin(dest: Path, crlf: bool = False, edit=None) -> Path:
-    """A copy of the three sources, and the scripts items 5 and 7a run, under `dest`, laid out as the blocks read them."""
+    """A copy of the four sources, and the scripts items 5 and 7a run, under `dest`, laid out as the blocks read them."""
     refs = dest / "skills" / "_shared" / "references"
     refs.mkdir(parents=True)
     scripts = dest / "skills" / "cla-setup" / "scripts"
@@ -129,8 +135,13 @@ def _run(root: Path, plugin: Path) -> str:
     return out.stdout.strip()
 
 
-def _written(root: Path) -> str:
-    return (root / _RULES).read_bytes().decode("utf-8")
+def _written(root: Path, rel: Path = _RULES) -> str:
+    return (root / rel).read_bytes().decode("utf-8")
+
+
+def _said(rules: str, orchestration: str) -> str:
+    """The script's whole output when neither file is replaced."""
+    return f".claude/rules/cla-economy.md: {rules}\n.claude/cla-orchestration.md: {orchestration}"
 
 
 # requirement: cla-setup / Setting up a repo's cla.io tree and economy rules file
@@ -138,7 +149,7 @@ def _written(root: Path) -> str:
 def test_a_repo_without_the_file_gets_it_created_with_no_paths_frontmatter(tmp_path: Path) -> None:
     root, plugin = tmp_path / "repo", _plugin(tmp_path / "plugin")
     root.mkdir()
-    assert _run(root, plugin) == ".claude/rules/cla-economy.md: created"
+    assert _run(root, plugin) == _said("created", "created")
     text = _written(root)
     assert text.startswith("# Economy rules"), "the file must open on its heading, not frontmatter"
     assert not re.search(r"^paths:", text, re.M)
@@ -155,7 +166,7 @@ def test_an_edited_copy_is_replaced_and_the_next_run_is_unchanged(tmp_path: Path
     (root / _RULES).write_bytes(fresh + b"a hand edit\n")
     assert _run(root, plugin).splitlines()[0] == ".claude/rules/cla-economy.md: replaced"
     assert (root / _RULES).read_bytes() == fresh
-    assert _run(root, plugin) == ".claude/rules/cla-economy.md: unchanged"
+    assert _run(root, plugin) == _said("unchanged", "unchanged")
     assert (root / _RULES).read_bytes() == fresh
 
 
@@ -172,7 +183,7 @@ def _hashes(root: Path) -> dict[str, str]:
 
 # requirement: cla-setup / Setting up a repo's cla.io tree and economy rules file
 @_needs_tools
-def test_a_full_part_1_run_changes_no_existing_file_but_the_gitignore_and_the_rules_file(tmp_path: Path) -> None:
+def test_a_full_part_1_run_changes_no_existing_file_but_the_gitignore_and_the_rules_files(tmp_path: Path) -> None:
     root, plugin = tmp_path / "repo", _plugin(tmp_path / "plugin")
     root.mkdir()
     subprocess.run([_GIT, "init", "-q", str(root)], check=True, capture_output=True)
@@ -181,6 +192,7 @@ def test_a_full_part_1_run_changes_no_existing_file_but_the_gitignore_and_the_ru
         "README.md": "readme\n",
         ".gitignore": "node_modules/\n",
         ".claude/rules/cla-economy.md": "a stale copy\n",
+        ".claude/cla-orchestration.md": "a stale copy\n",
         ".claude/rules/own.md": "the repo's own rule file\n",
         "openspec/config.yaml": "schema: spec-driven\n",
         "cla.io/feedback/notes.md": "filled notes\n",
@@ -197,7 +209,7 @@ def test_a_full_part_1_run_changes_no_existing_file_but_the_gitignore_and_the_ru
         assert out.returncode == 0, out.stderr
     after = _hashes(root)
     changed = {name for name in before if after.get(name) != before[name]}
-    assert changed == {".gitignore", ".claude/rules/cla-economy.md"}
+    assert changed == {".gitignore", ".claude/rules/cla-economy.md", ".claude/cla-orchestration.md"}
     # Only the lessons log and the stamp were missing; no overlay and nothing else is created.
     assert set(after) - set(before) == {"cla.io/lessons-learned/lessons-learned.md", "cla.io/setup-stamp.json"}
     assert not (root / "cla.io" / "overlays").exists()
@@ -205,31 +217,62 @@ def test_a_full_part_1_run_changes_no_existing_file_but_the_gitignore_and_the_ru
     assert (root / ".gitignore").read_text(encoding="utf-8").startswith("node_modules/\n")
 
 
-# requirement: cla-setup / Setting up a repo's cla.io tree and economy rules file
+_SIZING_ROWS = ("| Low risk, docs | `comment-analyzer` | Sonnet |", "| Low risk, code | `code-reviewer` | Sonnet |",
+                "| High risk | `code-reviewer` + `silent-failure-hunter` | Opus |", "| Risk | Implementer model |")
+
+
+# requirement: cla-setup / Every session loads only the short rules file
 @_needs_tools
-def test_the_written_file_holds_both_sources_and_no_plugin_only_name(tmp_path: Path) -> None:
+def test_the_orchestration_rules_are_in_the_second_file_only(tmp_path: Path) -> None:
     root, plugin = tmp_path / "repo", _plugin(tmp_path / "plugin")
     root.mkdir()
     _run(root, plugin)
-    text = _written(root)
+    short, second = _written(root), _written(root, _ORCHESTRATION)
     rules = re.findall(r"^\d+\. \*\*(.+?)\*\*", _ECONOMY.read_text(encoding="utf-8"), re.M)
     assert len(rules) >= 7, "the economy source lost its numbered rules"
-    for title in rules:
-        assert title in text, f"the economy rule {title!r} is missing from the written file"
-    assert "git status --porcelain --ignored --untracked-files=all" in text
-    for row in ("| Low risk, docs | `comment-analyzer` | Sonnet |", "| Low risk, code | `code-reviewer` | Sonnet |",
-                "| High risk | `code-reviewer` + `silent-failure-hunter` | Opus |"):
-        assert row in text, f"the sizing table row {row!r} is missing"
-    assert "Unsure means high" in text and "never lower" in text
-    assert "Other prose is low risk" in text
-    assert "`spec-to-pr` Revise's prose-dominant row" not in " ".join(text.split()), "text after the end marker leaked"
-    assert "<!--" not in text, "an include or extraction marker leaked into the written file"
-    assert "${CLAUDE_PLUGIN_ROOT}" not in text
-    # The one plugin name allowed: the file says which command rewrites it.
-    scanned = text.replace("`/cla:cla-setup`", "")
-    for name in _PLUGIN_ONLY:
-        assert name not in scanned, f"the written file names {name!r}, which means nothing without the plugin"
-    assert "`/cla:cla-setup`" in text, "the file does not name the setup step that rewrites it"
+    moved = (*rules, *_SIZING_ROWS, "git status --porcelain --ignored --untracked-files=all", "Unsure means high",
+             "never lower", "Other prose is low risk", "## Review sizing by risk", "# Orchestration cost rules")
+    for text in moved:
+        assert text in second, f"{text!r} is missing from the orchestration file"
+        assert text not in short, f"{text!r} is in the file every session loads"
+    assert "`spec-to-pr` Revise's prose-dominant row" not in " ".join(second.split()), "text after the end marker leaked"
+    # What stays, and the pointer that makes the second file reachable.
+    for kept in ("## Model by task", "## Quality floor", "Pass an explicit `model:` on every dispatch"):
+        assert kept in short and kept not in second, kept
+    pointer = " ".join(short.split("## Before you orchestrate", 1)[1].split())
+    assert ("Before you dispatch an agent, open a pull request, size or dispatch its review, or run test suites "
+            "across parallel agents, read `.claude/cla-orchestration.md`") in pointer
+    # The quality floor's debris check needs rule 7, so an implementer is not told to skip the file.
+    assert "An agent that implements what it was handed reads only rule 7 there, before its final test run" in pointer
+    assert "An agent that only reviews what it was handed does not need the file." in pointer
+    assert "below" not in short, "the short file points at text that moved"
+
+
+# requirement: cla-setup / Every session loads only the short rules file
+@_needs_tools
+def test_the_file_every_session_loads_is_at_most_a_third_of_the_old_one(tmp_path: Path) -> None:
+    root, plugin = tmp_path / "repo", _plugin(tmp_path / "plugin")
+    root.mkdir()
+    _run(root, plugin)
+    size = len((root / _RULES).read_bytes())
+    assert size * 3 <= _OLD_SINGLE_FILE_BYTES, f"{size} bytes load into every session"
+
+
+# requirement: cla-setup / Setting up a repo's cla.io tree and economy rules file
+@_needs_tools
+def test_the_written_files_hold_no_marker_and_no_plugin_only_name(tmp_path: Path) -> None:
+    root, plugin = tmp_path / "repo", _plugin(tmp_path / "plugin")
+    root.mkdir()
+    _run(root, plugin)
+    for rel in (_RULES, _ORCHESTRATION):
+        text = _written(root, rel)
+        assert "<!--" not in text, f"an include or extraction marker leaked into {rel}"
+        assert "${CLAUDE_PLUGIN_ROOT}" not in text
+        # The one plugin name allowed: the file says which command rewrites it.
+        scanned = text.replace("`/cla:cla-setup`", "")
+        for name in _PLUGIN_ONLY:
+            assert name not in scanned, f"{rel} names {name!r}, which means nothing without the plugin"
+        assert "`/cla:cla-setup`" in text, f"{rel} does not name the setup step that rewrites it"
 
 
 # requirement: cla-setup / Setting up a repo's cla.io tree and economy rules file
@@ -240,12 +283,13 @@ def test_crlf_and_lf_sources_render_the_same_bytes_and_compare_unchanged(tmp_pat
     from_crlf, from_lf = tmp_path / "from_crlf", tmp_path / "from_lf"
     from_crlf.mkdir()
     from_lf.mkdir()
-    assert _run(from_crlf, crlf_plugin) == ".claude/rules/cla-economy.md: created"
-    assert _run(from_lf, lf_plugin) == ".claude/rules/cla-economy.md: created"
+    assert _run(from_crlf, crlf_plugin) == _said("created", "created")
+    assert _run(from_lf, lf_plugin) == _said("created", "created")
     assert (from_crlf / _RULES).read_bytes() == (from_lf / _RULES).read_bytes()
-    assert b"\r" not in (from_crlf / _RULES).read_bytes()
-    assert _run(from_crlf, lf_plugin) == ".claude/rules/cla-economy.md: unchanged"
-    assert _run(from_lf, crlf_plugin) == ".claude/rules/cla-economy.md: unchanged"
+    assert (from_crlf / _ORCHESTRATION).read_bytes() == (from_lf / _ORCHESTRATION).read_bytes()
+    assert b"\r" not in (from_crlf / _RULES).read_bytes() + (from_crlf / _ORCHESTRATION).read_bytes()
+    assert _run(from_crlf, lf_plugin) == _said("unchanged", "unchanged")
+    assert _run(from_lf, crlf_plugin) == _said("unchanged", "unchanged")
 
 
 # requirement: cla-setup / Setting up a repo's cla.io tree and economy rules file
@@ -261,7 +305,7 @@ def test_the_markers_occur_once_and_a_footnote_after_the_table_still_extracts(tm
     root = tmp_path / "repo"
     root.mkdir()
     _run(root, plugin)
-    assert footnote in _written(root)
+    assert footnote in _written(root, _ORCHESTRATION)
 
 
 # requirement: cla-setup / Setting up a repo's cla.io tree and economy rules file
@@ -284,9 +328,10 @@ def test_a_missing_source_or_plugin_root_writes_nothing_and_says_so(tmp_path: Pa
 @pytest.mark.parametrize("chain", ["multi-lite", "multi-pr", "multi-spec"])
 def test_each_chain_names_the_rules_file_reference_and_copies_none_of_its_rules(chain: str) -> None:
     text = (_SKILLS / chain / "SKILL.md").read_text(encoding="utf-8")
-    assert "skills/_shared/references/economy-rules-file.md" in text, f"{chain}/SKILL.md does not name the reference"
+    assert "skills/_shared/references/orchestration-rules-file.md" in text, f"{chain}/SKILL.md does not name the reference"
     own = " ".join(text.split())
-    prose = [line for line in _FRAME.read_text(encoding="utf-8").splitlines() if not line.startswith(("#", "<!--"))]
+    frames = _FRAME.read_text(encoding="utf-8") + _ORCHESTRATION_FRAME.read_text(encoding="utf-8")
+    prose = [line for line in frames.splitlines() if not line.startswith(("#", "<!--"))]
     words = " ".join(prose).split()
     assert len(words) > 100, "the reference lost its authored text"
     for i in range(len(words) - 7):
@@ -298,7 +343,7 @@ def _rendered(tmp_path: Path, name: str = "good") -> tuple[Path, Path, bytes]:
     """A repo holding a correctly written rules file, its plugin copy, and the file's bytes."""
     root, plugin = tmp_path / f"{name}-repo", _plugin(tmp_path / f"{name}-plugin")
     root.mkdir()
-    assert _run(root, plugin) == ".claude/rules/cla-economy.md: created"
+    assert _run(root, plugin) == _said("created", "created")
     return root, plugin, (root / _RULES).read_bytes()
 
 
@@ -321,7 +366,7 @@ def test_a_full_part_1_run_on_an_empty_repo_builds_the_tree_and_creates_no_overl
     assert files == {
         "cla.io/retro/spec-to-pr-runs.jsonl", "cla.io/feedback/notes.md",
         "cla.io/lessons-learned/lessons-learned.md", ".gitignore", ".claude/rules/cla-economy.md",
-        "cla.io/setup-stamp.json",
+        ".claude/cla-orchestration.md", "cla.io/setup-stamp.json",
     }, files
     for directory in ("decisions", "feedback", "retro", "lessons-learned"):
         assert (root / "cla.io" / directory).is_dir()
@@ -361,7 +406,7 @@ def test_an_existing_file_with_crlf_endings_that_equals_the_render_is_unchanged(
     root, plugin, fresh = _rendered(tmp_path)
     crlf = fresh.replace(b"\n", b"\r\n")
     (root / _RULES).write_bytes(crlf)
-    assert _run(root, plugin) == ".claude/rules/cla-economy.md: unchanged"
+    assert _run(root, plugin) == _said("unchanged", "unchanged")
     assert (root / _RULES).read_bytes() == crlf, "an unchanged file must not be rewritten"
 
 
@@ -407,17 +452,20 @@ _BAD_SOURCES = {
     "marker with a trailing space": (_without("model-routing.md", lambda t: t.replace(_END, _END + " ")), None),
     "empty span between the markers": (_without("model-routing.md", lambda t: (
         t.split(_BEGIN)[0] + _BEGIN + "\n" + _END + t.split(_END)[1])), None),
-    "cost-rules include marker deleted": (_without("economy-rules-file.md",
+    "cost-rules include marker deleted": (_without("orchestration-rules-file.md",
                                                    lambda t: t.replace("<!-- include: cost-rules -->\n", "")), None),
-    "review-sizing include marker deleted": (_without("economy-rules-file.md",
+    "review-sizing include marker deleted": (_without("orchestration-rules-file.md",
                                                       lambda t: t.replace("<!-- include: review-sizing -->\n", "")), None),
-    "include marker with a trailing space": (_without("economy-rules-file.md", lambda t: t.replace(
+    "include marker with a trailing space": (_without("orchestration-rules-file.md", lambda t: t.replace(
         "<!-- include: cost-rules -->", "<!-- include: cost-rules --> ")), None),
-    "include marker twice": (_without("economy-rules-file.md", lambda t: t.replace(
+    "include marker twice": (_without("orchestration-rules-file.md", lambda t: t.replace(
         "<!-- include: cost-rules -->", "<!-- include: cost-rules -->\n\n<!-- include: cost-rules -->")), None),
-    "stray comment in the frame": (_without("economy-rules-file.md", lambda t: t + "\n<!-- note -->\n"), None),
-    "frame missing": (None, _unlink("economy-rules-file.md")),
-    "frame empty": (None, _empty("economy-rules-file.md")),
+    "stray comment in the frame": (_without("orchestration-rules-file.md", lambda t: t + "\n<!-- note -->\n"), None),
+    "stray comment in the short file": (_without("economy-rules-file.md", lambda t: t + "\n<!-- note -->\n"), None),
+    "short file missing": (None, _unlink("economy-rules-file.md")),
+    "short file empty": (None, _empty("economy-rules-file.md")),
+    "frame missing": (None, _unlink("orchestration-rules-file.md")),
+    "frame empty": (None, _empty("orchestration-rules-file.md")),
     "cost rules missing": (None, _unlink("orchestration-economy.md")),
     "cost rules empty": (None, _empty("orchestration-economy.md")),
     "routing missing": (None, _unlink("model-routing.md")),
@@ -440,9 +488,11 @@ def test_a_bad_source_writes_nothing_and_leaves_a_good_file_untouched(tmp_path: 
     assert out.returncode != 0 and "NOT written" in out.stdout, (out.stdout, out.stderr)
     assert not (fresh_root / ".claude").exists(), "a failed run created the rules directory or file"
     root, _plugin_ok, good = _rendered(tmp_path)
+    second = (root / _ORCHESTRATION).read_bytes()
     out = _bash(script, root)
     assert out.returncode != 0 and "NOT written" in out.stdout, (out.stdout, out.stderr)
-    assert (root / _RULES).read_bytes() == good
+    assert (root / _RULES).read_bytes() == good and (root / _ORCHESTRATION).read_bytes() == second
+    assert out.stdout.count("NOT written") == 2, "each file is reported"
     assert sorted(p.name for p in (root / ".claude" / "rules").iterdir()) == ["cla-economy.md"], "a temp file was left behind"
 
 
@@ -525,7 +575,8 @@ def test_a_junction_at_either_folder_is_refused_and_nothing_is_written_through_i
         create(str(outside), str(root / folder))
         assert render.main(["--root", str(root)]) == 1
         out = capsys.readouterr().out
-        assert out == f".claude/rules/cla-economy.md: NOT written, {name} resolves elsewhere (a link or junction); left as it is\n"
+        reason = f"NOT written, {name} resolves elsewhere (a link or junction); left as it is"
+        assert out == _said(reason, reason) + "\n"
         assert list(outside.iterdir()) == [], "a folder or file was made through the junction"
 
 
@@ -602,3 +653,93 @@ def test_a_replaced_file_keeps_its_permission_bits(tmp_path: Path) -> None:
     assert _run(root, plugin).splitlines()[0] == ".claude/rules/cla-economy.md: replaced"
     assert (root / _RULES).read_bytes() == good
     assert (root / _RULES).stat().st_mode & 0o777 == 0o640
+
+
+def _repo_with_old_files(tmp_path: Path) -> tuple[Path, Path, str]:
+    """A repo whose two files are both stale, its plugin copy and the block that runs the script."""
+    root, plugin, _good = _rendered(tmp_path)
+    (root / _RULES).write_bytes(b"the old long file\n")
+    (root / _ORCHESTRATION).write_bytes(b"an old second file\n")
+    return root, plugin, _block().replace("${CLAUDE_PLUGIN_ROOT}", plugin.as_posix())
+
+
+# requirement: cla-setup / Setup writes both rules files or says which it could not
+@_needs_tools
+def test_two_stale_files_are_both_replaced_then_both_unchanged(tmp_path: Path) -> None:
+    root, plugin, _script = _repo_with_old_files(tmp_path)
+    lines = _run(root, plugin).splitlines()
+    assert [line for line in lines if not line.startswith("any local edits")] == [
+        ".claude/rules/cla-economy.md: replaced", ".claude/cla-orchestration.md: replaced"]
+    assert "any local edits to .claude/cla-orchestration.md were overwritten" in lines[3]
+    assert _run(root, plugin) == _said("unchanged", "unchanged")
+
+
+# requirement: cla-setup / Setup writes both rules files or says which it could not
+@_needs_tools
+@pytest.mark.skipif(os.name == "nt", reason="a symlink needs a privilege on Windows")
+def test_a_symlink_at_the_second_file_is_refused_and_neither_file_is_written(tmp_path: Path) -> None:
+    root, _plugin_copy, script = _repo_with_old_files(tmp_path)
+    shared = tmp_path / "shared.md"
+    shared.write_bytes(b"a file some other tool owns\n")
+    (root / _ORCHESTRATION).unlink()
+    (root / _ORCHESTRATION).symlink_to(shared)
+    out = _bash(script, root)
+    assert out.returncode == 1, out.stdout
+    assert out.stdout.strip() == _said(
+        "NOT written, left as it was because .claude/cla-orchestration.md cannot be written",
+        "NOT written, .claude/cla-orchestration.md is a symbolic link; left as it is")
+    assert (root / _ORCHESTRATION).is_symlink() and shared.read_bytes() == b"a file some other tool owns\n"
+    assert (root / _RULES).read_bytes() == b"the old long file\n", "the short file now points at a refused one"
+
+
+# requirement: cla-setup / Setup writes both rules files or says which it could not
+@_needs_tools
+def test_a_folder_at_either_file_refuses_both_and_names_the_one_at_fault(tmp_path: Path) -> None:
+    root, _plugin_copy, script = _repo_with_old_files(tmp_path)
+    for rel, other in ((_ORCHESTRATION, _RULES), (_RULES, _ORCHESTRATION)):
+        kept, before = (root / other).read_bytes(), (root / rel).read_bytes()
+        (root / rel).unlink()
+        (root / rel).mkdir()
+        out = _bash(script, root)
+        assert out.returncode == 1 and f"{rel.as_posix()} is not a regular file" in out.stdout, out.stdout
+        assert f"{other.as_posix()}: NOT written, left as it was because {rel.as_posix()} cannot" in out.stdout
+        assert (root / other).read_bytes() == kept
+        (root / rel).rmdir()
+        (root / rel).write_bytes(before)
+
+
+# requirement: cla-setup / Setup writes both rules files or says which it could not
+@_needs_tools
+@pytest.mark.parametrize("failing", ["cla-orchestration.md", "cla-economy.md"])
+def test_a_write_that_fails_midway_names_the_file_and_never_leaves_a_dangling_pointer(
+        tmp_path: Path, monkeypatch, capsys, failing: str) -> None:
+    root, plugin, _script = _repo_with_old_files(tmp_path)
+    render = _load_render(plugin)
+    real = os.replace
+
+    def refuse(src, dst):
+        if Path(dst).name == failing:
+            raise OSError("simulated replace failure")
+        real(src, dst)
+
+    monkeypatch.setattr(render.os, "replace", refuse)
+    assert render.main(["--root", str(root)]) == 1
+    out = capsys.readouterr().out
+    assert (root / _RULES).read_bytes() == b"the old long file\n"
+    assert ".claude/rules/cla-economy.md: NOT written, " in out
+    if failing == "cla-orchestration.md":
+        assert ".claude/cla-orchestration.md: NOT written, cannot move the new text into place (simulated" in out
+        assert (root / _ORCHESTRATION).read_bytes() == b"an old second file\n"
+    else:
+        assert ".claude/cla-orchestration.md: replaced" in out
+    assert sorted(p.name for p in (root / ".claude").iterdir()) == ["cla-orchestration.md", "rules"]
+
+
+# requirement: cla-setup / Setup writes both rules files or says which it could not
+@_needs_tools
+@pytest.mark.skipif(os.name == "nt", reason="POSIX permission bits")
+def test_a_replaced_second_file_keeps_its_permission_bits(tmp_path: Path) -> None:
+    root, plugin, _script = _repo_with_old_files(tmp_path)
+    (root / _ORCHESTRATION).chmod(0o640)
+    _run(root, plugin)
+    assert (root / _ORCHESTRATION).stat().st_mode & 0o777 == 0o640

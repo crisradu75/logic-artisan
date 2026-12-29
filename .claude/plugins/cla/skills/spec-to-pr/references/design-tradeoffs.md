@@ -49,7 +49,7 @@ A phase-boundary confirmation prompt is a regression against the documented cont
 
 ## Test
 
-- **The source-affecting suffix list is illustrative.** `.py` was once missing, and in a Python repo a real source change did not register as source-affecting: the run reported a clean docs-only skip having gated nothing. A closed list reproduces that for every language it omits.
+- **Source-affecting has no suffix list, and one definition** (`_shared/references/source-affecting.md`). `.py` was once missing from a list here, and in a Python repo a real source change did not register as source-affecting: the run reported a clean docs-only skip having gated nothing. A closed list reproduces that for every language it omits. This skill's own list also let a Markdown-only change skip a gate that reads Markdown, which the default path already caught.
 - **No commands is `warn`, not `skip`**, because a skip announces a source change as docs-only and runs no gate, with a reason plausible enough that nobody questions it — worse than a missing gate.
 - **State a cause before editing:** the round budget bounds attempts, not how well-reasoned each is, and an edit without a stated cause spends a round either way. Two rounds on one cause means the hypothesis is wrong; a third edit against it spends the last round to learn nothing, so `/cla:diagnose` builds a deterministic pass/fail loop and ranks falsifiable hypotheses first. The escalation is counted where it happens because Handoff, at the end of a long run, would rebuild it from memory.
 - **Symptom fixes** turn the gate green without touching the defect, and because Test warns and continues, a suppression ships and Revise never sees it.

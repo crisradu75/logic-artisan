@@ -65,5 +65,5 @@ def test_removal_lists_untracked_and_ignored_files_first():
     text = _flat(_SKILL)
     assert "list its untracked and gitignored files first" in text
     assert "removal deletes gitignored files silently" in text
-    cleanup = _flat(_PLUGIN / "skills" / "multi-pr" / "references" / "cleanup.md")
+    cleanup = _flat(_PLUGIN / "skills" / "_shared" / "references" / "cleanup.md")
     assert "Before any removal, list what would be lost" in cleanup
