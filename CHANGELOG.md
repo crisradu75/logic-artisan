@@ -8,6 +8,14 @@ the pull request that made them. Releases before 2.0.0 are in the git tags;
 
 ## [Unreleased]
 
+### Added
+
+- **`pr_checks.py` gives one verdict on a commit's remote checks.** It reads check runs and commit
+  statuses over REST, waits up to `--wait` seconds, and says passed, failed, still pending or could not
+  check. A commit with no checks passes.
+- **`chain_check.py after-merge --merge-response <file>` follows a background merge** to its result, for
+  up to 90 seconds, so a chain never counts a merge GitHub has only accepted.
+
 ### Changed
 
 - **The skills reach GitHub only through commands a Claude Code cloud session answers.** Opening,
@@ -28,6 +36,16 @@ the pull request that made them. Releases before 2.0.0 are in the git tags;
   the `pre-push` hook into each clone again, for the new command in its advice.
 
 ### Fixed
+
+- **The scripts work where GitHub answers only REST calls.** `probe_state.py`, `chain_check.py` and the
+  stacked pull request warning called `gh pr` and `gh repo`, which use GraphQL, and a cloud session
+  refuses those. They now share one reader over `gh api`, which also works through a `gh.cmd` shim.
+- **A resume stops when GitHub cannot be checked.** The probe read a refused call as "no pull request",
+  so a resumed run could open a second one. It now exits 2 with the reason and prints no state.
+- **A resume finds only the branch's own pull request**, one from a fork included, and
+  prefers the open one over an earlier closed one.
+- **The stacked pull request warning sees a branch deleted through `gh api`**, and says so when it could
+  not check instead of staying silent. All its calls together end within 8 seconds.
 
 - **The merge guard sees a merge made through `gh api`.** A `PUT` to `pulls/N/merge`, `merge-async` or
   a cloud session's `ccr/auto_merge` ran without a prompt, and so did a GraphQL `mergePullRequest`,

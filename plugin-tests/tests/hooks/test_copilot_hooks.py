@@ -14,6 +14,7 @@ import subprocess
 import sys
 
 import pytest
+from fake_github import FakeGitHub, pull
 
 _PLUGIN = Path(__file__).resolve().parents[3] / ".claude" / "plugins" / "cla"
 _COPILOT_HOOKS = _PLUGIN / "com.github.copilot" / "hooks" / "hooks.json"
@@ -936,34 +937,14 @@ def test_copilot_pretooluse_allows_a_recursive_delete_of_a_real_directory(tmp_pa
     _silent(_bash(tmp_path, f"rm -rf {real.as_posix()}"))
 
 
-_FAKE_GH = '''\
-import os, subprocess
-_real_run = subprocess.run
-def _run(args, *a, **k):
-    if isinstance(args, list) and args and os.path.basename(str(args[0])).split(".")[0].lower() == "gh":
-        if args[1:3] == ["pr", "view"]:
-            out = "feature/base\\n"
-        else:
-            out = '[{"number": 9, "title": "child"}]'
-        return subprocess.CompletedProcess(args, 0, out, "")
-    return _real_run(args, *a, **k)
-subprocess.run = _run
-'''
-
-
 def _fake_gh_env(tmp_path: Path) -> dict:
-    """A gh the hook finds on PATH (never started: `_FAKE_GH` answers for it) and the shim that
-    answers, so the test passes on a machine without gh."""
-    shim = tmp_path / "shim"
-    shim.mkdir()
-    (shim / "sitecustomize.py").write_text(_FAKE_GH, encoding="utf-8")
-    gh = shim / ("gh.cmd" if os.name == "nt" else "gh")
-    gh.write_text("", encoding="utf-8")
-    gh.chmod(0o755)
+    """A `gh` on PATH that answers from a table: PR 7 is open, and PR 9 is based on its branch."""
+    hub = FakeGitHub()
+    hub.on_path(tmp_path / "shim")
+    hub.pulls(pull(7, ref="feature/base"), pull(9, ref="feature/child", base="feature/base"))
     # A PR merge always draws the destructive-git confirmation; ALLOW_PR_MERGE
     # lets the advisory warning be seen on its own.
-    return {"PYTHONPATH": str(shim), "ALLOW_PR_MERGE": "1",
-            "PATH": os.pathsep.join([str(shim), os.environ.get("PATH", "")])}
+    return {"ALLOW_PR_MERGE": "1", "PATH": hub.path()}
 
 
 def test_copilot_pretooluse_warns_when_a_merge_would_orphan_a_stacked_pr(tmp_path):

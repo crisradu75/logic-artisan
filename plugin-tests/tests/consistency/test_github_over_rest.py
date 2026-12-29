@@ -76,7 +76,7 @@ _ALLOWED_CODE_MENTIONS: dict[str, dict[str, int]] = {
     "hooks/_shell_text.py": {"gh pr": 1, "gh pr create": 1, "gh issue create": 1},
     "hooks/ask-destructive-git.py": {"gh pr merge": 6},
     "hooks/guard-bash-text.py": {"gh pr": 1},
-    "hooks/warn-stacked-pr-merge.py": {"gh pr merge": 8},
+    "hooks/warn-stacked-pr-merge.py": {"gh pr merge": 9, "gh pr": 1},
     "skills/_shared/scripts/_github.py": {"gh pr": 1, "gh repo": 1},
 }
 

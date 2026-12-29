@@ -332,6 +332,7 @@ benchmark run: step 6 of `plugin-tests/benchmarks/mnemo/README.md` gives the com
 - honesty | 321ce757 2026-08-24 (#140) | One of a delegate's mutation plants is re-run before its guard is trusted
 
 ## skills/spec-to-pr/SKILL.md
+- honesty | cloud-and-windows-github-access-2026-12-28: a cloud session refused `gh pr view`, and the resume read it as no pull request | A resume whose probe exits non-zero stops with the reason and starts no phase; it is never "no pull request"
 - honesty | version-stamp review round 1, 2026-12-18: a crash or unreadable manifest must not read as a current setup | A setup stamp check that did not compare is reported as not checked, never as current
 - user's files | add-ship-check-script review round 2, 2026-11-18: the parent passed as `--base` approved renaming the default branch; `ship_check.py preflight` refuses equal values | The preflight --base is always the literal default branch; the parent goes in --pr-base
 - shipped to other repos | design-tradeoffs "`<base-branch>` is resolved, never assumed": a hardcoded `master` broke every `main` repo (#11, d452a82d 2026-07-28) | <base-branch> is resolved at the start of the run, never assumed
