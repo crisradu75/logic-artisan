@@ -49,6 +49,8 @@ _OPERATOR = re.compile(
     r"""<<-?[ \t]*((?:'[^'\n]*'|"[^"\n]*"|\\[^\s]|[^\s;&|<>()'"\\`$])+)"""
 )
 _DELIMITER_QUOTING = re.compile(r"""['"\\]""")
+_CONTINUATION = re.compile(r"\\\r?\n")
+_BEFORE_A_WORD = frozenset(" \t\r\n;&|(")
 _IN_WORD = re.compile(r"(?<=\w)'(?=\w)")
 
 
@@ -58,7 +60,7 @@ class _Reader:
     def __init__(self, text: str) -> None:
         self.text = text
         self.out = list(text)
-        self.closing: dict[str, list[tuple[int, int]]] | None = None
+        self.closing: dict[tuple[bool, bool, str], list[tuple[int, int]]] | None = None
         self.no_here_string: set[str] = set()
 
     def code(self, i: int, end: int, nested: bool, depth: int) -> int:
@@ -67,9 +69,9 @@ class _Reader:
         if depth > _MAX_DEPTH:
             raise NotRead
         text = self.text
-        first = i
-        escaped_to = -1  # the end of the last backslash escape
-        parens = 0
+        fresh = i  # a word may start here, whatever the character before it is
+        glued = -1  # and none may here: right after a backslash escape
+        openers: list[bool] = []  # for each open `(`, whether it stands inside a word
         heredocs: list[re.Match[str]] = []
         while True:
             m = _CODE_STOP.search(text, i, end)
@@ -80,9 +82,11 @@ class _Reader:
             if ch == "\\":
                 if i + 1 < end and text[i + 1] in "'\"":
                     self.out[i + 1] = "_"
-                i += 2
-                if text[i - 1 : i] not in ("\r", "\n"):
-                    escaped_to = i
+                line_break = _CONTINUATION.match(text, i, end)
+                if line_break and (i == fresh or (i != glued and text[i - 1] in _BEFORE_A_WORD)):
+                    i = fresh = line_break.end()
+                else:
+                    i = glued = line_break.end() if line_break else i + 2
             elif ch == "'":
                 i = text.find("'", i + 1, end) + 1 or end
             elif ch == '"':
@@ -97,7 +101,7 @@ class _Reader:
             elif ch == "@":
                 i = self.here_string(i, end)
             elif ch == "#":
-                if i == first or (i != escaped_to and text[i - 1] in " \t\r\n;&|()"):
+                if i == fresh or (i != glued and text[i - 1] in _BEFORE_A_WORD):
                     stop = text.find("\n", i, end)
                     stop = end if stop < 0 else stop
                     if self.uneven(i, stop):
@@ -108,7 +112,7 @@ class _Reader:
             elif ch == "\n":
                 i += 1
                 if heredocs:
-                    i = self.bodies(heredocs, i, end, depth)
+                    i = self.bodies(heredocs, i, end, depth, nested or bool(openers))
                     heredocs = []
             elif ch == "<":
                 if text.startswith("<<<", i):
@@ -118,15 +122,18 @@ class _Reader:
                 if op:
                     heredocs.append(op)
                 i = op.end() if op else i + 1
+            elif ch == "(":
+                doubled = openers and openers[-1] and i > 0 and text[i - 1] == "("  # `$((`
+                openers.append(bool(doubled) or not (i == fresh or text[i - 1] in _BEFORE_A_WORD))
+                i += 1
             else:
                 i += 1
-                if nested:
-                    if ch == "(":
-                        parens += 1
-                    elif parens:
-                        parens -= 1
-                    else:
-                        return i
+                if openers:
+                    if openers.pop():
+                        continue
+                elif nested:
+                    return i
+                fresh = i  # past a subshell or a `case` pattern
 
     def double(self, start: int, end: int, depth: int) -> int:
         """Walk the double-quoted string that opens at `start`."""
@@ -156,13 +163,14 @@ class _Reader:
         self.level(i + 1, close + 2, op.end(), close + 1)
         return close + 3
 
-    def bodies(self, heredocs: list[re.Match[str]], i: int, end: int, depth: int) -> int:
-        """Walk the bodies of the `heredocs` opened on the line that ends at `i`."""
+    def bodies(self, heredocs: list[re.Match[str]], i: int, end: int, depth: int, inside: bool) -> int:
+        """Walk the bodies of the `heredocs` opened on the line that ends at `i`;
+        `inside` a `(...)`, the closing word may have the `)` right after it."""
         line = self.text[self.text.rfind("\n", 0, heredocs[0].start()) + 1 : i]
         runs = _runs_an_interpreter(line)
         for op in heredocs:
             word = _DELIMITER_QUOTING.sub("", op.group(1))
-            close = self.closing_line(word, i, end)
+            close = self.closing_line(word, op.group().startswith("<<-"), inside, i, end)
             if close is None:
                 continue  # `<<` that opens no heredoc, as in `1 << n`
             stop = close[0]
@@ -174,22 +182,31 @@ class _Reader:
             i = close[1]
         return i
 
-    def closing_line(self, word: str, i: int, end: int) -> tuple[int, int] | None:
+    def closing_line(
+        self, word: str, tabs: bool, inside: bool, i: int, end: int
+    ) -> tuple[int, int] | None:
         """The first line in `[i, end)` that closes a heredoc named `word`: where
-        the line starts and where the word on it ends. The lines are indexed once,
-        so a text full of `<<` stays linear."""
+        the line starts and where the word on it ends. `tabs` (`<<-`) allows tabs
+        before the word, and `inside` a `)` after it. The lines are indexed once, so
+        a text full of `<<` stays linear."""
         if self.closing is None:
             self.closing = {}
             at = 0
             for line in self.text.split("\n"):
                 name = line.lstrip("\t")
-                start = at + len(line) - len(name)
-                for key in {name.rstrip(" \t\r"), name.partition(")")[0]}:
-                    self.closing.setdefault(key, []).append((at, start + len(key)))
+                for stripped, text in ((False, line), (True, name)):
+                    for paren, key in ((False, text.rstrip("\r")), (True, text.partition(")")[0])):
+                        if not paren or ")" in text:
+                            stop = at + len(line) - len(text) + len(key)
+                            self.closing.setdefault((stripped, paren, key), []).append((at, stop))
                 at += len(line) + 1
-        lines = self.closing.get(word, [])
-        k = bisect.bisect_left(lines, (i, 0))
-        return lines[k] if k < len(lines) and lines[k][1] <= end else None
+        found = []
+        for paren in (False, True) if inside else (False,):
+            lines = self.closing.get((tabs, paren, word), [])
+            k = bisect.bisect_left(lines, (i, 0))
+            if k < len(lines) and lines[k][1] <= end:
+                found.append(lines[k])
+        return min(found) if found else None
 
     def blank(self, a: int, b: int, live: bool) -> None:
         """Blank text the shell does not run, keeping line breaks, and, with
