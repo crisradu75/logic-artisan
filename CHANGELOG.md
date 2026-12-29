@@ -8,6 +8,8 @@ the pull request that made them. Releases before 2.0.0 are in the git tags;
 
 ## [Unreleased]
 
+## [2.9.0] — 2026-12-29
+
 ### Added
 
 - **`pr_checks.py` gives one verdict on a commit's remote checks.** It reads check runs and commit
