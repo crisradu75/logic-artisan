@@ -50,6 +50,21 @@ One skill's own procedure stays in that skill's `references/`, however long it i
 | `retiring-specs.md` | how to retire internal specs by folding their outcomes into product specs; `multi-spec` (authoring brief), `review-change` (checklist) and `spec-to-pr` (archive) all point at it |
 | `overlays.md` | what an optional `cla.io/overlays/<skill>.md` may add or narrow and what it may not relax; every skill that reads an overlay points at it |
 | `terminology-format.md` | the entry format for `cla.io/terminology.md`: `shape-decision` writes entries, `cla-setup` reconciles them |
+| `cleanup.md` | the final cleanup pass after a chain: `multi-pr` runs it whole, and `autopilot`, `new-worktree` and `spec-to-pr`'s concurrent runs follow its removal rules |
+
+### Files that stay with their owner
+
+Three files are read from outside their skill and stay where they are, because each is its owner's
+own procedure, which another skill runs or follows as a caller:
+
+- `review-change/references/checklist.md` and `dispatch.md`: the review procedure. `spec-to-pr`
+  runs it inline to save the turns a skill hop costs.
+- `cla-setup/scripts/setup_stamp.py`: setup's own stamp. The chain bootstrap and `spec-to-pr` only
+  run its `check`, and it loads setup's rules renderer from the folder it sits in.
+- `lib/log_run.py` sits outside `skills/`: it is a program a run-logging skill pipes a record to,
+  not a module any skill imports.
+
+A caller names such a file by its explicit plugin-root path, like any file here.
 
 ## `scripts/`
 

@@ -490,7 +490,7 @@ benchmark run: step 6 of `plugin-tests/benchmarks/mnemo/README.md` gives the com
 - user's files | PR #604 review, 2026-12-16 prompt diet: the condensed resume table counted a closed-unmerged PR as Done | A resume counts an archived change Done only on the chain check at the recorded head_sha: merged, or open, enforced and needed by nothing later; any other result a later change needs is a Tier A halt, and an archived change never goes back to step 2
 - user's files | PR #604 review round 2, 2026-12-16 prompt diet: a held rejected remedy had no row status, so a resume could read it as Done | An open rejected remedy is recorded as `open — rejected remedy held`, never read as Done on a resume nor asked mid-chain unless a later change needs it
 
-## skills/multi-pr/references/cleanup.md
+## skills/_shared/references/cleanup.md
 - user's files | #485 (0781b607 2026-11-10), teardown refuses to delete unrecoverable files | Worktree teardown deletes only listed or byte-identical files, never comparing a clone with itself
 - user's files | 2746a5c6 2026-09-28; rm through a junction deletes the target's files | A junction link is never removed with rm -r in Git Bash, which can delete the target's files
 - user's files | 7ded852d 2026-09-23, docs: fix PowerShell junction removal and the mutation-gate backup... | In PowerShell, -Recurse is never combined with -Force on a junction

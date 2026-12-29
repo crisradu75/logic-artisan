@@ -24,6 +24,7 @@ _GUIDE = _ROOT / "DEVELOPER-GUIDE.md"
 _SHARED = _SKILLS / "_shared" / "references" / "chain-merge.md"
 _LITE = _SKILLS / "multi-lite"
 _PR = _SKILLS / "multi-pr"
+_CLEANUP = _SKILLS / "_shared" / "references" / "cleanup.md"
 _LITE_LOOP = _LITE / "references" / "candidate-loop.md"
 _PR_LOOP = _PR / "references" / "change-loop.md"
 _POINTER = "skills/_shared/references/chain-merge.md"
@@ -47,7 +48,8 @@ def _between(text: str, start: str, end: str) -> str:
 
 
 def _chain_files() -> list[Path]:
-    files = sorted([*_LITE.rglob("*.md"), *_PR.rglob("*.md")])
+    # The cleanup pass moved to `_shared`; it is still part of the chain text these tests read.
+    files = sorted([*_LITE.rglob("*.md"), *_PR.rglob("*.md"), _CLEANUP])
     assert len(files) >= 9, f"found only {len(files)} chain files"
     return files
 
@@ -168,7 +170,7 @@ def test_a_held_rejected_remedy_is_recorded_reported_and_never_done() -> None:
     skill = " ".join(_read(_PR / "SKILL.md").split())
     assert ("The one exception to filing an issue: an open rejected remedy, which is held for the final report "
             "(\"Record the head, then read the Handoff report\" in `references/change-loop.md`).") in skill
-    report = _read(_PR / "references" / "cleanup.md").split("\n5. ", 1)[1]
+    report = _read(_SKILLS / "_shared" / "references" / "cleanup.md").split("\n5. ", 1)[1]
     left_open = next(line for line in report.splitlines() if "**Left open**" in line)
     assert "`open — rejected remedy held: <finding>`" in left_open
     assert "**Closed without merging** — every change whose reason is `PR closed without merging`" in report
@@ -209,7 +211,7 @@ def _deleted_policy_words(text: str) -> list[str]:
 def test_multi_pr_keeps_no_stacked_or_open_all_policy() -> None:
     """P7a deleted both. A leftover mention reads as a live option to the
     orchestrator, or as a promise to the user in the README or the guide."""
-    texts = {f"{p.relative_to(_SKILLS)}": _read(p) for p in sorted(_PR.rglob("*.md"))}
+    texts = {f"{p.relative_to(_SKILLS)}": _read(p) for p in sorted([*_PR.rglob("*.md"), _CLEANUP])}
     assert len(texts) >= 4
     texts["README.md"] = _read(_README)
     texts["DEVELOPER-GUIDE.md §6"] = _between(_read(_GUIDE), "## 6. Batches:", "## 7. Parallel and safe:")
@@ -267,7 +269,7 @@ def test_the_merge_gate_reads_the_fetched_diff_and_counts_an_unread_list_as_sour
 
 
 def test_multi_pr_reports_every_note_and_open_reason() -> None:
-    report = _read(_PR / "references" / "cleanup.md").split("\n5. ", 1)[1]
+    report = _read(_SKILLS / "_shared" / "references" / "cleanup.md").split("\n5. ", 1)[1]
     for note in ("`gate skipped: no source-affecting paths`",
                  "`base not updated`", "`branch not deleted: <first line of the error>`", "`branch kept: <why>`", "`queued: merges later outside this run`",
                  "`conflicts resolved, not re-reviewed`", "`findings lost on resume`", "**Left open**"):

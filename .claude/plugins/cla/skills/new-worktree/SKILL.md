@@ -56,7 +56,7 @@ lands in the wrong location, copy it out and confirm the copy before deleting th
    - This repo's own dependency-install command (offline-preferring where the package manager supports it) at the new worktree's root, from `cla.io/project-facts.md` ("Dev / build / test commands"). Run only the root install the facts name — don't also run a separate install inside a sub-app whose own lockfile/install has been consolidated away (the "Workspace shape" section lists the members). If `cla.io/project-facts.md` lacks a fact this skill needs and this skill's overlay exists, the overlay may still hold the fact from an older setup: tell the user "run /cla:cla-setup to move it".
    - Copy this repo's own gitignored env file(s) (`cla.io/project-facts.md`, "Env files", for the exact path(s)) from the main checkout into the new worktree, resolving the main checkout inline. Use `git rev-parse --path-format=absolute --git-common-dir`: from any worktree it resolves to the shared `.git` in the main checkout, while `--show-toplevel` inside the new worktree gives the worktree itself and `$CLAUDE_PROJECT_DIR` is unset in the Bash tool's shell. The snippet is Bash: run it in Git Bash on Windows.
      ```bash
-     MAIN="$(dirname "$(git -C <app-dir> rev-parse --path-format=absolute --git-common-dir)")"
+     MAIN="$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")"
      if [ -f "$MAIN/<env-file-path>" ]; then
        cp "$MAIN/<env-file-path>" "<env-file-path>" && echo "copied <env-file-path>"
      else
@@ -80,7 +80,7 @@ and follow it.
   later `ExitWorktree --remove` can fail on a file lock right after an install; leaving it
   "kept" is fine.) Before removing any worktree by hand or with `ExitWorktree --remove`, list
   its untracked and gitignored files first, as in
-  "Before any removal, list what would be lost" in `${CLAUDE_PLUGIN_ROOT}/skills/multi-pr/references/cleanup.md`: removal deletes gitignored files silently.
+  "Before any removal, list what would be lost" in `${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/cleanup.md`: removal deletes gitignored files silently.
 - Doesn't set up any heavier local backend stack this repo may have (a local database stack,
   `cla.io/project-facts.md`, "Infrastructure"); the user runs that per the repo's own docs when
   this worktree needs it.

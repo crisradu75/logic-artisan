@@ -13,7 +13,7 @@ from pathlib import Path
 _SKILLS = Path(__file__).resolve().parents[4] / ".claude" / "plugins" / "cla" / "skills"
 _SKILL = _SKILLS / "autopilot" / "SKILL.md"
 _CHAIN_MERGE = _SKILLS / "_shared" / "references" / "chain-merge.md"
-_CLEANUP = _SKILLS / "multi-pr" / "references" / "cleanup.md"
+_CLEANUP = _SKILLS / "_shared" / "references" / "cleanup.md"
 _LITE_PR = _SKILLS / "lite-pr" / "SKILL.md"
 _SOURCE_AFFECTING = _SKILLS / "_shared" / "references" / "source-affecting.md"
 
@@ -313,7 +313,7 @@ def test_cleanup_removes_only_what_the_run_created_and_merged():
         "Remove the worktrees and branches this run created and merged",
         "Leave those of open PRs, and everything the run did not create.",
         "by \"Plain-delete the merged leftover branches\" and \"Confirm no chain worktree is left\" in "
-        "`${CLAUDE_PLUGIN_ROOT}/skills/multi-pr/references/cleanup.md`",
+        "`${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/cleanup.md`",
     ])
     # The shared steps it follows delete only a branch whose PR merged at the branch's own tip, and
     # leave open, unmerged and other people's worktrees alone.

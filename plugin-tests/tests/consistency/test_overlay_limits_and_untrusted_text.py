@@ -70,10 +70,12 @@ def test_overlays_reference_pairs_each_field_with_its_real_reader():
 
 
 def test_no_shared_reference_points_into_a_skill_folder_but_the_kept_handoffs():
-    """A shared file states the shared rule; a skill's own reason stays in that skill. Two pointers
-    are kept: a command a shared step runs, whose script belongs to one skill, and the debug-tag
-    pattern's other home, which a rename starting from ship.md must also touch."""
-    kept = {("chain-merge.md", "cla-setup/scripts/setup_stamp.py"), ("ship.md", "diagnose/SKILL.md")}
+    """A shared file states the shared rule; a skill's own reason stays in that skill. Kept pointers:
+    a command a shared step runs, whose script belongs to one skill; the debug-tag pattern's other
+    home, which a rename starting from ship.md must also touch; and the two files the folder's own
+    index records as staying with their owner."""
+    kept = {("chain-merge.md", "cla-setup/scripts/setup_stamp.py"), ("ship.md", "diagnose/SKILL.md"),
+            ("README.md", "cla-setup/scripts/setup_stamp.py"), ("README.md", "review-change/references/checklist.md")}
     found = set()
     shared = _REFS.parent
     for path in sorted(shared.rglob("*")):

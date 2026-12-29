@@ -155,7 +155,7 @@ done
 ```bash
 f="$ROOT/cla.io/feedback/notes.md"
 if [ -e "$f" ]; then echo "exists (skipped): $f"; else cat > "$f" <<'EOF'
-# App experience notes
+# Feedback notes
 
 <!-- Captured feedback lands here as bullet points. One observation per line. -->
 EOF

@@ -56,7 +56,7 @@ def _build(root: Path) -> None:
         ".gitignore": "*.local.md\ntemp/\n",
         "CLAUDE.md": "# Rules\n",
         "AGENTS.md": "# Agents\n",
-        NOTES: "# App experience notes\n- a note\n",
+        NOTES: "# Feedback notes\n- a note\n",
         TERMS: "# Terminology\n",
         OVERLAY: "# review-change overlay\n- a rule\n",
         TOKENS: "widgetco\n",
@@ -143,7 +143,7 @@ def test_a_file_already_dirty_before_the_run_and_left_alone_passes(work: Path) -
 def test_notes_created_where_there_were_none_passes(work: Path) -> None:
     (work / NOTES).unlink()
     snap = _snap(work)
-    _write(work, NOTES, "# App experience notes\n")  # item 3's seed
+    _write(work, NOTES, "# Feedback notes\n")  # item 3's seed
     r = _verify(work, snap)
     assert r.returncode == 0, r.stdout
 

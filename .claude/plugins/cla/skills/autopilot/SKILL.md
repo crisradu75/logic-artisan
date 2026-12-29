@@ -245,7 +245,7 @@ of section 4.
 2. Check that the docs match what merged and that no merged change is still listed in
    `openspec/changes/`. Fix a miss in a follow-up PR.
 3. Remove the worktrees and branches this run created and merged, by "Plain-delete the merged leftover branches" and "Confirm no chain worktree is left" in
-   `${CLAUDE_PLUGIN_ROOT}/skills/multi-pr/references/cleanup.md`. Leave those of open PRs, and
+   `${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/cleanup.md`. Leave those of open PRs, and
    everything the run did not create.
 4. Report: done or not done; each item as merged (with its PR and any note beside its status, such as
    `gate skipped: no source-affecting paths`) or not merged (with why); the final

@@ -285,7 +285,7 @@ def clean_stale_worktree(repo: Path, path: Path) -> bool:
                     f"a worktree already exists at {path} and it has uncommitted "
                     "changes or untracked/gitignored files (or its state could "
                     "not be read), so it was left untouched. List what removal "
-                    "would delete first (multi-pr references/cleanup.md, \"Before any "
+                    "would delete first (_shared references/cleanup.md, \"Before any "
                     "removal, list what would be lost\"), "
                     "then remove it yourself with "
                     f"`git worktree remove {path}` if it really is finished with."
