@@ -18,7 +18,7 @@ import pytest
 _SCRIPTS = Path(__file__).resolve().parents[4] / ".claude" / "plugins" / "cla" / "skills" / "_shared" / "scripts"
 
 
-@pytest.mark.parametrize("script", ["chain_check.py", "check_spec_proof.py", "git_state.py", "ship_check.py"])
+@pytest.mark.parametrize("script", ["chain_check.py", "check_spec_proof.py", "git_state.py", "pr_checks.py", "ship_check.py"])
 def test_a_script_imports_its_siblings_under_isolation_and_writes_no_bytecode(tmp_path, script):
     copy = tmp_path / "scripts"
     shutil.copytree(_SCRIPTS, copy, ignore=shutil.ignore_patterns("__pycache__"))

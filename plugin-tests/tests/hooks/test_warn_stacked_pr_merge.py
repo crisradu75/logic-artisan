@@ -2,10 +2,10 @@
 
 Unit-tests the pure decision logic — does a command warrant the stacked-child
 check (`_wants_stacked_check`), and which PR number does it target
-(`_target_pr_number`). The gh/git network calls in `main()` are not exercised; the
-value here is pinning the command-parsing gotchas the hook was written to handle:
-`feature/foo-2` must not read as PR "2", a bare number in a chained `&& …` command
-is not the merge target, and `--delete-branch=false` is not a hazard.
+(`_target_pr_number`): `feature/foo-2` must not read as PR "2", a bare number in a
+chained `&& …` command is not the merge target, and `--delete-branch=false` is not a
+hazard. Then runs `main()` against `fake_github.FakeGitHub`: a merge or an API deletion
+of a branch with open PRs on it warns, and a check that could not run says so.
 """
 
 import importlib.util
@@ -13,9 +13,13 @@ import io
 import json
 import os
 import subprocess
+import sys
+import time
 from pathlib import Path
 
 import pytest
+from test_ask_destructive_git_api_merges import _PR, _SPELLINGS as MERGE_SPELLINGS
+from fake_github import NAME, OWNER, FakeGitHub, error, pull
 
 _HOOK = Path(__file__).resolve().parents[3] / ".claude" / "plugins" / "cla" / "hooks" / "warn-stacked-pr-merge.py"
 
@@ -159,51 +163,6 @@ def test_main_exits_zero_on_a_non_string_command(monkeypatch, capsys):
 
 
 # --------------------------------------------------------------------------- #
-# `gh pr list` output is untrusted the same way `tool_input` is
-# --------------------------------------------------------------------------- #
-
-
-def test_a_non_dict_element_in_gh_output_does_not_crash(monkeypatch, capsys):
-    # `children` was isinstance-checked as a list, but never its ELEMENTS —
-    # `c.get('number')` on a non-dict element raises AttributeError, the exact
-    # crash class this file was just fixed for the `tool_input` check, one call
-    # away. `gh`'s stdout crosses a version/config/alias boundary this hook
-    # doesn't control, so it must be treated as untrusted too.
-    def fake_gh(args):
-        if args[:2] == ["pr", "view"]:
-            return "feature/base"
-        return '[1, "not-a-dict", {"number": 42, "title": "child"}]'
-
-    monkeypatch.setattr(hook, "_gh", fake_gh)
-    monkeypatch.setattr(hook, "find_program", lambda name: "/usr/bin/gh")
-    monkeypatch.setattr(
-        "sys.stdin",
-        io.StringIO('{"tool_input": {"command": "gh pr merge 305 --squash --delete-branch"}}'),
-    )
-    assert hook.main() == 0
-    err = capsys.readouterr().err
-    assert "#42" in err
-
-
-def test_all_non_dict_elements_yields_no_warning_not_a_crash(monkeypatch, capsys):
-    # No usable PR number anywhere in the list — a warning naming no PRs would
-    # help nobody, so this must be a clean no-op, not an empty-subject message.
-    def fake_gh(args):
-        if args[:2] == ["pr", "view"]:
-            return "feature/base"
-        return '[1, "not-a-dict"]'
-
-    monkeypatch.setattr(hook, "_gh", fake_gh)
-    monkeypatch.setattr(hook, "find_program", lambda name: "/usr/bin/gh")
-    monkeypatch.setattr(
-        "sys.stdin",
-        io.StringIO('{"tool_input": {"command": "gh pr merge 305 --squash --delete-branch"}}'),
-    )
-    assert hook.main() == 0
-    assert capsys.readouterr().err == ""
-
-
-# --------------------------------------------------------------------------- #
 # The command parsing, edge by edge
 # --------------------------------------------------------------------------- #
 
@@ -267,241 +226,301 @@ def test_target_of_a_command_that_is_not_a_merge_is_none():
 
 
 # --------------------------------------------------------------------------- #
-# main(): every path that resolves a branch and reads gh's answer
+# main() against GitHub's answers
 # --------------------------------------------------------------------------- #
 
 MERGE = "gh pr merge 305 --squash --delete-branch"
 MERGE_HERE = "gh pr merge --squash --delete-branch"
+BASE = f"repos/{OWNER}/{NAME}"
+REF = f"{BASE}/git/refs/heads/feature/base"
+UNSURE = "[warn-stacked-pr-merge] could not check whether open PRs are based on the branch this command deletes: "
 
 
-def _drive(monkeypatch, capsys, command, gh=None, branch="feature/here", which="/usr/bin/gh", cwd=None):
-    """Run main() with `gh` answers from `gh(args)` and the current branch `branch`.
-
-    Returns (exit code, stdout, stderr, gh calls, current-branch calls)."""
-    gh_calls, branch_calls = [], []
-
-    def fake_gh(args):
-        gh_calls.append(list(args))
-        return gh(args)
-
-    def fake_branch(cwd_arg=None):
-        branch_calls.append(cwd_arg)
-        return branch
-
-    monkeypatch.setattr(hook, "_gh", fake_gh)
-    monkeypatch.setattr(hook, "_current_branch", fake_branch)
-    monkeypatch.setattr(hook, "find_program", lambda name: which)
-    payload = {"tool_input": {"command": command}}
-    if cwd is not None:
-        payload["cwd"] = cwd
-    monkeypatch.setattr("sys.stdin", io.StringIO(json.dumps(payload)))
-    code = hook.main()
-    out = capsys.readouterr()
-    return code, out.out, out.err, gh_calls, branch_calls
+@pytest.fixture
+def hub(monkeypatch) -> FakeGitHub:
+    """PR 305's branch is `feature/base`, and open PRs 42 and 43 are based on it."""
+    github, _ = hook._reader(None, time.monotonic() + 5)
+    hub = FakeGitHub().patch(monkeypatch, github)
+    hub.pulls(pull(305, ref="feature/base"), pull(42, ref="feature/x", base="feature/base"),
+              pull(43, ref="feature/y", base="feature/base"), pull(7, ref="feature/z", base="feature/here"),
+              pull(44, "CLOSED", ref="feature/w", base="feature/base"))
+    monkeypatch.setattr(hook, "_current_branch", lambda cwd, deadline: "feature/here")
+    return hub
 
 
-def _children(*numbers):
-    return json.dumps([{"number": n, "title": f"child {n}"} for n in numbers])
-
-
-def _answer(head="feature/base", listing=None):
-    def gh(args):
-        return head if args[:2] == ["pr", "view"] else listing
-    return gh
+@pytest.fixture
+def warned(monkeypatch, capsys):
+    """Run main() on a command: it always exits 0 and prints nothing on stdout. Returns stderr."""
+    def run(command: str, **payload) -> str:
+        monkeypatch.setattr("sys.stdin", io.StringIO(json.dumps({"tool_input": {"command": command}, **payload})))
+        assert hook.main() == 0
+        said = capsys.readouterr()
+        assert said.out == ""
+        return said.err
+    return run
 
 
 # requirement: guard-warnings / Deleting the base of a stacked pull request warns
-def test_an_explicit_number_asks_gh_for_that_prs_head_then_for_its_children(monkeypatch, capsys):
-    code, out, err, calls, branch_calls = _drive(
-        monkeypatch, capsys, MERGE, _answer(listing=_children(42, 43)))
-    assert code == 0 and out == ""
-    assert calls == [
-        ["pr", "view", "305", "--json", "headRefName", "-q", ".headRefName"],
-        ["pr", "list", "--base", "feature/base", "--state", "open", "--json", "number,title"],
-    ]
-    assert branch_calls == []                       # the number named the PR; git was not asked
+def test_a_numbered_merge_names_every_open_pr_on_that_prs_branch(hub, warned):
+    err = warned(MERGE)
     assert err.startswith("[warn-stacked-pr-merge] 'feature/base' is the base of open PR(s) #42, #43. ")
-    assert "Retarget FIRST" in err
+    assert "Retarget FIRST: gh api -X PATCH repos/<owner>/<repo>/pulls/<child> -f base=<base>" in err
+    assert "gh pr edit" not in err
 
 
 # requirement: guard-warnings / Deleting the base of a stacked pull request warns
-def test_no_number_asks_git_for_the_session_branch_in_the_session_directory(monkeypatch, capsys):
-    code, out, err, calls, branch_calls = _drive(
-        monkeypatch, capsys, MERGE_HERE, _answer(listing=_children(7)), branch="feature/here", cwd="/work/tree")
-    assert code == 0 and out == ""
-    assert branch_calls == ["/work/tree"]
-    assert calls == [["pr", "list", "--base", "feature/here", "--state", "open", "--json", "number,title"]]
-    assert "'feature/here' is the base of open PR(s) #7." in err
+def test_a_merge_with_no_number_uses_the_session_branch_and_directory(hub, warned, monkeypatch, tmp_path):
+    asked = []
+    monkeypatch.setattr(hook, "_current_branch", lambda cwd, deadline: asked.append(cwd) or "feature/here")
+    assert "'feature/here' is the base of open PR(s) #7." in warned(MERGE_HERE, cwd=str(tmp_path))
+    for odd in ("", 5, ["x"], None):
+        assert "#7" in warned(MERGE_HERE, cwd=odd)
+    assert asked == [str(tmp_path), None, None, None, None]
 
 
-@pytest.mark.parametrize("cwd", [None, "", 5, ["x"]])
-def test_a_missing_or_odd_cwd_asks_git_without_a_directory(monkeypatch, capsys, cwd):
-    _code, _out, err, _calls, branch_calls = _drive(
-        monkeypatch, capsys, MERGE_HERE, _answer(listing=_children(7)), cwd=cwd)
-    assert branch_calls == [None]
-    assert "#7" in err
+# requirement: guard-warnings / A stacked pull request check that could not run says so
+def test_nothing_stacked_says_nothing(hub, warned):
+    hub.pulls(pull(305, ref="feature/base"))
+    assert warned(MERGE) == "" and warned(f"gh api -X DELETE {REF}") == ""
+    assert hub.calls
 
 
-def test_nothing_is_asked_of_gh_for_a_command_that_is_not_a_delete_merge(monkeypatch, capsys):
-    for cmd in ("git status", "gh pr merge 305 --squash", "gh pr merge 305 --delete-branch=false"):
-        code, out, err, calls, branch_calls = _drive(monkeypatch, capsys, cmd, _answer(listing=_children(42)))
-        assert (code, out, err, calls, branch_calls) == (0, "", "", [], []), cmd
+API_DELETIONS = [
+    f"gh api -X DELETE {REF}",
+    f"gh api {REF} -X DELETE",
+    f"gh api -XDELETE {REF}",
+    f"gh api -X=DELETE {REF}",
+    f"gh api --method DELETE {REF}",
+    f"gh api --method=delete {REF}",
+    f"gh api -iX DELETE {REF}",
+    f"gh api -X 'DELETE' \"{REF}\"",
+    f"gh.exe api -X DELETE {REF}",
+    f"gh.cmd api -X DELETE {REF}",
+    f"/usr/bin/gh api -X DELETE {REF}",
+    f"gh api -X DELETE /{REF}",
+    f"gh api -X DELETE https://api.github.com/{REF}",
+    f"gh api --hostname github.com -X DELETE {REF}",
+    f"gh api --hostname=github.com -X DELETE {REF}",
+    "gh api -X DELETE 'repos/{owner}/{repo}/git/refs/heads/feature/base'",
+    "gh api -X DELETE repos/:owner/:repo/git/refs/heads/feature/base",
+    f"gh api -X DELETE {BASE}/git/refs/heads/feature%2Fbase",
+    f"gh api -H 'Accept: application/json' -X DELETE {REF} --silent",
+    f"gh api -X DELETE {REF} > out.txt 2>&1",
+    f"gh api -X DELETE \\\n  {REF}",
+    f"git push && gh api -X DELETE {REF}; echo done",
+    f"echo $(gh api -X DELETE {REF})",
+    f"echo `gh api -X DELETE {REF}`",
+    f"M=DELETE; gh api -X $M {REF}",
+    f"gh api -X DELETE `\n  {REF}",
+]
 
 
-def test_without_gh_installed_nothing_is_asked_and_nothing_is_said(monkeypatch, capsys):
-    code, out, err, calls, branch_calls = _drive(
-        monkeypatch, capsys, MERGE, _answer(listing=_children(42)), which=None)
-    assert (code, out, err, calls, branch_calls) == (0, "", "", [], [])
+# requirement: guard-warnings / Deleting the base of a stacked pull request warns
+@pytest.mark.parametrize("command", API_DELETIONS)
+def test_an_api_deletion_warns_in_every_spelling(hub, warned, command: str):
+    err = warned(command)
+    assert "'feature/base' is the base of open PR(s) #42, #43. Deleting that branch CLOSES them" in err, err
+    assert err.count("[warn-stacked-pr-merge]") == 1
 
 
-@pytest.mark.parametrize("head", [None, "", "HEAD"])
-def test_a_head_that_cannot_be_resolved_or_is_detached_is_silent_and_asks_no_more(monkeypatch, capsys, head):
-    code, out, err, calls, _b = _drive(monkeypatch, capsys, MERGE, _answer(head=head, listing=_children(42)))
-    assert (code, out, err) == (0, "", "")
-    assert [c[1] for c in calls] == ["view"]        # no `pr list` for a branch that is not a branch
+# requirement: guard-warnings / Deleting the base of a stacked pull request warns
+@pytest.mark.parametrize("command", [spelling for spelling in MERGE_SPELLINGS if f"{_PR}merge" in spelling])
+def test_a_deletion_is_never_missed_in_a_spelling_the_merge_guard_reads(command: str, monkeypatch):
+    """Each spelling the merge guard is tested on, made a branch deletion. A wrapped one reaches the
+    hook unwrapped, through the dispatcher."""
+    command = command.replace(f"{_PR}merge-async", f"{_PR}merge").replace(f"{_PR}merge", REF)
+    command = command.replace("PUT", "DELETE").replace("put", "delete")
+    if command.startswith(("bash -c", "eval", "pwsh")):
+        command = "gh" + command.partition("gh")[2].rstrip("\"'")
+    assert hook._api_deletions(command), command
 
 
-def test_a_detached_head_without_a_number_is_silent_too(monkeypatch, capsys):
-    code, out, err, calls, _b = _drive(
-        monkeypatch, capsys, MERGE_HERE, _answer(listing=_children(42)), branch="HEAD")
-    assert (code, out, err, calls) == (0, "", "", [])
+# requirement: guard-warnings / Deleting the base of a stacked pull request warns
+@pytest.mark.parametrize("wrap", ['bash -c "{}"', "eval '{}'", 'pwsh -Command "{}"'])
+def test_a_wrapped_deletion_warns_through_the_dispatcher(tmp_path, wrap: str):
+    hub = FakeGitHub()
+    hub.on_path(tmp_path / "bin")
+    hub.pulls(pull(42, ref="feature/x", base="feature/base"))
+    payload = {"tool_name": "Bash", "tool_input": {"command": wrap.format(f"gh api -X DELETE {REF}")}}
+    done = subprocess.run([sys.executable, str(_HOOK.with_name("dispatch-bash-pretooluse.py"))],
+                          input=json.dumps(payload), env={**os.environ, "PATH": hub.path()},
+                          capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60)
+    assert "is the base of open PR(s) #42" in done.stdout + done.stderr
 
 
-@pytest.mark.parametrize(
-    "listing",
-    [
-        None,                                   # gh failed
-        "",                                     # gh printed nothing
-        "{not json",                            # not JSON
-        "[]",                                   # no children
-        '{"number": 42}',                       # JSON, but not a list
-        '"a string"',
-        "42",
-        "[1, 2]",                               # elements that are not records
-        '[{"title": "no number"}]',             # a record with no number
-        '[{"number": 0}]',                      # a falsy number names nothing
-        "[null]",
-    ],
-)
-def test_an_answer_that_names_no_child_is_silent_and_never_crashes(monkeypatch, capsys, listing):
-    code, out, err, _calls, _b = _drive(monkeypatch, capsys, MERGE, _answer(listing=listing))
-    assert (code, out, err) == (0, "", "")
+# requirement: guard-warnings / A stacked pull request check that could not run says so
+def test_a_deletion_whose_quoting_hides_its_route_could_not_be_checked(hub, warned):
+    err = warned(f'gh api -X DELETE -f ("a=" + $b) {REF}')
+    assert err.startswith(UNSURE) and "quoting" in err
 
 
-def test_the_warning_names_every_child_in_order_and_skips_the_unnamed(monkeypatch, capsys):
-    listing = json.dumps([{"number": 9}, "junk", {"title": "x"}, {"number": 12}, {"number": 3}])
-    _code, out, err, _calls, _b = _drive(monkeypatch, capsys, MERGE, _answer(listing=listing))
-    assert out == ""                                # the warning is on stderr, never stdout
-    assert "open PR(s) #9, #12, #3. " in err
+# requirement: guard-warnings / Deleting the base of a stacked pull request warns
+@pytest.mark.parametrize("branch", ["{branch}", ":branch"])
+def test_the_branch_gh_fills_in_is_the_current_one(hub, warned, branch: str):
+    assert "'feature/here' is the base of open PR(s) #7." in warned(
+        f"gh api -X DELETE 'repos/{{owner}}/{{repo}}/git/refs/heads/{branch}'")
+
+
+# requirement: guard-warnings / Deleting the base of a stacked pull request warns
+def test_an_api_deletion_is_looked_up_in_the_repository_and_host_it_names(monkeypatch, warned):
+    github, _ = hook._reader(None, time.monotonic() + 5)
+    hub = FakeGitHub(host="ghe.example.com", owner="team", name="app").patch(monkeypatch, github)
+    hub.pulls(pull(42, base="feature/base", repo="team/app"))
+    hub.set(browse={"code": 1, "out": "", "err": "the checkout is not asked"})
+    for command in ("gh api --hostname ghe.example.com -X DELETE repos/team/app/git/refs/heads/feature/base",
+                    "gh api -X DELETE https://ghe.example.com/api/v3/repos/team/app/git/refs/heads/feature/base"):
+        assert "#42" in warned(command)
+
+
+# requirement: guard-warnings / Deleting the base of a stacked pull request warns
+@pytest.mark.parametrize("command", [
+    "git status",
+    "gh pr merge 305 --squash",
+    "gh pr merge 305 --delete-branch=false",
+    f"gh api {REF}",
+    f"gh api -X GET {REF}",
+    f"gh api -X PATCH {REF} -f sha=abc",
+    f"gh api {BASE}/git/refs -f ref=refs/heads/feature/base -f sha=abc",
+    f"gh api {BASE}/git/ref/heads/feature/base",
+    f"gh api -X DELETE {BASE}/git/refs/tags/v1",
+    f"gh api -X DELETE {BASE}/issues/comments/5",
+    f"echo 'gh api' && curl -X DELETE https://example.com/{REF}",
+])
+def test_another_command_says_nothing_and_asks_github_nothing(hub, warned, command: str):
+    assert warned(command) == ""
+    assert hub.calls == []
+
+
+# requirement: guard-warnings / A stacked pull request check that could not run says so
+@pytest.mark.parametrize("command", [
+    f'gh api -X DELETE "{BASE}/git/refs/heads/$BRANCH"',
+    f"gh api -X DELETE {BASE}/git/refs/heads/$(git branch --show-current)",
+    "gh api -X DELETE repos/$REPO/git/refs/heads/feature/base",
+    "gh api -X DELETE repos/$O/$R/git/refs/heads/feature/base",
+])
+def test_a_branch_or_repository_only_the_shell_knows_could_not_be_checked(hub, warned, command: str):
+    err = warned(command)
+    assert err.startswith(UNSURE) and err.count(UNSURE) == 1 and "$" in err
+
+
+# requirement: guard-warnings / A stacked pull request check that could not run says so
+@pytest.mark.parametrize("command", [MERGE, f"gh api -X DELETE {REF}"])
+@pytest.mark.parametrize("said,reason", [
+    (error(403, "Refused"), "Refused (HTTP 403)"),
+    (error(404, "Not Found"), "(HTTP 404)"),
+    (error(502, "Bad"), "(HTTP 502)"),
+    ({"raw": {"code": 0, "out": "{not json", "err": ""}}, ""),
+    ({"number": 42}, ""),
+    ([1, "not a record"], ""),
+    ([{**pull(42, base="feature/base", listed=True), "number": "42"}], "number"),
+])
+def test_an_answer_that_is_refused_or_unreadable_could_not_be_checked(hub, warned, command: str, said, reason: str):
+    hub[f"{BASE}/pulls"] = said
+    err = warned(command)
+    assert err.startswith(UNSURE) and reason in err and err.count("\n") == 1, err
+
+
+# requirement: guard-warnings / A stacked pull request check that could not run says so
+def test_a_pull_request_that_is_not_there_could_not_be_checked(hub, warned):
+    err = warned("gh pr merge 999 --delete-branch")
+    assert err.startswith(UNSURE) and "999" in err
+
+
+# requirement: guard-warnings / A stacked pull request check that could not run says so
+def test_without_gh_installed_the_check_says_so(hub, warned, monkeypatch):
+    monkeypatch.setattr(sys.modules["_github"]._proc, "find_program", lambda name: None)
+    err = warned(MERGE)
+    assert err.startswith(UNSURE) and "not found on PATH" in err
+
+
+# requirement: guard-warnings / A stacked pull request check that could not run says so
+def test_a_reader_that_does_not_load_could_not_be_checked(warned, monkeypatch):
+    monkeypatch.setitem(sys.modules, "_github", None)
+    err = warned(MERGE)
+    assert err.startswith(UNSURE) and "_github" in err
+
+
+# requirement: guard-warnings / A stacked pull request check that could not run says so
+def test_a_command_too_long_to_read_to_its_end_says_so(hub, warned, monkeypatch):
+    monkeypatch.setattr(hook, "_API_READ_LIMIT", 0)
+    monkeypatch.setattr(hook, "_API_READ_FLOOR", 10)
+    assert "too long to read to its end" in warned(f"gh api -X DELETE {REF}")
+
+
+# requirement: guard-warnings / A stacked pull request check that could not run says so
+def test_one_check_that_fails_does_not_hide_the_other(hub, warned):
+    err = warned(f"gh pr merge 999 --delete-branch && gh api -X DELETE {REF}")
+    assert UNSURE in err and "#42, #43" in err
+
+
+# requirement: guard-warnings / A stacked pull request check that could not run says so
+@pytest.mark.skipif(os.name == "nt", reason="the stub is a POSIX script")
+def test_a_gh_that_never_answers_ends_within_the_declared_time(tmp_path):
+    stub = tmp_path / "gh"
+    stub.write_text("#!/bin/sh\nexec sleep 60\n", encoding="utf-8")
+    stub.chmod(0o755)
+    env = {**os.environ, "PATH": f"{tmp_path}{os.pathsep}{os.environ['PATH']}"}
+    # Two checks, so a limit that each call or each check had to itself would run past it.
+    payload = {"tool_input": {"command": f"{MERGE}; gh api -X DELETE {REF}"}}
+    began = time.monotonic()
+    done = subprocess.run([sys.executable, str(_HOOK)], input=json.dumps(payload), env=env,
+                          capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30)
+    assert time.monotonic() - began < hook.HOOK_WORST_CASE_SECONDS
+    assert done.returncode == 0 and done.stdout == "" and UNSURE in done.stderr
+
+
+# requirement: guard-warnings / A stacked pull request check that could not run says so
+@pytest.mark.skipif(os.name != "nt", reason="cmd.exe runs a .cmd file on Windows only")
+def test_a_gh_cmd_shim_never_runs_a_branch_name_as_a_command(monkeypatch, tmp_path, warned):
+    """A branch name can be another person's, and may hold `&`. Through a `gh.cmd` shim it would run
+    as a command (here the payload only writes a marker). The call is refused, and said not to have run."""
+    tools = tmp_path / "tools"
+    tools.mkdir()
+    (tools / "gh.cmd").write_text("@echo off\r\necho []\r\n", encoding="ascii")
+    monkeypatch.setenv("PATH", str(tools))
+    monkeypatch.setenv("PATHEXT", ".EXE;.CMD")
+    monkeypatch.chdir(tmp_path)
+    err = warned(f'gh api -X DELETE "{BASE}/git/refs/heads/x&echo.>marker.txt"')
+    assert not (tmp_path / "marker.txt").exists(), "the branch name ran as a command"
+    assert err.startswith(UNSURE)
 
 
 # --------------------------------------------------------------------------- #
-# The two subprocess helpers
+# The session's branch
 # --------------------------------------------------------------------------- #
 
-class _Done:
-    def __init__(self, code, stdout):
-        self.returncode, self.stdout = code, stdout
 
-
-def _fake_run(monkeypatch, result=None, raises=None):
+def _fake_git(monkeypatch, code=0, stdout="", raises=None):
     seen = {}
 
     def run(argv, **kw):
         seen["argv"], seen["kw"] = argv, kw
         if raises is not None:
             raise raises
-        return result
+        return subprocess.CompletedProcess(argv, code, stdout, "")
 
     monkeypatch.setattr(hook.subprocess, "run", run)
-    monkeypatch.setattr(hook, "find_program", lambda name: "/usr/bin/gh" if name == "gh" else None)
     return seen
 
 
-def test_gh_returns_stripped_stdout_and_runs_gh_with_a_timeout(monkeypatch):
-    seen = _fake_run(monkeypatch, _Done(0, "  hello\n"))
-    assert hook._gh(["pr", "list"]) == "hello"
-    assert seen["argv"] == ["/usr/bin/gh", "pr", "list"]
-    assert seen["kw"]["timeout"] == hook._GH_TIMEOUT_SECONDS
-    # Two gh calls can happen in one run, inside a handler shared with other hooks.
-    assert 0 < hook._GH_TIMEOUT_SECONDS * 2 <= 10
-
-
-def test_gh_is_none_on_a_nonzero_exit_even_with_output(monkeypatch):
-    _fake_run(monkeypatch, _Done(1, "partial"))
-    assert hook._gh(["pr", "list"]) is None
-
-
-@pytest.mark.parametrize("exc", [FileNotFoundError("no gh"), subprocess.TimeoutExpired("gh", 4)])
-def test_gh_is_none_when_it_cannot_run_or_times_out(monkeypatch, exc):
-    _fake_run(monkeypatch, raises=exc)
-    assert hook._gh(["pr", "list"]) is None
-
-
-def test_gh_starts_the_shim_found_on_path(monkeypatch, tmp_path):
-    """gh is often a `.cmd` shim, which a bare "gh" cannot start on Windows: the gate found it and
-    then every gh call failed, so the hook never warned. The path found on PATH is what starts."""
-    tools = tmp_path / "tools"
-    tools.mkdir()
-    shim = tools / ("gh.CMD" if os.name == "nt" else "gh")
-    shim.write_text("", encoding="utf-8")
-    shim.chmod(0o755)
-    monkeypatch.setenv("PATH", str(tools))
-    monkeypatch.setenv("PATHEXT", ".EXE;.CMD")
-    seen = {}
-
-    def run(argv, **kw):
-        seen["argv"] = argv
-        return _Done(0, "ok\n")
-
-    monkeypatch.setattr(hook.subprocess, "run", run)
-    assert hook._gh(["pr", "list"]) == "ok"
-    assert seen["argv"] == [str(shim), "pr", "list"]
-
-
-@pytest.mark.skipif(os.name != "nt", reason="cmd.exe runs a .cmd file on Windows only")
-def test_a_gh_cmd_shim_never_runs_a_branch_name_as_a_command(monkeypatch, tmp_path, capsys):
-    """The head branch comes from GitHub and can be another person's; a branch name may hold `&`.
-    Through a `gh.cmd` shim it would run as a command (here the payload only writes a marker).
-    The call is refused and said not to have run, never treated as nothing to warn about."""
-    tools = tmp_path / "tools"
-    tools.mkdir()
-    (tools / "gh.cmd").write_text("@echo off\r\necho ARGS %*\r\n", encoding="ascii")
-    monkeypatch.setenv("PATH", str(tools))
-    monkeypatch.setenv("PATHEXT", ".EXE;.CMD")
-    monkeypatch.chdir(tmp_path)
-    assert hook._gh(["pr", "list", "--base", "x&echo.>marker.txt"]) is None
-    assert not (tmp_path / "marker.txt").exists(), "the branch name ran as a command"
-    assert "stacked-PR check not run" in capsys.readouterr().err
-    assert hook._gh(["pr", "list", "--base", "feature/x-2"]) == "ARGS pr list --base feature/x-2"
-
-
-def test_gh_missing_from_path_starts_nothing(monkeypatch):
-    seen = _fake_run(monkeypatch, _Done(0, "ok\n"))
-    monkeypatch.setattr(hook, "find_program", lambda name: None)
-    assert hook._gh(["pr", "list"]) is None
-    assert seen == {}
-
-
 def test_current_branch_asks_git_in_the_given_directory(monkeypatch):
-    seen = _fake_run(monkeypatch, _Done(0, "feature/x\n"))
-    assert hook._current_branch("/work/tree") == "feature/x"
+    seen = _fake_git(monkeypatch, 0, "feature/x\n")
+    assert hook._current_branch("/work/tree", time.monotonic() + 1) == "feature/x"
     assert seen["argv"] == ["git", "-C", "/work/tree", "rev-parse", "--abbrev-ref", "HEAD"]
-    assert seen["kw"]["timeout"] > 0
-
-
-def test_current_branch_without_a_directory_has_no_dash_c(monkeypatch):
-    seen = _fake_run(monkeypatch, _Done(0, "main\n"))
-    assert hook._current_branch() == "main"
+    assert 0 < seen["kw"]["timeout"] <= 1
+    assert hook._current_branch(None, time.monotonic() + 100) == "feature/x"
     assert seen["argv"] == ["git", "rev-parse", "--abbrev-ref", "HEAD"]
-    assert hook._current_branch("") == "main"
-    assert seen["argv"] == ["git", "rev-parse", "--abbrev-ref", "HEAD"]
+    assert seen["kw"]["timeout"] == 3
 
 
-def test_current_branch_is_none_on_failure_or_when_git_cannot_run(monkeypatch):
-    _fake_run(monkeypatch, _Done(128, "fatal: not a git repository"))
-    assert hook._current_branch("/x") is None
-    _fake_run(monkeypatch, raises=OSError("no git"))
-    assert hook._current_branch("/x") is None
-    _fake_run(monkeypatch, raises=subprocess.TimeoutExpired("git", 3))
-    assert hook._current_branch("/x") is None
+# requirement: guard-warnings / A stacked pull request check that could not run says so
+@pytest.mark.parametrize("git", [
+    {"code": 128, "stdout": "partial"},
+    {"stdout": ""},
+    {"stdout": "HEAD\n"},                      # detached
+    {"raises": OSError("no git")},
+    {"raises": subprocess.TimeoutExpired("git", 3)},
+])
+def test_a_session_branch_git_cannot_name_could_not_be_checked(monkeypatch, warned, git: dict):
+    _fake_git(monkeypatch, **git)
+    assert warned(MERGE_HERE).startswith(UNSURE)

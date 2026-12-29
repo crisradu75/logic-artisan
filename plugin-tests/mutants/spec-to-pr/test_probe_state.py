@@ -24,20 +24,10 @@ about the output shape changes.
   * `return int(ahead.stdout.strip()) > 0` -> `>= 0`. No test has the feature
     branch exist while being zero commits ahead of base; every other path returns
     False earlier at `rev-parse`. A coverage gap, recorded below.
-  * `if not owner_repo:` -> `if False:`. MACHINE-DEPENDENT, which is worse than
-    unkillable. The mutant calls `gh pr view --repo ""`, which is not in the stub
-    map, so the fake falls through to a REAL `subprocess.run`: on a machine with
-    `gh` installed it exits non-zero and the test passes (survivor); without `gh`
-    it raises and the test errors (kill). A verdict that depends on the
-    developer's PATH is the intermittent survivor that trains readers to skip the
-    list.
 
-**Coverage gaps, recorded because a mutant cannot fix them:** `main()` is tested
-by nothing — the usage message, the `return 2` on wrong arity, and the entire
-stdout JSON contract the orchestrator parses are unexercised, since every test
-reads `probe()`'s dict directly. `_implement_done`'s non-JSON branch, `_pr_state`'s
-"no pull requests found" suppression, and `_resolved_branch_cache`'s caching are
-all unreached too.
+**Coverage gaps, recorded because a mutant cannot fix them:** `main()`'s usage message and its
+`return 2` on wrong arity, `_implement_done`'s non-JSON branch, and `_resolved_branch_cache`'s
+caching are unreached.
 
 Run: python3 plugin-tests/mutate.py plugin-tests/mutants/spec-to-pr/test_probe_state.py
 """

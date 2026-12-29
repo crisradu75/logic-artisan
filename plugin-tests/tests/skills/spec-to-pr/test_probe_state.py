@@ -1,7 +1,8 @@
 """probe_state.py tests.
 
 Patches REPO_ROOT to the tmp repo so subprocess invocations of `git`/`openspec`/`gh`
-operate against the test fixture. `gh` is mocked via monkeypatched _run.
+operate against the test fixture. GitHub is `fake_github.FakeGitHub`; a fixture repo has no
+remote unless a test adds one, and then the probe reads no pull request without asking.
 """
 
 from __future__ import annotations
@@ -14,6 +15,7 @@ from pathlib import Path
 import pytest
 
 import probe_state
+from fake_github import NAME, OWNER, FakeGitHub, answer, error, pull
 
 # Loaded by PATH, not as `from conftest import ...`. The dev tree is one pytest
 # scope holding five sibling `conftest.py` files, so a bare conftest import
@@ -27,11 +29,6 @@ _conftest = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(_conftest)
 commit_on_branch = _conftest.commit_on_branch
 make_change = _conftest.make_change
-
-
-REPO_VIEW_KEY = ("gh", "repo", "view", "--json", "nameWithOwner", "-q", ".nameWithOwner")
-REPO_VIEW_OK = subprocess.CompletedProcess([], 0, "owner/some-repo\n", "")
-REPO_VIEW_FAIL = subprocess.CompletedProcess([], 1, "", "not authenticated")
 
 
 @pytest.fixture(autouse=True)
@@ -69,16 +66,10 @@ def _stub_run(returns: dict[tuple[str, ...], subprocess.CompletedProcess[str]]):
     return fake
 
 
-def _gh_closed_stubs(branch: str) -> dict:
-    """Stubs that make _pr_state return {open: False, url: None} via repo-view failure."""
-    return {REPO_VIEW_KEY: REPO_VIEW_FAIL}
-
-
 def test_no_artifacts(tmp_repo: Path, monkeypatch):
     monkeypatch.setattr(probe_state, "_run", _stub_run({
         ("openspec", "status", "--change", "missing", "--json"):
             subprocess.CompletedProcess([], 1, "", "no such change"),
-        REPO_VIEW_KEY: REPO_VIEW_FAIL,
     }))
     result = probe_state.probe("missing")
     assert result["propose"] is False
@@ -96,7 +87,6 @@ def test_archived_detection(tmp_repo: Path, monkeypatch):
     monkeypatch.setattr(probe_state, "_run", _stub_run({
         ("openspec", "status", "--change", "demo", "--json"):
             subprocess.CompletedProcess([], 1, "", ""),
-        REPO_VIEW_KEY: REPO_VIEW_FAIL,
     }))
     result = probe_state.probe("demo")
     assert result["archived"] is True
@@ -111,7 +101,6 @@ def test_archived_no_suffix_collision(tmp_repo: Path, monkeypatch):
     monkeypatch.setattr(probe_state, "_run", _stub_run({
         ("openspec", "status", "--change", "bar", "--json"):
             subprocess.CompletedProcess([], 1, "", ""),
-        REPO_VIEW_KEY: REPO_VIEW_FAIL,
     }))
     result = probe_state.probe("bar")
     assert result["archived"] is False, "suffix collision: 'bar' wrongly matched 'add-foo-bar'"
@@ -124,7 +113,6 @@ def test_archived_no_match_when_archive_dir_present_but_different_name(tmp_repo:
     monkeypatch.setattr(probe_state, "_run", _stub_run({
         ("openspec", "status", "--change", "demo", "--json"):
             subprocess.CompletedProcess([], 1, "", ""),
-        REPO_VIEW_KEY: REPO_VIEW_FAIL,
     }))
     result = probe_state.probe("demo")
     assert result["archived"] is False
@@ -137,7 +125,6 @@ def test_archived_ignores_non_date_prefixed_dirs(tmp_repo: Path, monkeypatch):
     monkeypatch.setattr(probe_state, "_run", _stub_run({
         ("openspec", "status", "--change", "demo", "--json"):
             subprocess.CompletedProcess([], 1, "", ""),
-        REPO_VIEW_KEY: REPO_VIEW_FAIL,
     }))
     result = probe_state.probe("demo")
     assert result["archived"] is False
@@ -148,7 +135,6 @@ def test_proposal_exists(tmp_repo: Path, monkeypatch):
     monkeypatch.setattr(probe_state, "_run", _stub_run({
         ("openspec", "status", "--change", "demo", "--json"):
             subprocess.CompletedProcess([], 1, "", ""),
-        REPO_VIEW_KEY: REPO_VIEW_FAIL,
     }))
     result = probe_state.probe("demo")
     assert result["propose"] is True
@@ -160,7 +146,6 @@ def test_implement_complete(tmp_repo: Path, monkeypatch):
     monkeypatch.setattr(probe_state, "_run", _stub_run({
         ("openspec", "status", "--change", "demo", "--json"):
             subprocess.CompletedProcess([], 0, json.dumps({"isComplete": True}), ""),
-        REPO_VIEW_KEY: REPO_VIEW_FAIL,
     }))
     result = probe_state.probe("demo")
     assert result["implement"] is True
@@ -189,7 +174,6 @@ _NO_DESIGN = [
 def _probe_with(monkeypatch, status):
     monkeypatch.setattr(probe_state, "_run", _stub_run({
         ("openspec", "status", "--change", "demo", "--json"): status,
-        REPO_VIEW_KEY: REPO_VIEW_FAIL,
     }))
     return probe_state.probe("demo")
 
@@ -269,94 +253,120 @@ def test_branch_present_and_ahead(tmp_repo: Path, monkeypatch):
     monkeypatch.setattr(probe_state, "_run", _stub_run({
         ("openspec", "status", "--change", "demo", "--json"):
             subprocess.CompletedProcess([], 1, "", ""),
-        REPO_VIEW_KEY: REPO_VIEW_FAIL,
     }))
     result = probe_state.probe("demo")
     assert result["branch"] is True
 
 
-def test_pr_open(tmp_repo: Path, monkeypatch):
+# --------------------------------------------------------------------------- #
+# The pull request, read from GitHub
+# --------------------------------------------------------------------------- #
+
+
+@pytest.fixture
+def hub(tmp_repo: Path, monkeypatch: pytest.MonkeyPatch) -> FakeGitHub:
+    """A checkout whose `origin` is on the fake GitHub, and holds `feature/demo`."""
     make_change(tmp_repo, "demo")
-    monkeypatch.setattr(probe_state, "_run", _stub_run({
-        ("openspec", "status", "--change", "demo", "--json"):
-            subprocess.CompletedProcess([], 1, "", ""),
-        REPO_VIEW_KEY: REPO_VIEW_OK,
-        ("gh", "pr", "view", "feature/demo", "--repo", "owner/some-repo", "--json", "url,state"):
-            subprocess.CompletedProcess([], 0,
-                json.dumps({"url": "https://example.com/pr/42", "state": "OPEN"}), ""),
-    }))
-    result = probe_state.probe("demo")
-    assert result["pr"] == {"open": True, "url": "https://example.com/pr/42"}
+    subprocess.run(["git", "remote", "add", "origin", f"https://github.com/{OWNER}/{NAME}.git"], cwd=tmp_repo, check=True)
+    commit_on_branch(tmp_repo, "feature/demo", "feat: demo")
+    return FakeGitHub().patch(monkeypatch, probe_state._github)
 
 
-def test_pr_probe_scoped_to_current_repo(tmp_repo: Path, monkeypatch):
-    """Regression: _pr_state must scope `gh pr view` by --repo so a fork or
-    multiple-PR-on-same-branch context cannot resolve to the wrong PR.
-
-    Mocks: `gh repo view` returns `owner/some-repo`. The unscoped form
-    (`gh pr view feature/demo --json url,state`) is intentionally NOT in the
-    stub map — if _pr_state ever reverts to that shape, the test fixture's
-    fallback subprocess will run real `gh` and the assertion still fails (no
-    matching open PR for this tmp repo).
-    """
-    make_change(tmp_repo, "demo")
-    monkeypatch.setattr(probe_state, "_run", _stub_run({
-        ("openspec", "status", "--change", "demo", "--json"):
-            subprocess.CompletedProcess([], 1, "", ""),
-        REPO_VIEW_KEY: REPO_VIEW_OK,
-        # Only the SCOPED form is wired to a successful response. Unscoped form
-        # would 404 / hit the wrong repo.
-        ("gh", "pr", "view", "feature/demo", "--repo", "owner/some-repo", "--json", "url,state"):
-            subprocess.CompletedProcess([], 0,
-                json.dumps({"url": "https://example.com/owner/some-repo/pr/7", "state": "OPEN"}), ""),
-    }))
-    result = probe_state.probe("demo")
-    assert result["pr"]["open"] is True
-    assert result["pr"]["url"] == "https://example.com/owner/some-repo/pr/7"
+def _main(capsys) -> tuple[int, str, str]:
+    code = probe_state.main(["demo"])
+    said = capsys.readouterr()
+    return code, said.out, said.err
 
 
-def test_pr_state_degrades_when_repo_view_returns_empty_stdout(tmp_repo: Path, monkeypatch):
-    """`gh repo view` exits 0 but emits nothing (or whitespace only). _pr_state
-    must NOT then call `gh pr view --repo "" ...` — it must short-circuit to
-    closed/None."""
-    make_change(tmp_repo, "demo")
-    monkeypatch.setattr(probe_state, "_run", _stub_run({
-        ("openspec", "status", "--change", "demo", "--json"):
-            subprocess.CompletedProcess([], 1, "", ""),
-        REPO_VIEW_KEY: subprocess.CompletedProcess([], 0, "\n", ""),
-    }))
-    result = probe_state.probe("demo")
-    assert result["pr"] == {"open": False, "url": None}
+# requirement: change-workflow / A resume finds only its own branch's pull request
+def test_the_open_pull_request_wins_over_an_earlier_closed_one(hub: FakeGitHub, capsys):
+    hub.pulls(pull(9, "CLOSED", ref="feature/demo"), pull(7, ref="feature/demo"))
+    code, out, _ = _main(capsys)
+    assert code == 0
+    assert json.loads(out)["pr"] == {"open": True, "url": f"https://github.com/{OWNER}/{NAME}/pull/7"}
+    assert any(f"head={OWNER}:feature/demo" in c for c in hub.calls)
 
 
-def test_pr_state_strips_repo_view_trailing_newline(tmp_repo: Path, monkeypatch):
-    """Real `gh repo view` returns stdout with a trailing newline; the helper
-    must strip it before forming the --repo argument."""
-    make_change(tmp_repo, "demo")
-    monkeypatch.setattr(probe_state, "_run", _stub_run({
-        ("openspec", "status", "--change", "demo", "--json"):
-            subprocess.CompletedProcess([], 1, "", ""),
-        REPO_VIEW_KEY: subprocess.CompletedProcess([], 0, "owner/some-repo\n", ""),
-        # If strip is dropped, the lookup key would carry the newline and miss this stub.
-        ("gh", "pr", "view", "feature/demo", "--repo", "owner/some-repo", "--json", "url,state"):
-            subprocess.CompletedProcess([], 0,
-                json.dumps({"url": "https://example.com/pr/9", "state": "OPEN"}), ""),
-    }))
-    result = probe_state.probe("demo")
-    assert result["pr"]["open"] is True
+# requirement: change-workflow / A resume finds only its own branch's pull request
+def test_a_closed_pull_request_is_not_open_and_keeps_its_link(hub: FakeGitHub, capsys):
+    hub.pulls(pull(7, "MERGED", ref="feature/demo"))
+    assert json.loads(_main(capsys)[1])["pr"] == {"open": False, "url": f"https://github.com/{OWNER}/{NAME}/pull/7"}
 
 
-def test_pr_state_degrades_when_repo_view_fails(tmp_repo: Path, monkeypatch):
-    """If `gh repo view` itself fails (unauthenticated, no remote), _pr_state
-    must degrade to {open: False, url: None} rather than raise."""
-    make_change(tmp_repo, "demo")
-    monkeypatch.setattr(probe_state, "_run", _stub_run({
-        ("openspec", "status", "--change", "demo", "--json"):
-            subprocess.CompletedProcess([], 1, "", ""),
-        REPO_VIEW_KEY: REPO_VIEW_FAIL,
-    }))
-    result = probe_state.probe("demo")
-    assert result["pr"] == {"open": False, "url": None}
+# requirement: change-workflow / A resume finds only its own branch's pull request
+def test_a_pull_request_from_a_fork_the_branch_was_pushed_to_is_found(hub: FakeGitHub, tmp_repo: Path, capsys):
+    subprocess.run(["git", "remote", "add", "fork", "https://github.com/me/demo"], cwd=tmp_repo, check=True)
+    subprocess.run(["git", "config", "branch.feature/demo.pushRemote", "fork"], cwd=tmp_repo, check=True)
+    hub["repos/me/demo"] = {**answer("repository"), "owner": {"login": "me"}, "fork": True}
+    hub.pulls(pull(7, ref="feature/demo", repo="me/demo"))
+    assert json.loads(_main(capsys)[1])["pr"]["open"] is True
+
+
+# requirement: change-workflow / A resume finds only its own branch's pull request
+def test_other_branches_pull_requests_are_not_this_changes(hub: FakeGitHub, capsys):
+    hub.pulls(pull(7, ref="feature/other"), pull(8, ref="feature/demo", repo="someone/demo"))
+    code, out, _ = _main(capsys)
+    assert code == 0 and json.loads(out)["pr"] == {"open": False, "url": None}
+
+
+# requirement: change-workflow / A resume finds only its own branch's pull request
+def test_an_answer_for_another_branch_stops_the_resume(hub: FakeGitHub, capsys, monkeypatch):
+    monkeypatch.setattr(probe_state._github.Reader, "_in_repo", lambda *_a: [pull(7, ref="feature/other")])
+    code, out, err = _main(capsys)
+    assert (code, out) == (2, "") and "feature/other" in err
+
+
+# requirement: change-workflow / A resume stops when GitHub cannot be checked
+@pytest.mark.parametrize("route", ["", "/pulls"])
+@pytest.mark.parametrize("status", [401, 403, 404, 502])
+def test_a_refused_read_exits_2_with_the_reason_and_no_json(hub: FakeGitHub, capsys, route: str, status: int):
+    hub[hub.base + route] = error(status, "Refused")
+    code, out, err = _main(capsys)
+    assert (code, out) == (2, "")
+    assert "GitHub could not be checked" in err and f"Refused (HTTP {status})" in err
+
+
+# requirement: change-workflow / A resume stops when GitHub cannot be checked
+@pytest.mark.parametrize("raised,said", [(None, "not found on PATH"), (subprocess.TimeoutExpired("gh", 30), "did not finish")])
+def test_a_gh_that_is_missing_or_hangs_exits_2_with_no_json(hub: FakeGitHub, capsys, monkeypatch, raised, said: str):
+    if raised is None:
+        monkeypatch.setattr(probe_state._github._proc, "find_program", lambda name: None)
+    else:
+        real = probe_state._github._proc.run
+
+        def run(tool, args, **kw):
+            if tool == "gh":
+                assert kw["timeout"] <= probe_state._TIMEOUT_SECONDS
+                raise raised
+            return real(tool, args, **kw)
+
+        monkeypatch.setattr(probe_state._github._proc, "run", run)
+    code, out, err = _main(capsys)
+    assert (code, out) == (2, "") and said in err
+
+
+# requirement: change-workflow / A resume stops when GitHub cannot be checked
+def test_a_checkout_with_no_remote_has_no_pull_request(tmp_repo: Path, capsys, monkeypatch):
+    hub = FakeGitHub().patch(monkeypatch, probe_state._github)
+    hub.down()
+    code, out, _ = _main(capsys)
+    assert code == 0 and json.loads(out)["pr"] == {"open": False, "url": None}
+    assert hub.calls == []
+
+
+# requirement: change-workflow / A resume stops when GitHub cannot be checked
+def test_a_checkout_whose_remote_gh_cannot_resolve_stops(hub: FakeGitHub, capsys):
+    hub.down("none of the git remotes configured for this repository point to a known GitHub host")
+    code, out, err = _main(capsys)
+    assert (code, out) == (2, "") and "known GitHub host" in err
+
+
+# requirement: change-workflow / A resume stops when GitHub cannot be checked
+def test_the_resume_step_stops_on_a_non_zero_exit():
+    skill = Path(probe_state.__file__).resolve().parents[1] / "SKILL.md"
+    (step,) = [line for line in skill.read_text(encoding="utf-8").splitlines() if line.startswith("- **Implicit resume:**")]
+    assert "Any non-zero exit stops the run" in step and "start no phase" in step
+    assert '"no pull request"' in step and "Stopped: resume check" in step
 
 
 def test_fix_rounds_counted(tmp_repo: Path, monkeypatch):
@@ -366,7 +376,6 @@ def test_fix_rounds_counted(tmp_repo: Path, monkeypatch):
     monkeypatch.setattr(probe_state, "_run", _stub_run({
         ("openspec", "status", "--change", "demo", "--json"):
             subprocess.CompletedProcess([], 1, "", ""),
-        REPO_VIEW_KEY: REPO_VIEW_FAIL,
     }))
     result = probe_state.probe("demo")
     assert result["fix_rounds_applied"] == 2
@@ -386,7 +395,6 @@ def test_fix_rounds_uses_distinct_count_not_max(tmp_repo: Path, monkeypatch):
     monkeypatch.setattr(probe_state, "_run", _stub_run({
         ("openspec", "status", "--change", "demo", "--json"):
             subprocess.CompletedProcess([], 1, "", ""),
-        REPO_VIEW_KEY: REPO_VIEW_FAIL,
     }))
     result = probe_state.probe("demo")
     assert result["fix_rounds_applied"] == 2, (
@@ -405,7 +413,6 @@ def test_fix_rounds_dedupes_repeated_round_numbers(tmp_repo: Path, monkeypatch):
     monkeypatch.setattr(probe_state, "_run", _stub_run({
         ("openspec", "status", "--change", "demo", "--json"):
             subprocess.CompletedProcess([], 1, "", ""),
-        REPO_VIEW_KEY: REPO_VIEW_FAIL,
     }))
     result = probe_state.probe("demo")
     assert result["fix_rounds_applied"] == 1, (
@@ -520,7 +527,7 @@ def test_a_genuinely_missing_executable_is_still_reported_as_such(tmp_repo: Path
 
 
 def test_run_passes_a_timeout_and_survives_expiry(tmp_repo: Path, monkeypatch):
-    """Unbounded, every `gh` call could hang on a credential prompt — the one
+    """Unbounded, every call could hang on a credential prompt — the one
     failure an orchestrator waiting on stdout can never recover from."""
     captured = {}
 
@@ -530,7 +537,7 @@ def test_run_passes_a_timeout_and_survives_expiry(tmp_repo: Path, monkeypatch):
 
     monkeypatch.setattr(probe_state.subprocess, "run", fake_run)
     probe_state._environment_errors.clear()
-    result = probe_state._run(["gh", "pr", "view"])
+    result = probe_state._run(["git", "fetch"])
     assert captured.get("timeout"), "_run must pass a subprocess timeout"
     assert result.returncode == probe_state._ENVIRONMENT_RC
     assert probe_state._environment_errors
@@ -557,7 +564,6 @@ def test_probe_resets_the_base_branch_cache_between_calls(tmp_repo: Path, monkey
     monkeypatch.setattr(probe_state, "_run", _stub_run({
         ("openspec", "status", "--change", "demo", "--json"):
             subprocess.CompletedProcess([], 1, "", "no such change"),
-        REPO_VIEW_KEY: REPO_VIEW_FAIL,
         ("git", "rev-parse", "--verify", "--quiet", "refs/heads/main"):
             subprocess.CompletedProcess([], 0, "abc123\n", ""),
     }))
@@ -573,7 +579,6 @@ def test_probe_reports_the_resolved_base_branch(tmp_repo: Path, monkeypatch):
     monkeypatch.setattr(probe_state, "_run", _stub_run({
         ("openspec", "status", "--change", "demo", "--json"):
             subprocess.CompletedProcess([], 1, "", "no such change"),
-        REPO_VIEW_KEY: REPO_VIEW_FAIL,
     }))
     result = probe_state.probe("demo")
     assert result["base_branch"] == probe_state._base_branch()
@@ -722,7 +727,6 @@ def test_fix_rounds_ignores_a_review_round_merged_in_from_a_stale_local_base(
     monkeypatch.setattr(probe_state, "_run", _stub_run({
         ("openspec", "status", "--change", "demo", "--json"):
             subprocess.CompletedProcess([], 1, "", ""),
-        REPO_VIEW_KEY: REPO_VIEW_FAIL,
     }))
     assert probe_state.probe("demo")["fix_rounds_applied"] == 0
 
@@ -736,7 +740,6 @@ def test_fix_rounds_still_counts_the_branchs_own_round_beside_a_merged_in_one(
     monkeypatch.setattr(probe_state, "_run", _stub_run({
         ("openspec", "status", "--change", "demo", "--json"):
             subprocess.CompletedProcess([], 1, "", ""),
-        REPO_VIEW_KEY: REPO_VIEW_FAIL,
     }))
     assert probe_state.probe("demo")["fix_rounds_applied"] == 1
 
@@ -750,7 +753,6 @@ def test_fix_rounds_uses_the_full_remote_ref_not_a_local_branch_named_like_it(
     monkeypatch.setattr(probe_state, "_run", _stub_run({
         ("openspec", "status", "--change", "demo", "--json"):
             subprocess.CompletedProcess([], 1, "", ""),
-        REPO_VIEW_KEY: REPO_VIEW_FAIL,
     }))
     assert probe_state.probe("demo")["fix_rounds_applied"] == 0
 

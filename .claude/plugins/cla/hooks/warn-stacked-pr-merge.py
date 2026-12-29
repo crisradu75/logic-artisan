@@ -56,7 +56,7 @@ if _HOOKS_DIR not in sys.path:
     sys.path.insert(0, _HOOKS_DIR)
 
 from _destructive_git_rules import (  # noqa: E402
-    _ALL_EXPANSION, _API_READ_FLOOR, _API_READ_LIMIT, _GH_API, _PS_CONTINUATION,
+    _ALL_EXPANSION, _API_READ_FLOOR, _API_READ_LIMIT, _GH_API, _HARD_QUOTING, _PS_CONTINUATION,
     _PS_ESCAPED_QUOTE, _PS_HERE_STRING, _QUOTING, _TICK, _api_call, _expands,
 )
 from _shell_read import _command_words, _nested_word_end, _unquote, _word_end  # noqa: E402
@@ -94,6 +94,9 @@ _TIME_LIMIT_SECONDS = 7.0
 _REFS = re.compile(r"(?i)(.*?)/?git/refs/heads/(.+)", re.S)
 _ROUTE_REPO = re.compile(r"(?i)(?:https?://([^/]+?)(?:/api/v3)?)?/?repos/([^/]+)/([^/]+)")
 _MAY_DELETE = re.compile(r"(?i)refs/heads/")
+_DELETE_TEXT = re.compile(r"(?i)(?:-X|--method)[ \t=]*['\"]?DELETE\b")
+# A deletion whose quoting no reader could follow to its route.
+_UNREAD = (None, "")
 _NAME = re.compile(r"[\w.-]+", re.A)
 # What `gh api` itself fills in, in both its spellings.
 _OWNER, _REPO, _BRANCH = ("{owner}", ":owner"), ("{repo}", ":repo"), ("{branch}", ":branch")
@@ -194,7 +197,7 @@ def _deletion(words: list[str]) -> tuple[str | None, str] | None:
 def _api_deletions(command: str) -> list[tuple[str | None, str]]:
     """The branch deletions through `gh api` in `command`, read as the merge guard reads a merge:
     each call from its own name, with both word readers, inside a backtick span or not, and as
-    PowerShell. Raises `_Unsure` when the command is too long to read to its end."""
+    PowerShell. `_UNREAD` stands for one whose quoting hides the route. Raises `_Unsure` when the command is too long to read to its end."""
     if not _MAY_DELETE.search(command) and not _MAY_DELETE.search(_QUOTING.sub("", command)):
         return []
     ps = _PS_HERE_STRING.sub(lambda m: "'" + "x" * (len(m.group()) - 2) + "'", command)
@@ -202,7 +205,8 @@ def _api_deletions(command: str) -> list[tuple[str | None, str]]:
     texts = list(dict.fromkeys((command, ps, ps.replace(_PS_ESCAPED_QUOTE, "xx"))))
     left = max(_API_READ_LIMIT * len(command), _API_READ_FLOOR)
     found: list[tuple[str | None, str]] = []
-    for m in _GH_API.finditer(strip_quoted_spans(command)):
+    calls = list(_GH_API.finditer(strip_quoted_spans(command)))
+    for k, m in enumerate(calls):
         start = m.end(1)
         tick = _TICK.search(command, start)
         readings = [(command, tick.start())] if tick else []
@@ -223,12 +227,17 @@ def _api_deletions(command: str) -> list[tuple[str | None, str]]:
                     seen.append(deletion)
         # A reading that lost its place can glue shell syntax to the route; one that did not wins.
         clean = [d for d in seen if not _expands(d[1])]
+        rest = command[start:calls[k + 1].start() if k + 1 < len(calls) else len(command)]
+        if not seen and _HARD_QUOTING.search(rest) and _DELETE_TEXT.search(rest) and _MAY_DELETE.search(rest):
+            seen.append(_UNREAD)
         found += (clean or seen)[:1]
     return list(dict.fromkeys(found))
 
 
 def _api_target(host: str | None, route: str, github, gh, cwd: str | None, deadline: float):
     """(branch, repository) of one deletion through `gh api`."""
+    if (host, route) == _UNREAD:
+        raise _Unsure("the call's quoting could not be read to its end")
     prefix, branch = _REFS.fullmatch(re.split(r"[?#]", route, maxsplit=1)[0].rstrip("/")).groups()
     if branch in _BRANCH:
         branch = _current_branch(cwd, deadline)

@@ -43,7 +43,7 @@ _NAME = r"[A-Za-z0-9_.-]+"
 _REPO_URL = re.compile(rf"https?://([A-Za-z0-9.-]+(?::\d+)?)/({_NAME})/({_NAME})/?")
 # What git pushes to: a URL with a scheme and a host, or `[user@]host:path`. Only the last two path
 # parts count, so a proxy's prefix does not matter. A Windows drive path (`C:\x\y`) is neither.
-_PUSH_URL = re.compile(rf"(?:(?:https?|ssh|git)://[^/]+/|(?:[^/@:\\]+@)?[^/@:\\]{{2,}}:)(?:[^\\]*/)?({_NAME})/({_NAME})/?")
+_PUSH_URL = re.compile(rf"(?:(?:https?|ssh|git)://[^/]+/|(?:[^/@:\\]+@)?[^/@:\\]{{2,}}:(?!//))(?:[^\\]*/)?({_NAME})/({_NAME})/?")
 _HTTP_STATUS = re.compile(r"\(HTTP (\d{3})\)")
 _SHA = re.compile(r"[0-9a-f]{40}|[0-9a-f]{64}")
 

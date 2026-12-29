@@ -55,7 +55,9 @@ single deterministic exit code for "an in-progress rebase / cherry-pick / merge 
 skills check it at every commit boundary. `check_spec_proof.py` reports requirements that no test or `manual:` line proves; it is
 here because a consuming repo has no test gate over the plugin, so it is a program a repo runs, and
 `spec-to-pr`, `lite-pr`, `cla-setup`, `multi-spec` and `review-change` all read or run it. `ship_check.py` and
-`chain_check.py` make the git comparisons around a push and a chain merge. All are stdlib-only.
+`chain_check.py` make the git comparisons around a push and a chain merge. `pr_checks.py` gives one
+verdict on a commit's remote checks, and `_github.py` is how these scripts read GitHub: `gh api` only,
+and an unclear answer is never read as "none". All are stdlib-only.
 
 Their tests do **not** sit beside them. The plugin ships only what a consuming repo can use, so every
 test lives outside the published tree, in the canonical source repo's own development tree —
