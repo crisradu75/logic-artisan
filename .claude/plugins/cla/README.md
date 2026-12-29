@@ -20,7 +20,7 @@ it cannot relax a stop. The developer guide's
 [glossary](https://github.com/crisradu75/logic-artisan/blob/main/DEVELOPER-GUIDE.md#words-used-in-this-guide)
 has the rest.
 
-## Install these first — CLA calls out to them and cannot substitute for them
+## Install these first — CLA does not work without them
 
 **`pr-review-toolkit` and `commit-commands` install with CLA**: `plugin.json` declares them as
 dependencies from `claude-plugins-official`, and CLA does not load, guard hooks included, while

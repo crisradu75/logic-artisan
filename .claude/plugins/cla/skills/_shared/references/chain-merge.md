@@ -110,7 +110,9 @@ open on the recorded head) lets the skill run again. A different head means some
 not call the skill, and the reason is `head moved since review`, as exit 1 prints it. Its other
 outcomes (`OK resume merged`, `PR closed without merging`, `recorded PR not found`, `not opened by
 this chain`, `wrong base (<base>)`, `merged at a head this run did not check`, exit 2) also stop
-the call; the skill's own resume step says what each means.
+the call; the skill's own resume step says what each means. **After `OK resume merged`, run step 3 of
+"Merge, then confirm it landed" once for that item,** because a run that stopped between the merge and
+the deletion left the branch on GitHub and no note of it.
 
 `head_sha` is the commit the item's review and full test gate must cover. **Between hand-backs,
 nothing updates it except a fix the orchestrator itself commits to `<branch>`,** and only once all
@@ -250,7 +252,8 @@ ALLOW_PR_MERGE=1 gh api --hostname <host> -X PUT repos/<owner>/<repo>/pulls/<pr>
 ```
 
 A queue required. This call can only add the PR to the queue, never merge it directly. Save its
-answer, an error answer included, to `<merge-answer>`, a file in the session scratchpad:
+answer, an error answer included, to `<merge-answer>`, a file in the session scratchpad named for this
+PR (`merge-answer-<pr>.json`), because an earlier PR's answer would be read as this one's:
 
 ```
 ALLOW_PR_MERGE=1 gh api --hostname <host> -X PUT repos/<owner>/<repo>/pulls/<pr>/merge-async -f sha=<head_sha> -f merge_action=merge_queue > <merge-answer>
@@ -308,7 +311,7 @@ commits, so it is the user's.
 
 ### If the merge call fails
 
-Check the PR before reading the error: `python3 "${CLAUDE_PLUGIN_ROOT}/skills/_shared/scripts/chain_check.py" after-merge --notes <run notes> --id <id> --base <base-branch>`, with `--merge-response <merge-answer>` as above.
+Check the PR before reading the error: `python3 "${CLAUDE_PLUGIN_ROOT}/skills/_shared/scripts/chain_check.py" after-merge --notes <run notes> --id <id> --base <base-branch>`, with `--merge-response <merge-answer>` only when this PR's `merge-async` command ran and wrote that file.
 Exit 1 with `merged at a head this run did not check`, `wrong base (<base>)` or `head unverifiable
 (ledger lost)` → the PR merged, but not as this run checked it: that is the reason, and the arms
 below do not apply. Exit 0 (`MERGED`) means the merge happened and only its answer was lost: take the
@@ -317,9 +320,8 @@ above. Otherwise, take the first arm that matches:
 
 - **The host runtime refused to run the command at all** → a tool-permission denial from the host, with no output from `gh` itself. This is the answer for the whole run. Do NOT hunt for a flag spelling that gets through; that is working around a safety gate, not configuring one. Append `merging stopped: host refused merge of <id>` to the run notes header. The reason for this item is `merge refused`; every later merge this run is skipped without an attempt, with the reason `merge refused earlier in the run`. A fresh session drops that header line, because a refusal is a fact about the session that met it. Probing for this up front is not worth it: a probe that succeeds has merged something.
 - **The plain call was refused and the message names a merge queue** → the queue is required by a rule step 5 could not see. Make the `merge-async` call above, once, and confirm it as any other.
-- **GitHub answered either call with HTTP 403** (a cloud session that may not merge does) → GitHub's refusal is the answer for the whole run too, because the next PR meets the same one. Append `merging stopped: GitHub refused merge of <id>: <message>` to the run notes header; the reason is `merge refused: <message>`, and later merges are skipped as in the first arm. Make no other merge call, the other of the two included.
-- **`merge-async` answered with no merge result** → the same as a 403. `<merge-answer>` holds a merge result only when its `status` is `pending`, `merged`, `enqueued` or `failed`; GitHub's error answers carry a `status` too (`"403"`), and that is a refusal.
-- **Any other error** → the reason is `merge error: <first line of the error>`, or the `merge not confirmed` line `after-merge` printed where the answer was a merge result. That covers a head that moved after the checks (HTTP 409), a conflict, a failing required check, an HTTP 429 rate limit, a disallowed merge method (405), a dropped connection and an empty `<merge-answer>`. It does **not** set `merging stopped`: it is about this PR or this moment. Do not make the call again.
+- **GitHub answered either call with HTTP 403** (a cloud session that may not merge does), and the message names no rate limit. After `merge-async`, `<merge-answer>` then holds `"status": "403"` → GitHub's refusal is the answer for the whole run too, because the next PR meets the same one. Append `merging stopped: GitHub refused merge of <id>: <message>` to the run notes header; the reason is `merge refused: <message>`, and later merges are skipped as in the first arm. Make no other merge call, the other of the two included.
+- **Any other error** → the reason is `merge error: <first line of the error>`, or the `merge not confirmed` line `after-merge` printed where the answer was a merge result (its `status` is `pending`, `merged`, `enqueued` or `failed`; an error answer carries the HTTP code there). That covers a head that moved after the checks (HTTP 409), a conflict, a failing required check, a rate limit (HTTP 429, or a 403 that names one), a disallowed merge method (405), a dropped connection and an empty `<merge-answer>`. It does **not** set `merging stopped`: it is about this PR or this moment. Do not make the call again.
 
 ## A fix needed after a merge
 

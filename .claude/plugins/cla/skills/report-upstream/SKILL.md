@@ -82,7 +82,7 @@ gh api --hostname <host> repos/<owner>/<repo> --jq .full_name
 
 GitHub refuses access (HTTP 403, or 404 for a repository it hides) → nothing can be filed from here,
 as in a cloud session the plugin's repository is not attached to: draft the text, then take "When it
-cannot be filed" in step 4. If the search or this call fails in any other way (network, a bad
+cannot be filed" in step 4, whatever the search answered. Otherwise, if the search or this call fails in any other way (network, a bad
 sign-in, a server error), stop and report its error. An error is not "no match". A search that was
 refused while the target can be reached stops the same way.
 

@@ -65,7 +65,7 @@ Where the base branch requires a merge queue, a chain SHALL ask GitHub, through 
 
 ### Requirement: A refused merge ends merging for the run
 
-When GitHub refuses a merge call with HTTP 403, or refuses the `merge-async` call without giving a merge result, a chain SHALL make no other merge call in that run, and SHALL report GitHub's reason and each pull request left open because of it.
+When GitHub refuses a merge call, plain or `merge-async`, with HTTP 403 for a reason other than a rate limit, a chain SHALL make no other merge call in that run, and SHALL report GitHub's reason and each pull request left open because of it.
 
 #### Scenario: A cloud session that may not merge
 
@@ -74,12 +74,12 @@ When GitHub refuses a merge call with HTTP 403, or refuses the `merge-async` cal
 
 #### Scenario: The queue call is refused
 
-- **WHEN** `merge-async` answers with an error and no merge result
+- **WHEN** `merge-async` answers HTTP 403
 - **THEN** the run makes no further merge call, the plain one included, and says why
 
 #### Scenario: A problem with one pull request
 
-- **WHEN** a merge fails because the head moved or that pull request conflicts
+- **WHEN** a merge call, plain or `merge-async`, fails because the head moved or that pull request conflicts
 - **THEN** that one stays open with its reason and later merges are still tried
 
 ### Requirement: A chain deletes a merged branch only once the merge is confirmed

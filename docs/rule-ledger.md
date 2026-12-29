@@ -205,13 +205,13 @@ benchmark run: step 6 of `plugin-tests/benchmarks/mnemo/README.md` gives the com
 - user's files | skill-text-over-rest 2026-12-29: a commit pushed after the checks would merge untested | Both merge calls carry the checked head as sha, so GitHub refuses a moved branch
 - user's files | skill-text-over-rest 2026-12-29: the REST merge can go through where GitHub holds a pull request back | GitHub's merge state is read last before the call, and only clean or has_hooks merges, blocked excepted where a queue is required
 - user's files | skill-text-over-rest 2026-12-29: a direct merge would skip the queue a branch requires | The base branch's rules choose the merge call; an unreadable answer merges nothing
-- user's files | skill-text-over-rest 2026-12-29: the next pull request meets the same refusal, and another spelling works around a safety gate | A 403, or a merge-async answer with no result, ends merging for the run
+- user's files | skill-text-over-rest 2026-12-29: the next pull request meets the same refusal, and another spelling works around a safety gate | A 403 that names no rate limit, from either merge call, ends merging for the run
 - user's files | skill-text-over-rest 2026-12-29: a queued pull request still needs its branch | The merged branch is deleted on GitHub only after the merge is confirmed, and only at the merged head
 
 ## skills/_shared/references/github-rest.md
 - user's files | skill-text-over-rest 2026-12-29: a fork's checkout, or another host, would otherwise be written to | Every call names the host and repository gh resolved; with none resolved nothing is sent
 - user's files | skill-text-over-rest 2026-12-29: gh api posts when a call has fields and no method | Every read that passes fields names the GET method
-- security | skill-text-over-rest 2026-12-29: backticks in a body once ran as commands | Text sent to GitHub goes from a file, never through the shell
+- security | skill-text-over-rest 2026-12-29: backticks in a body once ran as commands | A body sent to GitHub goes from a file, never inline through the shell
 - user's files | skill-text-over-rest 2026-12-29: replacing a description nobody read destroys it | A description that could not be read is not edited
 - honesty | skill-text-over-rest 2026-12-29: an error read as an empty list says there is no pull request | A failed lookup is "could not check", never "none exists"
 - user's files | skill-text-over-rest 2026-12-29: a repeated create posts twice | A write whose answer was lost is looked for before any second attempt

@@ -49,7 +49,10 @@ def _between(text: str, start: str, end: str) -> str:
 _REFUSED = re.compile(
     r"\bgh(?:\.exe|\.cmd)?[\s#>*]+(?P<a>pr|issue|repo)\b(?:[\s#>*]+(?P<b>[a-z][a-z-]*))?"
     r"|[\"']gh[\"'],\s*[\"'](?P<c>pr|issue|repo)[\"'](?:,\s*[\"'](?P<d>[a-z][a-z-]*)[\"'])?"
-    r"|(?P<skill>commit-push-pr)"
+    r"|\bgh[\"']?,\s*\[?[\"'](?P<e>pr|issue|repo)[\"'](?:,\s*[\"'](?P<f>[a-z][a-z-]*)[\"'])?"
+    r"|\b_gh\([^()\n]*?[\"'](?P<g>pr|issue|repo)[\"'],\s*[\"'](?P<h>[a-z][a-z-]*)[\"']"
+    r"|\bgh\s+(?:-R|--repo)[\s=]\S+\s+(?P<i>pr|issue|repo)\s+(?P<j>[a-z][a-z-]*)"
+    r"|(?P<skill>commit-push-pr|gh api graphql)"
 )
 # The whole of what may name one, by file: the exact text and how often. A merge line is for the
 # user's own terminal; the hooks and the two tables describe the commands they recognise.
@@ -69,7 +72,7 @@ _ALLOWED_TEXT: dict[str, dict[str, int]] = {
 
 # The hooks that recognise these commands, and the script that says which it avoids, by command.
 _ALLOWED_CODE_MENTIONS: dict[str, dict[str, int]] = {
-    "hooks/_destructive_git_rules.py": {"gh pr merge": 4, "gh pr": 1, "gh pr merge-queue": 1},
+    "hooks/_destructive_git_rules.py": {"gh pr merge": 7, "gh pr": 1, "gh pr merge-queue": 1},
     "hooks/_shell_text.py": {"gh pr": 1, "gh pr create": 1, "gh issue create": 1},
     "hooks/ask-destructive-git.py": {"gh pr merge": 6},
     "hooks/guard-bash-text.py": {"gh pr": 1},
@@ -84,7 +87,8 @@ def _mentions(text: str) -> Counter[str]:
         if m.group("skill"):
             found[m.group("skill")] += 1
             continue
-        noun, verb = m.group("a") or m.group("c"), m.group("b") or m.group("d")
+        noun = next(filter(None, m.group("a", "c", "e", "g", "i")), None)
+        verb = next(filter(None, m.group("b", "d", "f", "h", "j")), None)
         if (noun, verb) != ("pr", "diff"):
             found[" ".join(filter(None, ("gh", noun, verb)))] += 1
     return found
@@ -128,7 +132,9 @@ def test_no_shipped_file_runs_or_names_a_refused_command() -> None:
     "hooks/ask-destructive-git.py", "skills/spec-to-pr/references/handoff.md",
 ])
 @pytest.mark.parametrize("planted", ["\nRun `gh pr view 12`.\n", "\n[\"gh\", \"pr\", \"view\", n]\n", "\ngh issue\n# create\n",
-                                     "\nSkill(commit-commands:commit-push-pr)\n"])
+                                     "\nSkill(commit-commands:commit-push-pr)\n",
+                                     "\n_proc.run(\"gh\", [\"pr\", \"view\"])\n", "\n_gh(root, \"pr\", \"view\", n)\n",
+                                     "\ngh -R o/r pr view 1\n", "\ngh api graphql -f query=x\n"])
 def test_a_planted_refused_command_fails_the_gate(name: str, planted: str) -> None:
     texts = _shipped_text()
     assert name in texts
@@ -279,6 +285,8 @@ def test_a_failed_lookup_is_could_not_check_and_each_skill_says_what_it_does_the
     text = _flat(_REST)
     assert '**A lookup that failed is "could not check", never "none exists",**' in text
     assert "Only an exit 0 with an empty list means none." in text
+    assert "`incomplete_results: true` and no match could not check either" in text
+    assert "**Never use `gh auth status` to decide whether GitHub works,**" in text
     assert "**Count only entries whose `ref` is `<branch>`,**" in text
     assert "Entries that are all from other branches → could not check." in text
     says = {
@@ -421,7 +429,7 @@ def test_both_merge_calls_carry_the_checked_head_and_live_only_here() -> None:
     for call in calls:
         assert call.startswith("ALLOW_PR_MERGE=1 gh api --hostname <host> -X PUT ") and " -f sha=<head_sha> " in call
     # A call, not a rule that names the route: a PUT with a full path.
-    live = re.compile(r"-X PUT \S*pulls/\S+/(?:merge|ccr)|mergePullRequest\(|enqueuePullRequest\(")
+    live = re.compile(r"(?:-X|--method)[ =]?PUT[^`\n]*pulls/\S+/(?:merge|ccr)|pulls/\S+/(?:merge|ccr)\S*[^`\n]*(?:-X|--method)[ =]?PUT|mergePullRequest\(|enqueuePullRequest\(")
     holders = [name for name, text in _shipped_text().items() if name.startswith(("skills/", "agents/")) and live.search(text)]
     assert holders == ["skills/_shared/references/chain-merge.md"]
 
@@ -430,14 +438,16 @@ def test_both_merge_calls_carry_the_checked_head_and_live_only_here() -> None:
 def test_a_refusal_ends_merging_and_an_error_about_one_pull_request_does_not() -> None:
     failed = _landing().split("### If the merge call fails", 1)[1]
     arms = [line for line in failed.splitlines() if line.startswith("- **")]
-    host, queue, refused, no_result, other = arms
+    host, queue, refused, other = arms
     assert "The host runtime refused" in host and "merging stopped: host refused merge of <id>" in host
     assert "names a merge queue" in queue and "`merge-async` call above, once" in queue
     assert "HTTP 403" in refused and "`merging stopped: GitHub refused merge of <id>: <message>`" in refused
     assert "Make no other merge call" in refused
-    assert "the same as a 403" in no_result and '`"403"`' in no_result
-    for status in ("pending", "merged", "enqueued", "failed"):
-        assert f"`{status}`" in no_result
+    # Arms are read first match first, so only a 403 may stop the run before the last arm is reached.
+    assert "either call with HTTP 403" in refused and "names no rate limit" in refused and '"status": "403"' in refused
+    assert not re.search(r"\b(?:405|409|422|429|5xx)\b|no merge result", host + queue + refused)
+    assert "a rate limit (HTTP 429, or a 403 that names one)" in other
+    assert "only when this PR's `merge-async` command ran" in failed and "merge-answer-<pr>.json" in _landing()
     assert "does **not** set `merging stopped`" in other and "a head that moved" in other
     # Each chain reads the header line before a merge, or halts on the first refusal.
     loop = _flat(_SKILLS / "multi-lite" / "references" / "candidate-loop.md")
@@ -454,7 +464,8 @@ def test_the_branch_goes_only_after_the_merge_is_confirmed_and_only_at_the_merge
     assert landing.index("after-merge --notes") < landing.index("2. `MERGED` is the fact.") < landing.index(deletion)
     step = " ".join(_between(landing, "3. **Delete the merged branch on GitHub**", "4. **Bring the local base up to date.**").split())
     assert step.index("git ls-remote origin refs/heads/<branch>") < step.index(deletion)
-    assert "keep the branch and record `branch kept: newer commits`" in step
+    assert "It prints `head_sha` → delete it, once" in step
+    assert "It prints another commit → someone pushed after the merge: keep the branch and record `branch kept: newer commits`" in step
     assert "record `branch not deleted: <first line of the error>` beside the merged status and go on" in step
     for name, text in _shipped_text().items():
         if name.endswith(".md"):
@@ -466,6 +477,10 @@ def test_every_chains_report_names_the_branches_left_and_deletes_none_by_force()
     rule = " ".join(_landing().split())
     assert "**The final report names every branch a merge left behind,** on GitHub" in rule
     assert "Run neither command here" in rule
+    # A run that stopped after the merge deletes the branch on resume, or nothing would name it.
+    assert "**After `OK resume merged`, run step 3 of \"Merge, then confirm it landed\" once for that item,**" in _flat(_CHAIN)
+    for name in ("multi-lite/references/candidate-loop.md", "multi-pr/references/change-loop.md"):
+        assert "Delete its branch on GitHub if it is still there" in _flat(_SKILLS / name), name
     pointer = '"Merge, then confirm it landed"'
     assert "**Branches left behind**" in _read(_SKILLS / "multi-lite" / "references" / "phase4-and-log.md")
     assert "each merged change's branch still on GitHub" in _read(_SKILLS / "multi-pr" / "references" / "cleanup.md")

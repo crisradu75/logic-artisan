@@ -15,7 +15,7 @@ both places (always with the number).
   which may not be this checkout's.
 - **A read that passes a field also passes `-X GET`,** because `gh api` turns a call with fields into
   a `POST`. No route starts with a slash, because Git Bash on Windows rewrites it as a file path, and
-  none carries a query string.
+  none carries a query string, because `gh` on Windows can be a `gh.cmd` shim that cannot take an `&`.
 - **Text goes from a file with `-F body=@<file>`, never inline and never with `-f`,** because inline
   text can run as a command and `-f` would post the literal `@<file>`. Write the file with the Write
   tool, outside the working tree or in a gitignored folder. A title goes in single quotes with `-f`;
@@ -30,12 +30,14 @@ opens a second pull request or issue. Could not check is: a non-zero exit (`gh a
 body where the answer would be, so read the exit code first), a 404 on a repository you have not
 read in this run, or an answer without the fields asked for. Say what could not be checked and why.
 Only an exit 0 with an empty list means none.
+A search that comes back with `incomplete_results: true` and no match could not check either.
 
 **A write whose answer was lost is never repeated blindly,** because the first call may have worked.
-Lost means a timeout, a dropped connection, a 5xx, or no number or URL in the answer. Look for what
-it may have made (the lookup named in that step). Found → use it. The lookup answered and shows none
+Lost means a timeout, a dropped connection, a 5xx, or an answer without the fields asked for. Look for what
+it may have made (the lookup named in that step), twice, 15 seconds apart, because a list can lag. Found → use it. The lookup answered and shows none
 → try once more. The lookup failed too → stop and say it may have been posted. A 4xx answer is not
-lost: nothing was made, so report its message.
+lost: nothing was made, so report its message, except a 422 that says a pull request already exists:
+look that one up and use it.
 
 ## Resolve the repository
 
@@ -77,7 +79,8 @@ without merging.
 
 ## Open a pull request
 
-Look first with "Find a branch's pull request": an open one for this branch is used, not doubled.
+Look first with "Find a branch's pull request": an open one for this branch is used, not doubled. If its
+`base` is not `<base>`, report that and stop, because its diff is not the one you are about to review.
 
 ```
 gh api --hostname <host> -X POST repos/<owner>/<repo>/pulls -f title='<title>' -f head=<head-owner>:<branch> -f base=<base> -F body=@<file> --jq "{number,html_url,state}"
@@ -113,7 +116,8 @@ gh api --hostname <host> -X PATCH repos/<owner>/<repo>/pulls/<pr> -f base=<base>
 gh api --hostname <host> -X GET repos/<owner>/<repo>/pulls -f state=open -f per_page=100 --jq "map({number,title,base:.base.ref,ref:.head.ref})"
 ```
 
-An answer of 100 entries is a full page: read the next with `-f page=2`, and so on.
+An answer of 100 entries is a full page: read the next with `-f page=2`, and so on. `-f state=all`
+lists the closed and merged ones too.
 
 ## Search pull requests or issues
 
@@ -122,7 +126,7 @@ gh api --hostname <host> -X GET search/issues -f q='repo:<owner>/<repo> is:pr <k
 ```
 
 `is:issue` searches issues instead. Both open and closed ones come back. `incomplete_results: true`
-means GitHub did not finish: say so. Something opened in the last few minutes may be missing.
+means GitHub did not finish: say so, and take no match as "could not check". Something opened in the last few minutes may be missing.
 
 ## Open an issue
 
@@ -142,7 +146,7 @@ gh api --hostname <host> -X GET repos/<owner>/<repo>/issues -f state=all -f sort
 gh api --hostname <host> -X POST repos/<owner>/<repo>/issues/<number>/comments -F body=@<file> --jq .html_url
 ```
 
-Lost answer → read the latest comments, with `<since>` a UTC time just before the first attempt
+Lost answer → read the latest comments, with `<since>` a UTC time five minutes before the first attempt
 (`2026-01-31T09:00:00Z`):
 
 ```

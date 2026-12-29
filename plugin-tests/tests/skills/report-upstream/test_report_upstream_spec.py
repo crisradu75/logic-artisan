@@ -95,7 +95,7 @@ def test_the_draft_is_shown_and_approved_before_any_comment_or_new_issue():
 # requirement: upstream-reports / A known defect gets a comment, not a second issue
 def test_a_failed_gh_call_stops_and_the_draft_carries_no_secrets():
     text = _flat()
-    assert "If the search or this call fails in any other way" in text and 'An error is not "no match"' in text
+    assert "Otherwise, if the search or this call fails in any other way" in text and "whatever the search answered" in text and 'An error is not "no match"' in text
     assert "it carries no secret, env value, token, local absolute path or username" in text
     assert "paths relative to the plugin root" in text
     assert "only if GitHub returned one" in text

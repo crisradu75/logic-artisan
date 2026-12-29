@@ -79,7 +79,7 @@ Parse `$ARGUMENTS`:
 ## References
 
 - `${CLAUDE_PLUGIN_ROOT}/skills/lite-pr/SKILL.md` — the single-candidate workflow this skill chains; its Test-phase halt and Review scope define what "failed" means in Phase 3.
-- `${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/chain-merge.md` — the merge mechanics shared with `multi-pr`: bootstrap, the autonomy override's limits on merging, recording the head, the pre-merge checks, the merge command and its confirmation, a host refusal, and a fix after a merge.
+- `${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/chain-merge.md` — the merge mechanics shared with `multi-pr`: bootstrap, the autonomy override's limits on merging, recording the head, the pre-merge checks, the merge command and its confirmation, deleting the merged branch, a refused merge, and a fix after a merge.
 - `${CLAUDE_PLUGIN_ROOT}/skills/_shared/scripts/chain_check.py` — the head, PR-state and dependency checks of "Resume check", "Ensure the right base", "Enforce `/cla:lite-pr`'s deferred review findings" and "Merge per the confirmed policy" in `references/candidate-loop.md`, run as `chain-merge.md` says.
 - `${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/turn-liveness.md` — the full turn-liveness rule behind the turn-liveness bullet above.
 - `${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/required-permissions.json` — the pattern set the Phase 0 permissions check compares against.

@@ -368,7 +368,7 @@ def test_multi_lite_runs_the_script_at_resume_dependencies_and_its_fix() -> None
     assert _CALL + "resume --notes <ledger> --id <id> --base <base-branch>" in step_2
     assert "<date>" not in loop, "a dated path invites today's date in place of this run's ledger"
     assert "whatever date it carries" in step_2
-    assert "repos/<owner>/<repo>/pulls/" not in step_2
+    assert "repos/<owner>/<repo>/pulls/" not in step_2 and "Read a pull request" not in step_2
     assert "or exit 2** →" in step_2, "exit 2 at resume must leave the PR unmerged"
     step_3 = _between(loop, "3. **Ensure the right base.**", "4. **Run `/cla:lite-pr`")
     assert _CALL + "deps --notes <ledger> --ids <every id in depends_on>" in step_3
