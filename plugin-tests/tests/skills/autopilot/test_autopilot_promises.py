@@ -189,7 +189,8 @@ def test_a_pr_that_changes_no_source_merges_on_a_clean_review():
         "and the test tree shows a line naming the file, or a pattern or path argument that selects it (a mention in prose or a comment does not count)",
         "or a gate command is a tool that checks that file type (prettier, markdownlint, a spell, prose or "
         "link checker, or a pre-commit hook that runs one)",
-        "including one you can see is reached through a wrapper. Otherwise that file is clearly docs.",
+        "including one you can see is reached through a wrapper.",
+        "Otherwise that file is clearly docs.",
     ])
     # The narrowed rule: a whole-tree walk or an unreadable command no longer forces the gate.
     assert "walks the whole tree" not in _flat(_SOURCE_AFFECTING)
