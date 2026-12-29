@@ -18,6 +18,7 @@ import time
 from pathlib import Path
 
 import pytest
+from time_budget import budget
 from test_ask_destructive_git_api_merges import _PR, _SPELLINGS as MERGE_SPELLINGS
 from fake_github import NAME, OWNER, FakeGitHub, error, pull
 
@@ -454,7 +455,7 @@ def test_a_long_command_is_read_in_time():
         merges = list(hook._merges(command))
         for merge in merges:
             hook._merge_target(*merge)
-        assert time.monotonic() - began < 2, text
+        assert time.monotonic() - began < budget(2), text
 
 
 # requirement: guard-warnings / Deleting the base of a stacked pull request warns

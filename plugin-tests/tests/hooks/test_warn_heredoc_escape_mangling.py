@@ -13,6 +13,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+from time_budget import budget
+
 _DEV_TREE = Path(__file__).resolve().parents[2]
 _PLUGIN = _DEV_TREE.parent / ".claude" / "plugins" / "cla"
 HOOK = _PLUGIN / "hooks" / "warn-heredoc-escape-mangling.py"
@@ -229,9 +231,9 @@ def test_the_hook_stays_fast_on_hostile_input():
     ):
         started = time.perf_counter()
         assert offending_heredocs(cmd) == []
-        assert time.perf_counter() - started < 2.0, len(cmd)
+        assert time.perf_counter() - started < budget(2.0), len(cmd)
 
     started = time.perf_counter()
     r = _run("cat <<A\n" * 25000)
-    assert time.perf_counter() - started < 8.0
+    assert time.perf_counter() - started < budget(8.0)
     assert r.returncode == 0

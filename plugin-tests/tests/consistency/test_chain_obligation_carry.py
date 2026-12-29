@@ -120,7 +120,7 @@ _REGIONS: dict[str, tuple[Path, str, str, tuple[str, ...]]] = {
         # The destination is spelled out, not merely mentioned: the block's last
         # sentence also says "Step 2b", so a bare `step 2b` marker survived the
         # hand-off itself being rewritten to point nowhere. Measured — that
-        # mutant SURVIVED this batch until the marker was tightened.
+        # edit failed no test until the marker was tightened.
         (_CARRY_FLAG, "checklist's **step 2b**", "checklist"),
     ),
     "spec-to-pr answers on a resumed run": (
@@ -173,7 +173,7 @@ _REGIONS: dict[str, tuple[Path, str, str, tuple[str, ...]]] = {
         # sentences that follow the clause, so deleting the exemption outright
         # left both standing and the region still passed. Measured: replacing the
         # whole clause with "This applies to every section without exception."
-        # was green. The batch entry for that mutation was proving nothing.
+        # was green. Planting that edit proved nothing.
         ("except `### inherited obligations`", "required output field"),
     ),
     # ---- producer: multi-pr writes the rows and reads them back
@@ -368,8 +368,7 @@ def test_multi_pr_hoists_the_record_and_carry_invariant():
 # Two floors here defend against states the tree is not currently in, so a
 # mutation over the real files cannot reach them on its own. Rather than leave
 # them unexercised, each has a tamper test that puts the tree INTO that state and
-# asserts the floor is what fires — which also makes them mutable: relaxing
-# either to `>= 0` now kills, and both mutants are in this guard's batch.
+# asserts the floor is what fires, so relaxing either to `>= 0` fails a test.
 #
 # An earlier revision claimed these two were "covered structurally" by the
 # gutting cases below. They were not: each gutting case trips an earlier

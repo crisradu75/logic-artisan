@@ -25,8 +25,9 @@
 # `test_*.py` by name, so under `tests/` pytest would collect and run them, and
 # `mutants/conformance/test_skill_lint.py` would collide with
 # `tests/conformance/test_skill_lint.py`. `testpaths` alone keeps them out,
-# exactly as it did in the twelve old scopes. The batch subdirectories mirror
-# the `tests/` ones, so a guard's batch (when it has one) is found by name.
+# exactly as it did in the twelve old scopes. A batch sits in the folder named
+# after its tests' area (`hooks/`) or skill (`annotate/`, with no `skills/`
+# level), so a guard's batch (when it has one) is found by name.
 #
 # `pythonpath` entries are resolved against rootdir, which is this file's own
 # directory. The `../` entries reach the scripts under test, which stay in the
@@ -41,8 +42,8 @@ testpaths = ["tests"]
 # It applies only when pytest is given no path argument, and the gate IS a path
 # argument (`pytest plugin-tests`). Without `norecursedirs` that invocation
 # walks into `mutants/`, collects the batches as tests, and dies on the basename
-# collision between `mutants/consistency/test_doc_facts.py` and
-# `tests/consistency/test_doc_facts.py`. Excluding them here makes every
+# collision between `mutants/hooks/test_pre_push.py` and
+# `tests/hooks/test_pre_push.py`. Excluding them here makes every
 # invocation correct rather than only the argument-less one.
 # Setting `norecursedirs` REPLACES pytest's own default list rather than
 # extending it (`pytest --help` / `_pytest.main`'s own `addini` call: default

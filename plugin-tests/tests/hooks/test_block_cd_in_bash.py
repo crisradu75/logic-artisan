@@ -18,6 +18,7 @@ import importlib.util
 from pathlib import Path
 
 import pytest
+from time_budget import budget
 
 _HOOK = Path(__file__).resolve().parents[3] / ".claude" / "plugins" / "cla" / "hooks" / "block-cd-in-bash.py"
 
@@ -484,7 +485,7 @@ def test_chains_split_by_newlines_are_fast_and_keep_their_verdict():
             command = unit * 20000 + tail
             started = time.perf_counter()
             found = mod.cd_outside_quotes(command)
-            assert time.perf_counter() - started < 2.0, repr(unit)
+            assert time.perf_counter() - started < budget(2.0), repr(unit)
             assert found is blocked, (repr(unit), tail)
 
 
@@ -495,7 +496,7 @@ def test_a_wall_of_newlines_is_fast_for_the_directive_walk():
     # newline in it: 13 s for this input, 0.05 s with it.
     started = time.perf_counter()
     assert mod.cd_outside_quotes("\n" * 100000 + "x") is False
-    assert time.perf_counter() - started < 5.0
+    assert time.perf_counter() - started < budget(5.0)
 
 
 def test_long_whitespace_runs_are_fast_and_keep_their_verdict(monkeypatch, capsys):
@@ -511,12 +512,12 @@ def test_long_whitespace_runs_are_fast_and_keep_their_verdict(monkeypatch, capsy
             command = unit * 30000 + tail
             started = time.perf_counter()
             code, _ = _run(monkeypatch, capsys, command)
-            assert time.perf_counter() - started < 6.0, (repr(unit), tail)
+            assert time.perf_counter() - started < budget(6.0), (repr(unit), tail)
             assert (code == 2) is blocked, (repr(unit), tail)
     for command in ("x" + ";" * 400000, "&|" * 200000, "; " * 200000 + "cd x", "{ " * 200000):
         started = time.perf_counter()
         _run(monkeypatch, capsys, command)
-        assert time.perf_counter() - started < 6.0, command[:20]
+        assert time.perf_counter() - started < budget(6.0), command[:20]
 
 
 # ------------------------------------------- the output the dispatcher reads

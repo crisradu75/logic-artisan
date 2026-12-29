@@ -24,15 +24,8 @@ This file is the short list. The rules live in the places it links to.
 
 There is no CI, by design ([why](CLAUDE.md#no-ci--verification-is-local)); the one GitHub Action
 only publishes release tags. Before opening a pull
-request, run both commands:
-
-```bash
-pytest plugin-tests -q -n 4 --dist loadfile
-openspec validate --specs --strict
-```
-
-[Running the tests](CLAUDE.md#running-the-tests) covers `pytest-xdist`, serial runs and one area at
-a time.
+request, run the gate commands in [CLAUDE.md, "Running the tests"](CLAUDE.md#running-the-tests),
+which also covers `pytest-xdist`, serial runs and one area at a time.
 
 ## Pull requests and issues
 

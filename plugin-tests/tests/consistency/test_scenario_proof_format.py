@@ -7,8 +7,7 @@ above it; a hand-checked requirement is a tasks.md line
 one heading in a spec, so `<spec> / <heading>` names one requirement. These
 tests pin that the seeded rules and the review say the same thing, that the
 retired forms (`manual: <reason>`, and the per-scenario `scenario:` marker) are
-gone, and that every marker names a live requirement. The file keeps its old
-name so the mutation batch beside it still maps by name.
+gone, and that every marker names a live requirement.
 """
 
 from __future__ import annotations

@@ -16,6 +16,28 @@ repo; the repo keeps its own facts.
 That one line plans the change, implements it on a branch, keeps docs and tests in step, runs the
 tests, opens the PR, then reviews it and fixes what the review found. It never merges.
 
+## Quick start (Claude Code)
+
+0. **Prerequisites:** Claude Code, `git`, Python 3.8 or later on `PATH`, and the GitHub CLI
+   `gh`, signed in (`gh auth status`). On Windows, Git Bash. Every guard hook runs on that
+   Python: without it each hook prints "guard hooks are NOT running" and lets the call through.
+1. **Install OpenSpec.** The spec path needs it, and `plugin-dev` is needed in some cases.
+   `pr-review-toolkit` and `commit-commands` install with CLA. The list, with which skill needs
+   which and the minimum Claude Code version for an update, is in
+   [the plugin README](.claude/plugins/cla/README.md#install-these-first--cla-calls-out-to-them-and-cannot-substitute-for-them).
+2. **Install CLA into the repo** with the commands in the plugin README,
+   [Installing and updating](.claude/plugins/cla/README.md#installing-and-updating). It has the check to run afterwards and the Windows note.
+3. **Set the repo up:** run `/cla:cla-setup` in a session. It creates `cla.io/`, then proposes the
+   repo's facts from its own manifests and writes them on your yes.
+4. **Install the push guard**, once per clone. A plugin cannot write to `.git/hooks`. The command is
+   in [Adopting CLA in another repo](DEVELOPER-GUIDE.md#10-adopting-cla-in-another-repo).
+
+**Updating:** the commands are in the same
+[Installing and updating](.claude/plugins/cla/README.md#installing-and-updating) section. An update never touches `cla.io/`, which lives in the
+repo, not in the plugin.
+
+## A real run
+
 **See a real run:** [PR #365](https://github.com/crisradu75/logic-artisan/pull/365), where
 `spec-to-pr` (the full path, for a change to a protected area or to behaviour shipped to other repos) added a checker that ties each requirement to a test. Its body records
 the risk level (how much review the change needs), two review rounds that found 12 issues, each fix
@@ -65,7 +87,7 @@ step at a time; its [cheat sheet](DEVELOPER-GUIDE.md#cheat-sheet-i-want-to--whic
 
 ## Engineering highlights
 
-**20 skills · 18 guard hooks · 7,000 tests · 76 mutation batches (tests that check the tests) · 27 live OpenSpec specs ·
+**20 skills · 18 guard hooks · mutation batches (tests that check the tests) · 27 live OpenSpec specs ·
 stdlib-only shipped Python**
 
 Each decision below rests on a measurement, a recorded incident or an owner decision. Most are told
@@ -102,13 +124,11 @@ in full in [docs/evidence.md](docs/evidence.md) and [docs/history.md](docs/histo
   ([the decision](docs/evidence.md#no-ci-the-decision-behind-the-rule)).
 
 <details>
-<summary>Where the numbers come from (counted 2026-12-19 on <code>main</code> after #656 merged; the commit and pull request counts on 2026-12-23; the tests on 2026-12-24, 7,054 collected)</summary>
+<summary>Where the numbers come from (counted 2026-12-19 on <code>main</code> after #656 merged)</summary>
 
 ```bash
 git ls-files .claude/plugins/cla/skills | cut -d/ -f5 | grep -v '^_' | sort -u | wc -l   # skills (tracked only)
 ls .claude/plugins/cla/hooks | grep -E '^(block|ask|warn|guard)-.*\.py$' | wc -l    # guard hooks
-pytest plugin-tests --collect-only -q | tail -1                            # tests
-find plugin-tests/mutants -name '*.py' | wc -l                             # mutation batches
 ls openspec/specs | wc -l                                                  # live specs
 ```
 
@@ -116,73 +136,22 @@ Stdlib-only: `plugin-tests/tests/conformance/test_shipped_imports_are_stdlib.py`
 import in the Python files under `.claude/plugins/cla/` against `sys.stdlib_module_names`. The
 numbers move as the code does; re-run the commands rather than quoting them.
 
-The commit and pull request counts in [How this was built](#how-this-was-built) were counted on
-2026-12-23, with `main` at `48574d61`:
-
-```bash
-git log 48574d61 --format='%an|%(trailers:key=Co-Authored-By,valueonly,separator=%x2C)' | grep -c Claude   # commits by or with Claude
-git rev-list --count 48574d61                                                                           # all commits
-gh pr list --repo crisradu75/logic-artisan --state merged --search "merged:<=2026-12-23" --limit 2000 --json number --jq length   # merged PRs
-```
-
 </details>
 
 ## How this was built
 
 Cris Radu built CLA with Claude Code, and develops CLA with CLA: `./cla` starts a session on the
 plugin in the working tree, with its skills and guard hooks on. Agents write and review; the owner
-decides, and [docs/evidence.md](docs/evidence.md) records many of those decisions by date. As of
-2026-12-23, 611 of the 746 commits on `main` name Claude as author or co-author, and 485 pull
-requests have been merged. Failures feed back: `codify-learnings` turns a session's failures into
-fixes, and `spec-to-pr-retro` tunes `spec-to-pr` from its log of past runs.
-
-## Quick start (Claude Code)
-
-0. **Prerequisites:** Claude Code, `git`, Python 3.8 or later on `PATH`, and the GitHub CLI
-   `gh`, signed in (`gh auth status`). On Windows, Git Bash. Every guard hook runs on that
-   Python: without it each hook prints "guard hooks are NOT running" and lets the call through.
-1. **Install OpenSpec.** The spec path needs it, and `plugin-dev` is needed in some cases.
-   `pr-review-toolkit` and `commit-commands` install with CLA. The list, with which skill needs
-   which, is in
-   [the plugin README](.claude/plugins/cla/README.md#install-these-first--cla-calls-out-to-them-and-cannot-substitute-for-them).
-   Updating from 2.6.0 or earlier needs Claude Code 2.1.319 or later; on an older one, if CLA
-   stops loading, re-run `claude plugin install cla@cris-logic-artisan` with your original
-   `--scope`, or install both plugins yourself.
-2. **Install CLA into the repo:**
-
-   ```bash
-   claude plugin marketplace add crisradu75/logic-artisan
-   ```
-
-   ```bash
-   claude plugin install cla@cris-logic-artisan --scope project
-   ```
-
-   Then run `claude plugin list` and check that `cla` shows no error.
-3. **Set the repo up:** run `/cla:cla-setup` in a session. It creates `cla.io/`, then proposes the
-   repo's facts from its own manifests and writes them on your yes.
-4. **Install the push guard**, once per clone. A plugin cannot write to `.git/hooks`. The command is
-   in [Adopting CLA in another repo](DEVELOPER-GUIDE.md#10-adopting-cla-in-another-repo).
-
-<details>
-<summary><b>Windows:</b> install from the shell your sessions launch with</summary>
-
-Use Git Bash, or a Claude Code session's own Bash tool. PowerShell's `Set-Location` rewrites path
-casing to the on-disk name, and Claude Code keys an install by that exact string. A session started
-from a shell with different casing for the same directory then finds `cla` "enabled in project
-settings but isn't installed" (`claude plugin list` shows "✘ failed to load"), with no skills or
-guard hooks active and nothing else saying so. If both spellings are in use, install from each.
-
-</details>
-
-**Updating:** `claude plugin marketplace update cris-logic-artisan`, then
-`claude plugin update cla@cris-logic-artisan`, then restart the session. An update never touches
-`cla.io/`, which lives in the repo, not in the plugin.
+decides, and [docs/evidence.md](docs/evidence.md) records many of those decisions by date. Commits
+name Claude as author or co-author where it wrote them. Failures feed back: `codify-learnings` turns
+a session's failures into fixes, and `spec-to-pr-retro` tunes `spec-to-pr` from its log of past
+runs.
 
 ## GitHub Copilot CLI (experimental)
 
-**Copilot CLI only**: nothing here targets the Copilot app or the cloud agent. Install and smoke
-checks below: validated with Copilot CLI 1.0.105 against release `cla--v2.2.3`.
+**Copilot CLI only**: nothing here targets the Copilot app or the cloud agent. A record of one
+check, not a claim about the current release: the install was validated with Copilot CLI 1.0.105
+against release `cla--v2.2.3`.
 
 ```bash
 copilot plugin marketplace add crisradu75/logic-artisan
@@ -190,15 +159,15 @@ copilot plugin install cla@cris-logic-artisan
 ```
 
 Update, troubleshooting and a Copilot-side writing-style stand-in are in the "GitHub Copilot CLI"
-subsection of the [plugin README](.claude/plugins/cla/README.md).
+subsection of the [plugin README](.claude/plugins/cla/README.md#github-copilot-cli).
 
 Guard hooks are wired for Copilot CLI since `cla--v2.3.0`; their limits (fail-open timeout,
 autopilot denies confirmations, untested PowerShell wiring) are in the
 [plugin README hook-caveats section](.claude/plugins/cla/README.md#copilot-cli-hook-caveats).
 
-Live-tested on Copilot CLI 1.0.105 and 1.0.109: install, `/cla:right-model`, and the helper agents
-`cla:doc-sweeper` and `cla:fact-gatherer` (the `cla--v2.2.3` profiles fell back to `auto`; current
-ones inherit the session model). The full record is in
+Install, `/cla:right-model` and the helper agents `cla:doc-sweeper` and `cla:fact-gatherer` have
+been tested live (the `cla--v2.2.3` profiles fell back to `auto`; current ones inherit the session
+model). Which Copilot CLI and release versions each check ran on is in
 [docs/history.md](docs/history.md#copilot-cli-live-validation).
 
 The Claude Code install above is unchanged by any of this.
@@ -230,22 +199,9 @@ Use `cla.cmd` on native Windows; both resolve their own path, so any working dir
 hooks are the safety layer. Without the launcher the skills and hooks are inert files: no
 `/cla:*` commands, no guards. Run `/cla:new-worktree` whenever work needs its own copy of the repo.
 
-**The gate.** There is no CI, by design. These two commands, run locally, are the whole check
-before a merge:
-
-```bash
-pytest plugin-tests -q -n 4 --dist loadfile
-```
-
-```bash
-openspec validate --specs --strict
-```
-
-`-n 4 --dist loadfile` needs `pytest-xdist` (`pip install pytest-xdist`); without it, drop both
-flags. A `-n` without `--dist loadfile` is a
-trap; CLAUDE.md, "The parallel gate", says why. Run one area with
-`pytest plugin-tests/tests/<area>`: `conformance`, `consistency`, `launcher`, `hooks`, `lib` or
-`skills/<name>`.
+**The gate.** There is no CI, by design. The commands run locally before a merge, the parallel-run
+rules and how to run one area are in [CLAUDE.md, "Running the tests"](CLAUDE.md#running-the-tests).
+The parallel form needs `pytest-xdist` (`pip install pytest-xdist`).
 
 **What ships.** Only `.claude/plugins/cla/` is published. The tests live outside it, in
 `plugin-tests/`, because an installing repo receives the whole plugin directory and can use only

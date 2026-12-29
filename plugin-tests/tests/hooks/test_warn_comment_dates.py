@@ -17,6 +17,7 @@ import time
 from pathlib import Path
 
 import pytest
+from time_budget import budget
 
 HOOK_PATH = Path(__file__).resolve().parents[3] / ".claude" / "plugins" / "cla" / "hooks" / "warn-comment-dates.py"
 DISPATCHER_PATH = HOOK_PATH.with_name("dispatch-edit-write-pretooluse.py")
@@ -195,10 +196,10 @@ def test_a_very_long_comment_line_is_scanned_in_linear_time(unit):
     timeout, which lets the edit through unwarned. The bound is generous; the old pattern misses it."""
     elapsed, result = _through_the_dispatcher(unit * (3_000_000 // len(unit)))
     assert result.returncode == 0 and result.stdout.strip() == ""
-    assert elapsed < 5, f"{elapsed:.1f}s"
+    assert elapsed < budget(5), f"{elapsed:.1f}s"
 
 
 def test_a_long_comment_line_still_warns_when_it_ends_in_a_date():
     elapsed, result = _through_the_dispatcher("#" * 1_000_000 + " 2026-10-30\n")
     assert "YYYY-MM-DD date" in result.stdout
-    assert elapsed < 5, f"{elapsed:.1f}s"
+    assert elapsed < budget(5), f"{elapsed:.1f}s"

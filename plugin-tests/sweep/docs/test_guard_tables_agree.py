@@ -9,6 +9,9 @@ drift, so this checks, per hook row:
    names (a command, a flag, a path, a trailer) also appears in the guide's cell for that hook.
    The shipped cell may say less; it may not name something the guide does not.
 
+3. The `ask-destructive-git` known misses are listed once, in the plugin README. The guide's row
+   points at that README and holds no list of its own.
+
 A table row's severity is on its first row only; later rows of the group have an empty first cell.
 """
 
@@ -82,6 +85,18 @@ def test_a_shipped_guard_row_names_nothing_the_guide_row_does_not():
         if extra:
             wider[hook] = sorted(extra)
     assert not wider, f"plugin README names tokens the guide's row does not: {wider}"
+
+
+def test_the_guide_points_at_the_one_known_miss_list_and_keeps_none():
+    readme = _PLUGIN_README.read_text(encoding="utf-8")
+    heading = "**Known misses of `ask-destructive-git`**"
+    assert readme.count(heading) == 1, "the plugin README lost its known-miss list"
+    after = readme.split(heading, 1)[1].split("\n- **`ask-plugin-cache-edit`**", 1)[0]
+    assert "\n  - " in after, "the known-miss heading has no list under it"
+    _, cell = _guard_rows(_GUIDE)["ask-destructive-git"]
+    assert ".claude/plugins/cla/README.md#always-on-guardrails-hooks" in cell
+    assert "known misses" in cell
+    assert not re.search(r"(?i)known misses?\s*:", cell), "the guide row holds a second list"
 
 
 def test_the_row_reader_splits_on_pipes_outside_code_spans():

@@ -12,6 +12,8 @@ cla.io/retro/*-run-notes-*.md
 # agent and /cla:new-worktree copies of the repo: never committed
 .claude/worktrees/
 
+# A `.local` name marks a file that belongs to this repo or machine and never ships. It does not by
+# itself mean ignored: the `cla.io/` `*.local.md` overlays are committed unless listed here.
 # this machine's list of repo roots for /cla:spec-to-pr-retro: absolute local paths, never committed
 cla.io/fleet.local.md
 

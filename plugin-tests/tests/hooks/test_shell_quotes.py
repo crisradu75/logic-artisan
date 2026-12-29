@@ -10,6 +10,7 @@ import sys
 import time
 
 import pytest
+from time_budget import budget
 
 from ask_destructive_git_harness import _HOOKS_DIR, _run, hook
 import _shell_quotes as quotes
@@ -290,7 +291,7 @@ def test_a_long_chain_of_checkouts_with_an_apostrophe_is_read_in_time():
     command = "git checkout -- f ; " * 4000 + "echo \"it's\" ; echo 'a'"
     started = time.process_time()
     hook._reasons(command, ".")
-    assert time.process_time() - started < 8
+    assert time.process_time() - started < budget(8)
 
 
 def test_heredocs_chained_on_one_continued_line_ask_instead_of_running_out_of_time():
@@ -300,7 +301,7 @@ def test_heredocs_chained_on_one_continued_line_ask_instead_of_running_out_of_ti
     started = time.process_time()
     with pytest.raises(quotes.NotRead):
         quotes.reread(command)
-    assert time.process_time() - started < 3
+    assert time.process_time() - started < budget(3)
 
 
 @pytest.mark.parametrize("unit", ['"$(', "<<E ", "@'\n", "\\'", "$'", "#'\n", "cat <<E\nit's\nE\n", '"\\"', "'\"", "`'"])
@@ -311,7 +312,7 @@ def test_the_second_reading_is_linear(unit):
         quotes.reread(command)
     except quotes.NotRead:
         pass  # nested too deep, which asks
-    assert time.process_time() - started < 5
+    assert time.process_time() - started < budget(5)
 
 
 def test_the_code_of_a_misread_substitution_is_a_text_of_its_own():

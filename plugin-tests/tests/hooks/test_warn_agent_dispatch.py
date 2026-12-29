@@ -19,6 +19,7 @@ import time
 from pathlib import Path
 
 import pytest
+from time_budget import budget
 
 HOOKS_DIR = Path(__file__).resolve().parents[3] / ".claude" / "plugins" / "cla" / "hooks"
 HOOK_PATH = HOOKS_DIR / "warn-agent-dispatch.py"
@@ -243,7 +244,7 @@ def test_a_large_prompt_stays_fast(prompt):
     """Every pattern is linear: a multi-megabyte prompt finishes far inside the handler timeout."""
     start = time.monotonic()
     found = hook._warnings({"model": "sonnet", "prompt": prompt})
-    assert time.monotonic() - start < 2.0
+    assert time.monotonic() - start < budget(2.0)
     assert found == []
 
 

@@ -163,12 +163,12 @@ them in one Python process each; `warn-wholesale-rewrite` runs on its own after 
   or a `$(cat <<...)` heredoc (use `-F` / `--body-file` / `-F body=@<file>`). Reads only the command text, so it runs on every call at no
   budget cost.
 - **`ask-destructive-git`** asks before force-push, `reset --hard`, branch force-delete and PR
-  merges (`ALLOW_PR_MERGE=1` drops only the merge prompt, for the chainers' unattended runs);
+  merges, by either route named in the table above, auto-merge and the merge queue included
+  (`ALLOW_PR_MERGE=1` drops only the merge prompt, for the chainers' unattended runs);
   `git checkout <path>`, `git restore <path>`, a forced `checkout -f`/`switch -f` and `git clean`,
   but only when they would destroy uncommitted work (in the directory a `git -C` names); a saving `git stash` while a merge,
   cherry-pick or revert is in progress, because it drops `MERGE_HEAD`; a `git rebase` or rebasing
-  `git pull` that would rewrite commits already on a remote-tracking ref (this clone's refs: a stale
-  or missing one, as in a single-branch clone or a push to a URL, is missed);
+  `git pull` that would rewrite commits already on a remote-tracking ref;
   `git switch -C`/`git checkout -B` over a branch whose commits nothing else reaches; a merging
   `switch`/`checkout -m` while changes are staged; a push that skips or overrides the `pre-push`
   guard (`--no-verify`, `core.hooksPath`, `ALLOW_PUSH_TO_MAIN=1` or `ALLOW_TAG_REWRITE=1`,
@@ -181,19 +181,39 @@ them in one Python process each; `warn-wholesale-rewrite` runs on its own after 
   drive path (`/c/x`, `/cygdrive/c/x`), after `-C` or as a file (`git checkout -- /c/repo/f.txt`), is
   read as `C:/x` when it does not exist as written and `C:/x` does; when neither exists, it asks,
   also for a file already deleted that the command would restore. A
-  directory made earlier in the same command (`git clone <url> d && git -C d checkout main`) is not there yet, so that asks too. Known misses: under `--git-dir` or
-  `--work-tree`, or with a `GIT_DIR=` or `GIT_WORK_TREE=` anywhere in the command, the rebase, pull
-  and branch checks stay silent and the `checkout`, `restore`, `switch -f` and `clean` checks look
-  at the current directory; a `cd` earlier in the same command is ignored (`cd ../other && git
-  checkout -- f` is checked in the current directory); on Windows, a file under another Git Bash mount
-  (`git checkout -- /tmp/repo/f.txt`) stays silent, and a drive path that also exists as written is
-  checked there. A redirection outside a wrapper (`bash -c "git clean -fd" > out.log`) leaves its target as an
-  operand of the command inside. A short force flag with a redirection glued on (`git push -f>log`,
-  `git branch -D>log`) is not seen. A `checkout`, `switch`, `restore` or `clean` redirected to a
-  target that holds a `$(...)`, a backtick or a process substitution (`> >(tee log)`) asks, because
-  the guard cannot tell where that target ends. Also inside a shell wrapper's body
-  (the wrappers are listed under *What the guards are, and what they are not* below), and when a
-  subcommand or flag comes from a variable it cannot resolve.
+  directory made earlier in the same command (`git clone <url> d && git -C d checkout main`) is not
+  there yet, so that asks too. A `checkout`, `switch`, `restore` or `clean` redirected to a target
+  that holds a `$(...)`, a backtick or a process substitution (`> >(tee log)`) asks, because the
+  guard cannot tell where that target ends. It reads the body of a shell wrapper too (the wrappers
+  are listed under *What the guards are, and what they are not* below), and asks when a subcommand
+  or flag comes from a variable it cannot resolve.
+
+  **Known misses of `ask-destructive-git`** (the full list; limits it shares with the other Bash
+  guards, such as a git alias or a script that runs git, are under *What the guards are* below):
+
+  - A `gh api` route that is wholly a variable or ends in one, or a GraphQL query from a file, a
+    variable or standard input, may merge unseen.
+  - A merge through a shell alias, as `GH pr merge`, or with `gh` or `api` typed in quotes.
+  - Pushed commits look local to the rebase and pull check when this clone's remote-tracking refs
+    are stale or missing, as in a single-branch clone or a push to a URL.
+  - Under `--git-dir` or `--work-tree`, or with a `GIT_DIR=` or `GIT_WORK_TREE=` anywhere in the
+    command, the rebase, pull and branch checks stay silent and the `checkout`, `restore`,
+    `switch -f` and `clean` checks look at the current directory.
+  - A `cd` earlier in the same command is ignored: `cd ../other && git checkout -- f` is checked in
+    the current directory.
+  - On Windows, a file under another Git Bash mount (`git checkout -- /tmp/repo/f.txt`) stays
+    silent, and a drive path that also exists as written is checked there.
+  - A path quoted partway (`git checkout -- dir/"f.txt"`) matches nothing, and paths listed in a
+    `--pathspec-from-file` are not read.
+  - A redirection outside a wrapper (`bash -c "git clean -fd" > out.log`) leaves its target as an
+    operand of the command inside, so that `clean` is checked against that path only.
+  - A short force flag with a redirection glued on (`git push -f>log`, `git branch -D>log`) is not
+    seen.
+  - Some expansions are not read: a flag from a whole-word variable after a plain argument or in
+    double quotes, a refspec or a command name that is a variable, a quoted or backslashed `git` or
+    subcommand, a variable subcommand behind a prefix command that takes a value (such as `timeout`
+    with its seconds), and a substituted flag after a backtick span that opened on an earlier line.
+  - A remote set up to mirror (`git remote add --mirror=push`) mirrors on a plain `git push`.
 - **`ask-plugin-cache-edit`** asks before an Edit or Write whose target, resolved through symlinks
   and `..`, lies inside an installed plugin copy: the `cache/` or `marketplaces/` part of the
   plugins directory (`~/.claude/plugins`, moved by `CLAUDE_CONFIG_DIR` or
@@ -234,11 +254,8 @@ prompt, on each push from a clone that has no `pre-push` hook git would run.
 
 **The hook guards only the clones that installed it.** The GitHub web UI, the REST API and a clone
 without the hook can still delete or move a tag, or push to the default branch. A GitHub ruleset
-is the server-side guard, set by the repo's owner: **Settings → Rules → Rulesets → New
-ruleset → New tag ruleset**, **Enforcement status** Active, a target that includes the pattern your release tags
-follow, and **Restrict updates** plus **Restrict deletions** on (leave **Restrict creations** off,
-so a new release can still push its tag). A branch ruleset on the default branch is the
-counterpart for direct pushes.
+is the server-side guard, set by the repo's owner; the steps are in the
+[developer guide](https://github.com/crisradu75/logic-artisan/blob/main/DEVELOPER-GUIDE.md#8-the-guardrails-youll-meet).
 
 **What the guards are, and what they are not.** They catch an agent's mistakes; they are not a
 sandbox or a security boundary, and a determined or confused command can get past them. For pushes
@@ -293,6 +310,16 @@ CLA is installed from its marketplace and enabled per repo:
 claude plugin marketplace add crisradu75/logic-artisan
 claude plugin install cla@cris-logic-artisan --scope project
 ```
+
+You get a snapshot pinned to an exact release tag. Then run `claude plugin list` and check that
+`cla` shows no error (such as "isn't installed").
+
+**Windows:** run the install from the shell your sessions launch with: Git Bash, or a Claude Code
+session's own Bash tool. PowerShell's `Set-Location` rewrites path casing to the on-disk name, and
+Claude Code keys an install by that exact string. A session started from a shell with different
+casing for the same directory then finds `cla` "enabled in project settings but isn't installed"
+(`claude plugin list` shows "✘ failed to load"), with none of `cla`'s skills or guard hooks active
+and nothing else saying so. If both spellings are in use, install from each.
 
 To take a newer release, refresh the catalog, update, then restart the session:
 

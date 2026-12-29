@@ -20,6 +20,7 @@ import time
 from pathlib import Path
 
 import pytest
+from time_budget import budget
 
 HOOKS_DIR = Path(__file__).resolve().parents[3] / ".claude" / "plugins" / "cla" / "hooks"
 HOOK_PATH = HOOKS_DIR / "warn-agent-reply-format.py"
@@ -317,7 +318,7 @@ def test_bad_bytes_on_stdin_are_silent(io_encoding):
 def test_a_large_reply_stays_fast(reply):
     start = time.monotonic()
     found = hook._warnings({"subagent_type": "doc-sweeper", "prompt": "Fact corrections:"}, reply)
-    assert time.monotonic() - start < 2.0
+    assert time.monotonic() - start < budget(2.0)
     assert len(found) == 2
 
 

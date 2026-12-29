@@ -7,9 +7,9 @@ wrong: a threshold off by one, a window that silently widens, a placeholder
 counted as a real reason, a clean Revise round 2 counted as cap exhaustion.
 
 **THE LEDGER DIRECTORY IS NOT MUTATED HERE.** The aggregator imports
-`_runs_dir` from `lib/log_run.py`; that resolver is mutated in
-`mutants/consistency/test_ledger_dir_agrees.py`, and the phase and status
-constants in `mutants/consistency/test_run_record_values_agree.py`. `_fleet_roots`
+`_runs_dir` from `lib/log_run.py`; that resolver is tested by
+`tests/consistency/test_ledger_dir_agrees.py`, and the phase and status
+constants by `tests/consistency/test_run_record_values_agree.py`. `_fleet_roots`
 is no copy any more — its twin went with the generic ledger reader — so its two
 parsing rules are mutated below.
 

@@ -17,6 +17,7 @@ import time
 from pathlib import Path
 
 import pytest
+from time_budget import budget
 
 _PLUGIN = Path(__file__).resolve().parents[3] / ".claude" / "plugins" / "cla"
 _HOOKS_DIR = _PLUGIN / "hooks"
@@ -311,7 +312,7 @@ def test_a_500k_hostile_command_stays_fast(repo, monkeypatch, capsys):
         command = unit * (500_000 // len(unit))
         started = time.perf_counter()
         _run(command, monkeypatch, capsys, repo)
-        assert time.perf_counter() - started < hook.GIT_BUDGET_SECONDS + 3.0
+        assert time.perf_counter() - started < hook.GIT_BUDGET_SECONDS + budget(3.0)
 
 
 def test_the_tag_matches_the_one_diagnose_writes():

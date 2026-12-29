@@ -234,6 +234,32 @@ def test_the_precondition_block_names_every_command_the_documented_gate_runs():
     )
 
 
+def test_a_release_needs_a_gate_line_from_both_platforms():
+    """No CI runs, so nothing else shows that the other platform's tests passed. The rule sits with
+    Step 1's preconditions, refuses, and its two lines reach the release PR body."""
+    body = _SKILL_MD.read_text(encoding="utf-8")
+    step_1 = body.split("## Step 1", 1)[1].split("## Step 2", 1)[0]
+    rows = [line for line in step_1.splitlines() if line.startswith("| A `gate line:`")]
+    assert len(rows) == 1, "Step 1's precondition table has no gate-line row"
+    for required in ("`linux`", "`win32`", "`0 failed`", "for the commit being released",
+                     "a missing or failing line for either platform refuses the release"):
+        assert required in rows[0], f"the gate-line precondition no longer says {required!r}"
+    flat = " ".join(step_1.split())
+    assert "Never write or edit a line yourself" in flat
+    assert "`git rev-parse <sha>` prints the same as `git rev-parse HEAD`" in flat
+    creates = [c for c in _bash_lines(body) if "/pulls -f base=" in c]
+    assert len(creates) == 1 and "<linux gate line>; <win32 gate line>" in creates[0], creates
+
+
+def test_the_skill_describes_the_gate_line_the_gate_prints():
+    """The words the skill matches on are the ones `plugin-tests/conftest.py` writes."""
+    flat = " ".join(_SKILL_MD.read_text(encoding="utf-8").split())
+    assert "`gate line: <platform> <sha> <n> passed, <n> failed, <n> skipped`" in flat
+    printed = (_REPO_ROOT / "plugin-tests" / "conftest.py").read_text(encoding="utf-8")
+    assert "gate line: <sys.platform> <short HEAD sha> <passed> passed, <failed> failed, <skipped> skipped" in printed
+    assert (_REPO_ROOT / "plugin-tests" / "expected-skips.json").is_file()
+
+
 def _bash_lines(section: str) -> list[str]:
     """The command lines of a section's fenced bash blocks, in document order."""
     blocks = re.findall(r"```bash\n(.*?)```", section, re.S)

@@ -43,10 +43,10 @@ _DEV = Path(__file__).resolve().parents[2]  # <repo>/plugin-tests
 _MUTANTS_DIR = _DEV / "mutants"
 _MUTATE = _DEV / "mutate.py"
 
-# 74 batches when this test was added; the floor sits well under that so a
-# deleted batch does not trip it, and far above zero so a moved directory or a
-# broken glob does.
-_MIN_BATCHES = 60
+# `find plugin-tests/mutants -name '*.py' | wc -l` printed 49 when this floor was
+# set. It sits well under that so a deleted batch does not trip it, and far above
+# zero so a moved directory or a broken glob does.
+_MIN_BATCHES = 35
 
 
 def _load_mutate():

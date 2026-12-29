@@ -19,6 +19,7 @@ import time
 from pathlib import Path
 
 import pytest
+from time_budget import budget
 
 _PLUGIN = Path(__file__).resolve().parents[3] / ".claude" / "plugins" / "cla"
 _HOOKS_DIR = _PLUGIN / "hooks"
@@ -301,7 +302,7 @@ def test_a_500k_hostile_command_stays_fast(unit, monkeypatch, capsys):
     command = unit * (500_000 // len(unit))
     started = time.perf_counter()
     _run(command, monkeypatch, capsys)
-    assert time.perf_counter() - started < 3.0
+    assert time.perf_counter() - started < budget(3.0)
 
 
 # --------------------------------------------------------------------------- #
@@ -412,4 +413,4 @@ def test_a_fifo_given_to_dash_f_does_not_hang(tmp_path, monkeypatch, capsys):
     os.mkfifo(tmp_path / "pipe")
     started = time.perf_counter()
     _silent("git commit -F pipe", monkeypatch, capsys, cwd=tmp_path)
-    assert time.perf_counter() - started < 3.0
+    assert time.perf_counter() - started < budget(3.0)

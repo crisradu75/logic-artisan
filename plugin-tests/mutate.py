@@ -36,7 +36,11 @@ tree and run the batch there.
 
 USAGE. Write a batch file — a Python module defining `MUTANTS`, a list of
 `(name, path, old, new, targets)`. Batches live in `plugin-tests/mutants/<area>/`,
-mirroring `plugin-tests/tests/`. The subject usually stays in the published
+one level deep: `mutants/<area>/` for a batch whose tests are in `tests/<area>/`, and
+`mutants/<skill>/`, with no `skills/` level, for one whose tests are in
+`tests/skills/<skill>/`. Each is named after what it mutates. The `consistency` tests
+have no batches: a batch runs only when a guard hook is rewritten or the owner asks,
+and a consistency test triggers neither. The subject usually stays in the published
 plugin while its tests live here, so a batch commonly needs both roots:
 
     from pathlib import Path

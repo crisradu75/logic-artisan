@@ -53,8 +53,8 @@ Done:
 - [x] Step 1: mnemo benchmark (#508).
 - [x] Step 2: Stakes section and whole-change budget (#509).
 - [x] Step 3: spec-writing brief v3 (#510); review rule (#511, as the first step-4 trim).
-- [x] 4a: prompt audit of the whole configuration, kept in `cla.io/audits/prompt-audit-2026-11-17/`
-  (part D, which quotes the owner's user-level file, is not in the repo).
+- [x] 4a: prompt audit of the whole configuration; its record has since been removed from the tree
+  and stays in git history.
 - [x] 4b: review fixes only blocking findings (principle 5, #511).
 - [x] 4c: one definition of what is protected (#512).
 - [x] 4d: wrong and stale statements, audit part A1-A19 (#513).
