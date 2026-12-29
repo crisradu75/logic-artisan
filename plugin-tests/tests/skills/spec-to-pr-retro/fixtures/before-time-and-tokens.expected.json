@@ -1,0 +1,91 @@
+{
+  "source": "log",
+  "ledgers": [
+    {
+      "path": "before-time-and-tokens.jsonl",
+      "found": true,
+      "records": 3,
+      "skipped": 1
+    }
+  ],
+  "runs_analyzed": 3,
+  "window": {
+    "first_ts": "2026-10-01T10:00:00Z",
+    "last_ts": "2026-10-04T10:00:00Z"
+  },
+  "warn_reasons": [
+    {
+      "reason": "suite red on the base",
+      "count": 2
+    },
+    {
+      "reason": "a finding is open",
+      "count": 1
+    }
+  ],
+  "warn_reasons_unrecorded": 1,
+  "cap_exhaustion": {
+    "review": {
+      "hit": 0,
+      "total": 1
+    },
+    "test": {
+      "hit": 3,
+      "total": 3
+    },
+    "revise": {
+      "hit": 2,
+      "total": 3
+    }
+  },
+  "revise_findings": {
+    "code-reviewer": {
+      "found": 4,
+      "phantom": 1,
+      "runs": 1
+    }
+  },
+  "asks": [
+    {
+      "header": "Scope",
+      "choices": {
+        "medium": 1,
+        "tight": 1
+      }
+    }
+  ],
+  "asks_unrecorded": 1,
+  "flags": {
+    "recorded": 2,
+    "runs": {
+      "--pr-rounds": 1
+    }
+  },
+  "diagnose_escalations": {
+    "recorded": 1,
+    "runs": 1,
+    "total": 2
+  },
+  "spec_mismatches": {
+    "recorded": 1,
+    "runs": 1,
+    "total": 1
+  },
+  "skipped_records": 1,
+  "round_2_yield": {
+    "changes_with_round_2": 2,
+    "surfaced_critical_or_important": 1,
+    "by_trigger": {
+      "protected": {
+        "changes": 1,
+        "surfaced": 1
+      },
+      "unrecorded": {
+        "changes": 1,
+        "surfaced": 0
+      }
+    },
+    "chains": 2,
+    "chain_proxy": "ledger + the date in `ts`: a record carries no chain id, so one chain spanning several days counts as several chains, and two chains run on one day in one repo count as one"
+  }
+}

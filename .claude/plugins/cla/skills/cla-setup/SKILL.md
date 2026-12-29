@@ -12,7 +12,7 @@ disable-model-invocation: true
 
 One skill for a repo's own `cla` data, in two parts:
 
-- **Part 1, structure** — create whatever is missing of the `cla.io/` tree, the run ledger, the
+- **Part 1, structure** — create whatever is missing of the `cla.io/` tree, the run ledgers, the
   feedback inbox and lessons log, and the OpenSpec authoring rules; report retired ledgers and keep
   the chains' run notes out of git, and write the two economy rules files and the setup stamp.
   Creates only what is missing, except those rules files and the stamp, which it replaces whole.
@@ -140,11 +140,11 @@ done
 
 `cla.io/decisions/` gets no seed file: `shape-decision` and `multi-spec` add its files.
 
-### 2. Retro ledger (0 bytes: an empty file is a valid empty JSONL ledger, so no `[]` or placeholder line)
+### 2. Retro ledgers (0 bytes: an empty file is a valid empty JSONL ledger, so no `[]` or placeholder line)
 
 ```bash
-# The one ledger lib/log_run.py accepts; /cla:spec-to-pr-retro reads it.
-for f in spec-to-pr-runs; do
+# The ledgers lib/log_run.py accepts; /cla:spec-to-pr-retro reads both.
+for f in spec-to-pr-runs lite-pr-runs; do
   p="$ROOT/cla.io/retro/$f.jsonl"
   if [ -e "$p" ]; then echo "exists (skipped): $p"; else : > "$p"; echo "created: $p"; fi
 done

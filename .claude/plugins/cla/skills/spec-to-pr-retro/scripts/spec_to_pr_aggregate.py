@@ -1,4 +1,5 @@
-"""Aggregate /spec-to-pr run records into the few metrics the retro acts on.
+"""Aggregate /spec-to-pr run records into the few metrics the retro acts on,
+with a short summary of the /lite-pr ones.
 
 WHICH LEDGERS. By default, every repo root listed in `cla.io/fleet.local.md`
 (one per `- ` bullet), each root's `cla.io/retro/spec-to-pr-runs.jsonl`: any one
@@ -6,7 +7,9 @@ repo's ledger is thin enough to mislead. The fleet file holds absolute paths
 curated per machine, so on a machine where it is missing, lists nothing, or
 lists no root that exists here, the run falls back to this repo's own ledger
 and says so in `source` and on stderr. `--log PATH [PATH ...]` names ledgers
-explicitly instead. The ledger directory honours CLAUDE_RETRO_DIR, and the fleet
+explicitly instead. Beside each spec-to-pr ledger the default run also reads
+`lite-pr-runs.jsonl`; `--log` reads only the files it names, and takes one of that
+name as a lite ledger. The ledger directory honours CLAUDE_RETRO_DIR, and the fleet
 file sits beside it, in the directory above.
 
 Output, one JSON object on stdout:
@@ -40,7 +43,16 @@ Output, one JSON object on stdout:
       "spec_mismatches": {"recorded": int,       # runs whose reviewer read a spec on a reviewed diff
                           "runs": int,           # of those, runs with one or more
                           "total": int},         # spec-aware review findings summed
-      "round_2_yield": {...}              # see `round_2_yield`
+      "round_2_yield": {...},             # see `round_2_yield`
+
+      # The three below are left out when no record read carries them, so a repo with
+      # only older records gets the output it always got.
+      "wall_minutes": {"recorded": int,   # runs carrying a duration
+                       "unrecorded": int, # runs without one, counted and never guessed
+                       "median": number},
+      "tokens": {"recorded": int, "unrecorded": int,
+                 "by_source": {<source>: {"runs": int, "total": int, "median": number}}},
+      "lite_pr": {...}                    # see `summarise_lite`
     }
 
 Every metric covers the --limit window; `--limit 0` reads every record.
@@ -51,8 +63,11 @@ skipped line.
 
 Records are checked when written (`lib/log_run.py`), so this reader keeps no
 drift buckets. A line it cannot read is skipped, named on stderr, and counted.
+A lite ledger is the exception: it was retired once, so it may hold many lines in
+an older shape, and one stderr line gives their count.
 Stdlib-only. From the plugin it imports only the ledger's writer, `lib/log_run.py`,
-for the ledger directory and the round-trigger list, so the two cannot drift.
+for the ledger directory, the round-trigger list and the lite record's shape, so the
+two cannot drift.
 """
 
 from __future__ import annotations
@@ -62,6 +77,7 @@ import json
 import sys
 from collections import Counter, defaultdict
 from pathlib import Path
+from statistics import median
 
 # The ledger's writer, `lib/log_run.py`, is the one source of the ledger directory and the
 # round-trigger list; this reader imports it by path rather than keeping copies that could drift.
@@ -121,6 +137,9 @@ def _default_log_path() -> Path:
     return _runs_dir() / "spec-to-pr-runs.jsonl"
 
 
+# The other live ledger, beside each spec-to-pr one.
+LITE_LEDGER = "lite-pr-runs.jsonl"
+
 # Phase names and statuses this reads by value. `lib/log_run.py` defines what a
 # record may hold; `tests/consistency/test_run_record_values_agree.py` keeps
 # these inside it.
@@ -151,6 +170,10 @@ NUDGE_SAME_REASON = 2
 
 def _is_int(value: object) -> bool:
     return type(value) is int  # bool is an int subclass and is not a count
+
+
+def _is_count(value: object) -> bool:
+    return _is_int(value) and value >= 0
 
 
 def _unreadable(rec: object) -> str | None:
@@ -196,6 +219,11 @@ def _unreadable(rec: object) -> str | None:
     for key in ("escalated_to_diagnose", "spec_mismatches"):  # counts, so a negative one is damage
         if rec.get(key, 0) < 0:
             return f"`{key}`"
+    if "wall_minutes" in rec and not _is_count(rec["wall_minutes"]):
+        return "`wall_minutes`"
+    tokens = rec.get("tokens", {})
+    if not (isinstance(tokens, dict) and all(_is_count(v) for v in tokens.values())):
+        return "`tokens`"
     routing = rec.get("routing", {})
     if not isinstance(routing, dict):
         return "`routing`"
@@ -240,6 +268,31 @@ def _load(path: Path, quiet: bool = False) -> tuple[list[dict], int]:
     return records, skipped
 
 
+def _load_lite(path: Path) -> tuple[list[dict], int]:
+    """Every record in one lite ledger that has the writer's current shape, and the
+    count of the other non-blank lines, given on stderr as one line."""
+    shape = log_run.SHAPES[LITE_LEDGER]
+    records: list[dict] = []
+    dropped = 0
+    with path.open("rb") as fh:
+        for raw in fh:
+            if not raw.strip():
+                continue
+            try:
+                rec = json.loads(raw.decode("utf-8"))
+            except ValueError:  # not UTF-8, or not JSON
+                dropped += 1
+                continue
+            if log_run.shape_problems(rec, shape):
+                dropped += 1
+                continue
+            records.append(rec)
+    if dropped:
+        print(f"aggregate: {path}: {dropped} line(s) skipped, not in the current record shape",
+              file=sys.stderr)
+    return records, dropped
+
+
 def _cap_hit(phase: dict) -> bool:
     """A phase that used its whole cap, with room to loop.
 
@@ -256,6 +309,48 @@ def _cap_hit(phase: dict) -> bool:
 def _reasons(rec: dict) -> list[str]:
     return [p["reason"] for p in rec["phases"]
             if p["status"] in REASON_STATUSES and p.get("reason")]
+
+
+def time_and_tokens(records: list[dict]) -> dict:
+    """`wall_minutes` and `tokens` over the records that carry them; each key is
+    absent when none does. A record without one is counted as unrecorded."""
+    out: dict = {}
+    minutes = [rec["wall_minutes"] for rec in records if "wall_minutes" in rec]
+    if minutes:
+        out["wall_minutes"] = {"recorded": len(minutes), "unrecorded": len(records) - len(minutes),
+                               "median": median(minutes)}
+    counted = [rec["tokens"] for rec in records if rec.get("tokens")]
+    if counted:
+        by_source: dict[str, list[int]] = defaultdict(list)
+        for tokens in counted:
+            for source, count in tokens.items():
+                by_source[source].append(count)
+        out["tokens"] = {"recorded": len(counted), "unrecorded": len(records) - len(counted),
+                         "by_source": {source: {"runs": len(counts), "total": sum(counts),
+                                                "median": median(counts)}
+                                       for source, counts in sorted(by_source.items())}}
+    return out
+
+
+def summarise_lite(ledgers: list[dict], records: list[dict]) -> dict:
+    """The lite-pr window in short: how many runs, how many ended with a warned or
+    failed phase, why, what review found, and the time and tokens.
+
+    A lite-pr run writes its record only once it has opened a pull request, so
+    `runs_analyzed` counts those runs and not the ones that stopped earlier.
+    """
+    found = [r["found"] for rec in records for p in rec["phases"]
+             for r in p.get("findings_by_round", [])]
+    reasons = Counter(reason for rec in records for reason in _reasons(rec))
+    return {
+        "ledgers": ledgers,
+        "runs_analyzed": len(records),
+        "ended_with_warn": sum(any(p["status"] in REASON_STATUSES for p in rec["phases"])
+                               for rec in records),
+        "warn_reasons": [{"reason": r, "count": c} for r, c in reasons.most_common(10)],
+        "review_findings": sum(found),
+        **time_and_tokens(records),
+    }
 
 
 def aggregate(records: list[dict]) -> dict:
@@ -448,7 +543,13 @@ def main() -> int:
     window: list[tuple[str, dict]] = []
     skipped = 0
     seen: set[Path] = set()
+    # `--log` names files, so only a lite ledger it names is read; the default reads the
+    # one beside each spec-to-pr ledger.
+    lite_paths = ([p for p in paths if p.name == LITE_LEDGER] if source == "log"
+                  else [p.with_name(LITE_LEDGER) for p in paths])
     for path in paths:
+        if path.name == LITE_LEDGER:
+            continue
         key = path.resolve()
         if key in seen:  # one ledger named twice would double every count
             continue
@@ -469,6 +570,26 @@ def main() -> int:
     result.update(aggregate([rec for _, rec in window]))
     result["skipped_records"] = skipped
     result["round_2_yield"] = round_2_yield(window)
+    result.update(time_and_tokens([rec for _, rec in window]))
+
+    lite_ledgers: list[dict] = []
+    lite_window: list[dict] = []
+    for path in lite_paths:
+        key = path.resolve()
+        if key in seen:
+            continue
+        seen.add(key)
+        if not path.exists():
+            if source == "log":  # named by the user, so its absence is worth a line
+                print(f"aggregate: no ledger at {path}; contributing 0 runs", file=sys.stderr)
+            continue
+        records, bad = _load_lite(path)
+        if not records and not bad:  # the empty file setup seeds
+            continue
+        lite_window += records[-args.limit:] if args.limit > 0 else records
+        lite_ledgers.append({"path": str(path), "records": len(records), "skipped": bad})
+    if lite_ledgers:
+        result["lite_pr"] = summarise_lite(lite_ledgers, lite_window)
     print(json.dumps(result, indent=2, ensure_ascii=False))
     return 0
 

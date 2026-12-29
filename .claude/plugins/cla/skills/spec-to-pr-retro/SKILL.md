@@ -1,6 +1,6 @@
 ---
 name: spec-to-pr-retro
-description: "Review recent /cla:spec-to-pr runs across the fleet's spec-to-pr ledgers (warn reasons, round-cap exhaustion, per-agent Revise yield, ask answers, flag use, diagnose escalations, Revise round-2 yield) and propose edits to the orchestrator. Run with /cla:spec-to-pr-retro."
+description: "Review recent /cla:spec-to-pr runs across the fleet's spec-to-pr ledgers (warn reasons, round-cap exhaustion, per-agent Revise yield, ask answers, flag use, diagnose escalations, Revise round-2 yield, time and tokens), sum up the lite-pr ones, and propose edits to the orchestrator. Run with /cla:spec-to-pr-retro."
 argument-hint: "[N (last N runs per ledger, default 10)]"
 # Slash-command only (a periodic retro over many runs): keeps this description out of the
 # always-loaded skill listing. Nothing invokes it programmatically.
@@ -19,7 +19,7 @@ A repo's overlay for this skill follows `${CLAUDE_PLUGIN_ROOT}/skills/_shared/re
 python3 ${CLAUDE_PLUGIN_ROOT}/skills/spec-to-pr-retro/scripts/spec_to_pr_aggregate.py --limit <N>
 ```
 
-`<N>` is `$ARGUMENTS`, or `10`. It reads every repo root in `cla.io/fleet.local.md` (absolute paths, per machine). When that file is missing or none of its roots exist here, it reads this repo's ledger and `source` says `local`. `--log <path>...` names ledgers instead.
+`<N>` is `$ARGUMENTS`, or `10`. It reads every repo root in `cla.io/fleet.local.md` (absolute paths, per machine). When that file is missing or none of its roots exist here, it reads this repo's ledger and `source` says `local`. `--log <path>...` names ledgers instead. Beside each spec-to-pr ledger it reads `lite-pr-runs.jsonl` too; with `--log`, only when you name it.
 
 ## What each field means
 
@@ -35,6 +35,9 @@ python3 ${CLAUDE_PLUGIN_ROOT}/skills/spec-to-pr-retro/scripts/spec_to_pr_aggrega
   If the `protected` arm is judged and under half, round 2 has stopped paying: propose `--pr-rounds 1` as the default. Otherwise report the counts only and propose nothing, saying which arms are not yet judged. The totals are not a fallback: they include `reentry`, `unknown` and `unrecorded` rounds, and the retired `critical` and `high-important` arms.
 
   `reentry`, `unknown`, the retired `critical` and `high-important` (written before 2026-11-17) and any value this list does not name: report them, propose nothing from them. `unrecorded` holds rounds from records written before triggers were logged; report its count.
+
+- `wall_minutes`, `tokens`: the median duration of the runs that recorded one, and each source's total and median count. `unrecorded` counts the runs without the field; nothing is filled in for them. Absent when no run in the window carries the field. A duration includes any wait for the user, so compare medians, not single runs, and only over like windows. Report them; propose nothing from them alone.
+- `lite_pr`: the `/cla:lite-pr` runs in the same window size: how many, how many ended with a warned or failed phase and why, the blocking findings its reviews found, and the same `wall_minutes` and `tokens`. It covers only runs that opened a pull request, because a run that stops earlier writes no record: say so when you cite a rate. Absent when no lite ledger holds a line. A high `skipped` is lines from an older record shape. Report it in one or two lines; the edits this skill proposes stay about `/cla:spec-to-pr`.
 
 ## Report
 

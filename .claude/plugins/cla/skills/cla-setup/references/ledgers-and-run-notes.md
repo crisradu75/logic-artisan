@@ -8,7 +8,7 @@ holds them, and no install removes them. This block only lists the ones present:
 ```bash
 : "${ROOT:?ROOT unset: set it with the repo-root step at the top of this skill first}"
 for f in codify-runs commit-provenance right-model-runs multi-pr-runs multi-spec-runs \
-         multi-lite-runs project-review-runs lite-pr-runs shape-decision-runs feedback-runs; do
+         multi-lite-runs project-review-runs shape-decision-runs feedback-runs; do
   if [ -e "$ROOT/cla.io/retro/$f.jsonl" ]; then echo "retired ledger: cla.io/retro/$f.jsonl"; fi
 done
 ```

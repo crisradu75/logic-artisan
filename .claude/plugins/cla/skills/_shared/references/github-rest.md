@@ -5,7 +5,7 @@ the GraphQL calls behind most other `gh` commands, and `gh api` works there and 
 skill names a step below by its heading and keeps its own rules about when to run it. Two things
 are not here: the merge and branch deletion calls, which live only in
 `${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/chain-merge.md` because they are safe only after
-its checks, and a pull request's changed files, which `gh pr diff <pr> --name-only` still gives in
+its checks (a single run's `--merge` uses the same ones), and a pull request's changed files, which `gh pr diff <pr> --name-only` still gives in
 both places (always with the number).
 
 ## Rules for every call

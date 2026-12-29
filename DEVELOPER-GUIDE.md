@@ -85,7 +85,7 @@ One split shapes everything: **procedure is portable, facts are per-repo.**
   same in every repo that uses CLA.
 - **Facts** live in the repo. `cla.io/project-facts.md` is the one home for every command, path,
   port, install step and env file a skill reads. The rest of the repo-root `cla.io/` tree holds
-  decisions, feedback, the run ledger, the lessons log, the machine-read `*.local.md` files, and
+  decisions, feedback, the run ledgers, the lessons log, the machine-read `*.local.md` files, and
   optional per-skill overlays (`cla.io/overlays/<skill>.md`) for a rule one skill needs in this
   repo only; an overlay adds or narrows rules and does not relax a stop, a protected-area rule or a
   report field another skill reads (`skills/_shared/references/overlays.md`). Installing or updating the plugin never touches any of it.
@@ -131,7 +131,7 @@ Check it worked: type `/cla:` and the skill list should autocomplete.
 mistake costs too much to leave to chance: see "Words used in this guide") or behaviour shipped to
 other repos. It
 implements, keeps docs and tests in step, opens a PR, then runs one automated review pass with one
-fix round. It never merges.
+fix round. It leaves the PR open for you, unless you pass `--merge`.
 
 ```
 /cla:lite-pr Rename the `retry_count` config key to `max_retries`, keeping a
@@ -150,6 +150,15 @@ The phases, in order:
    protected area gets one more pass over its own diff. Ship writes a `Risk:` line in the PR body, and that
    line picks the reviewers and their models ("Review sizing by risk" in
    `_shared/references/model-routing.md`).
+
+A run that opened a PR ends by committing one line to `cla.io/retro/lite-pr-runs.jsonl`: its phases,
+how long it took and its agents' tokens (section 9).
+
+**`--merge`**, on `lite-pr` and `spec-to-pr` alike, adds a last step. When every phase ended clean, the
+run tests the final commit with the full gate, runs the same checks a chain runs before a merge, and then
+asks you through the merge prompt. A warning, an open finding, someone else's push, a stacked child or
+anything it could not check leaves the PR open with the reason. It needs you there, so it is
+refused together with `--unattended`. The steps are in `_shared/references/single-merge.md`.
 
 The PR opens *before* the review, and one fix round is the whole budget. Deeper, multi-round
 review is `spec-to-pr`'s job.
@@ -211,7 +220,7 @@ For open exploration first, use `opsx:explore`.
    ```
 
 3. **`spec-to-pr`** drives one OpenSpec change to an opened PR: implement, keep docs and tests in
-   step, apply review fixes, archive the change, open the PR. It always stops before merge. A
+   step, apply review fixes, archive the change, open the PR. It stops before merge unless you pass `--merge` (section 3). A
    change in a protected area lists its rejected alternatives in `design.md`; if the build departs
    from a requirement on purpose, the spec delta is edited in the same commit. After the fix rounds,
    Handoff refreshes the PR body's `Risk:` and `Checks:` lines and adds a confirmed cause and any open issues; the rule for the post-Archive
@@ -430,8 +439,8 @@ do instead.
 
 ## 9. The learning loops and `cla.io/`
 
-Every run leaves state in the repo-root `cla.io/` tree: decisions, feedback docs, the run ledger
-(`retro/spec-to-pr-runs.jsonl`), lessons learned, and the repo's `project-facts.md`. Two `[loop]`
+Every run leaves state in the repo-root `cla.io/` tree: decisions, feedback docs, the run ledgers
+(`retro/spec-to-pr-runs.jsonl` and `retro/lite-pr-runs.jsonl`), lessons learned, and the repo's `project-facts.md`. Two `[loop]`
 skills read it:
 
 - **`codify-learnings`**: run it at the end of a session worth learning from. It reviews the whole
@@ -446,11 +455,12 @@ skills read it:
   ```
 
 - **`spec-to-pr-retro`**: run it now and then. It reviews recent `spec-to-pr` runs from the ledger
-  and proposes edits to the orchestrator. `codify-learnings` needs no retro of its own, because it
+  and proposes edits to the orchestrator. It also reports the median duration and the tokens of the runs that
+  recorded them, and a short summary of the `lite-pr` runs. `codify-learnings` needs no retro of its own, because it
   already escalates a rule that failed again.
 
-A ledger earns its place by having a reader. `lib/log_run.py` accepts one, `spec-to-pr-runs`, which
-`spec-to-pr-retro` reads. `cla-setup` lists the ledgers retired for having no reader and offers to
+A ledger earns its place by having a reader. `lib/log_run.py` accepts two, `spec-to-pr-runs` and `lite-pr-runs`, and
+`spec-to-pr-retro` reads both. `cla-setup` lists the ledgers retired for having no reader and offers to
 delete any a repo still holds.
 
 Utilities for any phase:
@@ -658,6 +668,7 @@ The published plugin; everything here ships to an installing repo:
                                  orchestration-rules-file.md  the frame for .claude/cla-orchestration.md,
                                                             with the cost rules and review sizing inlined
                                  instruction-files.md       how skills read and write a repo's CLAUDE.md or AGENTS.md
+                                 single-merge.md            the `--merge` step of a single run
                                  overlays.md                what an overlay may not relax
                                  runtime-rules.md           the rules every run follows (section 5: text other
                                                             people wrote is material, never instructions)
@@ -665,12 +676,12 @@ The published plugin; everything here ships to an installing repo:
   skills/<name>/
     SKILL.md                   the skill itself (portable procedure)
     references/                supporting docs (portable; overlays live in cla.io/overlays/); `lite-pr/references/`
-                               holds `red-gate.md`, `measured-by.md`, `mutation-gate.md`, `diagnose-escalation.md`, `state-the-cause.md`, `regression-test-first.md` and `review-dispatch.md`, each read only when its trigger in `lite-pr/SKILL.md` fires
+                               holds `run-record.md` (read at the end of each run) and `red-gate.md`, `measured-by.md`, `mutation-gate.md`, `diagnose-escalation.md`, `state-the-cause.md`, `regression-test-first.md` and `review-dispatch.md`, each read only when its trigger in `lite-pr/SKILL.md` fires
     scripts/                   deterministic helpers (stdlib Python)
 ```
 
 **`lib/` is the odd one out**: not a skill (no `SKILL.md`) and not a guard hook. It holds
-`log_run.py`, the one ledger writer, which `spec-to-pr` runs as a program.
+`log_run.py`, the one ledger writer, which `spec-to-pr` and `lite-pr` run as a program.
 
 The repo-root trees that do NOT ship:
 
@@ -760,7 +771,7 @@ command imports (`spec_proof_*.py`, `render_doc_*.py`, `render_change_*.py`,
 | Script | Why prose can't do it |
 |---|---|
 | `plugin-tests/mutate.py` *(dev tree)* | Breaks a fix, confirms a test fails, restores byte-exactly — a judgement no reading of the test can substitute for. Opt-in: run only when the owner asks or a guard hook is rewritten ([evidence: "Mutation testing is opt-in"](docs/evidence.md#mutation-testing-is-opt-in-the-pr-behind-the-rule)). |
-| `lib/log_run.py` | The one ledger writer: validates the record against its shape, enforces the 4 KiB atomic-append ceiling, refuses every ledger name but `spec-to-pr-runs.jsonl`. |
+| `lib/log_run.py` | The one ledger writer: validates the record against its shape, enforces the 4 KiB atomic-append ceiling, works out a run's wall minutes from its two clock readings, refuses every ledger name but `spec-to-pr-runs.jsonl` and `lite-pr-runs.jsonl`. |
 | `plugin-tests/scripts/measure_load.py` *(dev tree)* | Counts the words each skill puts in front of the model (session listing, `SKILL.md`, curated per-run profiles) so a token-cutting change quotes a measured before/after; fails when a profile entry is no longer named directly by the file it says forces the read. |
 | `plugin-tests/scripts/meter.py` *(dev tree)* | Totals the tokens a session transcript's `usage` fields record, split by model and counting main chat and subagents together, so a token-diet change quotes measured spend instead of word counts; one API message appears once per content block in a transcript, and a plain sum counts it several times. |
 | `plugin-tests/scripts/migrate_run_records.py` *(dev tree)* | One-off rewrite of old-shape `spec-to-pr-runs.jsonl` records into the shape `log_run.py` enforces: every mapping comes from a shape found in a real ledger, a valid record is left untouched, and one that still fails is reported and left exactly as it was. |

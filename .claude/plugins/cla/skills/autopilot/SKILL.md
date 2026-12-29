@@ -223,6 +223,7 @@ section says how each of its asks settles:
 - `lite-pr`: pass a description concrete enough to plan without shaping. A likely duplicate is
   named in the PR body and the work goes on. A known-failing test ends the run with its `Stopped:`
   line. A diagnose escalation is invoked without asking.
+- Either one: never with `--merge`, because this run does the merging, after its own checks.
 - `spec-to-pr`: never with `--gate-on-push` or `--interactive`. Its investigation-first ask is
   settled at the opening gate (an investigation the scope needs first becomes its own earlier
   item). Its scope-split ask settles inside the run: each `Scope finding:` line its report carries goes under

@@ -14,7 +14,8 @@ repo; the repo keeps its own facts.
 ```
 
 That one line plans the change, implements it on a branch, keeps docs and tests in step, runs the
-tests, opens the PR, then reviews it and fixes what the review found. It never merges.
+tests, opens the PR, then reviews it and fixes what the review found. It merges only if you add `--merge`, and then only a
+clean, re-tested PR, after you confirm.
 
 ## Quick start (Claude Code)
 
@@ -67,7 +68,8 @@ place that defines them and says where each is specified.
 - **Portable procedure, local facts.** The plugin carries only steps that work in any repo. Each
   repo's commands, paths and ports live in its own `cla.io/project-facts.md`.
 - **It learns.** `codify-learnings` turns a session's failures into fixes, and `spec-to-pr-retro`
-  tunes the `spec-to-pr` workflow from its log of past runs.
+  tunes the `spec-to-pr` workflow from its log of past runs, and sums up the `lite-pr` ones: how long
+  they took, their tokens and their warnings.
 
 ## The workflow at a glance
 
