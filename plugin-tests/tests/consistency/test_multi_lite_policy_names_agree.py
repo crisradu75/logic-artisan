@@ -171,7 +171,7 @@ def test_resume_never_merges_a_moved_head():
     that re-enters step 7 or step 8 — otherwise a first-match reading sends a
     lost-findings or clean row onward with someone else's commits."""
     step_2 = _section(_read(_REFS / "candidate-loop.md"), *_STEP_2)
-    moved = _line(step_2, "differs from `headRefOid`")
+    moved = _line(step_2, "differs from the PR's head")
     assert "Do not merge" in moved
     # Citing step 8 for a definition is fine; sending the row there is not.
     assert "re-enter" not in moved.lower() and "go to step" not in moved.lower()
@@ -267,11 +267,9 @@ def test_the_full_gate_is_skipped_only_for_a_pr_its_fetched_diff_shows_changes_n
 
 def test_only_mergeable_states_proceed():
     step_8b = _section(_read(_CHAIN_MERGE), *_STEP_8B)
-    # Only the states listed before the arrow proceed; the explanation after it
-    # legitimately names `BLOCKED`.
-    proceeding = _line(step_8b, "→ proceed").split("→", 1)[0]
-    assert "`CLEAN`" in proceeding
-    for refused in ("DIRTY", "UNSTABLE", "BLOCKED", "DRAFT", "UNKNOWN"):
+    proceeding = _line(step_8b, "→ proceed.").split("→", 1)[0]
+    assert "`clean`" in proceeding and "`has_hooks`" in proceeding
+    for refused in ("dirty", "unstable", "blocked", "draft", "unknown", "behind"):
         assert f"`{refused}`" not in proceeding, f"`{refused}` would proceed to a merge"
         assert f"`{refused}` →" in step_8b, f"8b has no arm refusing `{refused}`"
 
@@ -279,17 +277,17 @@ def test_only_mergeable_states_proceed():
 def test_a_merge_is_confirmed_by_state_not_exit_code():
     step_8c = _section(_read(_CHAIN_MERGE), *_STEP_8C)
     assert "exit code of 0 does not prove a merge" in step_8c
-    confirm = _line(step_8c, "`state` must be `MERGED`")
+    confirm = _line(step_8c, "The PR must be `MERGED`")
     assert "Otherwise" in confirm
     assert "`merge not confirmed (state <state>)`" in step_8c
     # A queued or auto-merge PR is not merged now, so it must not count as merged.
-    queued = _line(step_8c, "`queued: merges later outside this run`")
+    queued = _line(step_8c, "Exit 1, `queued: merges later outside this run`")
     assert "not merged now" in queued
 
 
 def test_an_ordinary_gh_error_does_not_stop_merging_for_the_run():
     step_8c = _section(_read(_CHAIN_MERGE), *_STEP_8C)
-    catch_all = _line(step_8c, "**Any other error from `gh`**")
+    catch_all = _line(step_8c, "**Any other error**")
     assert "does **not** set `merging stopped`" in catch_all
     host = _line(step_8c, "**The host runtime refused")
     assert "merging stopped" in host

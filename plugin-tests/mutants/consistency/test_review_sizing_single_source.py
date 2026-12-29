@@ -32,15 +32,15 @@ MUTANTS = [
     (
         "ship.md's plain PR-create example drops the Risk line",
         SHIP,
-        '--body "Closes openspec/changes/<change-name>/. Checks: build + lint passed. Risk: <level> — <reason>; reviewers: <list>."',
-        '--body "Closes openspec/changes/<change-name>/. Checks: build + lint passed."',
+        '```\nCloses openspec/changes/<change-name>/. Checks: build + lint passed. Risk: <level> — <reason>; reviewers: <list>.',
+        '```\nCloses openspec/changes/<change-name>/. Checks: build + lint passed.',
         TARGETS,
     ),
     (
         "ship.md's stacked PR-create example drops the Risk line",
         SHIP,
-        '<parent-PR-number>. Closes openspec/changes/<change-name>/. Checks: build + lint passed. Risk: <level> — <reason>; reviewers: <list>."',
-        '<parent-PR-number>. Closes openspec/changes/<change-name>/. Checks: build + lint passed."',
+        '<parent-PR-number>. Closes openspec/changes/<change-name>/. Checks: build + lint passed. Risk: <level> — <reason>; reviewers: <list>.',
+        '<parent-PR-number>. Closes openspec/changes/<change-name>/. Checks: build + lint passed.',
         TARGETS,
     ),
     (

@@ -40,14 +40,14 @@ Read on 2026-12-28 with GETs from a cloud session, or from `gh` 2.89.0's source:
 | a 403 saying the plan lacks the feature | as no queue |
 | any other error | no merge |
 
-When the plain call's refusal names a merge queue, the chain makes one `merge-async` call. The `merge-async` answer is saved in the session scratchpad, error answers included, and passed to `after-merge --merge-response`. An answer whose `status` is `pending`, `merged`, `enqueued` or `failed` is a merge result about that pull request; any other is a refusal, because GitHub's error bodies also carry a `status` ("403").
+When the plain call's refusal names a merge queue, the chain makes one `merge-async` call. The `merge-async` answer is saved in the session scratchpad, error answers included, and passed to `after-merge --merge-response`. An answer whose `status` is `pending`, `merged`, `enqueued` or `failed` is a merge result about that pull request. GitHub's error bodies also carry a `status`: `"403"` is a refusal that ends merging for the run, unless its message names a rate limit, and any other code (409 for a moved head, 422, 429) is an error about that pull request or that moment.
 - Rejected: `merge-async` for every merge, because it adds a wait where the plain call answers at once.
 
 **6. The merge state is read after the queue check and right before the call.** `clean`, `has_hooks` and nothing else goes on, except that `blocked` also goes on where a queue is required: `gh pr merge` skips that check there, and GitHub may report `blocked` merely because direct merging is off. `behind` stops, as `gh pr merge` refuses it too. The note `behind base: merged tree not tested` goes, because that state now stops.
 
 **7. A refusal by GitHub uses the existing `merging stopped` header line,** with GitHub's message in place of the host's. After any failed call, `after-merge` runs first, as today, because the merge may have happened.
 
-**8. Branch deletion.** After `after-merge` exits 0, `git ls-remote` must still show the recorded head; then `gh api -X DELETE .../git/refs/heads/<branch>`, which the stacked warning reads. A branch already gone is success. `git push origin --delete` goes, because no warning reads it. REST deletes no local branch, so `/cla:multi-lite` now reports its own, as `/cla:multi-pr` does.
+**8. Branch deletion.** After `after-merge` exits 0, or a resume finds the change merged at its recorded head, no open pull request may be based on the branch (GitHub would close it) and `git ls-remote` must still show the recorded head; then `gh api -X DELETE .../git/refs/heads/<branch>`, which the stacked warning reads. A branch already gone is success. `git push origin --delete` goes, because no warning reads it. REST deletes no local branch, so `/cla:multi-lite` now reports its own, as `/cla:multi-pr` does.
 
 **9. `pr_checks.py` runs in the background** with its own 900-second limit, which replaces the watch and its watchdog.
 

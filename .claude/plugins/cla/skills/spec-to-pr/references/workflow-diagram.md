@@ -59,7 +59,7 @@ Phase order (Precheck → Propose → Review → Implement → Test → Ship →
             │  ship_check.py      │
             │       ↓             │
             │  inline git +       │   subject-only commit, single-line PR body
-            │  gh pr create       │   post-check: gh pr view --json url state
+            │  gh api (open PR)   │   post-check: number, link, state open
             │                     │   ✓ OPEN / ⚠ gh failure (skips pr-review)
             └──────────┬──────────┘
                        │
@@ -88,7 +88,7 @@ Phase order (Precheck → Propose → Review → Implement → Test → Ship →
             ┌─────────────────────┐
             │  HANDOFF            │   inline (synthesized from in-context phase
             │  + edit PR body     │   outcomes)
-            │    (gh pr edit,     │   (mirror Issues into PR body — only if any)
+            │    (gh api PATCH,   │   (mirror Issues into PR body — only if any)
             │     only if issues) │   includes routing telemetry in run-log JSONL
             │  + optional         │
             │    `docs: TODO.md`  │   only if any residue exists
@@ -97,7 +97,7 @@ Phase order (Precheck → Propose → Review → Implement → Test → Ship →
 
 DEVELOPMENT-ONLY BOUNDARY — orchestrator stops here.
 The user separately runs:
-  gh pr merge <#> --squash --delete-branch
+  gh pr merge <#> --squash --delete-branch   (or the PR's link)
 (a stacked child lands with its chain instead — merge
 commits, parents first; archive is NO LONGER a user
 step — it ran in Archive)

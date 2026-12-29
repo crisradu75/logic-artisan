@@ -32,7 +32,8 @@ One skill's own procedure stays in that skill's `references/`, however long it i
 | `test-quality.md` | whether a test can fail at all — the rules for any test; read at authoring time |
 | `test-quality-gates.md` | the rest of that doctrine, for a gate: floors, alarm volume, planting; read only when authoring or proving a gate |
 | `plugin-root.md` | the full rule for resolving `${CLAUDE_PLUGIN_ROOT}` in a `references/` file; each skill whose references use the placeholder carries the short form |
-| `chain-merge.md` | the bootstrap and merge procedure `multi-lite`, `multi-pr` and `autopilot` share: record the head, pre-merge checks, merge with `--match-head-commit` |
+| `chain-merge.md` | the bootstrap and merge procedure `multi-lite`, `multi-pr` and `autopilot` share: record the head, pre-merge checks, merge of that head only, branch deletion, a refused merge |
+| `github-rest.md` | the `gh api` form of every other GitHub step (resolve the repository; find, read, open, edit, retarget and search pull requests; issues and comments), and what a failed lookup or a lost answer means |
 | `instruction-files.md` | which instruction files a repo has (`CLAUDE.md`, `AGENTS.md`), the rule to read all of them, and which one a new rule is written to |
 | `ship.md` | the Ship procedure (branch preflight, hygiene scans, `Measured-by:` trailers, staging, PR); `spec-to-pr` runs it and `diagnose` cites its §2a |
 | `subagent-brief.md` | the five-slot brief every dispatched agent gets, and what a brief cannot do; `spec-to-pr`, `lite-pr` and `review-change` brief from it |

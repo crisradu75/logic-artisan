@@ -133,13 +133,13 @@ def test_the_spec_states_the_round_2_trigger() -> None:
 
 # requirement: change-workflow / A change becomes a risk-reviewed pull request
 def test_the_pr_body_carries_the_risk_line_on_one_line() -> None:
-    """Ship's two `gh pr create` examples and the message-style table show the `Risk:` line.
-    The line sits inside the one-line body, so no example may add a newline."""
-    commands = [line for line in _read(_SHIP).splitlines() if line.startswith("gh pr create")]
-    assert len(commands) == 2, f"ship.md holds {len(commands)} gh pr create examples, expected plain and stacked"
-    for command in commands:
-        assert _RISK_LINE in command, f"a gh pr create example lacks the Risk line: {command}"
-        assert "\\n" not in command
+    """Ship's two body examples and the message-style table show the `Risk:` line.
+    The body is one line, so each example holds the whole of it."""
+    bodies = [line for line in _read(_SHIP).splitlines()
+              if re.match(r"(Stacked on #<parent-PR-number>\. )?Closes openspec/changes/<change-name>/\. ", line)]
+    assert len(bodies) == 2, f"ship.md holds {len(bodies)} PR body examples, expected plain and stacked"
+    for body in bodies:
+        assert _RISK_LINE in body, f"a PR body example lacks the Risk line: {body}"
     row = next(line for line in _read(_S2P).splitlines() if line.startswith("| PR body (Ship)"))
     assert _RISK_LINE in row
     assert _RISK_LINE in _read(_LITE_PR), "lite-pr does not tell the agent to write the full Risk line"
@@ -149,9 +149,9 @@ def test_the_pr_body_carries_the_risk_line_on_one_line() -> None:
 def test_a_handoff_body_edit_keeps_the_risk_clause() -> None:
     """Handoff rewrites the PR body. Both forms of the rewrite must keep the `Risk:` clause."""
     lines = _read(_HANDOFF).splitlines()
-    one_line = next(line for line in lines if "gh pr edit <#> --body " in line)
+    one_line = next(line for line in lines if "**Few short issues:**" in line)
     assert _RISK_LINE in one_line, "Handoff's one-line body template drops the Risk clause"
-    file_form = next(line for line in lines if "--body-file" in line and "the one-liner as refreshed above" in line)
+    file_form = next(line for line in lines if "the one-liner as refreshed above" in line)
     assert "keeping its refreshed `Risk:` and `Checks:` clauses" in file_form
     row = next(line for line in _read(_S2P).splitlines() if line.startswith("| PR body update (Handoff"))
     assert "`Risk:` clause kept" in row and "keeps it" in row
@@ -255,12 +255,14 @@ def test_the_orchestration_rules_live_once_and_all_three_chains_cite_them() -> N
     economy = _read(_ECONOMY)
     assert "git status --porcelain --ignored --untracked-files=all" in economy
     assert "explicit `model:`" in economy
-    # One debris snapshot around the last run on the final commit. An empty `gh pr checks` is
+    # One debris snapshot around the last run on the final commit. An empty checks answer is
     # queried once more before it reads as "no CI", and an error never reads as green.
     assert "**Check for debris around the last test run on the final commit.**" in economy
     rule_12 = " ".join(economy[economy.index("12. **Check GitHub for PR state.**"):economy.index("13. **Plan for an agent")].split())
-    assert "`gh pr view`" in rule_12 and "`gh pr checks` for green" in rule_12
-    assert '"No checks reported" may mean none have registered yet, just after a push: wait once and query again.' in rule_12
+    assert "`repos/<owner>/<repo>/pulls/<n>`" in rule_12
+    assert "`repos/<owner>/<repo>/commits/<sha>/check-runs` and `repos/<owner>/<repo>/commits/<sha>/status`" in rule_12
+    assert "`pending` with a `total_count` of 0 means no statuses" in rule_12
+    assert 'No checks in either may mean none have registered yet, just after a push: wait once and query again.' in rule_12
     assert "Still none means the repo runs no CI for this PR." in rule_12
     assert "Any other error means the state is unknown, so do not treat the PR as green." in rule_12
     assert "means it runs none" not in rule_12

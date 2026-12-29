@@ -65,7 +65,7 @@ Where the base branch requires a merge queue, a chain SHALL ask GitHub, through 
 
 ### Requirement: A refused merge ends merging for the run
 
-When GitHub refuses a merge call with HTTP 403, or refuses the `merge-async` call without giving a merge result, a chain SHALL make no other merge call in that run, and SHALL report GitHub's reason and each pull request left open because of it.
+When GitHub refuses a merge call, plain or `merge-async`, with HTTP 403 for a reason other than a rate limit, a chain SHALL make no other merge call in that run, and SHALL report GitHub's reason and each pull request left open because of it.
 
 #### Scenario: A cloud session that may not merge
 
@@ -74,32 +74,55 @@ When GitHub refuses a merge call with HTTP 403, or refuses the `merge-async` cal
 
 #### Scenario: The queue call is refused
 
-- **WHEN** `merge-async` answers with an error and no merge result
+- **WHEN** `merge-async` answers HTTP 403
 - **THEN** the run makes no further merge call, the plain one included, and says why
 
 #### Scenario: A problem with one pull request
 
-- **WHEN** a merge fails because the head moved or that pull request conflicts
+- **WHEN** a merge call, plain or `merge-async`, fails because the head moved or that pull request conflicts
 - **THEN** that one stays open with its reason and later merges are still tried
+
+### Requirement: A merge call whose answer was lost is not repeated
+
+When the answer to a merge call was lost and the merge cannot be confirmed, a chain SHALL NOT make the call again, and SHALL report that the pull request may have merged or may still merge.
+
+#### Scenario: A lost answer
+
+- **WHEN** the answer to a merge call was lost and the merge cannot be confirmed
+- **THEN** the call is not repeated, and the report asks the user to look at the pull request
 
 ### Requirement: A chain deletes a merged branch only once the merge is confirmed
 
-A chain SHALL delete a pull request's remote branch only after `after-merge` exits 0 for it and while that branch still holds the merged head, and a failed deletion SHALL NOT change the item's merged status.
+A chain SHALL delete a pull request's remote branch only once a check has confirmed the merge at the recorded head, and a failed deletion SHALL NOT change the item's merged status.
 
 #### Scenario: A queued pull request
 
 - **WHEN** the pull request joined a merge queue or its merge is not confirmed
 - **THEN** its branch is not deleted
 
-#### Scenario: A commit pushed after the merge
+#### Scenario: A run that stopped between the merge and the deletion
 
-- **WHEN** the remote branch holds a commit newer than the merged head
-- **THEN** the branch is kept and the report names it
+- **WHEN** a resumed run finds the change merged at its recorded head and its branch still on GitHub
+- **THEN** the branch is deleted under the same conditions
 
 #### Scenario: A session that may not delete branches
 
 - **WHEN** GitHub refuses the deletion
 - **THEN** the change still counts as merged and the run goes on
+
+### Requirement: A chain keeps a merged branch others still use
+
+A chain SHALL keep a merged branch that holds a commit newer than the merged head, or that an open pull request is based on, and SHALL name it in the final report.
+
+#### Scenario: An open pull request based on the merged branch
+
+- **WHEN** an open pull request has the merged branch as its base, or that cannot be checked
+- **THEN** the branch is kept and the report names it
+
+#### Scenario: A commit pushed after the merge
+
+- **WHEN** the remote branch holds a commit newer than the merged head
+- **THEN** the branch is kept and the report names it
 
 ### Requirement: A chain's report names the branches it leaves behind
 

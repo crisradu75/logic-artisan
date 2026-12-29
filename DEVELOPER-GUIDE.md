@@ -273,13 +273,17 @@ dependency before the changes that build on it. Both chainers, and `autopilot` b
 less before a merge), merge from one shared reference (`skills/_shared/references/chain-merge.md`), through the `ask-destructive-git` guard:
 
 ```
-ALLOW_PR_MERGE=1 gh pr merge <#> --squash --delete-branch --match-head-commit <head>
+ALLOW_PR_MERGE=1 gh api --hostname <host> -X PUT repos/<owner>/<repo>/pulls/<#>/merge -f sha=<head> -f merge_method=squash
 ```
+
+It goes through `gh api` because a Claude Code cloud session refuses `gh pr merge`. Where the base
+branch requires a merge queue, the chainer adds the PR to the queue instead. It deletes the branch on
+GitHub only once the merge is confirmed, and the final report names each branch left behind.
 
 The prefix drops *only* the PR-merge confirmation, for that one command; a force-push or
 `reset --hard` still prompts. Before each merge the chainer checks the PR again: the full test gate
-is green on the exact head being merged, the head has not moved since review, and GitHub reports no
-conflicts or failing checks. The gate is skipped only for a PR that changes no source, judged on the
+is green on the exact head being merged, the head has not moved since review, and GitHub says the PR
+may merge: no conflict, no failing or unfinished check, no branch rule holding it back. The gate is skipped only for a PR that changes no source, judged on the
 paths `git diff --name-only --no-renames origin/<base>...<head>` prints after
 `git fetch origin <base>`, never the working tree; a failed fetch, a failed diff or an empty list
 counts as changing source. A re-run after an interruption never merges commits pushed after
@@ -296,8 +300,9 @@ review; those PRs stay open for you. Nothing merges unless you chose to run a ch
   wider one.
 
 `multi-pr` merges only a change a later change needs: one it depends on, or one that changed shared
-environment state. Every other PR stays open for you. Some host runtimes refuse `gh pr merge`
-whatever the allowlist says. Either chainer then stops merging for the rest of the run, and
+environment state. Every other PR stays open for you. Some host runtimes refuse every merge
+whatever the allowlist says, and GitHub answers HTTP 403 where the session may not merge. Either
+chainer then stops merging for the rest of the run, and
 `multi-pr` halts before the change that needed the merge.
 
 ### A whole scope: `autopilot`

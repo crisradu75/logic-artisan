@@ -49,9 +49,6 @@ It checks that the current branch is `docs/propose-<batch-slug>`, that `HEAD` eq
 
 ## Phase 5 — open the PR
 
-```
-gh pr create --title "docs(openspec): <N> <batch-slug> change proposals" --body-file <body-file>
-```
-Write `<body-file>` with the Write tool in the system temp folder, never inside the repo, and delete it after the PR is created. Its lines: "Proposals only — not implemented.", the change names, "All pass openspec validate --strict.", then per change its open questions (or "none") and its budget result, both from the recorded Phase 3 post-check notes (`references/authoring-brief.md`). Proposal text can hold backticks, `$` and quotes, which is why the body goes in a file and not in `--body "…"`. Post-check: `gh pr view --json url state` returns `OPEN`.
+Use "Resolve the repository" and then "Open a pull request" in `${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/github-rest.md`: the head is `docs/propose-<batch-slug>`, the base is `<base-branch>`, the title is `docs(openspec): <N> <batch-slug> change proposals` and the body is `<body-file>`. Write `<body-file>` with the Write tool in the system temp folder, never inside the repo, and delete it after the PR is created. Its lines: "Proposals only — not implemented.", the change names, "All pass openspec validate --strict.", then per change its open questions (or "none") and its budget result, both from the recorded Phase 3 post-check notes (`references/authoring-brief.md`). Proposal text can hold backticks, `$` and quotes, which is why the body goes in a file. Post-check: the answer names a number and `state` `open`.
 
-**Resume note:** before creating, check `gh pr list --head docs/propose-<batch-slug> --state open` — if one already exists, skip creation and use it.
+**Resume note:** before creating, look for an open PR of `docs/propose-<batch-slug>` ("Find a branch's pull request" in the same file). One exists on `<base-branch>` → skip creation and use it. Only one on another base → open nothing and report it. Could not check → open nothing, and report the reason and the pushed branch, because a second PR for the batch would split its review.

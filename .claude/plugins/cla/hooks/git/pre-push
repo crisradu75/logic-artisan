@@ -128,7 +128,7 @@ while IFS= read -r line || [ -n "$line" ]; do
             echo "cla: refusing to push directly to '$branch'." >&2
             echo "     Branch and open a PR instead:" >&2
             echo "       git checkout -b feature/<name> && git push -u origin HEAD" >&2
-            echo "       gh pr create" >&2
+            echo "       gh api -X POST repos/<owner>/<repo>/pulls -f title=<title> -f head=feature/<name> -f base=$branch" >&2
             echo "     Override for a genuine emergency: ALLOW_PUSH_TO_MAIN=1 git push ..." >&2
             status=1
             ;;
