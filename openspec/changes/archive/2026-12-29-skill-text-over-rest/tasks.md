@@ -51,9 +51,9 @@ Paths are under `.claude/plugins/cla/`; `refs/` is `skills/_shared/references/`.
 - [x] 5.3 Break each rule of group 4 once by hand, confirm a test fails, and restore it. Accept: the pull request body lists each break and the test that caught it.
 - [x] 5.4 Render `.claude/rules/cla-economy.md` again from its changed source. Accept: `test_cla_setup_economy_rules_file.py` passes.
 - [x] 5.5 Update the tests that pin the old text: `test_chain_merge_shared.py`, `test_autopilot_promises.py`, `test_chain_skill_contradictions.py`, `test_multi_lite_policy_names_agree.py`, `test_review_sizing_single_source.py` and `test_report_upstream_spec.py`; repair stale mutation-batch anchors without running a batch. Accept: they and `test_mutation_batches_preflight.py` pass.
-- [ ] 5.6 `pytest plugin-tests -q -n 4 --dist loadfile`, `pytest plugin-tests/sweep` and `openspec validate --specs --strict` pass on the final commit.
+- [x] 5.6 `pytest plugin-tests -q -n 4 --dist loadfile`, `pytest plugin-tests/sweep` and `openspec validate --specs --strict` pass on the final commit.
 - [x] 5.7 docs and spec map: `CHANGELOG.md` (`[Unreleased]`: rerun `/cla:cla-setup` for the economy rules, copy the `pre-push` hook again), `DEVELOPER-GUIDE.md` (merge command, refusals), the plugin's `README.md` (dependency table) and `docs/rule-ledger.md`; none affected: `openspec/spec-map.md`, `README.md` and `CLAUDE.md`, because no capability, command or install step changes.
-- [ ] 5.8 Try the create and edit calls for real on this change's own pull request, from a cloud session. Accept: the pull request body says which calls ran and what GitHub answered; the reference is corrected where it differs.
+- [x] 5.8 Try the create and edit calls for real on this change's own pull request, from a cloud session. Accept: the pull request body says which calls ran and what GitHub answered; the reference is corrected where it differs.
 
 ## Owner step, not part of this change
 
