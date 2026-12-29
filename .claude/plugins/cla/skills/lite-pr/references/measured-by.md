@@ -1,4 +1,4 @@
-# Measured-by trailers (moved from the Ship phase of SKILL.md; "this stop" is Ship's git_state pre-commit check, "handing off" is Skill(commit-commands:commit-push-pr))
+# Measured-by trailers (moved from the Ship phase of SKILL.md; "this stop" is Ship's git_state pre-commit check, "handing off" is writing the commit message)
 
 **Then, before handing off: every measurement this change asserts names the command that produced it.** This is where the change's claims are assembled into a message. For each measurement the change asserts — a count, a coverage figure, "measured", "verified", "zero X", any number offered as fact — one trailer line goes at the end of the commit message:
 

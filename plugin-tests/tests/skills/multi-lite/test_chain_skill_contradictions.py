@@ -56,7 +56,7 @@ def test_a_conflicting_pr_is_left_open_neither_rebased_nor_merged_into():
             "at the top of step 8.") in step_8b
     assert "A `depends_on` edge → quarantine its downstream subtree (`blocked-by-upstream-failure`)." in step_8
     # The shared merge checks give a conflicting PR the `conflicts` reason.
-    assert "`DIRTY` → the reason is `conflicts`." in _flat("_shared/references/chain-merge.md")
+    assert "`dirty` → the reason is `conflicts`." in _flat("_shared/references/chain-merge.md")
 
 
 # requirement: small-change-chains / A failed small change skips its dependents
@@ -70,11 +70,11 @@ def test_a_run_that_opens_no_pr_fails_the_candidate_and_skips_its_dependents():
     # The report is not trusted alone: GitHub is asked, a PR found is recorded but never merged, and a
     # check that could not run is named rather than read as "no PR".
     assert "**Ask GitHub before trusting the report" in arm
-    assert "run `gh pr list --head <that branch> --state all --json number,state,headRefOid`" in arm
+    assert "look that branch up (\"Find a branch's pull request\" in" in arm
     assert "write `review: unresolved` with the reason `pull request missing from report`" in arm
     # A found PR keeps an empty head_sha, so a resume can never count it merged or merge it.
     assert "record its `branch` and `pr_number`, leave `head_sha` empty" in arm
-    assert "**Exactly one PR, `OPEN`, whose `headRefOid` equals the local head**" in arm
+    assert "**Exactly one PR, `open`, whose `sha` equals the local head**" in arm
     # A must-merge candidate never gets `open`: 8a's changed-files check runs first.
     assert "Run 8a's changed-files check" in arm
     assert "`failed-review — pull request missing from report`" in arm
@@ -105,7 +105,7 @@ def test_a_resume_merges_only_through_step_8b_and_its_no_source_arm():
     assert "Step 8 runs every check again from scratch." in step_2
     step_8b = _between(loop, "**8b. Pre-merge checks", "Move to the next candidate")
     assert ("Run them as `${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/chain-merge.md` states, from "
-            "\"Pre-merge checks\" through \"If `gh pr merge` exits non-zero\".") in step_8b
+            "\"Pre-merge checks\" through \"If the merge call fails\".") in step_8b
     shared = _flat("_shared/references/chain-merge.md")
     step_3 = _between(shared, "3. **The full Test gate is green on `head_sha`.**", "4. **Remote checks have finished.**")
     assert "`git diff --name-only --no-renames origin/<base-branch>...<head_sha>` prints after" in step_3

@@ -1,8 +1,8 @@
 """Both chains merge through one shared file, and multi-pr has only one merge policy.
 
 `multi-lite` and `multi-pr` used to carry their own merge steps. Only
-`multi-lite`'s checked the PR's checks, the recorded head and
-`--match-head-commit` before merging, so `multi-pr` could merge a head nobody had
+`multi-lite`'s checked the PR's checks and passed the recorded head
+to the merge, so `multi-pr` could merge a head nobody had
 reviewed or tested. The steps now live once, in
 `skills/_shared/references/chain-merge.md`, and both chains point at it.
 
@@ -32,7 +32,7 @@ _POINTER = "skills/_shared/references/chain-merge.md"
 _DELETED_POLICY = re.compile(r"stack(?:ed|ing)|open all|open-all|5-alt|--pr-base", re.I)
 _HOOK_NAME = "warn-stacked-pr-merge"
 # A real merge command, not prose naming one: the env prefix and the subcommand.
-_MERGE_COMMAND = re.compile(r"ALLOW_PR_MERGE=1 gh pr merge\b")
+_MERGE_COMMAND = re.compile(r"ALLOW_PR_MERGE=1 gh (?:pr merge\b|api\b.*/pulls/\S+/(?:merge|merge-async|ccr/auto_merge)\b)")
 
 
 def _read(path: Path) -> str:
@@ -60,7 +60,7 @@ def test_both_chains_point_at_the_shared_file() -> None:
     step_5 = _between(_read(_PR_LOOP), "5. **Merge", "6. **Capture a real end timestamp**")
     for name, step in (("multi-lite step 8b", step_8), ("multi-pr step 5", step_5)):
         assert _POINTER in step, f"{name} does not send the merge through {_POINTER}"
-        assert '"Pre-merge checks" through "If `gh pr merge` exits non-zero"' in step, name
+        assert '"Pre-merge checks" through "If the merge call fails"' in step, name
 
 
 def test_the_merge_command_lives_only_in_the_shared_file() -> None:
@@ -68,11 +68,12 @@ def test_the_merge_command_lives_only_in_the_shared_file() -> None:
     own = [f"{p.relative_to(_SKILLS)}" for p in _chain_files() if _MERGE_COMMAND.search(_read(p))]
     assert not own, f"a chain file carries its own merge command: {own}"
     commands = _MERGE_COMMAND.findall(_read(_SHARED))
-    assert len(commands) == 1, f"chain-merge.md holds {len(commands)} merge commands, expected one"
+    assert len(commands) == 2, f"chain-merge.md holds {len(commands)} merge commands, expected the plain and the queue one"
 
 
 def test_the_merge_command_scanner_is_not_vacuous() -> None:
     assert _MERGE_COMMAND.search("ALLOW_PR_MERGE=1 gh pr merge 12 --squash")
+    assert _MERGE_COMMAND.search("ALLOW_PR_MERGE=1 gh api -X PUT repos/o/r/pulls/12/merge-async -f sha=abc")
     assert not _MERGE_COMMAND.search("ALLOW_PR_MERGE=1 alone, or `gh pr merge` named in prose")
 
 
@@ -81,11 +82,11 @@ def test_multi_pr_merges_only_the_checked_head() -> None:
     """The guards multi-pr adopted: the head is recorded when the PR opens, the
     checks read the remote checks and the head, and the merge passes that head."""
     shared = _read(_SHARED)
-    command = next(line for line in shared.splitlines() if _MERGE_COMMAND.search(line))
-    assert "--match-head-commit <head_sha>" in command
+    for command in (line for line in shared.splitlines() if _MERGE_COMMAND.search(line)):
+        assert "-f sha=<head_sha>" in command, command
     checks = _between(shared, "## Pre-merge checks (every merge)", "## Merge, then confirm it landed")
-    assert "gh pr checks <pr>" in checks
-    assert "`headRefOid` must equal `head_sha`" in checks
+    assert "pr_checks.py\" --commit <head_sha>" in checks
+    assert "The PR's head must equal `head_sha`" in checks
     assert "the reason is `head moved`" in checks
     loop = _read(_PR_LOOP)
     step_3 = _between(loop, "3. **Record the head", "Two failure tiers")
@@ -195,7 +196,7 @@ def test_multi_pr_gives_the_hooks_reason_for_never_setting_allow_destructive_git
 # requirement: change-chains / A change chain merges only a prerequisite another change needs, at the head its review and gate covered
 def test_multi_pr_halts_when_a_needed_merge_fails() -> None:
     step_5 = _between(_read(_PR_LOOP), "5. **Merge", "6. **Capture a real end timestamp**")
-    halt = next(line for line in step_5.splitlines() if "**Any other reason, or a host refusal**" in line)
+    halt = next(line for line in step_5.splitlines() if "**Any other reason, or a refused merge**" in line)
     assert "**Tier A halt**" in halt and "start no later change" in halt
     neither = next(line for line in step_5.splitlines() if "Neither edge" in line)
     assert "leave its PR open" in neither
@@ -232,10 +233,8 @@ def test_the_shared_file_keeps_the_rules_the_move_dropped() -> None:
     assert "confirm `git log --oneline -1` shows `merge_commit`" in landed
     assert "`ALLOW_PR_MERGE=1` does not cover `branch -D`" in landed
     checks = _between(shared, "## Pre-merge checks (every merge)", "## Merge, then confirm it landed")
-    behind = next(line for line in checks.splitlines() if "`BEHIND` → proceed" in line)
-    assert "reports `BLOCKED` instead" in behind and "the skill's final report" in behind
     assert "runs the step 3 test gate again on the resolved tree" in " ".join(checks.split())
-    dirty = next(line for line in checks.splitlines() if "`DIRTY` →" in line)
+    dirty = next(line for line in checks.splitlines() if "`dirty` →" in line)
     assert "Never rebase or force-push" in dirty
 
 
@@ -269,8 +268,8 @@ def test_the_merge_gate_reads_the_fetched_diff_and_counts_an_unread_list_as_sour
 
 def test_multi_pr_reports_every_note_and_open_reason() -> None:
     report = _read(_PR / "references" / "cleanup.md").split("\n5. ", 1)[1]
-    for note in ("`behind base: merged tree not tested`", "`gate skipped: no source-affecting paths`",
-                 "`base not updated`", "`queued: merges later outside this run`",
+    for note in ("`gate skipped: no source-affecting paths`",
+                 "`base not updated`", "`branch not deleted: <first line of the error>`", "`branch kept: <why>`", "`queued: merges later outside this run`",
                  "`conflicts resolved, not re-reviewed`", "`findings lost on resume`", "**Left open**"):
         assert note in report, f"cleanup step 5 does not report {note}"
     conflicts = next(line for line in _read(_PR_LOOP).splitlines() if "**The reason is `conflicts`**" in line)
@@ -282,28 +281,19 @@ def test_multi_pr_reports_every_note_and_open_reason() -> None:
 def test_landing_a_hand_built_stack_lives_in_spec_to_pr() -> None:
     refs = _SKILLS / "spec-to-pr" / "references"
     landing = _read(refs / "branch-and-pr-base.md").split("## Landing a stack", 1)[1]
-    assert "`gh pr edit <child> --base <base-branch>` — retarget the child FIRST" in landing
+    assert "`gh api --hostname <host> -X PATCH repos/<owner>/<repo>/pulls/<child> -f base=<base-branch>` — retarget the child FIRST" in landing
     assert "GitHub CLOSED the dependent PR" in landing
     assert "`git rebase --onto origin/<base-branch> <parent-tip-sha> <child-branch>`" in landing
     assert "`git push --force-with-lease`" in landing
     assert '`branch-and-pr-base.md`, "Landing a stack"' in _read(refs / "handoff.md")
 
 
-def test_the_ci_wait_is_one_background_watch_under_a_watchdog_everywhere() -> None:
-    """Every file that states the remote-checks wait agrees: one background watch, no timeout pair."""
-    step_4 = _between(_read(_SHARED), "4. **Remote checks have finished.**", "5. **`mergeStateStatus`")
-    assert "`Bash(run_in_background: true)`" in step_4 and "--watch --interval 60" in step_4
-    assert "time.sleep(900)" in step_4 and "completion notification wakes the session" in step_4
-    flat = " ".join(step_4.split())
-    assert "Run `gh pr checks <pr> --json name,bucket` and read the result" in flat, (
-        "step 4 no longer reads the remote checks before it waits"
-    )
-    assert "`pending` → the reason is `checks still pending`" in flat, (
-        "the watch-finished arm no longer names a still-pending check"
-    )
-    assert "The watchdog finished first: stop waiting; the reason is `checks still pending`" in flat, (
-        "the watchdog arm no longer names a still-pending check"
-    )
+def test_the_ci_wait_is_one_background_script_everywhere() -> None:
+    """Every file that states the remote-checks wait agrees: `pr_checks.py` in the background, which
+    ends by itself, with no timeout pair and no watchdog beside it."""
+    step_4 = _between(_read(_SHARED), "4. **Remote checks have finished.**", "5. **Does the base branch")
+    assert "`Bash(run_in_background: true)`" in step_4 and "pr_checks.py" in step_4
+    assert "time.sleep(900)" not in step_4 and "completion notification wakes the session" in step_4
     # "at most twice" only in the old timeout sentence ("`timeout` set to 450000 ms, at most
     # twice"): bare, it flagged unrelated prose such as a bounded review loop.
     stale = re.compile(
@@ -355,7 +345,7 @@ def test_chain_merge_runs_the_script_at_each_comparison() -> None:
     assert "compared in context" not in record, "the by-eye instruction is back"
     checks = _between(shared, "## Pre-merge checks (every merge)", "## Merge, then confirm it landed")
     assert _CALL + "before-merge --notes <run notes> --id <id> --base <base-branch>" in checks
-    assert "gh pr view <pr> --json state,headRefOid" not in checks, "step 1 reads the PR by eye again"
+    assert ".head.sha" not in checks, "step 1 reads the PR by eye again"
     landed = _between(shared, "## Merge, then confirm it landed", "## A fix needed after a merge")
     assert landed.count(_CALL + "after-merge --notes <run notes> --id <id> --base <base-branch>") == 2
     # One spelling of the exit-2 reason in every chain file.
@@ -364,7 +354,7 @@ def test_chain_merge_runs_the_script_at_each_comparison() -> None:
         assert "`chain check could not run`" not in text, f"{path.name} drops `: <first line>`"
     assert "a relative path\nis read from the primary clone" in names.lower()
     assert "never written\ninside a worktree" in names and "expands no glob" in names
-    merge_error = _between(shared, "### If `gh pr merge` exits non-zero", "## A fix needed after a merge")
+    merge_error = _between(shared, "### If the merge call fails", "## A fix needed after a merge")
     assert "`merged at a head this run did not check`" in merge_error.split("Exit 0 (`MERGED`)")[0], (
         "a merge of another head must be recorded as such, not as `merge error: …`"
     )
@@ -378,7 +368,7 @@ def test_multi_lite_runs_the_script_at_resume_dependencies_and_its_fix() -> None
     assert _CALL + "resume --notes <ledger> --id <id> --base <base-branch>" in step_2
     assert "<date>" not in loop, "a dated path invites today's date in place of this run's ledger"
     assert "whatever date it carries" in step_2
-    assert "gh pr view <recorded-pr-number>" not in step_2
+    assert "repos/<owner>/<repo>/pulls/" not in step_2 and "Read a pull request" not in step_2
     assert "or exit 2** →" in step_2, "exit 2 at resume must leave the PR unmerged"
     step_3 = _between(loop, "3. **Ensure the right base.**", "4. **Run `/cla:lite-pr`")
     assert _CALL + "deps --notes <ledger> --ids <every id in depends_on>" in step_3

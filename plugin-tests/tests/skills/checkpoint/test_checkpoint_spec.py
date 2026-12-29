@@ -39,5 +39,5 @@ def test_the_skill_forbids_copying_a_secret_and_names_the_file_instead():
 def test_resuming_checks_the_checkpoint_against_the_tree_and_the_tree_wins():
     text = _flat()
     assert "verify it against the tree before acting on it" in text
-    assert "`git status`/`gh pr list` are the current truth" in text
+    assert "`git status` and GitHub's open pull requests are the current truth" in text
     assert "the tree wins and the checkpoint is stale — say so" in text

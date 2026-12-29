@@ -32,12 +32,14 @@ From your working memory of each phase, as rendered Markdown in the assistant tu
 
 **When a Revise fix round ran,** check that the PR body still describes the branch as it is now and that its `Risk:` and `Checks:` clauses are current, because the fix rounds may have changed both. Update only those two clauses within the one-liner (`Risk: <level> — <reason>; reviewers: <list>.`, the format `revise.md` reads). Keep the rest of the one-liner verbatim, including any "Stacked on #N." and "Closes openspec/changes/<name>/.", and add no log of the review.
 
-**A `confirmed cause:` line from Test goes in the body too**, word for word, after the `Risk:` clause (one `Confirmed cause: <sentence>.` for each such line), because neither the subject-only commit nor this session's report reaches whoever reads the PR later. **A body carrying `Confirmed cause:` is always written to the fixed file below and passed with `--body-file`, never as a double-quoted `--body`,** because each cause is copied word for word and a backtick or `$` in it would run as a shell command inside double quotes.
+**A `confirmed cause:` line from Test goes in the body too**, word for word, after the `Risk:` clause (one `Confirmed cause: <sentence>.` for each such line), because neither the subject-only commit nor this session's report reaches whoever reads the PR later. **Every body here is written to the fixed file below with the Write tool and sent from it, never inline,** because causes and issues are copied word for word and a backtick or `$` in one would run as a shell command.
+
+**How it is sent:** "Change a pull request's description" in `${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/github-rest.md`. Read the current description first; if it cannot be read, leave it as it is and report the change you did not make in Issues. The fixed file is `temp/spec-to-pr-issues-<change-name>.md`, overwritten on a re-run.
 
 With issues or rejected remedies, mirror them, "Rejected remedies, still open" first (one line per finding with the delegate's reason, the most severe thing the body carries):
-- **Few short issues:** `gh pr edit <#> --body "[Stacked on #<parent>. ]Closes openspec/changes/<name>/. Checks: <the checks that ran>. Risk: <level> — <reason>; reviewers: <list>. Known issues: <comma-separated brief list>."`, only when there is no confirmed cause.
-- **Long or multi-line, or any confirmed cause:** write `temp/spec-to-pr-issues-<change-name>.md` (one fixed file, overwritten on re-run): the one-liner as refreshed above, keeping its refreshed `Risk:` and `Checks:` clauses and any `Confirmed cause:` sentence, plus a `## Known issues` section, one bullet per issue, then `gh pr edit <#> --body-file temp/spec-to-pr-issues-<change-name>.md`.
-- **No issues, a confirmed cause only:** the same file, holding the one-liner plus each `Confirmed cause:` sentence, passed with `--body-file`.
+- **Few short issues:** the file holds `[Stacked on #<parent>. ]Closes openspec/changes/<name>/. Checks: <the checks that ran>. Risk: <level> — <reason>; reviewers: <list>. Known issues: <comma-separated brief list>.`, only when there is no confirmed cause.
+- **Long or multi-line, or any confirmed cause:** the file holds the one-liner as refreshed above, keeping its refreshed `Risk:` and `Checks:` clauses and any `Confirmed cause:` sentence, plus a `## Known issues` section, one bullet per issue.
+- **No issues, a confirmed cause only:** the file holds the one-liner plus each `Confirmed cause:` sentence.
 
 ## 3. Persist to TODO.md
 
@@ -63,10 +65,10 @@ Stage + commit as `docs: TODO.md` and push to the feature branch. Skip only when
 
 ## 4. Next-steps gating
 
-Gated on the phase tally **and on "Rejected remedies, still open" being empty.** A non-empty one takes the **✗ branch** below even when every glyph is ✓, listing each open rejected finding with the delegate's reason in place of the failing phases, because its Revise glyph is only ⚠ and that branch would name `gh pr merge` over a live Critical.
-- **All ✓ (a `–` counts as ✓ only for a phase with genuinely nothing to do, such as Test with no source-affecting paths; any other skip, such as Revise skipped by `--skip-review`, is shown as ⚠ and never gets a bare merge line; a declined push gate is ✗ aborted):** print `gh pr merge <#> --squash --delete-branch`, with no other preamble. Put the line "Merge <PR title> into <base branch>?" just above it. **Stacked child (`--pr-base` passed):** never a bare merge command — print "lands after its parent — retarget it to the base branch first, then merge parents first with merge commits" (steps: `branch-and-pr-base.md`, "Landing a stack").
-- **Any ⚠:** print "**Review warnings before merging.**" FIRST, then each ⚠ phase's one-line summary indented, and only then, on a new line, `gh pr merge` as the eventual command.
-- **Any ✗:** print "**This PR is NOT ready to merge.**", list the failing phases, and do NOT name `gh pr merge`.
+Gated on the phase tally **and on "Rejected remedies, still open" being empty.** A non-empty one takes the **✗ branch** below even when every glyph is ✓, listing each open rejected finding with the delegate's reason in place of the failing phases, because its Revise glyph is only ⚠ and that branch would name a merge command over a live Critical.
+- **All ✓ (a `–` counts as ✓ only for a phase with genuinely nothing to do, such as Test with no source-affecting paths; any other skip, such as Revise skipped by `--skip-review`, is shown as ⚠ and never gets a bare merge line; a declined push gate is ✗ aborted):** print `gh pr merge <#> --squash --delete-branch` and, on the next line, the PR's link, with no other preamble. Put the line "Merge <PR title> into <base branch>?" just above them. The command is for the user's own terminal; the link is there because a cloud session refuses that command, and it opens the page with the merge button. Never run it yourself, because merging is the user's call. **Stacked child (`--pr-base` passed):** never a bare merge command — print "lands after its parent — retarget it to the base branch first, then merge parents first with merge commits" (steps: `branch-and-pr-base.md`, "Landing a stack").
+- **Any ⚠:** print "**Review warnings before merging.**" FIRST, then each ⚠ phase's one-line summary indented, and only then, on new lines, the same merge command and the PR's link as the eventual step (a stacked child gets its landing note instead).
+- **Any ✗:** print "**This PR is NOT ready to merge.**", list the failing phases, and do NOT name a merge command.
 
 Leave out `openspec archive`: Archive already ran it.
 

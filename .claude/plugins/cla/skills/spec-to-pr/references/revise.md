@@ -19,7 +19,7 @@ Runs only when round 1 will run, so no merge commit lands unreviewed, and only w
 
 ## Round 1 — agent selection + routing
 
-Read the `Risk:` line Ship wrote in the PR body. Dispatch the reviewers and models that "Review sizing by risk" in `model-routing.md` gives for that level. If the diff shows a risk signal the line missed, raise the level to high. If you raised it, rewrite the PR body's `Risk:` clause to the raised level (`gh pr edit --body`, keeping the rest of the one-liner). If the line is missing, unreadable or names an unknown level, treat the diff as high risk ("A missing line means high" in that section). In that case record a Handoff Issue, which `handoff.md` always lists. The rows below add the narrow agents. The **diff slice** column is what each agent is given — the main reviewers get the full diff, the narrow agents a filtered slice:
+Read the `Risk:` line Ship wrote in the PR body. Dispatch the reviewers and models that "Review sizing by risk" in `model-routing.md` gives for that level. If the diff shows a risk signal the line missed, raise the level to high. If you raised it, rewrite the PR body's `Risk:` clause to the raised level ("Change a pull request's description" in `${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/github-rest.md`, keeping the rest of the one-liner; a description you cannot read is left as it is, with a Handoff Issue). If the line is missing, unreadable or names an unknown level, treat the diff as high risk ("A missing line means high" in that section). In that case record a Handoff Issue, which `handoff.md` always lists. The rows below add the narrow agents. The **diff slice** column is what each agent is given — the main reviewers get the full diff, the narrow agents a filtered slice:
 
 | Diff contains | Dispatch | Model | Effort | Diff slice passed |
 |---|---|---|---|---|
@@ -83,7 +83,7 @@ Its reviewers are new `Agent` dispatches, not continued round-1 agents, so each 
 ```
 DIFF_FILE=<scratchpad>/review-round-N.diff   # the session scratchpad, as in round 1
 # PREV_FIX_SHA: the value held in step 3 immediately BEFORE the round-(N-1) fix commit; do not re-run `git rev-parse HEAD` here, HEAD is now that fix commit
-git diff $PREV_FIX_SHA..HEAD > "$DIFF_FILE"   # NB: `git diff`, NOT `gh pr diff` — gh pr diff does not accept commit ranges
+git diff $PREV_FIX_SHA..HEAD > "$DIFF_FILE"   # NB: `git diff`, because the PR's own diff takes no commit range
 ```
 
 On a resume, if you cannot tell whether the previous round's fixes touched a protected area, run the next round. Failing safe costs one round. Where the held SHA is lost, take `PREV_FIX_SHA` as the parent of the previous round's `fix: review round <N-1>` commit (`git rev-parse <that commit>^`). An empty `PREV_FIX_SHA` or an empty diff → a full PR review instead; never review nothing and call it clean.
@@ -128,7 +128,7 @@ Skip the question on a round entered on an empty `PREV_FIX_SHA` or diff (the ful
 
    **Check a disproof yourself; the delegate's word is not the evidence.** The tree is unchanged, so re-running the defect check only reproduces its baseline. Instead **re-resolve the corrected fact row against its named source**, then re-read the defect check's output against it. Close only if the row really is wrong as briefed and, corrected, the output no longer shows the defect. The row stands → an ordinary rejection, re-decide it. The row is wrong but a real defect remains → correct the row and keep going.
 
-   **What a rejection costs.** A finding may be re-attempted with a re-decided remedy once, free. A second rejection leaves it in **Remedy-Rejected**, **open**, marked re-attempt-exhausted with both delegates' reasons, not re-attempted again, and Revise ends `warn`. It does not convert to Deferred-Known-Issue, because that is closed and would empty the "Rejected remedies, still open" bucket that withholds `gh pr merge`.
+   **What a rejection costs.** A finding may be re-attempted with a re-decided remedy once, free. A second rejection leaves it in **Remedy-Rejected**, **open**, marked re-attempt-exhausted with both delegates' reasons, not re-attempted again, and Revise ends `warn`. It does not convert to Deferred-Known-Issue, because that is closed and would empty the "Rejected remedies, still open" bucket that withholds the merge command.
 
    **Deferred items go under the three named subsections in `handoff.md` §1, never one bucket**, so an undone fix cannot hide among legitimate holds; a non-empty `Skipped` fails Handoff.
 

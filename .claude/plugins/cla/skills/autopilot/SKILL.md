@@ -107,7 +107,7 @@ Update the file as each thing happens, not at the end. It is local, ignored work
 
 **Resume.** Before the opening gate, look for an unfinished notes file for this scope and reuse it. A new
 session shows its recorded answers and asks once to confirm them, drops any `merging stopped`
-header line (a host's refusal belongs to the session that met it), then picks up at the first
+header line (a refusal belongs to the session that met it), then picks up at the first
 unfinished item; a merged item is not redone. An item with a `pr_number` is checked with `chain_check.py resume` before anything
 else touches it, per "Record the head" in `chain-merge.md`; the outcomes are those of "Resume check" in
 `${CLAUDE_PLUGIN_ROOT}/skills/multi-lite/references/candidate-loop.md`. A lost notes file means PRs
@@ -125,7 +125,8 @@ found on GitHub have no recorded head, so they are left open.
    - `lite-pr` → `Skill(cla:lite-pr, args="--unattended <one concrete line>")`
    - `direct` → bundle trivial edits into one small branch and PR. Make the edit, run the
      quickest test that reads the file, run `git_state.py`, commit the named paths, push, open the
-     PR. A trivial edit never goes straight to `<base-branch>`. One may instead ride with a related
+     PR ("Open a pull request" in
+     `${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/github-rest.md`). A trivial edit never goes straight to `<base-branch>`. One may instead ride with a related
      item that has not run yet, named in the description its skill gets, so that item's review
      covers it. Once a branch has been reviewed, nothing unrelated is added to it.
 
@@ -162,7 +163,7 @@ found on GitHub have no recorded head, so they are left open.
    after the retry, or a dispatched reviewer did not return at all (a reviewer shortfall), here or
    in a sub-skill's report, the PR was not reviewed, so write `review: unresolved`.
 6. Only a PR with `review: clean`, from a run whose report carries no `Stopped:` line, goes on to merge; any other is left open (see the never-merge
-   rules below). Merge it through "Pre-merge checks" to "If `gh pr merge` exits non-zero" in `chain-merge.md`,
+   rules below). Merge it through "Pre-merge checks" to "If the merge call fails" in `chain-merge.md`,
    with one exception: the test gate below replaces its check "The full Test gate is green on `head_sha`". Every other check there applies as
    written.
 
@@ -248,7 +249,8 @@ of section 4.
    everything the run did not create.
 4. Report: done or not done; each item as merged (with its PR and any note beside its status, such as
    `gate skipped: no source-affecting paths`) or not merged (with why); the final
-   run's result; every decision taken without asking; deferred findings; left-over branches; and the
+   run's result; every decision taken without asking; deferred findings; left-over branches, on GitHub and local, each with
+   the command that removes it ("Merge, then confirm it landed" in `chain-merge.md`); and the
    open questions, irreversible steps first. No release, no deploy: each one the scope named is
    listed as not done, from `## Asked at the end`, and a run whose scope named one never reports
    plain "done" without naming it.

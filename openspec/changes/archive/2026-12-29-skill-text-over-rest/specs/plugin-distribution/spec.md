@@ -86,3 +86,14 @@ When a call that opens a pull request or issue, or posts a comment, ends without
 
 - **WHEN** the call that opens an upstream issue times out and the target's issues cannot be read
 - **THEN** the skill says the issue may have been posted, and posts nothing more
+
+## MODIFIED Requirements
+
+### Requirement: Required plugins install with it
+
+Installing the plugin SHALL also install the plugins its manifest declares as dependencies, `pr-review-toolkit`, which its reviews of protected changes run, and `commit-commands`, from `claude-plugins-official`, in a Claude Code that has that marketplace added.
+
+#### Scenario: A repo with neither plugin
+
+- **WHEN** a repo without them installs the plugin
+- **THEN** both are installed and enabled with it
