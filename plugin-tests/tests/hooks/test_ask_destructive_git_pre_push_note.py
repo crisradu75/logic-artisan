@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import io
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -43,7 +44,7 @@ def test_a_push_from_a_clone_with_no_pre_push_hook_is_noted_without_a_prompt(
     out, err = _run(command, _clone(tmp_path), monkeypatch, capsys)
     assert out == "", "a note is never a prompt"
     assert hook.PRE_PUSH_MISSING_NOTE in err
-    assert err.count("no `pre-push` hook") == 1
+    assert err.count("no `pre-push` hook git would run") == 1
 
 
 # requirement: git-guards / A push from a clone with no pre-push hook is noted
@@ -61,8 +62,42 @@ def test_a_clone_with_a_pre_push_hook_gets_no_note(content, tmp_path, monkeypatc
     repo = _clone(tmp_path)
     text = _PLUGIN_HOOK.read_text(encoding="utf-8") if content == "plugin" else content
     (repo / ".git" / "hooks").mkdir(exist_ok=True)
-    (repo / ".git" / "hooks" / "pre-push").write_text(text, encoding="utf-8")
+    installed = repo / ".git" / "hooks" / "pre-push"
+    installed.write_text(text, encoding="utf-8")
+    installed.chmod(0o755)
     assert _run("git push origin feature/x", repo, monkeypatch, capsys) == ("", "")
+
+
+# requirement: git-guards / A push from a clone with no pre-push hook is noted
+@pytest.mark.skipif(os.name == "nt", reason="git on Windows runs a hook whatever its mode")
+def test_a_hook_git_would_not_run_is_noted(tmp_path, monkeypatch, capsys):
+    """Copied without `chmod +x`, or a link to nothing: git on POSIX skips both."""
+    repo = _clone(tmp_path)
+    installed = repo / ".git" / "hooks" / "pre-push"
+    installed.parent.mkdir(exist_ok=True)
+    installed.write_text(_PLUGIN_HOOK.read_text(encoding="utf-8"), encoding="utf-8")
+    installed.chmod(0o644)
+    assert hook.PRE_PUSH_MISSING_NOTE in _run("git push", repo, monkeypatch, capsys)[1]
+    installed.unlink()
+    installed.symlink_to(repo / "nowhere")
+    assert hook.PRE_PUSH_MISSING_NOTE in _run("git push", repo, monkeypatch, capsys)[1]
+
+
+# requirement: git-guards / A push from a clone with no pre-push hook is noted
+def test_the_hook_is_found_from_a_subdirectory_and_a_linked_worktree(tmp_path, monkeypatch, capsys):
+    repo = _clone(tmp_path / "main")
+    git = ["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@example.com"]
+    subprocess.run([*git, "commit", "-q", "--allow-empty", "-m", "init"], check=True, capture_output=True)
+    subprocess.run([*git, "worktree", "add", "-q", str(tmp_path / "wt")], check=True, capture_output=True)
+    (repo / "sub").mkdir()
+    for where in (repo / "sub", tmp_path / "wt"):
+        assert hook.PRE_PUSH_MISSING_NOTE in _run("git push", where, monkeypatch, capsys)[1], where
+    installed = repo / ".git" / "hooks" / "pre-push"
+    installed.parent.mkdir(exist_ok=True)
+    installed.write_text("#!/bin/sh\n", encoding="utf-8")
+    installed.chmod(0o755)
+    for where in (repo / "sub", tmp_path / "wt"):
+        assert _run("git push", where, monkeypatch, capsys) == ("", ""), where
 
 
 # requirement: git-guards / A push from a clone with no pre-push hook is noted
@@ -72,6 +107,7 @@ def test_a_hooks_path_set_in_config_is_where_the_hook_is_looked_for(tmp_path, mo
     subprocess.run(["git", "-C", str(repo), "config", "core.hooksPath", "shared-hooks"], check=True)
     assert hook.PRE_PUSH_MISSING_NOTE in _run("git push", repo, monkeypatch, capsys)[1]
     (repo / "shared-hooks" / "pre-push").write_text("#!/bin/sh\n", encoding="utf-8")
+    (repo / "shared-hooks" / "pre-push").chmod(0o755)
     assert _run("git push", repo, monkeypatch, capsys) == ("", "")
 
 

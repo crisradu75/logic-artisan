@@ -17,6 +17,7 @@ tool call goes through.
 from __future__ import annotations
 
 import os
+import stat
 import sys
 import threading
 import time
@@ -49,6 +50,17 @@ def _not_a_plain_file(path: str) -> bool:
     return os.path.lexists(path) and (os.path.islink(path) or not os.path.isfile(path))
 
 
+def _is_link(path: str) -> bool:
+    """A symlink, or on Windows any reparse point: `islink` does not see a junction."""
+    if os.path.islink(path):
+        return True
+    try:
+        attributes = getattr(os.lstat(path), "st_file_attributes", 0)
+    except OSError:
+        return False  # nothing there yet
+    return bool(attributes & getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0))
+
+
 def _append(hook_file: str) -> None:
     try:
         root = os.environ.get("CLAUDE_PROJECT_DIR")
@@ -56,7 +68,7 @@ def _append(hook_file: str) -> None:
             return
         folder = os.path.join(root, "cla.io", "guard-log")
         # A linked `cla.io` or `guard-log` would send the write to wherever it points.
-        if os.path.islink(os.path.join(root, "cla.io")) or os.path.islink(folder):
+        if _is_link(os.path.join(root, "cla.io")) or _is_link(folder):
             return
         os.makedirs(folder, exist_ok=True)
         ignore = os.path.join(folder, ".gitignore")

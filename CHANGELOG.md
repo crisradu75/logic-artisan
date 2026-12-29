@@ -25,10 +25,11 @@ a GitHub Action checks the release commit and publishes its tag.
   persists like any other.
 - **A delete through `..` asks, as a write there does.** `guard-bash-text` asked before `mkdir ../x`
   but not before `rm -rf ../x`. Its ask now also covers `rm`, `rmdir`, `unlink`, `touch`, the
-  destination of `ln` and `rsync`, and PowerShell's delete and write cmdlets.
+  destination of `ln` and `rsync`, and PowerShell's delete and write cmdlets, whose `..\x` paths are
+  now read as paths.
 - **`ask-destructive-git` reads a flag after a PowerShell line break or a redirection.** A `--force`,
-  `--hard` or `-D` on the line after a backtick, or after `2>&1` or `&>log`, was never read, so the
-  command ran with no prompt.
+  `--hard` or `-D` on the line after a backtick in the PowerShell tool, or after `2>&1`, `<&-` or
+  `&>log`, was never read, so the command ran with no prompt.
 - **A block guard that fails inside asks.** `guard-bash-text` and `block-dishonest-commit` turned an
   internal error into a silent allow. The error now reaches the dispatcher, which asks.
 - **The guard firing log is capped.** Past 1 MB it becomes `firings.log.1` and a new one starts, and

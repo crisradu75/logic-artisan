@@ -4,7 +4,8 @@ Trigger: security (guard hooks, a protected area).
 
 ## Decisions
 
-**1. A `cd` ends at whitespace, the end of the text, a separator or a redirect.**
+**1. A `cd` ends at whitespace, the end of the text, `;`, `&` or a redirect, not at `|`.**
+A piped `cd` runs in a subshell, and `ls|cd|pwd)` is a `case` pattern.
 The word must still start a command, so `cdk`, `cd-tool` and `(cd)` stay allowed.
 - Rejected: treating every `cd` word as a directive, because prose and arguments hold the word.
 
@@ -13,14 +14,18 @@ A person can mean `rm -rf ../old-copy`, as they can mean `cp x ../y`.
 - Rejected: a block, because the write through `..` is an ask for the same reason.
 - Rejected: extending `block-unsafe-recursive-delete`, because that guard is about links and resolves targets on disk.
 
-**3. PowerShell parameters are read by name, shortened down to two letters.**
-A known switch takes no value; any other parameter takes the next word, so `-Value ../x` is not a path.
+**3. PowerShell parameters are read by name: a path or destination down to two letters, a switch down to one.**
+A known switch takes no value; any other parameter takes the next word, so `-Value ../x` is not a path. A comma list is one operand, and with the source named by `-Path` the first operand is the destination.
 - Rejected: reading every `..` word as a target, because a `-Value` or `-Exclude` would ask.
 
-**4. A backtick before a newline joins lines in the git separator and the command tail.**
-In bash that backtick opens a command substitution, so the reading can only add a prompt there.
-The `&` of `>&` and `&>` no longer ends the tail, and the redirection is blanked whole so `&1` is not read as a path.
-- Rejected: a separate PowerShell reader, because the guard does not know which shell runs the text.
+**4. A backtick before a newline is joined only in a command the PowerShell tool runs.**
+The destructive-git guard blanks it before reading, keeping every offset. In bash a backtick at a line end usually closes a command substitution; joined there, the next line's `-n` turned a `git clean -fd` into a dry run and dropped its prompt.
+The `&` of `>&`, `<&` and `&>` no longer ends the tail, and the redirection is blanked whole so `&1` is not read as a path.
+- Rejected: admitting the backtick in the shared separator and tail patterns, because they cannot know the shell (the first cut did this, and review showed the lost prompt).
+- Rejected: requiring a blank before the backtick, because a substitution closed after a blank is still misread.
+
+**8. In a PowerShell tool's command the `..` check reads a backslash as `/`.** It separates path parts there and escapes nothing; read as bash, `Remove-Item ..\x` was never seen.
+- Rejected: leaving it a documented miss, because it is the usual Windows spelling.
 
 **5. The two block guards catch only a JSON error.** Anything else raises to the dispatcher, which asks.
 - Rejected: asking from inside each guard, because the dispatcher already owns that message.

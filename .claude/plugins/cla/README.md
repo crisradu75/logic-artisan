@@ -230,7 +230,7 @@ cp "<plugin>/hooks/git/pre-push" .git/hooks/pre-push && chmod +x .git/hooks/pre-
 ```
 
 Until you run that, nothing stops a direct push. `ask-destructive-git` tells the agent so, without a
-prompt, on each push from a clone that has no `pre-push` hook at all.
+prompt, on each push from a clone that has no `pre-push` hook git would run.
 
 **The hook guards only the clones that installed it.** The GitHub web UI, the REST API and a clone
 without the hook can still delete or move a tag, or push to the default branch. A GitHub ruleset

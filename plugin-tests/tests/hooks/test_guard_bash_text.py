@@ -285,6 +285,21 @@ _OUTSIDE_WRITES = [
     ("Copy-Item -Path a.txt -Dest ../b.txt -Force", "../b.txt"),
     ("Move-Item a.txt ../b.txt", "../b.txt"),
     ("copy a.txt ../b.txt", "../b.txt"),
+    # a shortened switch takes no value
+    ("Remove-Item -Recurse ../x", "../x"),
+    ("Remove-Item -r ../x", "../x"),
+    ("Remove-Item -Rec -Fo ../x", "../x"),
+    ("Set-Content -nonew ../x y", "../x"),
+    # comma lists, and a source named by -Path
+    ("Remove-Item -Path a,../b", "../b"),
+    ("Remove-Item a, ../b", "../b"),
+    ("Copy-Item -Path a.txt ../b.txt", "../b.txt"),
+    ("Copy-Item a,b ../c", "../c"),
+    ("Copy-Item a, b ../c", "../c"),
+    ("Clear-Content ../x.txt", "../x.txt"),
+    ("sc ../x.txt hello", "../x.txt"),
+    ("ln -t ../dir target", "../dir"),
+    ("echo x >&../both.log", "../both.log"),
 ]
 
 
@@ -344,7 +359,32 @@ _NOT_OUTSIDE_WRITES = [
     "Copy-Item -Path ../a.txt -Destination b.txt",
     "Move-Item ../a.txt b.txt",
     "Remove-Item -Exclude ../x sub/y",
+    "Remove-Item -Ex ../x sub/y",
+    "Copy-Item a,../b dest",
+    "Copy-Item -Path ../a.txt b.txt",
+    "Set-Content out.txt ../x, ../y",
+    "rsync ../src/",
+    "rsync -e ../ssh-wrapper src/ build/",
 ]
+
+
+# requirement: guard-hooks / A write outside the checkout through .. asks first
+@pytest.mark.parametrize("command, target", [
+    (r"Remove-Item ..\sibling -Recurse", "../sibling"),
+    (r"Copy-Item a.txt ..\backup\a.txt", "../backup/a.txt"),
+    (r"Set-Content -Path ..\out.txt -Value hi", "../out.txt"),
+])
+def test_a_powershell_backslash_path_is_read_as_a_path(monkeypatch, repo, command, target):
+    """Read as bash reads it, the backslash is an escape and `..\\x` is never seen."""
+    payload = {"tool_name": "PowerShell", "tool_input": {"command": command}, "cwd": str(repo)}
+    rc, out, err = _run(monkeypatch, None, None, raw=json.dumps(payload))
+    assert rc == 0, err
+    assert f"`{target}`" in json.loads(out)["hookSpecificOutput"]["permissionDecisionReason"]
+    # The Bash tool keeps bash's reading: there the backslash escapes the next character.
+    payload["tool_name"] = "Bash"
+    assert _run(monkeypatch, None, None, raw=json.dumps(payload)) == (0, "", "")
+
+
 
 
 # requirement: guard-hooks / A write outside the checkout through .. asks first

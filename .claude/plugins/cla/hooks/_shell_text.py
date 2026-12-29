@@ -380,11 +380,21 @@ def strip_quoted_spans(cmd: str) -> str:
 # working-tree-discard guards alike, because every one of them composes this
 # blob. A guard that allows the thing it exists to stop is the worst failure
 # this layer has, and it sat behind the one separator nobody re-checked.
-# PowerShell continues a line with a backtick where bash uses a backslash, and a
-# command run through the PowerShell tool is read here too. In bash a backtick before
-# a newline opens a command substitution, so reading it as a joined line can only add
-# a prompt there, never drop one.
-GIT_SEP = r"(?:[ \t]|\\\r?\n|`\r?\n)+"
+GIT_SEP = r"(?:[ \t]|\\\r?\n)+"
+
+_POWERSHELL_CONTINUATION = re.compile(r"`\r?\n")
+
+
+def join_powershell_lines(command: str) -> str:
+    """`command` with each PowerShell line continuation (a backtick, then the newline)
+    replaced by blanks of the same length, so the joined line reads as one command.
+
+    For a command the PowerShell tool runs, and only that: in bash a backtick at a
+    line end usually CLOSES a command substitution, and joining the next line there
+    would hand that line's flags to this command (`-n` on the next line read as this
+    `git clean`'s dry run) or take a prompt away from it.
+    """
+    return _POWERSHELL_CONTINUATION.sub(lambda m: " " * len(m.group()), command)
 
 _GIT_GLOBAL_VALUE_OPTS = r"(?:git-dir|work-tree|namespace|super-prefix)"
 # The four option shapes, shared by `GIT_GLOBAL_OPTS` and `_GIT_OPT_STEPS` below

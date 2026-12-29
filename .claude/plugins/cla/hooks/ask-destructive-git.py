@@ -178,8 +178,12 @@ Detection scope
 - Not a prompt, a note to the agent: a `git push` from a clone with no `pre-push`
   hook at all says so, once per command, because without it nothing refuses a push
   to the default branch or a tag rewrite. It costs one git call, on the shared
-  deadline. A clone with a `pre-push` of its own gets no note, and the directory
-  checked is the command's, not a `-C` one.
+  deadline. A clone with a `pre-push` of its own gets no note; on POSIX one git
+  would not run (not executable, or a link to nothing) counts as none. The
+  directory checked is the command's, not a `-C` one.
+- A PowerShell tool's command has each backtick line continuation joined before
+  anything is read, so a flag on the continued line is seen. Not for the Bash
+  tool: there a backtick at a line end closes a command substitution.
 - A push that skips the `pre-push` guard: `--no-verify` (down to `--no-veri`),
   `-c core.hooksPath=...`, or one of that hook's own overrides typed into the
   command, `ALLOW_PUSH_TO_MAIN=1` (a push to the default branch) or
@@ -322,6 +326,7 @@ if _HOOKS_DIR not in sys.path:
 # `_destructive_git_probes` for every git call (`_run_git` and the probe budget
 # are not imported here, so patching them on this module fails loudly instead
 # of changing nothing).
+from _shell_text import join_powershell_lines  # noqa: E402
 from _shell_read import (  # noqa: E402
     _BRANCH,
     _PART_SEP,
@@ -411,7 +416,7 @@ class _AtStake:
 
 
 PRE_PUSH_MISSING_NOTE = (
-    "[ask-destructive-git] note: this clone has no `pre-push` hook, so nothing refuses a "
+    "[ask-destructive-git] note: this clone has no `pre-push` hook git would run, so nothing refuses a "
     "direct push to the default branch or a push that deletes or moves a tag. The plugin "
     "ships one that a plugin cannot install by itself: copy `hooks/git/pre-push` from the "
     "plugin into this clone's git hooks folder and make it executable, once per clone "
@@ -420,7 +425,7 @@ PRE_PUSH_MISSING_NOTE = (
 
 
 def _pre_push_missing(directory: str, probes: _Probes) -> bool:
-    """True when git answers where the `pre-push` hook would be and no file is there.
+    """True when git answers where the `pre-push` hook would be and no hook it would run is there.
 
     One git call, on the shared deadline. Silent (False) when git cannot say (not a
     repository, no answer, no time left) and when a hook is there, the plugin's or the
@@ -432,7 +437,11 @@ def _pre_push_missing(directory: str, probes: _Probes) -> bool:
     path = out.stdout.strip()
     if not path:
         return False
-    return not os.path.lexists(os.path.join(directory, path))
+    hook = os.path.join(directory, path)
+    if not os.path.isfile(hook):
+        return True  # nothing there, or a link to nothing
+    # git on POSIX skips a hook that is not executable; on Windows it runs any.
+    return os.name != "nt" and not os.access(hook, os.X_OK)
 
 
 def _reasons(command: str, cwd: str, notes: list[str] | None = None) -> list[str]:
@@ -731,6 +740,14 @@ def _cwd_of(payload: object) -> str:
     return cwd if isinstance(cwd, str) and cwd else os.getcwd()
 
 
+def _as_one_shell_reads_it(payload: object, command: object) -> object:
+    """A PowerShell tool's command with its backtick line continuations joined
+    (`_shell_text.join_powershell_lines` says why only that tool's)."""
+    if isinstance(command, str) and isinstance(payload, dict) and payload.get("tool_name") == "PowerShell":
+        return join_powershell_lines(command)
+    return command
+
+
 def main() -> int:
     if os.environ.get("ALLOW_DESTRUCTIVE_GIT") == "1":
         # Only worth saying when there was something to prompt about; otherwise
@@ -742,7 +759,7 @@ def main() -> int:
         except json.JSONDecodeError:
             return 0
         tool_input = payload.get("tool_input", {}) if isinstance(payload, dict) else {}
-        command = tool_input.get("command") if isinstance(tool_input, dict) else None
+        command = _as_one_shell_reads_it(payload, tool_input.get("command") if isinstance(tool_input, dict) else None)
         if isinstance(command, str) and command and _reasons(command, _cwd_of(payload)):
             print(
                 "[ask-destructive-git] note: this command would normally prompt "
@@ -757,7 +774,7 @@ def main() -> int:
     except json.JSONDecodeError:
         return 0
     tool_input = payload.get("tool_input", {}) if isinstance(payload, dict) else {}
-    command = tool_input.get("command") if isinstance(tool_input, dict) else None
+    command = _as_one_shell_reads_it(payload, tool_input.get("command") if isinstance(tool_input, dict) else None)
     if not isinstance(command, str) or not command:
         return 0
 

@@ -8,7 +8,8 @@ already the project root. This deterministic hook enforces that.
 
 Detection: scan the Bash command for any unquoted occurrence of `cd ` as a
 shell directive. Specifically block:
-  - leading `cd ` / `cd\t` / `cd;` / `cd&`, and a `cd` with no target (it goes home)
+  - leading `cd ` / `cd\t` / `cd;` / `cd&`, and a `cd` with no target (it goes home);
+    not `cd|...`: a piped `cd` runs in a subshell, and `ls|cd|pwd)` is a `case` pattern
   - ` && cd `, ` || cd `, ` ; cd `
   - newline-followed-`cd `
   - `{ cd x; }`, and `cd` after `if`, `then`, `elif`, `else`, `while`, `until` or `do`
@@ -155,8 +156,9 @@ _BRACE_GROUP = re.compile(r"\{\s")                              # `{ cd x; }`
 _COMPOUND_KEYWORD = re.compile(r"(?:then|do|else|if|elif|while|until)\s+")
 _RUNS_CD_PREFIX = re.compile(r"(?:builtin|command|time|!)\s+")  # a prefix that still runs cd
 # `\cd` skips an alias. A `cd` with no target counts too (it goes to the home directory):
-# the word ends at whitespace, the end of the text, a separator or a redirect.
-_CD_WORD = re.compile(r"\\?cd(?:\s|$|[;&|<>])")
+# the word ends at whitespace, the end of the text, `;`, `&` or a redirect. Not at `|`:
+# a `cd` piped onward runs in a subshell, and `ls|cd|pwd)` is a `case` pattern.
+_CD_WORD = re.compile(r"\\?cd(?:\s|$|[;&<>])")
 _SKIP_WHITESPACE = re.compile(r"\s*")
 
 

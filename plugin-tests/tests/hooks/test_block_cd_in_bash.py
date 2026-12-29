@@ -93,7 +93,6 @@ def test_every_persisting_directory_change_is_a_directive(cmd):
         "cd;ls",
         "cd&&ls",
         "cd&",
-        "cd|cat",
         "cd >/dev/null",
         "cd>/dev/null",
         "ls\ncd",
@@ -120,6 +119,9 @@ def test_a_cd_with_no_target_is_a_directive(cmd):
         "echo 'cd'",
         'git commit -m "cd"',
         "(cd)",  # a subshell's change ends with it
+        "cd|cat",  # a piped `cd` runs in a subshell
+        "case $1 in ls|cd|pwd) echo builtin;; esac",  # a pattern, not a command
+        "case $1 in\n  cd|pushd) echo moves;;\nesac",
     ],
 )
 def test_a_word_that_only_starts_with_cd_is_allowed(cmd):

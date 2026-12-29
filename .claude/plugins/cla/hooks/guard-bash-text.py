@@ -94,7 +94,9 @@ walked as tokens (linear, as in `ask-broad-git-add.py`).
 
 Bash quoting is used for PowerShell too. Its single quotes are literal and its
 double quotes expand, as in bash; its backtick escape is not modelled, which
-can only make a finding less likely (the scan gives up on the command).
+can only make a finding less likely (the scan gives up on the command). A
+command the PowerShell tool runs has its backslashes read as `/` first: they
+separate path parts there and escape nothing.
 
 Failure: unparseable input, a missing command, or an unterminated quote or
 substitution (the shell would refuse the command): exit 0 silently. An internal
@@ -682,38 +684,49 @@ def _analyse(seg: list) -> tuple[list[str], list[str]]:
     return targets, _inline_messages(words[k], words[k + 1 :])
 
 
-# PowerShell cmdlets (and their aliases) that delete or write a file. Each value is
-# `(how)`: "all" = every path operand is a target, "first" = the first one,
-# "dest" = `-Destination` or the second operand.
+# PowerShell cmdlets (and their aliases) that delete or write a file. Each value says
+# which paths are targets: "all" = every path, "first" = the first one,
+# "dest" = `-Destination`, or the operand after the source.
 _POWERSHELL_WRITES = {
     "remove-item": "all", "ri": "all", "del": "all", "erase": "all", "rd": "all",
-    "set-content": "first", "add-content": "first", "out-file": "first",
-    "new-item": "first", "ni": "first", "clear-content": "first",
+    "set-content": "first", "sc": "first", "add-content": "first", "ac": "first",
+    "out-file": "first", "new-item": "first", "ni": "first",
+    "clear-content": "first", "clc": "first",
     "copy-item": "dest", "cpi": "dest", "copy": "dest",
     "move-item": "dest", "mi": "dest", "move": "dest",
 }
 # Parameters that take no value, so the word after one is an operand.
-_POWERSHELL_SWITCHES = frozenset({
+_POWERSHELL_SWITCHES = (
     "recurse", "force", "whatif", "confirm", "verbose", "debug", "passthru",
     "nonewline", "append", "noclobber", "container", "asbytestream",
-})
+)
 _POWERSHELL_PATH_PARAMS = ("path", "literalpath", "filepath")
 
 
 def _powershell_targets(how: str, args: list[_Word]) -> list[str]:
-    """The paths a PowerShell write cmdlet names. Parameter names may be
-    shortened, as PowerShell allows, down to two letters here."""
-    operands: list[str] = []
+    """The paths a PowerShell write cmdlet names.
+
+    A parameter name may be shortened, as PowerShell allows: a path or destination
+    parameter down to two letters, a switch down to one. A switch takes no value;
+    any other parameter takes the next word, so `-Value ../x` is not a path. A
+    comma list (`a,b` or `a, b`) is one operand holding several paths.
+    """
+    operands: list[list[str]] = []   # each operand as its comma-separated paths
     paths: list[str] = []
     destination: list[str] = []
+    joins_next = False               # the last operand ended with a comma
     i = 0
     n = len(args)
     while i < n:
         v = args[i].value
         i += 1
         if len(v) > 1 and v[0] == "-" and v[1].isalpha():
-            param, colon, attached = v[1:].lower().partition(":")
-            if param in _POWERSHELL_SWITCHES:
+            param, colon, _attached = v[1:].lower().partition(":")
+            is_destination = len(param) >= 2 and "destination".startswith(param)
+            is_path = len(param) >= 2 and any(name.startswith(param) for name in _POWERSHELL_PATH_PARAMS)
+            if not colon and not is_destination and not is_path and any(
+                name.startswith(param) for name in _POWERSHELL_SWITCHES
+            ):
                 continue
             if colon:
                 value = v[len(param) + 2 :]
@@ -722,17 +735,23 @@ def _powershell_targets(how: str, args: list[_Word]) -> list[str]:
                 i += 1
             else:
                 break
-            if len(param) >= 2 and "destination".startswith(param):
+            if is_destination:
                 destination.append(value)
-            elif len(param) >= 2 and any(name.startswith(param) for name in _POWERSHELL_PATH_PARAMS):
-                paths.extend(value.split(","))
+            elif is_path:
+                paths.extend(part for part in value.split(",") if part)
             continue
-        operands.extend(v.split(","))
+        parts = [part for part in v.split(",") if part]
+        if joins_next and operands:
+            operands[-1].extend(parts)
+        elif parts:
+            operands.append(parts)
+        joins_next = v.endswith(",")
     if how == "dest":
-        return destination or operands[1:2]
+        # With the source named by `-Path`, the first operand is the destination.
+        return destination or [part for group in operands[(0 if paths else 1):][:1] for part in group]
     if how == "first":
-        return paths or operands[:1]
-    return paths + operands
+        return paths or [part for group in operands[:1] for part in group]
+    return paths + [part for group in operands for part in group]
 
 
 def _command_targets(name: str, args: list[_Word]) -> list[str]:
@@ -1012,6 +1031,10 @@ def main() -> int:
     cwd = payload.get("cwd")
     if not isinstance(cwd, str) or not cwd:
         cwd = os.getcwd()
+    if payload.get("tool_name") == "PowerShell":
+        # A backslash is a path separator there, not an escape: read as bash would,
+        # `Remove-Item ..\x` loses it and the `..` path is never seen.
+        command = command.replace("\\", "/")
     # Any other error is left to raise: the dispatcher turns a crashed enforcing
     # guard into an ask, where swallowing it here would allow an unchecked command.
     found = check(command, cwd)
