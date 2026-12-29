@@ -92,6 +92,13 @@ def test_every_unfinished_status_is_pending(commit: Commit, status: str):
     assert commit.check("--wait", "0") == (1, ["FAIL pr-checks: checks still pending", f"PROBLEM pending: c1 ({status})"])
 
 
+# requirement: change-chains / Checks that were not all read never pass
+def test_a_pending_check_that_disappears_is_never_no_checks(commit: Commit):
+    commit.runs(runs(None), runs())
+    code, lines = commit.check("--wait", "900")
+    assert code == 2 and "no longer listed" in lines[0]
+
+
 # requirement: change-chains / A commit with no checks is not held up
 @pytest.mark.parametrize("wait", ["0", "900"])
 def test_a_commit_with_no_checks_passes_after_a_second_look(commit: Commit, wait: str):

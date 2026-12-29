@@ -168,6 +168,21 @@ def test_a_forks_pull_request_is_found_through_the_remote_it_was_pushed_to(hub, 
     assert (found.number, found.cross_repo) == (7, True)
 
 
+def test_a_forks_pull_request_git_shows_no_push_for_is_not_checked(hub, gh, tmp_repo):
+    """Pushed without `-u` from a single-branch clone: no push remote and no tracking ref."""
+    _git(tmp_repo, "remote", "add", "fork", "https://github.com/me/demo.git")
+    hub["repos/me/demo"] = {**answer("repository"), "owner": {"login": "me"}, "fork": True}
+    hub.pulls(pull(7, repo="me/demo"))
+    with pytest.raises(_github.NotChecked, match="#7 is open from 'feature/a' in me/demo"):
+        gh.pulls_from("feature/a")
+    hub.pulls(pull(7, "CLOSED", repo="me/demo"), pull(6, "CLOSED"))
+    assert gh.pulls_from("feature/a").number == 6
+    # A remote whose repository is gone, or that is no address, holds no open pull request.
+    _git(tmp_repo, "remote", "set-url", "fork", "https://github.com/gone/demo.git")
+    _git(tmp_repo, "remote", "add", "backup", "/srv/me/demo.git")
+    assert gh.pulls_from("feature/a").number == 6
+
+
 @pytest.mark.parametrize("url", ["../elsewhere.git", "C:\\repos\\demo", "file:///srv/me/demo.git", "/srv/me/demo.git"])
 def test_a_push_remote_that_is_not_on_github_is_not_checked(hub, gh, tmp_repo, url):
     _git(tmp_repo, "remote", "add", "backup", url)

@@ -23,8 +23,8 @@ the pull request that made them. Releases before 2.0.0 are in the git tags;
   refuses those. They now share one reader over `gh api`, which also works through a `gh.cmd` shim.
 - **A resume stops when GitHub cannot be checked.** The probe read a refused call as "no pull request",
   so a resumed run could open a second one. It now exits 2 with the reason and prints no state.
-- **A resume and a chain check find only the branch's own pull request**, one from a fork included, and
-  prefer the open one over an earlier closed one.
+- **A resume finds only the branch's own pull request**, one from a fork included, and
+  prefers the open one over an earlier closed one.
 - **The stacked pull request warning sees a branch deleted through `gh api`**, and says so when it could
   not check instead of staying silent. All its calls together end within 8 seconds.
 

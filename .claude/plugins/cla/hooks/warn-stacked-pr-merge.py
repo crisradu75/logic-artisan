@@ -18,7 +18,8 @@ commits, so a surviving child re-shows the parent's whole diff and its own
 merge conflicts. A stack lands with `--merge`.
 
 Detection: the Bash command runs `gh pr merge ... --delete-branch` (or `-d`), whose
-branch is the merged PR's head, or a `gh api` DELETE of a branch, in the spellings
+branch is the merged PR's head (named by number, address or branch, in the checkout's
+repository or the one `--repo` or `GH_REPO=` names), or a `gh api` DELETE of a branch, in the spellings
 of the method, the route and the program that the merge guard reads
 (`_destructive_git_rules._api_merges`). The open PRs based on that branch are then
 read through the scripts' shared reader, `_shared/scripts/_github.py`.
@@ -28,8 +29,8 @@ the user's call, so a hard block would over-fire. When it matched a deletion and
 could not find out whether anything is stacked (gh missing, offline, an unclear
 answer, the time limit, a branch written as a variable), it says so and why.
 
-Known misses, stated rather than implied: `git push origin --delete`, `--repo` and a
-branch-name or URL target on `gh pr merge`, and a `gh api` route that is wholly a variable.
+Known misses, stated rather than implied: `git push origin --delete`, a GraphQL `deleteRef`,
+and a `gh api` route that is wholly a variable.
 """
 
 from __future__ import annotations
@@ -78,10 +79,15 @@ _GH_MERGE = re.compile(r"\b(?i:gh)(?:\.(?i:exe|cmd|bat|com|ps1))?\s+pr\s+merge\b
 # gh parses flags with pflag, so short boolean flags cluster: `-sd`, `-ds`, `-md` all delete the
 # branch. Only the boolean merge-mode flags (-s, -m, -r) may sit before the `d`; after a value
 # flag such as `-b`, the rest of the token is its value, so `-bd` is a body of "d", not a delete.
-_DELETE_BRANCH = re.compile(r"(?:^|\s)(?:--delete-branch(?=\s|=|$)|-[smr]*d\S*(?=\s|$))")
-# A standalone PR-number token after `gh pr merge` (whitespace-bounded so a branch
-# name like `feature/foo-2` is not misread as PR "2"). Absent → current-branch PR.
-_PR_NUMBER = re.compile(r"(?:^|\s)(\d+)(?:\s|$)")
+_DELETE_BRANCH = re.compile(r"(?:^|\s)(?:--delete-branch(?=[\s=;&|)]|$)|-[smr]*d[^\s;&|)]*(?=[\s;&|)]|$))")
+# `gh pr merge`'s options that take a value, which is no operand.
+_MERGE_VALUE_LONG = ("--repo", "--body", "--body-file", "--subject", "--author-email", "--match-head-commit")
+_MERGE_VALUE_SHORT = "RbFtA"
+_PR_URL = re.compile(r"https?://([^/]+)/([^/]+)/([^/]+)/pull/(\d+)(?:[/?#].*)?")
+# `[HOST/]OWNER/REPO` or an address, as `--repo` and `GH_REPO` take it.
+_REPO_ARG = re.compile(r"(?:(?:https?://)?([^/]+)/)?([^/]+)/([^/]+?)(?:\.git)?/?")
+# Before the call: heading its own simple command, or exported earlier.
+_GH_REPO = re.compile(r"(?:(?<![\w$])GH_REPO=(?=[^;&|\n]*\Z)|\bexport\s+GH_REPO=)([^\s;&|]*)")
 
 
 # This hook is the only network-bound one in the tree, inside a handler shared with
@@ -91,9 +97,10 @@ _PR_NUMBER = re.compile(r"(?:^|\s)(\d+)(?:\s|$)")
 _TIME_LIMIT_SECONDS = 7.0
 
 # A branch deletion's route. `gh` takes it with a leading slash or as a full URL.
-_REFS = re.compile(r"(?i)(.*?)/?git/refs/heads/(.+)", re.S)
+# After `git/refs/`, a variable may hold the `heads/` too.
+_REFS = re.compile(r"(?i)(.*?)/?git/refs/(?:heads(?:/|%2F)(.+)|[$`].*)", re.S)
 _ROUTE_REPO = re.compile(r"(?i)(?:https?://([^/]+?)(?:/api/v3)?)?/?repos/([^/]+)/([^/]+)")
-_MAY_DELETE = re.compile(r"(?i)refs/heads/")
+_MAY_DELETE = re.compile(r"(?i)refs/(?:heads|[$`])")
 _DELETE_TEXT = re.compile(r"(?i)(?:-X|--method)[ \t=]*['\"]?DELETE\b")
 # A deletion whose quoting no reader could follow to its route.
 _UNREAD = (None, "")
@@ -156,21 +163,55 @@ def _wants_stacked_check(cmd: str) -> bool:
     return True
 
 
-def _target_pr_number(cmd: str) -> str | None:
-    """The explicit PR number in the `gh pr merge` sub-command, or None.
+def _merge_target(cmd: str) -> tuple[str | None, str | None]:
+    """(target, repository) of the last `gh pr merge` in `cmd`, unquoted and as written: the target is a
+    number, a branch or an address, or None for the current branch; the repository is what `--repo` or a
+    `GH_REPO=` before the call names, or None. Words past the end of its simple command are not read."""
+    calls = list(_GH_MERGE.finditer(cmd))
+    if not calls:
+        return None, None
+    m = calls[-1]
+    prefix = _GH_REPO.findall(cmd[:m.start()])
+    repo = _unquote(prefix[-1]) if prefix else None
+    operands: list[str] = []
+    words = [_unquote(cmd[a:b]) for a, b in _operand_spans(cmd, m.end())]
+    rest = iter(words)
+    for word in rest:
+        if word == "--":
+            operands += rest
+        elif word.startswith("--"):
+            option, eq, value = word.partition("=")
+            if option in _MERGE_VALUE_LONG:
+                value = value if eq else next(rest, "")
+                repo = value if option == "--repo" else repo
+        elif word.startswith("-") and len(word) > 1:
+            at = next((k for k, ch in enumerate(word) if k and ch in _MERGE_VALUE_SHORT), None)
+            if at is not None:
+                value = word[at + 1:].lstrip("=") or next(rest, "")
+                repo = value if word[at] == "R" else repo
+        else:
+            operands.append(word)
+    # Text that wraps the call (`bash -c "gh pr merge 5 -d"`) can leave its closing quote on a word.
+    target = operands[0].strip("'\"") if operands else None
+    return target or None, repo
 
-    Scoped to the merge sub-command (cut at the first shell operator) so a bare
-    integer in a chained `&& …` / `; …` command is not misread as the merge target.
-    Branch-name and URL targets carry no whitespace-bounded bare integer and yield
-    None — best-effort: the caller then checks the CURRENT branch, which may differ
-    from a URL/branch target (a missed or mis-aimed warning, never a block).
-    """
-    m = _GH_MERGE.search(cmd)
-    if not m:
-        return None
-    sub = re.split(r"\s*(?:&&|\|\||;|\|)\s*", cmd[m.end():], maxsplit=1)[0]
-    num = _PR_NUMBER.search(sub)
-    return num.group(1) if num else None
+
+def _operand_spans(text: str, start: int) -> list[tuple[int, int]]:
+    """The words from `start` to the end of the simple command, without redirections' targets."""
+    spans, before = [], start
+    for a, b in _command_words(text, start, None, _nested_word_end):
+        if "<" not in text[before:a] and ">" not in text[before:a]:
+            if not (text[a:b].isdigit() and text[b:b + 1] in ("<", ">")):  # the `2` of `2>&1`
+                spans.append((a, b))
+        before = b
+    return spans
+
+
+def _named_repo(named: str, github):
+    m = _REPO_ARG.fullmatch(named)
+    if m is None or not (_NAME.fullmatch(m.group(2)) and _NAME.fullmatch(m.group(3))) or _expands(m.group(1) or ""):
+        raise _Unsure(f"the repository is written as {named!r}")
+    return github.Repo(*m.groups())
 
 
 def _deletion(words: list[str]) -> tuple[str | None, str] | None:
@@ -241,8 +282,8 @@ def _api_target(host: str | None, route: str, github, gh, cwd: str | None, deadl
     prefix, branch = _REFS.fullmatch(re.split(r"[?#]", route, maxsplit=1)[0].rstrip("/")).groups()
     if branch in _BRANCH:
         branch = _current_branch(cwd, deadline)
-    elif _expands(branch):
-        raise _Unsure(f"the branch to delete is written as {branch!r}, which only the shell can fill in")
+    elif branch is None or _expands(branch):
+        raise _Unsure(f"the branch to delete is written as {branch or route!r}, which only the shell can fill in")
     repo = _ROUTE_REPO.fullmatch(prefix)
     if repo is None:
         raise _Unsure(f"the repository is written as {prefix!r}")
@@ -259,18 +300,30 @@ def _api_target(host: str | None, route: str, github, gh, cwd: str | None, deadl
     return urllib.parse.unquote(branch), github.Repo(host, owner, name)
 
 
-def _warn_if_stacked(cwd: str | None, deadline: float, number: str | None = None,
+def _warn_if_stacked(cwd: str | None, deadline: float, merge: str | None = None,
                      deletion: tuple[str | None, str] | None = None) -> None:
-    """Warn when an open PR is based on the branch the command deletes: that of `deletion`, of PR
-    `number`, or the current one. Raises when it cannot tell."""
+    """Warn when an open PR is based on the branch the command deletes: that of `deletion`, or of the
+    `merge` command. Raises when it cannot tell."""
     github, gh = _reader(cwd, deadline)
     repo = None
     if deletion is not None:
         head, repo = _api_target(*deletion, github, gh, cwd, deadline)
-    elif number:
-        head = gh.pull(int(number)).head_ref
     else:
-        head = _current_branch(cwd, deadline)
+        target, named = _merge_target(merge or "")
+        if named:
+            repo = _named_repo(named, github)
+        url = _PR_URL.fullmatch(target or "")
+        if target is None:
+            head = _current_branch(cwd, deadline)
+        elif _expands(target):
+            raise _Unsure(f"the pull request is written as {target!r}, which only the shell can fill in")
+        elif url:
+            repo = github.Repo(*url.groups()[:3])
+            head = gh.pull(int(url.group(4)), repo).head_ref
+        elif re.fullmatch(r"#?[0-9]+", target):
+            head = gh.pull(int(target.lstrip("#")), repo).head_ref
+        else:
+            head = target.rpartition(":")[2]  # a branch, or a fork's `owner:branch`
     children = gh.open_pulls_onto(head, repo)
     if not children:
         return
@@ -312,9 +365,12 @@ def main() -> int:
     cwd = cwd if isinstance(cwd, str) and cwd else None
     checks: list[dict] = []
     reasons: list[str] = []
-    if _wants_stacked_check(cmd):
-        # An explicit number names that PR; no target means the current branch's PR.
-        checks.append({"number": _target_pr_number(cmd)})
+    merges = list(_GH_MERGE.finditer(cmd))
+    for k, m in enumerate(merges):
+        # Each merge with its own flags, and what stands before it for a `GH_REPO=` prefix.
+        merge = cmd[merges[k - 1].end() if k else 0:merges[k + 1].start() if k + 1 < len(merges) else len(cmd)]
+        if _wants_stacked_check(cmd[m.start():merges[k + 1].start() if k + 1 < len(merges) else len(cmd)]):
+            checks.append({"merge": merge})
     try:
         checks += [{"deletion": d} for d in _api_deletions(cmd)]
     except _Unsure as exc:

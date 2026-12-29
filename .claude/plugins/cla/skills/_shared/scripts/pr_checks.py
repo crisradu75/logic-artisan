@@ -93,9 +93,14 @@ def verdict(gh: _github.Reader, commit: str, wait: float) -> tuple[int, list[str
     """(exit code, output lines)."""
     end = _clock() + wait
     empty_reads = failed_reads = 0
+    seen = False
     while True:
         read = read_checks(gh, commit)
         left = end - _clock()
+        if read.pending:
+            seen = True
+        elif seen and not read.passed and not read.failed and not read.unread:
+            read.unread.append("checks that were pending are no longer listed")
         if read.failed:
             return 1, ["FAIL pr-checks: checks not green"] + [f"PROBLEM failed: {c}" for c in read.failed] + \
                 [f"UNCHECKED gh: {u}" for u in read.unread]

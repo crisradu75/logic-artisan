@@ -2,7 +2,7 @@
 
 Unit-tests the pure decision logic — does a command warrant the stacked-child
 check (`_wants_stacked_check`), and which PR number does it target
-(`_target_pr_number`): `feature/foo-2` must not read as PR "2", a bare number in a
+(`_merge_target`): `feature/foo-2` must not read as PR "2", a bare number in a
 chained `&& …` command is not the merge target, and `--delete-branch=false` is not a
 hazard. Then runs `main()` against `fake_github.FakeGitHub`: a merge or an API deletion
 of a branch with open PRs on it warns, and a check that could not run says so.
@@ -86,31 +86,35 @@ def test_wants_check_delete_branch_true_is_a_hazard():
 
 
 # --------------------------------------------------------------------------- #
-# _target_pr_number
+# _merge_target
 # --------------------------------------------------------------------------- #
 
+def _target(command: str) -> "str | None":
+    return hook._merge_target(command)[0]
+
+
 def test_target_leading_number():
-    assert hook._target_pr_number("gh pr merge 305 --squash --delete-branch") == "305"
+    assert _target("gh pr merge 305 --squash --delete-branch") == "305"
 
 
 def test_target_trailing_number():
-    assert hook._target_pr_number("gh pr merge --delete-branch 42") == "42"
+    assert _target("gh pr merge --delete-branch 42") == "42"
 
 
 def test_target_no_positional_is_none():
-    assert hook._target_pr_number("gh pr merge --squash -d") is None
+    assert _target("gh pr merge --squash -d") is None
 
 
 def test_target_branch_name_digit_is_not_a_pr_number():
     # feature/foo-2 must NOT be read as PR "2" (the documented footgun).
-    assert hook._target_pr_number("gh pr merge feature/foo-2 --delete-branch") is None
+    assert _target("gh pr merge feature/foo-2 --delete-branch") == "feature/foo-2"
 
 
 def test_target_ignores_number_in_chained_command():
     # A bare number after && / ; belongs to a different command, not the merge.
-    assert hook._target_pr_number("gh pr merge --squash -d && echo 99") is None
-    assert hook._target_pr_number("gh pr merge 305 --delete-branch && echo 99") == "305"
-    assert hook._target_pr_number("gh pr merge --squash -d ; sleep 99") is None
+    assert _target("gh pr merge --squash -d && echo 99") is None
+    assert _target("gh pr merge 305 --delete-branch && echo 99") == "305"
+    assert _target("gh pr merge --squash -d ; sleep 99") is None
 
 
 # --------------------------------------------------------------------------- #
@@ -190,6 +194,9 @@ def test_wants_check_delete_branch_flag_at_the_very_start_or_end():
     assert hook._wants_stacked_check("gh pr merge 3 -d")
     assert hook._wants_stacked_check("gh pr merge -d 3")
     assert hook._wants_stacked_check("gh pr merge 3 --delete-branch")
+    for end in (";", "&& x", "|| x", ")"):
+        assert hook._wants_stacked_check(f"gh pr merge 3 --delete-branch{end}")
+        assert hook._wants_stacked_check(f"gh pr merge 3 -sd{end}")
 
 
 def test_wants_check_gh_must_start_a_word_and_pr_merge_must_end_one():
@@ -208,21 +215,37 @@ def test_wants_check_only_the_exact_false_values_cancel_the_flag():
 
 
 def test_target_number_must_stand_alone_between_spaces():
-    assert hook._target_pr_number("gh pr merge 42abc -d") is None
-    assert hook._target_pr_number("gh pr merge abc42 -d") is None
-    assert hook._target_pr_number("gh pr merge -d 42") == "42"
-    assert hook._target_pr_number("gh pr merge 42") == "42"
+    assert _target("gh pr merge 42abc -d") == "42abc"
+    assert _target("gh pr merge abc42 -d") == "abc42"
+    assert _target("gh pr merge -d 42") == "42"
+    assert _target("gh pr merge 42") == "42"
 
 
 @pytest.mark.parametrize("op", ["&&", "||", ";", "|"])
 def test_target_stops_at_every_shell_operator(op):
-    assert hook._target_pr_number(f"gh pr merge -d {op} echo 99") is None
-    assert hook._target_pr_number(f"gh pr merge 7 -d {op} echo 99") == "7"
+    assert _target(f"gh pr merge -d {op} echo 99") is None
+    assert _target(f"gh pr merge 7 -d {op} echo 99") == "7"
+
+
+@pytest.mark.parametrize("command,target,repo", [
+    ('gh pr merge "42" -d', "42", None),
+    ("gh pr merge -b 'fixes 9' -t 8 --body-file 7 --subject=6 42 -d", "42", None),
+    ("gh pr merge -sdR o/r 42", "42", "o/r"),
+    ("gh pr merge 42 -d --repo=ghe.example.com/o/r", "42", "ghe.example.com/o/r"),
+    ("GH_REPO=o/r gh pr merge 42 -d", "42", "o/r"),
+    ("export GH_REPO='o/r'; gh pr merge 42 -d", "42", "o/r"),
+    ("GH_REPO=a/b gh pr view 1; gh pr merge 42 -d", "42", None),
+    ("GH_REPO=a/b gh pr merge 42 -d -R o/r", "42", "o/r"),
+    ("gh pr merge -d > 7 2>&1", None, None),
+    ("gh pr merge -d -- 42", "42", None),
+])
+def test_target_and_repository_are_read_as_gh_reads_them(command, target, repo):
+    assert hook._merge_target(command) == (target, repo)
 
 
 def test_target_of_a_command_that_is_not_a_merge_is_none():
-    assert hook._target_pr_number("git status 42") is None
-    assert hook._target_pr_number("gh pr view 42") is None
+    assert _target("git status 42") is None
+    assert _target("gh pr view 42") is None
 
 
 # --------------------------------------------------------------------------- #
@@ -384,6 +407,7 @@ def test_an_api_deletion_is_looked_up_in_the_repository_and_host_it_names(monkey
     f"gh api {BASE}/git/ref/heads/feature/base",
     f"gh api -X DELETE {BASE}/git/refs/tags/v1",
     f"gh api -X DELETE {BASE}/issues/comments/5",
+    f"gh api {REF} > $OUT",
     f"echo 'gh api' && curl -X DELETE https://example.com/{REF}",
 ])
 def test_another_command_says_nothing_and_asks_github_nothing(hub, warned, command: str):
@@ -397,10 +421,46 @@ def test_another_command_says_nothing_and_asks_github_nothing(hub, warned, comma
     f"gh api -X DELETE {BASE}/git/refs/heads/$(git branch --show-current)",
     "gh api -X DELETE repos/$REPO/git/refs/heads/feature/base",
     "gh api -X DELETE repos/$O/$R/git/refs/heads/feature/base",
+    f"gh api -X DELETE {BASE}/git/refs/$REF",
+    "gh pr merge $PR --merge --delete-branch",
+    'gh pr merge "$PR" -d',
+    "gh pr merge $(gh pr view --json number -q .number) -d",
+    "gh pr merge 305 -d --repo $REPO",
+    "GH_REPO=$REPO gh pr merge 305 -d",
 ])
 def test_a_branch_or_repository_only_the_shell_knows_could_not_be_checked(hub, warned, command: str):
     err = warned(command)
     assert err.startswith(UNSURE) and err.count(UNSURE) == 1 and "$" in err
+    assert "is written as" in err and hub.calls == []
+
+
+# requirement: guard-warnings / Deleting the base of a stacked pull request warns
+@pytest.mark.parametrize("command", [
+    'gh pr merge "305" -d',
+    "gh pr merge '#305' -d",
+    "gh pr merge feature/base --delete-branch",
+    f"gh pr merge https://github.com/{OWNER}/{NAME}/pull/305 -d",
+    f"gh pr merge 305 -d -R {OWNER}/{NAME}",
+    "gh pr merge 7 --merge && gh pr merge 305 -d",
+    "gh pr merge 305 --delete-branch; echo done",
+])
+def test_a_merge_is_looked_up_however_its_pull_request_is_named(hub, warned, command: str):
+    err = warned(command)
+    assert "'feature/base' is the base of open PR(s) #42, #43." in err and err.count("[warn") == 1
+
+
+# requirement: plugin-distribution / GitHub is read on the repository and host gh resolves
+@pytest.mark.parametrize("command", [
+    "gh pr merge 12 --repo ghe.example.com/team/app --delete-branch",
+    "GH_REPO=ghe.example.com/team/app gh pr merge 12 -d",
+    "gh pr merge https://ghe.example.com/team/app/pull/12 -d",
+])
+def test_a_merge_in_a_named_repository_is_looked_up_there(monkeypatch, warned, command: str):
+    github, _ = hook._reader(None, time.monotonic() + 5)
+    hub = FakeGitHub(host="ghe.example.com", owner="team", name="app").patch(monkeypatch, github)
+    hub.pulls(pull(12, ref="feature/x", repo="team/app"), pull(99, base="feature/x", repo="team/app"))
+    hub.set(browse={"code": 1, "out": "", "err": "the checkout is not asked"})
+    assert "'feature/x' is the base of open PR(s) #99." in warned(command)
 
 
 # requirement: guard-warnings / A stacked pull request check that could not run says so
@@ -466,7 +526,7 @@ def test_a_gh_that_never_answers_ends_within_the_declared_time(tmp_path):
     done = subprocess.run([sys.executable, str(_HOOK)], input=json.dumps(payload), env=env,
                           capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30)
     assert time.monotonic() - began < hook.HOOK_WORST_CASE_SECONDS
-    assert done.returncode == 0 and done.stdout == "" and UNSURE in done.stderr
+    assert done.returncode == 0 and done.stdout == "" and done.stderr.count(UNSURE) == 2
 
 
 # requirement: guard-warnings / A stacked pull request check that could not run says so
@@ -521,6 +581,7 @@ def test_current_branch_asks_git_in_the_given_directory(monkeypatch):
     {"raises": OSError("no git")},
     {"raises": subprocess.TimeoutExpired("git", 3)},
 ])
-def test_a_session_branch_git_cannot_name_could_not_be_checked(monkeypatch, warned, git: dict):
+def test_a_session_branch_git_cannot_name_could_not_be_checked(monkeypatch, git: dict):
     _fake_git(monkeypatch, **git)
-    assert warned(MERGE_HERE).startswith(UNSURE)
+    with pytest.raises(hook._Unsure):
+        hook._current_branch(None, time.monotonic() + 1)

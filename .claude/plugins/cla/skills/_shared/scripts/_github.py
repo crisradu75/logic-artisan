@@ -42,7 +42,7 @@ CALL_TIMEOUT = 60.0
 _NAME = r"[A-Za-z0-9_.-]+"
 _REPO_URL = re.compile(rf"https?://([A-Za-z0-9.-]+(?::\d+)?)/({_NAME})/({_NAME})/?")
 # What git pushes to: a URL with a scheme and a host, or `[user@]host:path`. Only the last two path
-# parts count, so a proxy's prefix does not matter. A Windows drive path (`C:\x\y`) is neither.
+# parts count, so a proxy's prefix does not matter. A Windows path with a drive letter is neither.
 _PUSH_URL = re.compile(rf"(?:(?:https?|ssh|git)://[^/]+/|(?:[^/@:\\]+@)?[^/@:\\]{{2,}}:(?!//))(?:[^\\]*/)?({_NAME})/({_NAME})/?")
 _HTTP_STATUS = re.compile(r"\(HTTP (\d{3})\)")
 _SHA = re.compile(r"[0-9a-f]{40}|[0-9a-f]{64}")
@@ -218,28 +218,41 @@ class Reader:
 
         That is its push remote, and every remote with a remote-tracking ref of the same name:
         the push remote alone misses a branch cut from `upstream/main` and pushed to a fork by
-        name. With neither, the repository `gh` resolves. GitHub's own answer gives the owner,
-        because after a transfer the old one still in the remote's URL would match nothing.
+        name. Empty when git shows neither.
         """
-        here = self.repo()
         # A `*` never matches a `/`, and a remote's name may hold one, so compare whole refs.
         names = [self._git("for-each-ref", "--format=%(push:remotename)", f"refs/heads/{branch}")]
         refs = set(self._git("for-each-ref", "--format=%(refname)", "refs/remotes").splitlines())
         remotes = self._git("remote").splitlines()
         names += [name for name in remotes if f"refs/remotes/{name}/{branch}" in refs]
-        found: dict[str, Repo] = {}
+        repos: list[Repo] = []
         # "." is a branch that tracks another local branch.
         for name in dict.fromkeys(n for n in names if n and n != "."):
             # A push remote may also be a bare URL.
-            url = self._git("remote", "get-url", "--push", "--", name).splitlines()[0] if name in remotes else name
-            m = _PUSH_URL.fullmatch(url)
-            if m is None:
+            repo = self._remote_repo(name) if name in remotes else self._url_repo(name)
+            if repo is None:
                 raise NotChecked(f"the remote {name!r}, which {branch!r} was pushed to, is not a GitHub address")
-            owner, repo = m.group(1), re.sub(r"\.git$", "", m.group(2))
-            found.setdefault(f"{owner}/{repo}".lower(), Repo(here.host, owner, repo))
+            repos.append(repo)
+        return self._named_now(repos)
+
+    def _url_repo(self, url: str) -> Repo | None:
+        m = _PUSH_URL.fullmatch(url)
+        return m and Repo(self.repo().host, m.group(1), re.sub(r"\.git$", "", m.group(2)))
+
+    def _remote_repo(self, name: str) -> Repo | None:
+        return self._url_repo(self._git("remote", "get-url", "--push", "--", name).splitlines()[0])
+
+    def _named_now(self, repos: list[Repo], *, gone_is_none: bool = False) -> list[Repo]:
+        """Each repository once, under the owner GitHub gives it: after a transfer, the old one
+        still in a remote's URL would match nothing."""
         answers: dict[str, Repo] = {}
-        for repo in found.values() or [here]:
-            data = self.get(f"repos/{repo.owner}/{repo.name}", host=repo.host)
+        for repo in dict.fromkeys(repos):
+            try:
+                data = self.get(f"repos/{repo.owner}/{repo.name}", host=repo.host)
+            except _Http404:
+                if gone_is_none:
+                    continue
+                raise
             now = Repo(repo.host, _text(data, "owner.login"), _text(data, "name"))
             answers.setdefault(f"{now.owner}/{now.name}".lower(), now)
         return list(answers.values())
@@ -264,12 +277,12 @@ class Reader:
         repo = repo or self.repo()
         return self.get(f"repos/{repo.owner}/{repo.name}/{route}", fields, host=repo.host)
 
-    def pull(self, number: int) -> Pull:
-        """Pull request `number`. `NotFound` only when the repository's pull requests can be read."""
+    def pull(self, number: int, repo: Repo | None = None) -> Pull:
+        """Pull request `number` of `repo`, by default the checkout's. `NotFound` only when the repository's pull requests can be read."""
         try:
-            data = self._in_repo(None, f"pulls/{number}")
+            data = self._in_repo(repo, f"pulls/{number}")
         except _Http404:
-            listed = self._in_repo(None, "pulls", {"state": "all", "per_page": "1"})
+            listed = self._in_repo(repo, "pulls", {"state": "all", "per_page": "1"})
             if not isinstance(listed, list):
                 raise NotChecked("GitHub's list of pull requests is not a list") from None
             raise NotFound(f"GitHub has no pull request #{number}") from None
@@ -293,10 +306,28 @@ class Reader:
         """The pull request opened from `branch`, or None when GitHub says there is none.
 
         The open one wins, then the newest. Only one from a repository `branch` was pushed to
-        counts, so another person's branch of the same name never does.
+        counts, so another person's branch of the same name never does. When git does not show where
+        it was pushed, that is the repository `gh` resolves; an open one from another remote's
+        repository then raises, because it may be this branch's.
         """
+        pushed_to = self._pushed_to(branch)
+        if pushed_to:
+            return self._newest_from(pushed_to, branch)
+        here = self._named_now([self.repo()])
+        pull = self._newest_from(here, branch)
+        if pull is not None and pull.state == "OPEN":
+            return pull
+        remotes = [self._remote_repo(name) for name in self._git("remote").splitlines()]
+        others = self._named_now([r for r in remotes if r is not None], gone_is_none=True)
+        other = self._newest_from([r for r in others if r not in here], branch)
+        if other is not None and other.state == "OPEN":
+            raise NotChecked(f"#{other.number} is open from {branch!r} in {other.head_repo}, and git does not show "
+                             f"whether this branch was pushed there; 'git fetch' that remote's {branch!r} to settle it")
+        return pull
+
+    def _newest_from(self, sources: list[Repo], branch: str) -> Pull | None:
         closed: list[Pull] = []
-        for source in self._pushed_to(branch):
+        for source in sources:
             pulls = self._pulls(None, {"state": "all", "head": f"{source.owner}:{branch}"})
             for pull in pulls:
                 # Without a filter it accepts, GitHub lists every pull request.
