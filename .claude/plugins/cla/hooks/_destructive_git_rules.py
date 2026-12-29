@@ -588,6 +588,9 @@ _ROUTE_TEXT = re.compile(r"(?i)\bpulls/[^;\r\n]{1,200}?/(?:merge|ccr/auto_merge)
 _HARD_QUOTING = re.compile(r"[(]|\$['\"]|\\['\" \t]|\$\{\w+[^\w}]|@['\"]\r?\n|`(?!\r?\n)")
 _QUOTING = re.compile(r"\$(?=\")|[\\\"'`\r\n]")
 _ALL_EXPANSION = re.compile(r"\$|`(?!\r?\n)")
+# A PowerShell here-string. Its text ends only at the closing mark, so an apostrophe in
+# it is no quote. One left open runs to the end, so that the text is read once.
+_PS_HERE_STRING = re.compile(r"@(['\"])[ \t]*\r?\n.*?(?:\n\1@|\Z)", re.S)
 _PS_CONTINUATION = re.compile(r"`(?=\r?\n)")
 # How a merge route ends. Whatever comes before `pulls/` (a slash, a host, a
 # variable for the repository) is the same merge. A variable may also hold everything
@@ -699,7 +702,9 @@ def _is_half_a_merge(words: list[str], rest: str) -> bool:
     if any(_API_GRAPHQL.fullmatch(o) for o in operands) and not any(f.startswith("query=") for f in fields):
         return _GRAPHQL_MERGE_NAME.search(rest) is not None
     routes = [o for o in operands if "/" in o]
-    route_there = any(_is_merge_route(o) for o in routes) or (not routes and _ROUTE_TEXT.search(rest) is not None)
+    # With no method either, a call to something else (`gh api user`) was read well enough.
+    unread = not routes if method is not None else operands in ([], ["api"])
+    route_there = any(_is_merge_route(o) for o in routes) or (unread and _ROUTE_TEXT.search(rest) is not None)
     if not route_there:
         return False
     return _PUT_TEXT.search(rest) is not None if method is None else method.strip().upper() == "PUT"
@@ -727,7 +732,9 @@ def _api_merges(command: str, scanned: str) -> list[int]:
     if not _MAY_MERGE.search(command) and not _MAY_MERGE.search(_QUOTING.sub("", command)):
         return found  # no route or mutation to find, however long the script of calls
     left = max(_API_READ_LIMIT * len(command), _API_READ_FLOOR)
-    joined = _PS_CONTINUATION.sub(r"\\", command) if "`" in command else command
+    # The command as PowerShell reads it, at the same offsets.
+    ps = _PS_HERE_STRING.sub(lambda m: "'" + "x" * (len(m.group()) - 2) + "'", command)
+    ps = _PS_CONTINUATION.sub(r"\\", ps)
 
     hard_quoting = _HARD_QUOTING.search(command) is not None
 
@@ -788,8 +795,8 @@ def _api_merges(command: str, scanned: str) -> list[int]:
         # a span: an earlier stray one (a comment, PowerShell's `n) shifts the pairs, and
         # trusting them once cut a real merge short.
         merges = reads_as_merge(command, start) or (
-            tick < len(command)
-            and (reads_as_merge(command, start, tick) or (joined is not command and reads_as_merge(joined, start)))
+            (tick < len(command) and reads_as_merge(command, start, tick))
+            or (ps != command and reads_as_merge(ps, start))
         )
         if merges:
             found.append(m.start())
