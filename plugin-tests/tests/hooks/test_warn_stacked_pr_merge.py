@@ -424,6 +424,8 @@ def test_another_command_says_nothing_and_asks_github_nothing(hub, warned, comma
     "gh api -X DELETE repos/$REPO/git/refs/heads/feature/base",
     "gh api -X DELETE repos/$O/$R/git/refs/heads/feature/base",
     f"gh api -X DELETE {BASE}/git/refs/$REF",
+    f"cat gone | xargs -I{{}} gh api -X DELETE {BASE}/git/refs/heads/{{}}",
+    f"cat gone | xargs -I{{}} gh api -X DELETE {BASE}/git/refs/{{}}",
     "gh pr merge $PR --merge --delete-branch",
     'gh pr merge "$PR" -d',
     "gh pr merge $(gh pr view --json number -q .number) -d",
