@@ -190,7 +190,7 @@ def test_without_the_variable_the_block_offers_no_root(monkeypatch, tmp_path):
 def test_the_block_also_carries_the_other_findings(monkeypatch, tmp_path):
     command = 'python3 ${CLAUDE_PLUGIN_ROOT}/x.py > ../out.log && git commit -m "a\nb"'
     reason = _blocks(monkeypatch, command, tmp_path)
-    assert "Also: this command writes outside the checkout" in reason
+    assert "Also: this command writes or deletes outside the checkout" in reason
     assert "`../out.log`" in reason
     assert "[guard-bash-text]" in reason
 
@@ -249,6 +249,74 @@ _OUTSIDE_WRITES = [
     ("A=1 B=2 cp a ../b", "../b"),
     ("/bin/cp a ../b", "../b"),
     ("CP.EXE a ../b", "../b"),
+    # deletes and other writes
+    ("rm -rf ../sibling", "../sibling"),
+    ("rm a ../b c", "../b"),
+    ("rm -- ../b", "../b"),
+    ("rmdir ../empty", "../empty"),
+    ("unlink ../f", "../f"),
+    ("touch ../x", "../x"),
+    ("touch -d yesterday ../x", "../x"),
+    ("touch -r ref.txt ../x", "../x"),
+    ("ln -s target ../link", "../link"),
+    ("rsync -a build/ ../deploy/", "../deploy/"),
+    ("rsync -a -e ssh build/ ../deploy/", "../deploy/"),
+    ("git status && rm -rf ../sibling", "../sibling"),
+    # PowerShell
+    ("Remove-Item ../sibling -Recurse -Force", "../sibling"),
+    ("Remove-Item -Recurse -Force ../sibling", "../sibling"),
+    ("Remove-Item -Path ../sibling -Recurse", "../sibling"),
+    ("Remove-Item -LiteralPath ../sibling", "../sibling"),
+    ("Remove-Item -Pa ../sibling", "../sibling"),
+    ("Remove-Item -Path:../sibling", "../sibling"),
+    ("Remove-Item a,../b", "../b"),
+    ("ri ../sibling", "../sibling"),
+    ("del ../f.txt", "../f.txt"),
+    ("rd ../dir", "../dir"),
+    ("Set-Content ../out.txt -Value hello", "../out.txt"),
+    ("Set-Content -Value hello -Path ../out.txt", "../out.txt"),
+    ("Add-Content ../log.txt hello", "../log.txt"),
+    ("Get-Process | Out-File ../ps.txt", "../ps.txt"),
+    ("Get-Process | Out-File -FilePath ../ps.txt -Append", "../ps.txt"),
+    ("New-Item ../x.txt -ItemType File", "../x.txt"),
+    ("Copy-Item a.txt ../b.txt", "../b.txt"),
+    ("Copy-Item a.txt -Destination ../b.txt", "../b.txt"),
+    ("Copy-Item -Destination ../b.txt a.txt", "../b.txt"),
+    ("Copy-Item -Path a.txt -Dest ../b.txt -Force", "../b.txt"),
+    ("Move-Item a.txt ../b.txt", "../b.txt"),
+    ("copy a.txt ../b.txt", "../b.txt"),
+    # a shortened switch takes no value
+    ("Remove-Item -Recurse ../x", "../x"),
+    ("Remove-Item -r ../x", "../x"),
+    ("Remove-Item -Rec -Fo ../x", "../x"),
+    ("Set-Content -nonew ../x y", "../x"),
+    # comma lists, and a source named by -Path
+    ("Remove-Item -Path a,../b", "../b"),
+    ("Remove-Item a, ../b", "../b"),
+    ("Copy-Item -Path a.txt ../b.txt", "../b.txt"),
+    ("Copy-Item a,b ../c", "../c"),
+    ("Copy-Item a, b ../c", "../c"),
+    ("Copy-Item a ,b ../c", "../c"),
+    ("Copy-Item -Path a.txt, b.txt ../c", "../c"),
+    ("Move-Item -Path a.txt ,b.txt ../c", "../c"),
+    ("Set-Content -Path a.txt, ../b.txt -Value hi", "../b.txt"),
+    ("Clear-Content -Path a.txt, ../b.txt", "../b.txt"),
+    # a comma inside quotes is text, not a list
+    ('Set-Content -Value "hello," ../x.txt', "../x.txt"),
+    # a quoted list of paths is still a list
+    ('Clear-Content -Path "a.txt", "../b.txt"', "../b.txt"),
+    ('Copy-Item "a.txt", "b.txt" ../dest', "../dest"),
+    ("Clear-Content -Path:a.txt, ../b.txt", "../b.txt"),
+    ('Clear-Content "a.txt" ,"../b.txt"', "../b.txt"),
+    ('Copy-Item a.txt ",../b"', "../b"),  # a quoted comma is part of the name, not a list
+    # a quoted list after another parameter does not shift the operands
+    ('Copy-Item -Recurse -Exclude "node_modules", ".git" src ../backup', "../backup"),
+    ('Copy-Item src -Exclude "*.log", "*.tmp" ../backup', "../backup"),
+    ('Set-Content -Value "line1", "line2" ../x.txt', "../x.txt"),
+    ("Clear-Content ../x.txt", "../x.txt"),
+    ("sc ../x.txt hello", "../x.txt"),
+    ("ln -t ../dir target", "../dir"),
+    ("echo x >&../both.log", "../both.log"),
 ]
 
 
@@ -290,7 +358,67 @@ _NOT_OUTSIDE_WRITES = [
     "tee < ../in.txt",
     "diff <(cat a) ../b",
     "echo $((1 >> 2))",
+    # deletes and other writes that stay inside, or only read from outside
+    "rm -rf sub/x",
+    "rm sub/../y",
+    "touch -r ../ref.txt x",
+    "touch -d ../x y",
+    "ln -s ../target link",
+    "rsync -a ../src/ build/",
+    "rsync -a --exclude ../x src/ build/",
+    "echo rm -rf ../sibling",
+    "git rm ../x",
+    "Remove-Item sub/x -Recurse",
+    "Get-Content ../in.txt",
+    "Set-Content out.txt -Value ../x",
+    "Set-Content -Path out.txt ../x",
+    "Copy-Item ../a.txt b.txt",
+    "Copy-Item -Path ../a.txt -Destination b.txt",
+    "Move-Item ../a.txt b.txt",
+    "Remove-Item -Exclude ../x sub/y",
+    "Remove-Item -Ex ../x sub/y",
+    "Copy-Item a,../b dest",
+    "Copy-Item -Path ../a.txt b.txt",
+    "Set-Content out.txt ../x, ../y",
+    "Copy-Item -Path a.txt, ../b.txt dest",
+    'Copy-Item "../a.txt", "../b.txt" dest',
+    'Copy-Item -Path "../a.txt", "../b.txt" -Destination dest',
+    "Remove-Item b.txt -Exclude a, ../b",
+    'Remove-Item b.txt -Exclude "a", "../b"',
+    'Copy-Item -Recurse -Include "*.md", "*.txt" ../docs docs',
+    "Remove-Item sub/x -Exclude a, ../x",
+    "rsync ../src/",
+    "rsync -e ../ssh-wrapper src/ build/",
 ]
+
+
+# requirement: guard-hooks / A write outside the checkout through .. asks first
+@pytest.mark.parametrize("command, target", [
+    (r"Remove-Item ..\sibling -Recurse", "../sibling"),
+    (r"Copy-Item a.txt ..\backup\a.txt", "../backup/a.txt"),
+    (r"Set-Content -Path ..\out.txt -Value hi", "../out.txt"),
+])
+def test_a_powershell_backslash_path_is_read_as_a_path(monkeypatch, repo, command, target):
+    """Read as bash reads it, the backslash is an escape and `..\\x` is never seen."""
+    payload = {"tool_name": "PowerShell", "tool_input": {"command": command}, "cwd": str(repo)}
+    rc, out, err = _run(monkeypatch, None, None, raw=json.dumps(payload))
+    assert rc == 0, err
+    assert f"`{target}`" in json.loads(out)["hookSpecificOutput"]["permissionDecisionReason"]
+    # The Bash tool keeps bash's reading: there the backslash escapes the next character.
+    payload["tool_name"] = "Bash"
+    assert _run(monkeypatch, None, None, raw=json.dumps(payload)) == (0, "", "")
+
+
+# requirement: guard-hooks / A write outside the checkout through .. asks first
+def test_a_bash_body_in_a_powershell_command_keeps_its_own_reading(monkeypatch, repo):
+    """With every backslash read as `/`, the escaped blank split the destination and the ask was lost."""
+    command = "cp x ../a\\ b"  # as the dispatcher hands over the body of `bash -c '...'`
+    payload = {"tool_name": "PowerShell", "tool_input": {"command": command}, "cwd": str(repo)}
+    rc, out, err = _run(monkeypatch, None, None, raw=json.dumps(payload))
+    assert rc == 0, err
+    assert "../a" in json.loads(out)["hookSpecificOutput"]["permissionDecisionReason"]
+
+
 
 
 # requirement: guard-hooks / A write outside the checkout through .. asks first
@@ -486,12 +614,18 @@ def test_a_command_the_shell_would_refuse_is_silent(monkeypatch, repo, command):
     _silent(monkeypatch, command, repo)
 
 
-def test_an_internal_error_fails_open(monkeypatch, tmp_path):
+# requirement: guard-hooks / A guard that could not run asks first
+def test_an_internal_error_is_not_swallowed(monkeypatch, tmp_path):
+    """It raises out of `main()`, which the dispatcher turns into an ask
+    (`test_an_errored_enforcing_hook_escalates_to_ask`); exit 0 here would allow
+    a command nobody checked."""
     def boom(*_args):
         raise RuntimeError("boom")
 
     monkeypatch.setattr(hook, "check", boom)
-    _silent(monkeypatch, "python3 ${CLAUDE_PLUGIN_ROOT}/x.py", tmp_path)
+    assert hook.HOOK_CLASS == "block"
+    with pytest.raises(RuntimeError):
+        _run(monkeypatch, "python3 ${CLAUDE_PLUGIN_ROOT}/x.py", tmp_path)
 
 
 def test_a_non_dict_payload_root_fails_open(monkeypatch):

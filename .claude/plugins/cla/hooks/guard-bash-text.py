@@ -39,10 +39,13 @@ What it checks, and what each finding does
    variable itself (`CLAUDE_PLUGIN_ROOT=...`, `export ...`, PowerShell's
    `$env:CLAUDE_PLUGIN_ROOT = ...`).
 
-2. ASK: a write outside the checkout through `..`. The target of a write
-   redirect (`>`, `>>`, `>|`, `&>`, `&>>`, `<>`, `>&<file>`), any file operand
-   of `tee` or `mkdir`, or the destination of `cp` or `mv` (the last operand, or
-   `-t`/`--target-directory`), when the path, normalised, starts with `..` and
+2. ASK: a write or delete outside the checkout through `..`. The target of a
+   write redirect (`>`, `>>`, `>|`, `&>`, `&>>`, `<>`, `>&<file>`), any file
+   operand of `tee`, `mkdir`, `rm`, `rmdir`, `unlink` or `touch`, the destination
+   of `cp`, `mv`, `ln` or `rsync` (the last operand, or `-t`/`--target-directory`),
+   or a path PowerShell's `Remove-Item`, `Set-Content`, `Add-Content`, `Out-File`,
+   `New-Item`, `Clear-Content`, `Copy-Item` or `Move-Item` (and their aliases)
+   deletes or writes, when the path, normalised, starts with `..` and
    resolves (against the payload's `cwd`) outside the checkout that holds the
    cwd: the nearest directory upward with a `.git` entry, a linked worktree
    included, or the cwd itself when there is none. So `../x` from a
@@ -91,11 +94,14 @@ walked as tokens (linear, as in `ask-broad-git-add.py`).
 
 Bash quoting is used for PowerShell too. Its single quotes are literal and its
 double quotes expand, as in bash; its backtick escape is not modelled, which
-can only make a finding less likely (the scan gives up on the command).
+can only make a finding less likely (the scan gives up on the command). A
+command the PowerShell tool runs has its backslashes read as `/` first: they
+separate path parts there and escape nothing.
 
-Failure: unparseable input, a missing command, an unterminated quote or
-substitution (the shell would refuse the command), or any exception: exit 0
-silently. It runs no subprocess; its only I/O is looking for a `.git` entry
+Failure: unparseable input, a missing command, or an unterminated quote or
+substitution (the shell would refuse the command): exit 0 silently. An internal
+error is not swallowed: it raises, and the Bash dispatcher counts this file as
+an enforcing guard that did not run and asks. It runs no subprocess; its only I/O is looking for a `.git` entry
 above the cwd when a `..` write target is found. If this file fails to load,
 the Bash dispatcher counts it as an enforcing guard that did not run and asks.
 
@@ -176,7 +182,7 @@ MAX_NAMED = 5
 
 
 class _Word:
-    __slots__ = ("chars", "quoted", "newline", "heredoc", "plain_prefix")
+    __slots__ = ("chars", "quoted", "newline", "heredoc", "plain_prefix", "plain_tail")
 
     def __init__(self) -> None:
         self.chars: list[str] = []
@@ -184,11 +190,13 @@ class _Word:
         self.newline = False     # a quoted part holds a real newline
         self.heredoc = False     # a `$(...)` in it opens a heredoc
         self.plain_prefix: int | None = None  # length of the leading unquoted text
+        self.plain_tail = False  # its last piece is unquoted text: `"a",` yes, `"a,"` no
 
     def mark_quoted(self) -> None:
         if self.plain_prefix is None:
             self.plain_prefix = sum(len(c) for c in self.chars)
         self.quoted = True
+        self.plain_tail = False
 
     @property
     def value(self) -> str:
@@ -281,7 +289,9 @@ class _Scan:
                 continue
             plain = _PLAIN_CODE.match(cmd, i)
             if plain is not None:
-                self._word(f).chars.append(plain.group())
+                w = self._word(f)
+                w.chars.append(plain.group())
+                w.plain_tail = True
                 i = plain.end()
                 continue
             if c == "\n":
@@ -369,7 +379,9 @@ class _Scan:
             if c in "<>":
                 i = self._angle(stack, f, i)
                 continue
-            self._word(f).chars.append(c)
+            w = self._word(f)
+            w.chars.append(c)
+            w.plain_tail = True
             i += 1
         if len(stack) > 1:
             self.complete = False
@@ -678,19 +690,118 @@ def _analyse(seg: list) -> tuple[list[str], list[str]]:
     return targets, _inline_messages(words[k], words[k + 1 :])
 
 
+# PowerShell cmdlets (and their aliases) that delete or write a file. Each value says
+# which paths are targets: "all" = every path, "first" = the first one,
+# "dest" = `-Destination`, or the operand after the source.
+_POWERSHELL_WRITES = {
+    "remove-item": "all", "ri": "all", "del": "all", "erase": "all", "rd": "all",
+    "set-content": "first", "sc": "first", "add-content": "first", "ac": "first",
+    "out-file": "first", "new-item": "first", "ni": "first",
+    "clear-content": "first", "clc": "first",
+    "copy-item": "dest", "cpi": "dest", "copy": "dest",
+    "move-item": "dest", "mi": "dest", "move": "dest",
+}
+# Parameters that take no value, so the word after one is an operand.
+_POWERSHELL_SWITCHES = (
+    "recurse", "force", "whatif", "confirm", "verbose", "debug", "passthru",
+    "nonewline", "append", "noclobber", "container", "asbytestream",
+)
+_POWERSHELL_PATH_PARAMS = ("path", "literalpath", "filepath")
+
+
+def _opens_list(word: _Word) -> bool:
+    """Whether `word` ends with an unquoted comma, and so continues a list into the
+    next word: `"a",` does, `"a,"` is text (`-Value "hello," ../x` names `../x`)."""
+    return word.plain_tail and word.value.endswith(",")
+
+
+def _continues_list(word: _Word) -> bool:
+    """Whether `word` starts with an unquoted comma, and so belongs to the list before it."""
+    return word.value.startswith(",") and (word.plain_prefix is None or word.plain_prefix > 0)
+
+
+def _powershell_targets(how: str, args: list[_Word]) -> list[str]:
+    """The paths a PowerShell write cmdlet names.
+
+    A parameter name may be shortened, as PowerShell allows: a path or destination
+    parameter down to two letters, a switch down to one. A switch takes no value;
+    any other parameter takes the next word, so `-Value ../x` is not a path. A
+    comma list (`a,b` or `a, b`) is one operand holding several paths.
+    """
+    operands: list[list[str]] = []   # each operand as its comma-separated paths
+    paths: list[str] = []
+    destination: list[str] = []
+    joins_next = False               # the last operand ended with a comma
+    i = 0
+    n = len(args)
+    while i < n:
+        v = args[i].value
+        i += 1
+        if len(v) > 1 and v[0] == "-" and v[1].isalpha():
+            param, colon, _attached = v[1:].lower().partition(":")
+            is_destination = len(param) >= 2 and "destination".startswith(param)
+            is_path = len(param) >= 2 and any(name.startswith(param) for name in _POWERSHELL_PATH_PARAMS)
+            if not colon and not is_destination and not is_path and any(
+                name.startswith(param) for name in _POWERSHELL_SWITCHES
+            ):
+                continue
+            if colon:
+                value = v[len(param) + 2 :]
+                open_list = _opens_list(args[i - 1])
+            elif i < n:
+                value = args[i].value
+                open_list = _opens_list(args[i])
+                i += 1
+            else:
+                break
+            # `-Path a, b` and `-Path a ,b` are one list, as for an operand.
+            while i < n and (open_list or _continues_list(args[i])):
+                value += args[i].value
+                open_list = _opens_list(args[i])
+                i += 1
+            if is_destination:
+                destination.append(value)
+            elif is_path:
+                paths.extend(part for part in value.split(",") if part)
+            continue
+        parts = [part for part in v.split(",") if part]
+        if (joins_next or _continues_list(args[i - 1])) and operands:
+            operands[-1].extend(parts)
+        elif parts:
+            operands.append(parts)
+        joins_next = _opens_list(args[i - 1])
+    if how == "dest":
+        # With the source named by `-Path`, the first operand is the destination.
+        return destination or [part for group in operands[(0 if paths else 1):][:1] for part in group]
+    if how == "first":
+        return paths or [part for group in operands[:1] for part in group]
+    return paths + [part for group in operands for part in group]
+
+
 def _command_targets(name: str, args: list[_Word]) -> list[str]:
-    """The files `tee` and `mkdir` write, and the destination of `cp` and `mv`."""
-    if name == "tee":
+    """The files a command writes or deletes: every operand of `tee`, `mkdir`,
+    `rm`, `rmdir`, `unlink` and `touch`, the destination of `cp`, `mv`, `ln` and
+    `rsync`, and the paths of PowerShell's delete and write cmdlets."""
+    if name in ("tee", "rm", "rmdir", "unlink"):
         return _operands(args, "", frozenset())[0]
     if name == "mkdir":
         return _operands(args, "m", frozenset({"--mode"}))[0]
-    if name in ("cp", "mv"):
+    if name == "touch":
+        return _operands(args, "drt", frozenset({"--date", "--reference", "--time"}))[0]
+    if name in ("cp", "mv", "ln"):
         operands, values = _operands(args, "tS", frozenset({"--target-directory", "--suffix"}))
         named = [v for opt, v in values if opt in ("-t", "--target-directory")]
         if named:
             return named
         if len(operands) >= 2:
             return [operands[-1]]
+    if name == "rsync":
+        operands = _operands(args, "ef", frozenset({"--rsh", "--exclude", "--include", "--filter"}))[0]
+        if len(operands) > 1:  # a lone operand is a listing, not a copy
+            return [operands[-1]]
+    how = _POWERSHELL_WRITES.get(name)
+    if how:
+        return _powershell_targets(how, args)
     return []
 
 
@@ -913,10 +1024,10 @@ def _block_reason(found: _Findings) -> str:
 
 def _ask_reason(found: _Findings) -> str:
     return (
-        f"this command writes outside the checkout through `..`: {_named(found.outside)}. In a "
+        f"this command writes or deletes outside the checkout through `..`: {_named(found.outside)}. In a "
         "repo that installs this plugin, `..` holds the user's other projects. Write logs, "
         "captured output and scratch copies to the session scratchpad, or to a gitignored "
-        "folder inside the repo; confirm only if the user asked for this write. " + _TAG
+        "folder inside the repo; confirm only if the user asked for this. " + _TAG
     )
 
 
@@ -933,18 +1044,29 @@ def _warning(found: _Findings) -> str:
 def main() -> int:
     try:
         payload = json.loads(sys.stdin.read())
-        if not isinstance(payload, dict):
-            return 0
-        tool_input = payload.get("tool_input")
-        command = tool_input.get("command") if isinstance(tool_input, dict) else None
-        if not isinstance(command, str) or not command:
-            return 0
-        cwd = payload.get("cwd")
-        if not isinstance(cwd, str) or not cwd:
-            cwd = os.getcwd()
-        found = check(command, cwd)
-    except Exception:  # noqa: BLE001 -- fail open: a guard does not break normal work
+    except ValueError:  # not JSON: there is no command to read
         return 0
+    if not isinstance(payload, dict):
+        return 0
+    tool_input = payload.get("tool_input")
+    command = tool_input.get("command") if isinstance(tool_input, dict) else None
+    if not isinstance(command, str) or not command:
+        return 0
+    cwd = payload.get("cwd")
+    if not isinstance(cwd, str) or not cwd:
+        cwd = os.getcwd()
+    # Any other error is left to raise: the dispatcher turns a crashed enforcing
+    # guard into an ask, where swallowing it here would allow an unchecked command.
+    found = check(command, cwd)
+    if payload.get("tool_name") == "PowerShell" and "\\" in command:
+        # A backslash is a path separator there, not an escape: read as bash would,
+        # `Remove-Item ..\x` loses it and the `..` path is never seen. Read both
+        # ways, because the command may also hold a bash body (`bash -c '...'`)
+        # where the backslash does escape.
+        other = check(command.replace("\\", "/"), cwd)
+        found.placeholders.update(other.placeholders)
+        found.outside.update(other.outside)
+        found.messages.update(other.messages)
 
     if found.placeholders:
         parts = [_block_reason(found)]

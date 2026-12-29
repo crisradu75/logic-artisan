@@ -373,3 +373,27 @@ def test_the_dispatcher_stays_silent_for_a_plugin_dir_tree(home, tmp_path):
                   CLAUDE_PLUGIN_ROOT=str(root))
     assert r.returncode == 0, r.stderr
     assert r.stdout.strip() == ""
+
+
+# --------------------------------------------------------------------------- #
+# Windows-shaped paths, on any host
+# --------------------------------------------------------------------------- #
+
+
+@pytest.mark.parametrize("path, root, inside", [
+    (r"C:\Users\me\.claude\plugins\cache\mkt\x.md", r"C:\Users\me\.claude\plugins\cache", True),
+    (r"c:\users\ME\.claude\Plugins\CACHE\mkt\x.md", r"C:\Users\me\.claude\plugins\cache", True),
+    (r"C:\Users\me\.claude\plugins\cache", r"C:\Users\me\.claude\plugins\cache", True),
+    ("C:/Users/me/.claude/plugins/cache/mkt/x.md", r"C:\Users\me\.claude\plugins\cache", True),
+    (r"D:\Users\me\.claude\plugins\cache\mkt\x.md", r"C:\Users\me\.claude\plugins\cache", False),
+    (r"C:\Users\me\.claude\plugins\cache2\x.md", r"C:\Users\me\.claude\plugins\cache", False),
+    (r"C:\Users\me\.claude\plugins", r"C:\Users\me\.claude\plugins\cache", False),
+])
+def test_a_windows_path_is_compared_by_its_parts(path, root, inside, monkeypatch):
+    """Backslashes, a drive letter and letter case, fed to the comparison as Windows
+    spells them, so the Windows branch is exercised on a POSIX host too."""
+    import ntpath
+
+    monkeypatch.setattr(sys, "platform", "win32")
+    monkeypatch.setattr(hook.os.path, "normcase", ntpath.normcase)
+    assert hook._is_inside(path, root) is inside

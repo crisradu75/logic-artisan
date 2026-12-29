@@ -265,6 +265,19 @@ def test_malformed_input_fails_open(raw, monkeypatch, capsys):
     assert (code, err) == (0, "")
 
 
+# requirement: guard-hooks / A guard that could not run asks first
+def test_an_internal_error_is_not_swallowed(monkeypatch, capsys):
+    """It raises out of `main()`, which the dispatcher turns into an ask; exit 0
+    here would allow a commit nobody checked."""
+    def boom(*_args, **_kwargs):
+        raise RuntimeError("boom")
+
+    monkeypatch.setattr(hook, "find_invocations", boom)
+    assert hook.HOOK_CLASS == "block"
+    with pytest.raises(RuntimeError):
+        _run('git commit -m x -m "Measured-by: none"', monkeypatch, capsys)
+
+
 @pytest.mark.parametrize("command", [
     'git commit -m "Measured-by: none',            # unterminated double quote
     "git commit -m 'Measured-by: none",            # unterminated single quote

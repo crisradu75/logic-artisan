@@ -6,7 +6,8 @@ a guard fires. No command text, path or reason is written.
 
 Where: `<CLAUDE_PROJECT_DIR>/cla.io/guard-log/firings.log`, only in a repo that already has
 `cla.io/`. The folder carries its own `.gitignore` holding `*`, so nothing in it is committed. With
-no `CLAUDE_PROJECT_DIR` nothing is written.
+no `CLAUDE_PROJECT_DIR` nothing is written, and nothing is written through a linked `cla.io` or
+`guard-log`. A log past `_MAX_LOG_BYTES` is renamed `firings.log.1` and a new one started.
 
 `log_firing` returns nothing, prints nothing and raises nothing: no guard decision depends on it.
 A write that stalls is given up on, because a hook that outlives its timeout loses its answer and the
@@ -16,11 +17,15 @@ tool call goes through.
 from __future__ import annotations
 
 import os
+import stat
 import sys
 import threading
 import time
 
 _WAIT_SECONDS = 0.2
+# About 35,000 firings. Past it the log is set aside as `firings.log.1`, replacing the
+# one before, so the folder never holds more than twice this.
+_MAX_LOG_BYTES = 1_000_000
 
 
 def log_firing(hook_file: str) -> None:
@@ -45,12 +50,26 @@ def _not_a_plain_file(path: str) -> bool:
     return os.path.lexists(path) and (os.path.islink(path) or not os.path.isfile(path))
 
 
+def _is_link(path: str) -> bool:
+    """A symlink, or on Windows any reparse point: `islink` does not see a junction."""
+    if os.path.islink(path):
+        return True
+    try:
+        attributes = getattr(os.lstat(path), "st_file_attributes", 0)
+    except OSError:
+        return False  # nothing there yet
+    return bool(attributes & getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0))
+
+
 def _append(hook_file: str) -> None:
     try:
         root = os.environ.get("CLAUDE_PROJECT_DIR")
         if not root or not os.path.isdir(os.path.join(root, "cla.io")):
             return
         folder = os.path.join(root, "cla.io", "guard-log")
+        # A linked `cla.io` or `guard-log` would send the write to wherever it points.
+        if _is_link(os.path.join(root, "cla.io")) or _is_link(folder):
+            return
         os.makedirs(folder, exist_ok=True)
         ignore = os.path.join(folder, ".gitignore")
         log = os.path.join(folder, "firings.log")
@@ -60,6 +79,11 @@ def _append(hook_file: str) -> None:
         if not os.path.isfile(ignore) or os.path.getsize(ignore) == 0:
             with open(ignore, "w", encoding="utf-8", newline="\n") as handle:
                 handle.write("*\n")
+        if os.path.isfile(log) and os.path.getsize(log) > _MAX_LOG_BYTES:
+            older = log + ".1"
+            if _not_a_plain_file(older):
+                return
+            os.replace(log, older)
         rule = os.path.splitext(os.path.basename(hook_file))[0]
         stamp = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
         with open(log, "a", encoding="utf-8", newline="\n") as handle:

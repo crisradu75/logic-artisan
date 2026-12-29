@@ -14,8 +14,7 @@ context), not real copies. `rm` from git-bash/MSYS is known to recurse
 through NTFS junctions as if they were ordinary directories rather than
 treating them as a leaf link, so the "cleanup" silently deleted the real
 target files in the primary clone. Everything lost was untracked, so git had
-no history to recover from -- permanent data loss. See memory
-'feedback-worktree-rmrf-junction-risk' for the full incident.
+no history to recover from -- permanent data loss.
 
 ONE trigger, and why it is one
 ------------------------------
