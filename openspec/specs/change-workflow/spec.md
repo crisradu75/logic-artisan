@@ -55,15 +55,6 @@ A `/cla:spec-to-pr` run SHALL end with a report of each phase's outcome and ever
 - **WHEN** a run in a cloud session ends with every phase passed and no finding open
 - **THEN** the report gives the `gh pr merge` command and the pull request's link, and merges nothing
 
-### Requirement: A small change without OpenSpec
-
-`/cla:lite-pr` SHALL take a change that touches no protected area or shipped behaviour from a description to an opened pull request with its docs and tests, one test pass and one review round with a single fix round (two for a fix touching a protected area), writing no OpenSpec change and editing a live spec only when an outcome or interface changes.
-
-#### Scenario: A small fix
-
-- **WHEN** a user runs `/cla:lite-pr` with a one-line description of a small fix
-- **THEN** a reviewed pull request with the fix and its test is opened, with no OpenSpec change directory
-
 ### Requirement: Reviewing a change before implementation
 
 `/cla:review-change <change>` SHALL check an OpenSpec change's claims and its file and symbol references against the repo, grade each finding Critical, Important or Suggestion, and end with a READY, FIX FIRST or RETHINK verdict.
@@ -168,112 +159,6 @@ Before a push, the ship check's `trailers` SHALL exit 1 when the number of `Meas
 
 - **WHEN** a commit message has no `Measured-by:` line
 - **THEN** `trailers` exits 0
-
-### Requirement: A test already failing on the base is labelled, not fixed
-
-Before spending its one fix, `/cla:lite-pr` SHALL label a failing test `probably already failing on the base branch: <test>` when neither the test nor any code it reaches, directly or through other modules, shares a file with the change, and SHALL make no edit to fix a labelled test.
-
-#### Scenario: A failing test unrelated to the change
-
-- **WHEN** the gate fails on a test that, with all the code it reaches, shares no file with the change
-- **THEN** the test is labelled as probably already failing on the base branch, and the one fix is not spent on it
-- **AND** the uncommitted changes and every other branch are left exactly as they were, and no extra test run is made to establish the label
-
-#### Scenario: A failing test the change touched
-
-- **WHEN** the failing test, or code it reaches, is in a file the change added or edited
-- **THEN** the test is not labelled, and the usual one fix applies to it
-
-#### Scenario: A failure reached only indirectly, or not a test failure
-
-- **WHEN** a test fails because it reaches changed code only through an untouched module, or the failure is a build or typecheck error
-- **THEN** it is not labelled, and the usual one fix applies to it
-
-### Requirement: A labelled failure ships only by a person's choice
-
-When a failure carries that label, `/cla:lite-pr` SHALL ask a present user whether to open the pull request with `Known failing before this change: <test>, not fixed here` in its body, and when run with `--unattended` SHALL halt with the label as its reason, so a red gate never ships unattended.
-
-#### Scenario: The user chooses to ship
-
-- **WHEN** the user agrees to ship with a labelled failure
-- **THEN** the pull request is opened, and its body says `Known failing before this change: <test>, not fixed here`
-
-#### Scenario: The user declines
-
-- **WHEN** the user declines to ship with a labelled failure
-- **THEN** the test is handled as an unlabelled failure, and no pull request is opened while it is still red
-
-#### Scenario: An unattended run
-
-- **WHEN** a run started with `--unattended` has a labelled failure
-- **THEN** the run halts without opening a pull request, and its reason names the labelled test
-
-### Requirement: One reported rerun for a failure with no code error
-
-When a failure's log shows no failed assertion, compiler error or test error and names an unreachable network or service, `/cla:lite-pr` SHALL rerun the failing check once with no edit, at most once per run and without using its one fix, and SHALL report the failure as a suspected flake.
-
-#### Scenario: An unreachable service, then a green rerun
-
-- **WHEN** the only error in the log is a refused connection to a service, and the rerun passes
-- **THEN** the run goes on to open the pull request, and the pull request reports the suspected flake
-
-#### Scenario: A real failure or a bare timeout
-
-- **WHEN** the log shows a failed assertion, or shows only a timeout
-- **THEN** no rerun happens, and the usual one fix applies
-
-#### Scenario: The rerun is still red
-
-- **WHEN** the rerun fails again
-- **THEN** the one fix is still available, and no second rerun happens
-
-### Requirement: A search for duplicate work before building
-
-While planning, `/cla:lite-pr` SHALL search the repo's pull requests in every state and the base branch's recent commits for work matching the change, and on a likely match SHALL show it and wait for a present user's reply, or, when run with `--unattended`, continue and name the match in the pull request body.
-
-#### Scenario: A likely match with the user present
-
-- **WHEN** the search finds a merged pull request that made the same change
-- **THEN** the match is shown, and implementation waits for the user's reply
-
-#### Scenario: A likely match in an unattended run
-
-- **WHEN** a run started with `--unattended` finds a likely match
-- **THEN** the run continues, and the pull request body names the match
-
-#### Scenario: No GitHub remote, or a failed search
-
-- **WHEN** the repo has no GitHub remote, or the search cannot run
-- **THEN** the run continues without halting, and its report says the search was skipped and why
-- **AND** when a pull request is opened, its body says so too
-
-### Requirement: Matched work is left untouched
-
-`/cla:lite-pr` SHALL only read what its duplicate-work search finds, and SHALL never comment on, edit, label, close, merge, check out or push to a matched pull request or its branch.
-
-#### Scenario: Another session's open pull request matches
-
-- **WHEN** the search matches an open pull request this run did not open
-- **THEN** that pull request and its branch are left exactly as they were, and the match is only shown or named
-
-### Requirement: The pull request says what was checked
-
-`/cla:lite-pr` SHALL put one `Checks:` line next to the `Risk:` line in the pull request body, naming the checks that ran, each check skipped with its reason, and any known-failing, suspected-flake, likely-duplicate or no-seam note.
-
-#### Scenario: A docs-only change
-
-- **WHEN** a change touches no source-affecting file, so the test gate is skipped
-- **THEN** the `Checks:` line says the test gate was skipped because the change is docs-only
-
-#### Scenario: A run with notes
-
-- **WHEN** a run reran a suspected flake and found a likely duplicate
-- **THEN** the `Checks:` line names both notes, and the `Risk:` line still appears next to it, unchanged
-
-#### Scenario: A bug fix with no correct test seam
-
-- **WHEN** a bug fix has no correct place for a regression test
-- **THEN** the `Checks:` line carries the no-seam note `no regression test: no correct seam for <cause>`
 
 ### Requirement: Task count alone does not buy the full review
 
@@ -417,40 +302,6 @@ When a change's tasks list has more than 40 subtasks, `/cla:spec-to-pr` SHALL en
 - **WHEN** a change has 50 subtasks and its tasks list has no numbered groups
 - **THEN** it is built as one part, and the run still ends with every task ticked or its report naming each unticked task
 
-### Requirement: A bug fix starts with its regression test
-
-For a bug fix, `/cla:lite-pr` SHALL write the regression test and see it fail before it changes the code, and when no correct place for a test exists SHALL record `no regression test: no correct seam for <cause>` on the pull request's `Checks:` line and write no feedback file.
-
-#### Scenario: A bug with a testable cause
-
-- **WHEN** the change fixes a bug whose cause a test can reach
-- **THEN** the test is written and seen failing before the fix
-
-#### Scenario: A bug with no correct test seam
-
-- **WHEN** no correct place for a test exists
-- **THEN** the `Checks:` line says there is no regression test and why, and no file is written under the feedback folder
-
-### Requirement: The pull request description describes the branch as it is
-
-After a review fix round, `/cla:lite-pr` SHALL rewrite the pull request description to describe the branch as it now stands, with no log of the review, keeping the `Risk:` and `Checks:` lines in their formats.
-
-#### Scenario: A review round applied fixes
-
-- **WHEN** the review fix round has been pushed
-- **THEN** the description describes the branch as it is now and holds no account of the review
-- **AND** the `Risk:` line is still one line in its original format
-- **AND** the `Checks:` line is still in its format, with its notes kept
-
-### Requirement: A duplicate match shares a concrete detail
-
-`/cla:lite-pr` SHALL count a search hit as a likely duplicate only when it shares a concrete detail with the change (a function name, error text or file path) and not only key words, and SHALL show a match to a present user to confirm.
-
-#### Scenario: A hit sharing only key words
-
-- **WHEN** a pull request matches the key words but shares no function name, error text or file path
-- **THEN** it is not treated as a likely duplicate
-
 ### Requirement: A protected change records its rejected alternatives
 
 `/cla:spec-to-pr` SHALL ask that a change touching a protected area list its rejected alternatives in its design document, one line each, where `none considered` is a valid entry.
@@ -477,15 +328,6 @@ After the review fix rounds, `/cla:spec-to-pr` SHALL check that the pull request
 
 - **WHEN** a review fix round changed the risk level or the checks that ran
 - **THEN** the `Risk:` and `Checks:` clauses say so and the rest of the body is unchanged
-
-### Requirement: The resume probe never guesses the repository
-
-When `/cla:spec-to-pr` checks how far a change has got and git cannot name the repository it runs in, the check SHALL stop with git's reason and report nothing about the change, rather than read the working directory as the repository.
-
-#### Scenario: Run outside a repository
-
-- **WHEN** the resume check runs in a folder git does not recognise as a repository
-- **THEN** it exits with its could-not-run code, says git could not find the repository, and prints no phase state
 
 ### Requirement: A helper that builds or fixes edits only its own files
 
@@ -537,20 +379,6 @@ When a test-phase escalation to `/cla:diagnose` confirms a cause, `/cla:spec-to-
 
 - **WHEN** a `/cla:spec-to-pr` run's test escalation reports a confirmed cause
 - **THEN** the opened pull request's body states that cause
-
-### Requirement: The proof check runs after the tests and after review fixes
-
-In a repo with OpenSpec specs, `/cla:lite-pr` SHALL run the spec proof checker once its tests and spec edits are written and again after its review fixes, and `/cla:spec-to-pr` SHALL also run it after each review fix commit, each reporting the problems found without stopping the run or blocking the merge.
-
-#### Scenario: A lite-pr requirement left unproven
-
-- **WHEN** a `/cla:lite-pr` change edits a requirement and the checker still reports it unproven
-- **THEN** the pull request's checks line names the problem count and the pull request is still opened
-
-#### Scenario: A review fix that leaves a requirement unproven
-
-- **WHEN** a `/cla:spec-to-pr` review fix commit leaves a changed requirement with no proof
-- **THEN** the run's report lists the checker's problem as an issue
 
 ### Requirement: A resume stops when GitHub cannot be checked
 
@@ -608,3 +436,26 @@ The resume check SHALL report only a pull request whose head is the change's own
 
 - **WHEN** a change edits only docs files that no gate command, config or test names or selects and that the product does not load
 - **THEN** the test gate is skipped and the report says the change is docs-only
+
+### Requirement: A resume that cannot find the repository reports nothing about the change
+
+When `/cla:spec-to-pr` checks how far a change has got and git cannot name the repository it runs in, the check SHALL stop with git's reason and report nothing about the change, rather than read the working directory as the repository.
+
+#### Scenario: Run outside a repository
+
+- **WHEN** the resume check runs in a folder git does not recognise as a repository
+- **THEN** it exits with its could-not-run code, says git could not find the repository, and prints no phase state
+
+### Requirement: Unproven requirements are reported without blocking the run
+
+In a repo with OpenSpec specs, `/cla:lite-pr` SHALL run the spec proof checker once its tests and spec edits are written and again after its review fixes, and `/cla:spec-to-pr` SHALL also run it after each review fix commit, each reporting the problems found without stopping the run or blocking the merge.
+
+#### Scenario: A lite-pr requirement left unproven
+
+- **WHEN** a `/cla:lite-pr` change edits a requirement and the checker still reports it unproven
+- **THEN** the pull request's checks line names the problem count and the pull request is still opened
+
+#### Scenario: A review fix that leaves a requirement unproven
+
+- **WHEN** a `/cla:spec-to-pr` review fix commit leaves a changed requirement with no proof
+- **THEN** the run's report lists the checker's problem as an issue
