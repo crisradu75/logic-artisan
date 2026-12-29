@@ -48,6 +48,9 @@ def test_the_definition_sends_everything_but_unchecked_docs_to_the_gate():
 def test_a_docs_file_the_build_or_product_loads_is_not_clearly_docs():
     """The full path's old rule tested any path with a `src` component; the shared rule keeps that."""
     text = _flat(_DEFINITION)
-    assert "A docs file is also not clearly docs when the build or the product loads it" in text
+    assert "A docs file is also not clearly docs when the product itself loads it" in text
     assert "any path with a `src` component" in text
-    assert "a file elsewhere that code, a build step or a packaging list reads" in text
+    assert "a file elsewhere that product code reads or a build step compiles into the product" in text
+    # A README a package manifest names is still docs: the rule must not send every docs fix to the gate.
+    assert "only packaged or published as documentation" in text and "is not loaded by the product" in text
+    assert text.index("is not loaded by the product") < text.index("Otherwise that file is clearly docs.")

@@ -50,6 +50,8 @@ OUTPUT, one line on stdout.
           /cla:cla-setup`` | ``setup stamp unreadable: ...; run /cla:cla-setup`` (exit 1; for a
           link or junction ``write`` refuses, ``...; remove the link at <path> first, then run
           /cla:cla-setup``)
+          ``setup incomplete: <rules file> missing or empty, ...; run /cla:cla-setup`` (exit 1,
+          with a stamp that is current or ahead)
           ``setup stamp not checked: <reason>`` (exit 2)
   write:  ``cla.io/setup-stamp.json: created ...`` | ``unchanged ...`` | ``refreshed ...`` (it was
           stale, naming the old state and the new version) | ``replaced ...`` (it was newer, or
@@ -180,6 +182,14 @@ def read_stamp(root: Path) -> tuple[str, str | None, tuple[int, ...] | None, byt
     return "ok", version, parsed, raw
 
 
+def _has_text(path: Path) -> bool:
+    """A regular file with something in it; a folder, a dangling link or an empty file is not one."""
+    try:
+        return path.is_file() and path.stat().st_size > 0
+    except OSError:
+        return False
+
+
 def check(root: Path, manifest: Path | None = None) -> tuple[int, str]:
     if not root.is_dir():
         return 2, f"setup stamp not checked: {root.as_posix()} is not a directory"
@@ -200,9 +210,9 @@ def check(root: Path, manifest: Path | None = None) -> tuple[int, str]:
     # A stamp says setup ran, not that its files are still there: the short rules file points
     # at the second one, and a clone of a repo that ignores it, or a deleted copy, has a pointer
     # to nothing. Presence is all this reads; `write` is what compares the text.
-    missing = [label for label in _RULES_FILES if not (root / label).is_file()]
+    missing = [label for label in _RULES_FILES if not _has_text(root / label)]
     if missing:
-        return 1, (f"setup incomplete: {' and '.join(missing)} missing, though {LABEL} records plugin {text} "
+        return 1, (f"setup incomplete: {' and '.join(missing)} missing or empty, though {LABEL} records plugin {text} "
                    f"(if git ignores the file, un-ignore it and commit it); {_RERUN}")
     if order > 0:
         return 0, f"setup stamp ahead: {LABEL} records plugin {text}, newer than the running plugin {run_text}"

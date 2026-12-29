@@ -49,7 +49,7 @@
 
 #### Scenario: A stamp from a newer plugin
 
-- **WHEN** the stamp records a newer version than the running plugin's
+- **WHEN** the stamp records a newer version than the running plugin's and both rules files are present
 - **THEN** no warning is printed
 
 #### Scenario: The check cannot run

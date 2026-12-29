@@ -315,7 +315,14 @@ def test_check_warns_when_a_rules_file_is_gone_though_the_stamp_is_current(tmp_p
     out = _run(plugin, "check", root)
     line = out.stdout.strip()
     assert out.returncode == 1, line + out.stderr
-    assert line.startswith(f"setup incomplete: {gone} missing") and line.endswith("; run /cla:cla-setup"), line
+    assert line.startswith(f"setup incomplete: {gone} missing or empty") and line.endswith("; run /cla:cla-setup"), line
+    # An empty file or a folder at the path is no rules file either.
+    (root / gone).write_bytes(b"")
+    assert _run(plugin, "check", root).returncode == 1
+    (root / gone).unlink()
+    (root / gone).mkdir()
+    assert _run(plugin, "check", root).returncode == 1
+    (root / gone).rmdir()
     # The render script is not needed to notice it.
     (plugin / "skills" / "cla-setup" / "scripts" / "render_economy_rules.py").unlink()
     assert _run(plugin, "check", root).returncode == 1

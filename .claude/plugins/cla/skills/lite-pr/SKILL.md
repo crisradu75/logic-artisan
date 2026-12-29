@@ -101,7 +101,7 @@ Edit with `Edit`/`Write`; the plan's list is the task list (there is no `tasks.m
 
 ### Test
 
-Nothing is committed yet, so take the changed paths from the working tree with `git status --porcelain`, which also lists untracked files (`??`); strip the two-character status prefix. **Read `${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/source-affecting.md` now**: it is the one definition of a source-affecting path, and a docs file the gate checks is one. If no changed path is source-affecting, there is nothing to gate: skip to Ship.
+Nothing is committed yet, so take the changed paths from the working tree with `git status --porcelain`, which also lists untracked files (`??`); strip the two-character status prefix. **Read `${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/source-affecting.md` now**: it is the one definition of a source-affecting path, and a docs file the gate checks or the product loads is one. If no changed path is source-affecting, there is nothing to gate: skip to Ship.
 
 **Rename tier.** A change that only renames things gets a lighter gate (it sizes the checks, not the workflow):
 
