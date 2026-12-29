@@ -270,7 +270,7 @@ also disarms the force-push, `reset --hard` and branch-force-delete checks.
 
 1. Run `python3 "${CLAUDE_PLUGIN_ROOT}/skills/_shared/scripts/chain_check.py" after-merge --notes <run notes> --id <id> --base <base-branch>`, with `--merge-response <merge-answer>` added after a `merge-async` call: it then follows a merge still pending for up to 90 seconds. The PR must be `MERGED` (exit 0), into `<base-branch>` at `head_sha`: a merge of any other head or into any other base is not this run's merge, and exit 1 names it (`merged at a head this run did not check`, `wrong base (<base>)`). A merged PR with no merge commit exits 2. Otherwise, after a merge call that succeeded:
    - Exit 1, `queued: merges later outside this run` (the PR joined a merge queue, or auto-merge is on) → that is the reason. It is not merged now, so it does not count as merged, and its branch is not deleted; the skill's final report says plainly that it will merge on its own. Do not disable it: the repo chose it.
-   - Any other exit 1 → the reason is `merge not confirmed (state <state>)` or `merge not confirmed (still pending)`, as its first line prints it. Exit 2 → `chain check could not run: <first line>`, and the item does not count as merged.
+   - Any other exit 1 → the reason is `merge not confirmed (state <state>)` or `merge not confirmed (still pending)`, as its first line prints it. Exit 2 → `merge not confirmed: it may have merged or may still merge (<first line>)`: the item does not count as merged, and the final report asks the user to look at the PR.
 2. `MERGED` is the fact. Write `status: merged` and `merge_commit: <the commit the first line names>` to the row now.
 3. **Delete the merged branch on GitHub**, only once the merge is confirmed (`after-merge` exited 0, or
    a resume printed `OK resume merged`), because a queued or unconfirmed PR still needs its branch.
@@ -315,8 +315,9 @@ design.
 **The final report names every branch a merge left behind,** on GitHub (`branch not deleted`,
 `branch kept`) or in the local clone (`git branch --list <branch>` prints it). Give each with the
 command that removes it: for a local one `git branch -D <branch>`, all of them on one line; for one on
-GitHub the `DELETE` call above with its values filled in, and the PR's link. For a `branch kept` one
-say first why it was kept: newer commits, or an open PR that GitHub would close with it. Run neither command here: a force-delete can lose
+GitHub the `DELETE` call above with its values filled in, and the PR's link. Before the
+command for one on GitHub say why it is still there: newer commits, an open PR that GitHub would close
+with it, or a check that did not run, and then that the user should look for both before running it. Run neither command here: a force-delete can lose
 commits, so it is the user's.
 
 ### If the merge call fails
@@ -331,7 +332,7 @@ above. Otherwise, take the first arm that matches:
 - **The host runtime refused to run the command at all** → a tool-permission denial from the host, with no output from `gh` itself. This is the answer for the whole run. Do NOT hunt for a flag spelling that gets through; that is working around a safety gate, not configuring one. Append `merging stopped: host refused merge of <id>` to the run notes header. The reason for this item is `merge refused`; every later merge this run is skipped without an attempt, with the reason `merge refused earlier in the run`. A fresh session drops that header line, because a refusal is a fact about the session that met it. Probing for this up front is not worth it: a probe that succeeds has merged something.
 - **The plain call was refused and the message names a merge queue** → the queue is required by a rule step 5 could not see. Make the `merge-async` call above, once, and confirm it as any other.
 - **GitHub answered either call with HTTP 403** (a cloud session that may not merge does), and the message names no rate limit. After `merge-async`, `<merge-answer>` then holds `"status": "403"` → GitHub's refusal is the answer for the whole run too, because the next PR meets the same one. Append `merging stopped: GitHub refused merge of <id>: <message>` to the run notes header; the reason is `merge refused: <message>`, and later merges are skipped as in the first arm. Make no other merge call, the other of the two included.
-- **The answer was lost** (a dropped connection, a 5xx, an empty `<merge-answer>`), or `after-merge` exited 2 with an `UNCHECKED gh` line → the merge may have happened, or may still happen from the queue. The reason is `merge not confirmed: it may have merged or may still merge (<first line>)`, and the final report asks the user to look at the PR. It does **not** set `merging stopped`. Do not make the call again.
+- **The answer was lost** (a dropped connection, a 5xx, an empty `<merge-answer>`), or GitHub gave no 4xx answer to the call and `after-merge` exited 2 with an `UNCHECKED gh` line → the merge may have happened, or may still happen from the queue. The reason is `merge not confirmed: it may have merged or may still merge (<first line>)`, and the final report asks the user to look at the PR. It does **not** set `merging stopped`. Do not make the call again.
 - **Any other error** → the reason is `merge error: <first line of the error>`, or the `merge not confirmed` line `after-merge` printed where the answer was a merge result (its `status` is `pending`, `merged`, `enqueued` or `failed`; an error answer carries the HTTP code there). That covers a head that moved after the checks (HTTP 409), a conflict, a failing required check, a rate limit (HTTP 429, or a 403 that names one) and a disallowed merge method (405). It does **not** set `merging stopped`: it is about this PR or this moment. Do not make the call again.
 
 ## A fix needed after a merge

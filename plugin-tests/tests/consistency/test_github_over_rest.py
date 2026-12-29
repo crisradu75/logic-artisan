@@ -288,6 +288,11 @@ def test_a_failed_lookup_is_could_not_check_and_each_skill_says_what_it_does_the
     assert "`incomplete_results: true` and no match could not check either" in text
     assert "**Never use `gh auth status` to decide whether GitHub works,**" in text
     assert "**Count only entries whose `ref` is `<branch>`,**" in text
+    assert "{number,state,merged_at,title," in text and "`-f state=all` in place of `-f state=open`" in text
+    # A title is weak evidence: it may find the one open pull request, never prove a merge.
+    loop = _flat(_SKILLS / "multi-lite" / "references" / "candidate-loop.md")
+    assert "Only a single match that is open on `<base-branch>` counts as this candidate's PR." in loop
+    assert "Any other match (merged, closed, on another base, or more than one) → `failed — pull request check inconclusive" in loop
     assert "Entries that are all from other branches → could not check." in text
     says = {
         "spec-to-pr/SKILL.md": 'A lookup that failed is "could not check", never "no pull request"',
@@ -309,6 +314,7 @@ def test_a_lost_answer_is_looked_for_before_any_second_attempt() -> None:
     text = _flat(_REST)
     assert "**A write whose answer was lost is never repeated blindly,**" in text
     assert "The lookup failed too → stop and say it may have been posted." in text
+    assert "but only an open pull request, or an issue or comment with the same title or body created no more than five minutes before the first attempt" in text
     for heading in ("Open a pull request", "Open an issue", "Comment on an issue or pull request"):
         section = _read(_REST).split(f"\n## {heading}\n", 1)[1].split("\n## ", 1)[0]
         assert "Lost answer →" in section, heading
@@ -448,7 +454,10 @@ def test_a_refusal_ends_merging_and_an_error_about_one_pull_request_does_not() -
     assert "either call with HTTP 403" in refused and "names no rate limit" in refused and '"status": "403"' in refused
     assert not re.search(r"\b(?:405|409|422|429|5xx)\b|no merge result", host + queue + refused)
     assert "it may have merged or may still merge" in lost and "Do not make the call again" in lost
-    assert "does **not** set `merging stopped`" in lost and "exited 2" in lost
+    assert "does **not** set `merging stopped`" in lost
+    assert "(a dropped connection, a 5xx, an empty `<merge-answer>`)" in lost
+    assert "GitHub gave no 4xx answer to the call and `after-merge` exited 2" in lost
+    assert "Exit 2 → `merge not confirmed: it may have merged or may still merge" in _landing()
     assert "a rate limit (HTTP 429, or a 403 that names one)" in other
     assert "only when this PR's `merge-async` command ran" in failed and "merge-answer-<pr>.json" in _landing()
     assert "does **not** set `merging stopped`" in other and "a head that moved" in other

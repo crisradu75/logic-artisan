@@ -34,8 +34,9 @@ A search that comes back with `incomplete_results: true` and no match could not 
 
 **A write whose answer was lost is never repeated blindly,** because the first call may have worked.
 Lost means a timeout, a dropped connection, a 5xx, or an answer without the fields asked for. Look for what
-it may have made (the lookup named in that step), twice, 15 seconds apart, because a list can lag. Found → use it, but only an open pull request, or an issue or comment created since the
-first attempt; an older one is not the answer to this call. The lookup answered and shows none
+it may have made (the lookup named in that step), twice, 15 seconds apart, because a list can lag. Found → use it, but only an open pull request, or an issue or comment with the same
+title or body created no more than five minutes before the first attempt (note the UTC time before you
+send it; the margin covers a clock that runs fast). An older one is not the answer to this call. The lookup answered and shows none
 → try once more. The lookup failed too → stop and say it may have been posted. A 4xx answer is not
 lost: nothing was made, so report its message, except a 422 that says a pull request already exists:
 look up the open one on the same base and use it.
