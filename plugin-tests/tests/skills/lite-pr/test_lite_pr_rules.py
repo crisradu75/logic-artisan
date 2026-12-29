@@ -20,7 +20,7 @@ def _line(prefix: str) -> str:
     return next(line for line in _SKILL.splitlines() if line.startswith(prefix))
 
 
-# requirement: change-workflow / A bug fix starts with its regression test
+# requirement: lite-change-workflow / A bug fix starts with its regression test
 def test_a_bug_fix_test_comes_in_step_1_before_the_code_change_and_records_a_missing_seam() -> None:
     step = _flat(_line("1. Make the code change."))
     assert step.index("write its regression test first") > step.index("Make the code change")
@@ -31,7 +31,7 @@ def test_a_bug_fix_test_comes_in_step_1_before_the_code_change_and_records_a_mis
     assert "write no `cla.io/feedback/` file" in step
 
 
-# requirement: change-workflow / A bug fix starts with its regression test
+# requirement: lite-change-workflow / A bug fix starts with its regression test
 def test_a_bug_fix_test_written_after_the_fix_is_routed_to_the_stash_or_revert_check() -> None:
     step = _flat(_line("1. Make the code change."))
     assert "test comes after the fix" in step
@@ -41,7 +41,7 @@ def test_a_bug_fix_test_written_after_the_fix_is_routed_to_the_stash_or_revert_c
     assert "non-vacuity" in ref or "not_vacuous" in ref, "the guard-shaped branch of the rule was dropped"
 
 
-# requirement: change-workflow / The pull request description describes the branch as it is
+# requirement: lite-change-workflow / The pull request description describes the branch as it is
 def test_the_fix_round_rewrites_the_pr_description_and_keeps_the_risk_and_checks_lines() -> None:
     step = _flat(_line("3. **Commit the fixes.** Stage the fixed files"))
     assert "rewrite the PR description" in step
@@ -53,7 +53,7 @@ def test_the_fix_round_rewrites_the_pr_description_and_keeps_the_risk_and_checks
     assert "no-seam (`no regression test: no correct seam for <cause>`) note" in ship
 
 
-# requirement: change-workflow / The pull request says what was checked
+# requirement: lite-change-workflow / The pull request says what was checked
 def test_the_ship_checks_line_names_the_no_seam_note_next_to_the_risk_line() -> None:
     ship = _flat(_line("Before it opens the PR, make the risk call"))
     assert "`Risk: <level> — <reason>; reviewers: <list>.`" in ship
@@ -61,7 +61,7 @@ def test_the_ship_checks_line_names_the_no_seam_note_next_to_the_risk_line() -> 
     assert "no-seam (`no regression test: no correct seam for <cause>`) note" in ship
 
 
-# requirement: change-workflow / A duplicate match shares a concrete detail
+# requirement: lite-change-workflow / A duplicate match shares a concrete detail
 def test_a_duplicate_match_shares_a_concrete_detail_and_is_confirmed_by_the_user() -> None:
     plan = _flat(_SKILL)
     assert "A match shares a concrete detail with the change (a function name, error text or file path), not only key words." in plan
@@ -96,7 +96,7 @@ def test_review_fixes_widen_to_other_reads_of_the_guarded_input() -> None:
     assert "grep the same file for every other place that reads that same input" in step
 
 
-# requirement: change-workflow / The pull request description describes the branch as it is
+# requirement: lite-change-workflow / The pull request description describes the branch as it is
 def test_spec_to_pr_revise_does_not_rewrite_the_one_line_pr_body() -> None:
     """Only lite-pr rewrites the description. spec-to-pr's body is one minimal line written by Ship and
     Handoff, which keep `Stacked on #N.` and `Closes openspec/changes/<name>/.` verbatim."""

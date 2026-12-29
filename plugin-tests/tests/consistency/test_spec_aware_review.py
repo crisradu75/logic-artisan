@@ -63,7 +63,7 @@ def test_revise_sets_the_count_only_after_a_reviewed_diff_and_a_read_spec() -> N
     assert "spec_files_read: reported.flatMap(r => r.spec_files_read ?? [])" in text
 
 
-# requirement: change-workflow / The proof check runs after the tests and after review fixes
+# requirement: change-workflow / Unproven requirements are reported without blocking the run
 def test_lite_pr_runs_the_checker_after_tests_and_after_review_fixes() -> None:
     text = _flat(_SKILLS / "lite-pr" / "SKILL.md")
     check = text[text.index("**After the last item, the spec proof check**"):text.index("### Test")]
@@ -79,7 +79,7 @@ def test_lite_pr_runs_the_checker_after_tests_and_after_review_fixes() -> None:
     assert "once Implement's spec proof check has re-run, and any file a marker edit touched" in fixes
 
 
-# requirement: change-workflow / The proof check runs after the tests and after review fixes
+# requirement: change-workflow / Unproven requirements are reported without blocking the run
 def test_spec_to_pr_runs_the_checker_with_root_and_after_each_fix_commit() -> None:
     checks = _flat(_SKILLS / "spec-to-pr" / "references" / "implement-checks.md")
     assert _CHECKER in checks

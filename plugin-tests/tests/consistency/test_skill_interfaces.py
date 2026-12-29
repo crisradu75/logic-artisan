@@ -256,7 +256,7 @@ def test_the_mutation_gate_backup_route_is_open_to_an_attended_run_too():
     assert "unattended route" not in _flat(_SKILLS / "lite-pr" / "SKILL.md")
 
 
-# requirement: change-workflow / A labelled failure ships only by a person's choice
+# requirement: lite-change-workflow / A labelled failure ships only by a person's choice
 def test_a_labelled_failure_halts_an_unattended_lite_pr_run():
     red = _flat(_SKILLS / "lite-pr" / "references" / "red-gate.md")
     assert "- **Attended:** ask whether to open the pull request with `Known failing before this change: <test>, not fixed here`" in red
@@ -264,7 +264,7 @@ def test_a_labelled_failure_halts_an_unattended_lite_pr_run():
     assert "Run by `/cla:multi-lite`" not in red
 
 
-# requirement: change-workflow / A search for duplicate work before building
+# requirement: lite-change-workflow / A search for duplicate work before building
 def test_an_unattended_lite_pr_run_names_a_likely_duplicate_and_goes_on():
     text = _flat(_SKILLS / "lite-pr" / "SKILL.md")
     assert "A likely match with the user present: show it and wait for their reply to confirm it." in text
