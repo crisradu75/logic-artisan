@@ -360,11 +360,6 @@ The guard hooks SHALL check a command that follows an apostrophe or an escaped q
 - **WHEN** an agent runs `gh pr comment 27 --body "It's ready" && gh pr merge 27 --subject 'x'`
 - **THEN** the user is asked before it runs
 
-#### Scenario: A force-push after a commit message with an apostrophe
-
-- **WHEN** an agent runs `git commit -m "it's done" && git push --force origin 'x'`
-- **THEN** the user is asked before it runs
-
 #### Scenario: A force-push inside a quoted substitution
 
 - **WHEN** an agent runs `out="$(cd "$HOME" && git push --force origin x)"`

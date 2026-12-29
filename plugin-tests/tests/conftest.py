@@ -163,3 +163,10 @@ def cached_git_repo(_git_repo_templates, tmp_path_factory):
         return dest
 
     return make
+
+
+def pytest_make_parametrize_id(val) -> str | None:
+    """A short name for a case whose value is a very long string. pytest puts the
+    test's name in an environment variable, and Windows refuses one over 32,767
+    characters, so such a case could not start there."""
+    return f"{val[:40]!r}..{len(val)}-chars" if isinstance(val, str) and len(val) > 1000 else None

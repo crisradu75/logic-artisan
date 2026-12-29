@@ -982,14 +982,16 @@ def _remote(scanned: str, at: int) -> bool:
             w_at += 1
     if w_at >= len(words):
         return False
-    base = words[w_at].replace("\\", "/").rsplit("/", 1)[-1].lower().removesuffix(".exe")
+    base = words[w_at].replace("\\", "/").rsplit("/", 1)[-1].lower()
+    base = base[:-4] if base.endswith(".exe") else base
     return base in _REMOTE_RUNNERS
 
 
 def _body_words(name: str, words: list[str]) -> list[str]:
     """The words of the command a wrapper named `name` runs, its own options
     dropped. Empty when it runs none this reading can see."""
-    name = name.lower().removesuffix(".exe")
+    name = name.lower()
+    name = name[:-4] if name.endswith(".exe") else name
     if name == "eval":
         return words
     if name in ("iex", "invoke-expression"):

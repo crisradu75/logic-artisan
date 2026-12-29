@@ -23,7 +23,8 @@ inside a string (in Bash that backtick opens a substitution), a PowerShell
 backslash (a folder path); in Bash, a `${X:-"..."}` that sits in double quotes, a
 heredoc delimiter with a `$` or a line break in it, a heredoc line that ends in a
 backslash before the closing word, `<<` in arithmetic when a later line holds
-only its right side, a quote after a `case` pattern's `)` in a `$(...)`, and the
+only its right side, a script a shell gets from a heredoc it is not on the line
+of (`(cat <<E ...) | bash`, a file saved and then run), a quote after a `case` pattern's `)` in a `$(...)`, and the
 text after an unclosed quote.
 
 Standard library only; imports `_shell_text` alone.
@@ -36,7 +37,7 @@ import functools
 import re
 from typing import NamedTuple
 
-from _shell_text import _runs_an_interpreter, strip_quoted_spans
+from _shell_text import strip_quoted_spans
 
 
 class NotRead(Exception):
@@ -66,6 +67,12 @@ _OPERATOR = re.compile(
 )
 _QUOTED_PART = re.compile(r"'[^']*'|\"[^\"]*\"")
 _DELIMITER_QUOTING = re.compile(r"""['"\\]""")
+# On the line that opens a heredoc: its body may be a script for a shell. Another
+# interpreter's source has quotes of its own, so it is read as text.
+_NAMES_A_SHELL = re.compile(
+    r"(?i)(?<![\w.-])(?:bash|sh|zsh|dash|ksh|mksh|ash|fish|csh|tcsh|su|ssh|eval|source|pwsh|powershell|iex)"
+    r"(?:\.exe)?(?![\w.-])|\$\{?SHELL\b"
+)
 _NOT_A_LINE_BREAK = re.compile(r"[^\r\n]")
 _BEFORE_A_WORD = frozenset(" \t\r\n;&|(")
 _IN_WORD = re.compile(r"(?<=\w)'(?=\w)")
@@ -248,26 +255,30 @@ class _Reader:
     def bodies(self, heredocs: list[re.Match[str]], i: int, end: int, depth: int, inside: bool) -> int:
         """Walk the bodies of the `heredocs` opened on the line that ends at `i`;
         `inside` a `$(...)`, the closing word may have the `)` after it."""
-        # The command they feed: from the last `;`, `&&` or `(` before them, so not
-        # the `.` of `git add . && git commit -F - <<E`.
-        at = heredocs[0].start()
-        line = self.text.rfind("\n", 0, at) + 1
-        before = "".join(self.scanned[line:at])
-        first = max(before.rfind(";"), before.rfind("&&"), before.rfind("(")) + 1
-        runs = _runs_an_interpreter(self.text[line + first : i])
+        line = self.text.rfind("\n", 0, heredocs[0].start()) + 1
+        while line > 1 and self.text[line - 2] == "\\":  # a line continuation
+            line = self.text.rfind("\n", 0, line - 1) + 1
+        runs = _NAMES_A_SHELL.search(self.text, line, i) is not None
         for op in heredocs:
             word = _DELIMITER_QUOTING.sub("", op.group(1))
             close = self.closing_line(word, op.group().startswith("<<-"), inside, i, end)
             if close is None:
                 continue  # `<<` that opens no heredoc, as in `1 << n`
             stop = close[0]
-            expands = word == op.group(1)
-            if runs:
-                self.code(i, stop, False, depth + 1)  # a script: its quotes are the shell's
-            elif expands:
-                self.string(i, stop, depth, quoted=False)
-            else:
+            expanded: list[tuple[int, int, list[str]]] = []
+            if word != op.group(1):
                 self.lines(i, stop)
+            elif not runs or depth < 2:  # deeper, reading each script twice adds up
+                first = len(self.spans)
+                self.string(i, stop, depth, quoted=False)
+                expanded = [(a, b, self.scanned[a:b]) for a, b in self.spans[first:]]
+            if runs:
+                # A script: its quotes are the shell's, except where the shell that
+                # reads the heredoc has already run a substitution.
+                self.scanned[i:stop] = self.text[i:stop]
+                self.code(i, stop, False, depth + 1)
+                for a, b, read in expanded:
+                    self.scanned[a:b] = read
             if not runs and self.uneven(i, stop):
                 # What the walk left visible is the code of its substitutions.
                 self.out[i:stop] = [
