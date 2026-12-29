@@ -94,6 +94,12 @@ def test_a_quote_that_is_text_does_not_hide_the_next_command(before, after, monk
         "bash <<E\necho '$(gh pr merge 5)' `gh api x`\nE",
         "bash -s \"$(true)\" <<'E'\n# don't\ngh pr merge 5\necho 'x'\nE",
         "bash \\\n<<'E'\n# don't\ngh pr merge 5\necho 'x'\nE",
+        "bash <<E\nX=\"\\$(gh pr merge 5)\"\nE",
+        "/usr/bin/env bash <<'E'\n# don't\ngh pr merge 5\necho 'x'\nE",
+        "sudo -s <<'E'\n# don't\ngh pr merge 5\necho 'x'\nE",
+        "docker exec -i c /bin/bash <<'E'\n# don't\ngh pr merge 5\necho 'x'\nE",
+        ". /dev/stdin <<'E'\n# don't\ngh pr merge 5\necho 'x'\nE",
+        "cat <<'E' | bash\n# don't\ngh pr merge 5\necho 'x'\nE",
         "if true; then bash; fi <<'E'\n# don't\ngh pr merge 5\necho 'x'\nE",
         "eval \"$(cat <<'E'\n# don't\ngh pr merge 5\necho 'x'\nE\n)\"",
         'cat <<EOF\nBuilt "$(cd "$D" && gh pr merge 5)"\nEOF',
@@ -132,6 +138,24 @@ def test_a_hidden_command_is_read_wherever_it_runs(command, monkeypatch, capsys)
 )
 def test_text_that_stays_quoted_raises_no_prompt(command, monkeypatch, capsys):
     assert _run(command, monkeypatch, capsys) is None
+
+
+# requirement: git-guards / A quote inside text does not hide the command after it
+@pytest.mark.parametrize(
+    "opener",
+    [
+        'gh pr create --title "Read bash quotes" --body "$(cat <<\'EOF\'',
+        "cat > docs/bash/notes.md <<'EOF'",
+        "git add scripts/bash . && git commit -F - <<'EOF'",
+        "bash scripts/check.sh && git commit -F - <<'EOF'",
+        "git commit -q -F - <<'EOF' && bash scripts/check.sh",
+        "sudo tee docs/bash.md <<'EOF'",
+        "python3 bash.py <<'EOF'",
+    ],
+)
+def test_a_document_is_not_a_script_because_its_command_names_a_shell(opener, monkeypatch, capsys):
+    body = "\n## What's changed\n\n- `gh pr merge 5` now asks\n- it doesn't ask twice\nEOF\n"
+    assert _run(opener + body + (')"' if "$(" in opener else ""), monkeypatch, capsys) is None
 
 
 def test_a_command_the_plain_reading_gets_right_is_read_once():

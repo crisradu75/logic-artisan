@@ -67,12 +67,19 @@ _OPERATOR = re.compile(
 )
 _QUOTED_PART = re.compile(r"'[^']*'|\"[^\"]*\"")
 _DELIMITER_QUOTING = re.compile(r"""['"\\]""")
-# On the line that opens a heredoc: its body may be a script for a shell. Another
+# A shell where a command may start, or behind a command that runs another: a heredoc
+# it reads is a script. A shell's name in a title or a path is not. Another
 # interpreter's source has quotes of its own, so it is read as text.
-_NAMES_A_SHELL = re.compile(
-    r"(?i)(?<![\w.-])(?:bash|sh|zsh|dash|ksh|mksh|ash|fish|csh|tcsh|su|ssh|eval|source|pwsh|powershell|iex)"
-    r"(?:\.exe)?(?![\w.-])|\$\{?SHELL\b"
+_RUNS_A_SHELL = re.compile(
+    r"(?i)(?:^|[;&|({`!]|\b(?:then|do|else|elif|if|while|until)[ \t])[ \t]*(?:\w+=\S*[ \t]+)*"
+    r"(?:(?:[\w.~$/-]*/)?(?:sudo|env|exec|command|nohup|time|timeout|nice|xargs|docker|podman|kubectl)[ \t](?:[^;&|]{0,200}[ \t])?)?"
+    r"(?:[\w.~$/-]*/)?(?:(?:bash|sh|zsh|dash|ksh|mksh|ash|fish|csh|tcsh|su|ssh|eval|source|pwsh|powershell|cmd|iex)"
+    r"(?:\.exe)?(?![\w./-])|\.(?=[ \t])|\$\{?(?:SHELL|0)\b|(?:sudo[ \t]+)?-[si](?=[ \t]))"
 )
+_SEPARATOR = re.compile(r";|&&|\|\|")
+_CLOSES_A_GROUP = re.compile(r"[ \t]*(?:[})]|(?:fi|done|esac)\b)")
+# What a shell removes the backslash of when it passes an unquoted heredoc on.
+_PASSED_ON = re.compile(r"\\(?=[$`\\])")
 _NOT_A_LINE_BREAK = re.compile(r"[^\r\n]")
 _BEFORE_A_WORD = frozenset(" \t\r\n;&|(")
 _IN_WORD = re.compile(r"(?<=\w)'(?=\w)")
@@ -258,7 +265,13 @@ class _Reader:
         line = self.text.rfind("\n", 0, heredocs[0].start()) + 1
         while line > 1 and self.text[line - 2] == "\\":  # a line continuation
             line = self.text.rfind("\n", 0, line - 1) + 1
-        runs = _NAMES_A_SHELL.search(self.text, line, i) is not None
+        at = heredocs[0].start()
+        ahead = "".join(self.scanned[line:at]).replace("\\\n", "  ")
+        cut = max((m.end() for m in _SEPARATOR.finditer(ahead)), default=0)
+        if not _CLOSES_A_GROUP.match(ahead, cut):
+            ahead = ahead[cut:]
+        behind = _SEPARATOR.split(self.text[at:i], maxsplit=1)[0]
+        runs = _RUNS_A_SHELL.search(ahead + behind) is not None
         for op in heredocs:
             word = _DELIMITER_QUOTING.sub("", op.group(1))
             close = self.closing_line(word, op.group().startswith("<<-"), inside, i, end)
@@ -275,8 +288,13 @@ class _Reader:
             if runs:
                 # A script: its quotes are the shell's, except where the shell that
                 # reads the heredoc has already run a substitution.
-                self.scanned[i:stop] = self.text[i:stop]
+                text = self.text
+                self.scanned[i:stop] = text[i:stop]
+                if word == op.group(1) and _PASSED_ON.search(text, i, stop):
+                    script = _PASSED_ON.sub("_", text[i:stop])
+                    self.text = text[:i] + script + text[stop:]
                 self.code(i, stop, False, depth + 1)
+                self.text = text
                 for a, b, read in expanded:
                     self.scanned[a:b] = read
             if not runs and self.uneven(i, stop):
