@@ -39,7 +39,7 @@ Shipped files: `probe_state.py`, `chain_check.py`, `warn-stacked-pr-merge.py`, t
 - Resuming offline now stops where it used to go on. A checkout with no git remote still goes on, because it can have no pull request; one whose remotes are not on GitHub stops.
 - A cancelled check run that a newer run of the same name replaced can still read as not green. That stops a merge; it never lets one through.
 - The stacked warning does not read `git push origin --delete`; the third pull request moves the chain step that uses it to `gh api`.
-- The stacked warning still ignores `--repo` and a branch-name target on `gh pr merge`, as today.
+- The stacked warning reads `--repo`, `GH_REPO=` and a branch or address target on `gh pr merge` (added in review); options between `gh` and `merge` stay a stated miss.
 
 ## Open questions
 

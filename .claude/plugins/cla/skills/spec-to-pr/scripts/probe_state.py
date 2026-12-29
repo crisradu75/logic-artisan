@@ -2,6 +2,10 @@
 
 Emits JSON to stdout describing what the orchestrator sees in the workspace.
 Read-only: never mutates anything.
+
+Exit 2 with a reason on stderr and no JSON when the repository root is unknown or GitHub gave no
+clear answer about the change's pull request: "could not check" must never read as "no pull
+request", or a resumed run opens a second one.
 """
 
 # Spec: spec-to-pr-orchestration#implicit-resume-via-artifact-probes
@@ -15,12 +19,13 @@ import subprocess
 import sys
 from pathlib import Path
 
-# git and gh run through `_proc.py`, and the repo root and branch name come from `_git_common.py`,
-# both in `_shared/scripts`. Loaded by path so `python -I` works; no bytecode in the installed plugin.
+# git runs through `_proc.py`, GitHub is read through `_github.py`, and the repo root and branch name
+# come from `_git_common.py`, all in `_shared/scripts`. Loaded by path so `python -I` works; no bytecode in the installed plugin.
 sys.dont_write_bytecode = True
 _SHARED = str(Path(__file__).resolve().parents[2] / "_shared" / "scripts")
 if _SHARED not in sys.path:
     sys.path.insert(0, _SHARED)
+import _github  # noqa: E402
 import _proc  # noqa: E402
 from _git_common import repo_root as _repo_root  # noqa: E402
 from _git_common import branch_name as _branch_name_for  # noqa: E402
@@ -33,7 +38,7 @@ _TOOL_MISSING_RC = 127
 _ENVIRONMENT_RC = 126
 
 # Bounded so a hung child can't wedge the probe. Sized above the siblings'
-# (`_repo_root` 10s, `_dispatch_lib.GIT_TIMEOUT_SECONDS` 3s) because the `gh` calls here are
+# (`_repo_root` 10s, `_dispatch_lib.GIT_TIMEOUT_SECONDS` 3s) because the GitHub reads here are
 # network round-trips and can legitimately sit on a credential prompt — which
 # is exactly the case an unbounded `subprocess.run` never returns from.
 _TIMEOUT_SECONDS = 30
@@ -337,38 +342,17 @@ def _branch_state(change_name: str) -> bool:
 
 
 def _pr_state(change_name: str) -> dict:
-    branch = _resolve_branch(change_name)
-    repo_res = _run(["gh", "repo", "view", "--json", "nameWithOwner", "-q", ".nameWithOwner"])
-    if repo_res.returncode != 0:
-        # rc==127 here means gh is missing; already tracked in _missing_tools.
-        # Other non-zero codes (auth expired, rate-limit, no remote) need to be
-        # surfaced so the caller can distinguish "no PR exists" from "gh broken".
-        if repo_res.returncode != _TOOL_MISSING_RC and repo_res.stderr.strip():
-            print(f"gh repo view (rc={repo_res.returncode}): {repo_res.stderr.strip()}",
-                  file=sys.stderr)
+    """The pull request opened from the change's branch, an open one before a closed one.
+
+    Raises `_github.NotChecked` when GitHub gives no clear answer. A checkout with no remote at all
+    can have no pull request, so that is a clear "no"."""
+    if REPO_ROOT is None:
+        raise ValueError("probe_state: REPO_ROOT is not set; main() resolves it before probing")
+    gh = _github.Reader(REPO_ROOT, call_timeout=_TIMEOUT_SECONDS)
+    if not gh.has_remote():
         return {"open": False, "url": None}
-    owner_repo = repo_res.stdout.strip()
-    if not owner_repo:
-        return {"open": False, "url": None}
-    res = _run(["gh", "pr", "view", branch, "--repo", owner_repo, "--json", "url,state"])
-    if res.returncode != 0:
-        # gh exits non-zero for "no PR for this branch" too, so don't shout — only
-        # log when the stderr looks like a real error (auth/rate-limit/network).
-        stderr = res.stderr.strip()
-        if (res.returncode != _TOOL_MISSING_RC and stderr
-                and "no pull requests found" not in stderr.lower()):
-            print(f"gh pr view (rc={res.returncode}): {stderr}", file=sys.stderr)
-        return {"open": False, "url": None}
-    try:
-        data = json.loads(res.stdout)
-    except json.JSONDecodeError as exc:
-        print(f"gh pr view emitted non-JSON output ({exc.msg}); treating as no PR",
-              file=sys.stderr)
-        return {"open": False, "url": None}
-    return {
-        "open": data.get("state", "").upper() == "OPEN",
-        "url": data.get("url"),
-    }
+    pull = gh.pulls_from(_resolve_branch(change_name))
+    return {"open": pull is not None and pull.state == "OPEN", "url": pull.url if pull else None}
 
 
 def _fix_rounds_applied(change_name: str) -> int:
@@ -444,7 +428,11 @@ def main(argv: list[str]) -> int:
         except (_proc.RootNotFound, OSError) as exc:
             print(f"probe_state: {exc}; nothing was probed", file=sys.stderr)
             return 2
-    result = probe(argv[0])
+    try:
+        result = probe(argv[0])
+    except _github.NotChecked as exc:
+        print(f"probe_state: GitHub could not be checked: {exc}; no phase state is reported", file=sys.stderr)
+        return 2
     json.dump(result, sys.stdout, indent=2)
     sys.stdout.write("\n")
     return 0
