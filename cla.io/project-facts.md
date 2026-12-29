@@ -18,14 +18,15 @@ repo: it has no product code.
 - `plugin-tests/` — every test, mutation batch, `mutate.py` and the pytest config; never ships.
 - `docs/` — evidence, history and the rule ledger.
 - `.claude/skills/release/` — the repo-local `/release` skill; never ships.
-- `.claude/skills/openspec-*/` — OpenSpec's generated skills; never ship.
+- `.claude/skills/openspec-*/` and `.agents/skills/openspec-*/` — OpenSpec's generated skills, one copy per agent layout; never ship.
 - `openspec/` — live specs and active changes; `cla.io/` — this repo's facts, decisions, retros and overlays.
 - `cla`, `cla.cmd` — launchers that load the plugin from the working tree.
 
 ## Dev / build / test commands
 
 - Install: `pip install pytest-xdist` (optional browser suite: `pip install playwright && playwright install chromium`).
-- No build or lint step, and no CI.
+- Fresh clone, before the gate: `git fetch --unshallow --tags` (when the clone is shallow), and install the `pre-push` hook as root `CLAUDE.md` says.
+- No build or lint step, and no CI; the one GitHub Action, `.github/workflows/release-tag.yml`, only publishes release tags.
 - Gate: `pytest plugin-tests -q -n 4 --dist loadfile` — always `-n 4` (never `-n auto`) with `--dist loadfile`.
 - Serial fallback: `pytest plugin-tests`; trust a parallel run only when its pass and skip counts match a serial run of the same tree.
 - One area while iterating: `pytest plugin-tests/tests/<area> -n 4 --dist loadfile`.
@@ -49,7 +50,7 @@ repo: it has no product code.
 
 ## Doc-sweep paths
 
-- Root `CLAUDE.md`, `README.md` and `DEVELOPER-GUIDE.md`.
+- Root `CLAUDE.md`, `README.md`, `DEVELOPER-GUIDE.md` and `CONTRIBUTING.md`.
 - `.claude/plugins/cla/README.md` — the plugin's own readme and phase table.
 - `openspec/spec-map.md` — the spec map (capabilities, workflows, the specs each step links).
 - `CHANGELOG.md` and `docs/rule-ledger.md`.
@@ -57,7 +58,7 @@ repo: it has no product code.
 ## Cross-file lockstep doc sets
 
 - Root `CLAUDE.md` — the commands, the release line, and the sentence naming the `disable-model-invocation: true` skills (also in `DEVELOPER-GUIDE.md` and the phase table; `test_doc_facts.py`).
-- A release — both plugin manifests' `version`, both catalogs' `ref`, and the CLAUDE.md release line (`test_marketplace_manifest.py`, `test_doc_facts.py`).
+- A release — both plugin manifests' `version`, both catalogs' `ref`, and the CLAUDE.md release line (`test_marketplace_manifest.py`, `test_doc_facts.py`); `CHANGELOG.md` and `cla.io/setup-stamp.json` go in the same commit.
 - `DEVELOPER-GUIDE.md` §11 — the script table.
 - `.claude/plugins/cla/README.md` — the phase table.
 - Each dispatched guard in `.claude/plugins/cla/hooks/` — its declared `HOOK_WORST_CASE_SECONDS` must match its real (call sites × timeout); `plugin-tests/tests/hooks/test_hooks_wiring_config.py` checks every guard declares sane values; only some of the values are tested.
