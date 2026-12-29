@@ -38,8 +38,8 @@ No test calls GitHub: each answers through a fake `gh` built from redacted real 
 
 ## 6. Checks and docs
 
-- [ ] 6.1 Break each guard-hook fix and each could-not-check path once by hand, confirm a test fails, and restore it. Accept: the pull request body lists each break and the test that caught it.
+- [x] 6.1 Break each guard-hook fix and each could-not-check path once by hand, confirm a test fails, and restore it. Accept: the pull request body lists each break and the test that caught it.
 - [x] 6.2 Run the probe, `chain_check.py resume`, `pr_checks.py` and the hook read-only against this repository in a cloud session. Accept: each answers, and the pull request body says so.
 - [x] 6.3 Repair every stale mutation-batch anchor the edits cause, without running a batch. Accept: `test_mutation_batches_preflight.py` passes.
-- [ ] 6.4 `pytest plugin-tests -q -n 4 --dist loadfile` and `openspec validate --specs --strict` both pass on the final commit.
+- [x] 6.4 `pytest plugin-tests -q -n 4 --dist loadfile` and `openspec validate --specs --strict` both pass on the final commit.
 - [x] 6.5 docs and spec map: `CHANGELOG.md` (`[Unreleased]`), the script and guard tables in `DEVELOPER-GUIDE.md`, the guard table in `.claude/plugins/cla/README.md`, and `docs/rule-ledger.md` for the resume stop; none affected: `openspec/spec-map.md`, `README.md` and `CLAUDE.md`, because no capability, command or install step changes.

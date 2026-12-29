@@ -29,7 +29,7 @@ For the resume probe, a checkout with no git remote at all is a clear "no pull r
 - Rejected: `{owner}/{repo}` placeholders, because `gh api` fills them from the remote but sends the call to the default host.
 - Rejected: parsing `git remote`, because it would repeat `gh`'s own choice between remotes.
 
-**3. The owner in `head=OWNER:BRANCH` comes from the own answer of the repository the branch was pushed to** (its push remote; the resolved repository when it has none), not from the remote, because a wrong owner returns `[]`, so after a transfer the old owner would read as "no pull request".
+**3. The owner in `head=OWNER:BRANCH` comes from the own answer of the repository the branch was pushed to** (its push remote and every remote with a tracking ref of its name; the resolved repository when there is neither; only a tracking ref proves a push, so without one an open pull request from another remote's repository stops the resume), not from the remote, because a wrong owner returns `[]`, so after a transfer the old owner would read as "no pull request".
 
 **4. Query values go as `-X GET -f key=value`,** and answers are parsed in Python. A query string or a `--jq` filter with a pipe holds characters the `gh.cmd` check refuses.
 
