@@ -118,7 +118,7 @@ In the source repo, `/release` SHALL bump the version in the Claude plugin manif
 
 ### Requirement: The release tag can be published from a cloud session
 
-`/release` SHALL need no step a Claude Code cloud session refuses, publishing the tag through a GitHub-side job that tags only the head commit of that version's release branch, and only when every version copy agrees, the version is higher than the default branch's, and nothing but the release's own files changed.
+`/release` SHALL need no step a Claude Code cloud session refuses, publishing the tag through a GitHub-side job that tags only the head commit of that version's release branch, and only when every version copy agrees, the version is higher than the default branch's, and nothing but the version and the release notes changed.
 
 #### Scenario: A release from a cloud session
 
@@ -127,7 +127,7 @@ In the source repo, `/release` SHALL bump the version in the Claude plugin manif
 
 #### Scenario: A release branch carries unreviewed work
 
-- **WHEN** the release commit changes a file a release does not edit
+- **WHEN** the release commit changes anything a release does not edit
 - **THEN** the job names the file and publishes no tag
 
 #### Scenario: The job is started twice

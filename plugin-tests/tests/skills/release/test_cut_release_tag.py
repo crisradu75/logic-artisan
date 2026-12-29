@@ -157,6 +157,30 @@ def test_a_change_outside_the_release_files_is_refused(work: Path):
     _assert_refused(work, _run(work, _release(work), "--push"), "code.py")
 
 
+@pytest.mark.parametrize("rel", _VERSION_FILES)
+def test_a_version_file_that_changes_more_than_the_version_is_refused(work: Path, rel: str):
+    """A manifest can declare hooks, so an extra key would ship to every consumer."""
+    text = (work / rel).read_text(encoding="utf-8")
+    extra = text + "New rule.\n" if rel == "CLAUDE.md" else text[:-1] + ', "hooks": {}}'
+    _write(work, rel, extra)
+    result = _run(work, _release(work), "--push")
+    _assert_refused(work, result, f"{rel} changes more than the version")
+
+
+@pytest.mark.parametrize("rel", _VERSION_FILES)
+def test_a_missing_version_file_is_refused_not_retried(work: Path, rel: str):
+    (work / rel).unlink()
+    _assert_refused(work, _run(work, _release(work), "--push"), f"{rel} is missing")
+
+
+def test_on_github_the_reason_is_one_annotation(work: Path, monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setenv("GITHUB_ACTIONS", "true")
+    sha = _release(work)
+    _git(work, "remote", "set-url", "origin", str(work / "gone.git"))
+    lines = _run(work, sha, "--push").stdout.splitlines()
+    assert [l for l in lines if l.startswith("::error::NOT DONE")] == [lines[-1]], lines
+
+
 def test_a_renamed_file_names_both_paths(work: Path):
     """A rename reported as one path would hide the deleted one."""
     _git(work, "mv", "code.py", "moved.py")
@@ -242,6 +266,11 @@ def test_the_workflow_runs_only_the_default_branchs_script():
     assert "\npermissions: {}\n" in code and re.findall(r"\w+: write", code) == ["contents: write"]
     assert all(re.search(r"@[0-9a-f]{40}$", use) for use in re.findall(r"uses: (\S+)", code))
     assert "ref:" not in code.split("steps:", 1)[1], "the job checks out something other than main"
+    assert "fetch-depth: 0" in code, "the script needs the release branch, not only main's tip"
+    assert "COMMIT: ${{ inputs.commit }}" in code and "\n      commit:\n" in code
+    script = _SCRIPT.read_text(encoding="utf-8")
+    assert re.findall(r'git\(root, "push", (.+)\)', script) == ['args.remote, f"refs/tags/{tag}"'], (
+        "the tag push must stay unforced, or it could move a published tag")
     runs = re.findall(r"run: (.+)", code)
     assert runs == [
         'python3 .claude/skills/release/scripts/cut_release_tag.py --commit "$COMMIT" --push'

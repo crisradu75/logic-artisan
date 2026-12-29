@@ -17,7 +17,8 @@ THE TAG IS CREATED ONLY WHEN:
   - all five copies of the version agree at that commit;
   - the version is higher than the default branch's;
   - it differs from the default branch only in the files a release commit edits,
-    so unreviewed work cannot ride into a tag;
+    and in the five version files only by the version itself, so unreviewed work
+    cannot ride into a tag;
   - the remote has no tag of that name. One already on this same commit is a
     success, so a run whose answer was lost can be started again.
 
@@ -27,6 +28,9 @@ EXIT CONTRACT:
     1  refused: a condition does not hold; the reason is printed, nothing pushed
     2  could not check or could not push; whether the tag exists is then for
        `check_catalog_tags.py --expect` to say
+
+On GitHub the reason for a 1 or 2 is also written as an `::error::` annotation,
+which `/release` can read over REST.
 """
 
 from __future__ import annotations
@@ -86,9 +90,15 @@ def git(root: Path, *args: str) -> str:
     return r.stdout
 
 
+def _text_at(root: Path, commit: str, path: str) -> str:
+    if not git(root, "ls-tree", commit, "--", path):
+        raise Refused(f"{path} is missing at {commit[:12]}")
+    return git(root, "show", f"{commit}:{path}")
+
+
 def _json_at(root: Path, commit: str, path: str) -> dict:
     try:
-        data = json.loads(git(root, "show", f"{commit}:{path}"))
+        data = json.loads(_text_at(root, commit, path))
     except ValueError as exc:
         raise Refused(f"{path} at {commit[:12]} is not JSON: {exc}") from None
     if not isinstance(data, dict):
@@ -116,7 +126,7 @@ def agreed_version(root: Path, commit: str) -> str:
     """The version at `commit`, once all five copies hold it."""
     version = _json_at(root, commit, MANIFESTS[0]).get("version")
     _parse(version, MANIFESTS[0])
-    line = _RELEASE_LINE.search(git(root, "show", f"{commit}:{RELEASE_LINE_FILE}"))
+    line = _RELEASE_LINE.search(_text_at(root, commit, RELEASE_LINE_FILE))
     copies = {
         MANIFESTS[1]: (_json_at(root, commit, MANIFESTS[1]).get("version"), version),
         RELEASE_LINE_FILE: (line.group(1) if line else None, f"cla--v{version}"),
@@ -127,6 +137,24 @@ def agreed_version(root: Path, commit: str) -> str:
     if wrong:
         raise Refused(f"{MANIFESTS[0]} says {version}, but {'; '.join(wrong)}")
     return str(version)
+
+
+def only_the_version_changed(root: Path, fork: str, commit: str, version: str) -> None:
+    """Refuse when a version file differs from `fork` by anything but the version.
+
+    These files ship or steer sessions (a manifest can declare hooks), so a name
+    on the release's file list is not enough.
+    """
+    old = _json_at(root, fork, MANIFESTS[0]).get("version")
+    shapes = {
+        **dict.fromkeys(MANIFESTS, '"version": "{}"'),
+        **dict.fromkeys(CATALOGS, '"ref": "cla--v{}"'),
+        RELEASE_LINE_FILE: "**Current release: `cla--v{}`",
+    }
+    for path, shape in shapes.items():
+        before = _text_at(root, fork, path)
+        if before.replace(shape.format(old), shape.format(version), 1) != _text_at(root, commit, path):
+            raise Refused(f"{path} changes more than the version from {old} to {version}")
 
 
 def remote_refs(root: Path, remote: str, *names: str) -> dict[str, str]:
@@ -170,7 +198,16 @@ def check(root: Path, commit: str, remote: str, base: str) -> tuple[str, bool]:
     extra = sorted(path for path in changed if path and path not in RELEASE_FILES)
     if extra:
         raise Refused(f"the release changes files a release commit does not: {', '.join(extra)}")
+    only_the_version_changed(root, fork, commit, version)
     return tag, False
+
+
+def report(message: str) -> None:
+    print(f"cut_release_tag: {message}")
+    if os.environ.get("GITHUB_ACTIONS") == "true":
+        # GitHub ends an annotation at a newline, so the rest is escaped as it documents.
+        escaped = message.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+        print(f"::error::{escaped}")
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -196,10 +233,10 @@ def main(argv: list[str] | None = None) -> int:
         # No force: the remote refuses this push if the tag appeared meanwhile.
         git(root, "push", args.remote, f"refs/tags/{tag}")
     except Refused as exc:
-        print(f"cut_release_tag: REFUSED: {exc}")
+        report(f"REFUSED: {exc}")
         return EXIT_REFUSED
     except Unchecked as exc:
-        print(f"cut_release_tag: NOT DONE: {exc}")
+        report(f"NOT DONE: {exc}")
         return EXIT_CANNOT_RUN
     print(f"cut_release_tag: pushed {tag} at {args.commit}")
     return EXIT_OK

@@ -191,6 +191,7 @@ what the PR will merge, so stop. Then run the Action's own check here, the last 
 before an irreversible step, and start the Action only if it exits 0:
 
 ```bash
+git fetch origin
 gh api repos/crisradu75/logic-artisan/pulls/<pr> --jq '{mergeable,mergeable_state,sha:.head.sha}'
 git rev-parse HEAD
 python3 .claude/skills/release/scripts/cut_release_tag.py --commit "$(git rev-parse HEAD)"
@@ -201,18 +202,28 @@ python3 .claude/skills/release/scripts/check_catalog_tags.py --expect cla--v<new
 
 **The Action (`.github/workflows/release-tag.yml`) runs on the default branch**, so the check that
 decides is the reviewed one. It refuses unless the commit is the head of `release/<new>`, all five
-version copies agree, the version is higher than the default branch's, and only the files Step 3
-commits have changed. Then it pushes the annotated tag `cla--v<new>`. Read the run again every 10
-seconds or so until `status` is `completed`, for up to 10 minutes. If the answer to the start was
-lost, or the run failed without a refusal, start it once more: a tag already on this commit counts
+version copies agree, the version is higher than the default branch's, only the files Step 3
+commits have changed, and the five version files changed in nothing but the version. Then it pushes the annotated tag `cla--v<new>`. Read the run again every 10
+seconds or so until `status` is `completed`, for up to 15 minutes. When `conclusion` is not `success`,
+read the reason, which starts `REFUSED` or `NOT DONE`:
+
+```bash
+gh api repos/crisradu75/logic-artisan/actions/runs/<run-id>/jobs --jq '.jobs[].id'
+gh api repos/crisradu75/logic-artisan/check-runs/<job-id>/annotations --jq '.[].message'
+```
+
+On `REFUSED`, fix what it names or stop. If the answer to the start was lost, or the reason is
+`NOT DONE` or missing, start the Action once more: a tag already on this commit counts
 as success, and a tag on any other commit is refused.
 
 On the release branch the working tree's catalogs already name `cla--v<new>`, so
 `check_catalog_tags.py --expect cla--v<new>` passes as soon as the tag is on `origin`,
 and fails before. Do not merge until it exits 0.
 
-**If the tag push fails, stop and do not merge.** Nothing is published: the
-default branch's catalogs still name the previous tag. Leave the PR open, give the owner the run's
+**If the tag push fails, stop and do not merge.** The default branch's catalogs still name the
+previous tag, so consumers are unaffected. Say that nothing is published only when the run has
+completed and `check_catalog_tags.py --expect cla--v<new>` exits 1. While the run is still going, or
+on exit 2, say it is unknown whether the tag exists: a late push still uses up the version. Leave the PR open, give the owner the run's
 `html_url`, and report the release as not done. If GitHub Actions itself is down, the owner can push
 the same tag from a PC, on `release/<new>`, with `claude plugin tag .claude/plugins/cla --push`.
 
