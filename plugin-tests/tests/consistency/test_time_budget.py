@@ -26,21 +26,36 @@ def test_a_slower_machine_gets_more_time_within_the_clamp(monkeypatch, times_ref
     assert time_budget.budget(2.0) == pytest.approx(2.0 * expected)
 
 
-def test_the_workload_is_timed_once_per_process(monkeypatch):
+def test_the_workload_is_sampled_three_times_once_per_process(monkeypatch):
     calls = []
     monkeypatch.setattr(time_budget, "_workload_seconds", lambda: calls.append(1) or 1.0)
     time_budget.budget(1), time_budget.budget(2)
-    assert len(calls) == 1
+    assert len(calls) == 3
 
 
 def test_the_environment_variable_replaces_the_measurement(monkeypatch):
-    monkeypatch.setenv(time_budget.OVERRIDE_ENV, "25")
+    monkeypatch.setenv(time_budget.OVERRIDE_ENV, "2.5")
     monkeypatch.setattr(time_budget, "_workload_seconds", lambda: pytest.fail("measured anyway"))
-    assert time_budget.budget(2.0) == 50.0
+    assert time_budget.budget(2.0) == 5.0
 
 
-@pytest.mark.parametrize("bad", ["0", "-1", "nan", "inf", "fast"])
+@pytest.mark.parametrize("bad", ["0", "-1", "nan", "inf", "fast", "25", "1000000"])
 def test_an_override_that_is_no_positive_number_is_refused(monkeypatch, bad):
     monkeypatch.setenv(time_budget.OVERRIDE_ENV, bad)
     with pytest.raises(ValueError):
         time_budget.factor()
+
+
+def test_a_ceiling_holds_on_the_slowest_machine(monkeypatch):
+    """A limit that stands for the hook timeout does not scale past it."""
+    monkeypatch.setenv(time_budget.OVERRIDE_ENV, "10")
+    assert time_budget.budget(8.0, ceiling=14.0) == 14.0
+    assert time_budget.budget(1.0, ceiling=14.0) == 10.0
+
+
+def test_one_stalled_sample_does_not_set_the_factor(monkeypatch):
+    samples = iter([time_budget.REFERENCE_SECONDS * 6, time_budget.REFERENCE_SECONDS * 2,
+                    time_budget.REFERENCE_SECONDS * 4])
+    monkeypatch.delenv(time_budget.OVERRIDE_ENV, raising=False)
+    monkeypatch.setattr(time_budget, "_workload_seconds", lambda: next(samples))
+    assert time_budget.factor() == pytest.approx(2.0)

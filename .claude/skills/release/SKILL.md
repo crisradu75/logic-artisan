@@ -75,7 +75,7 @@ Accept a line only when all three hold:
 
 - its platform is `linux` or `win32`, and the two lines name one each;
 - its sha is the head of the default branch: `git rev-parse <sha>` prints the same as
-  `git rev-parse HEAD`. A line reading `unknown`, one ending `+dirty` (a run on uncommitted changes), or one from an earlier commit, does not count, so a PR
+  `git rev-parse HEAD`. A line reading `unknown`, one whose sha ends `+dirty` or `+moved` (a run on uncommitted changes, or a checkout that changed during the run), or one from an earlier commit, does not count, so a PR
   merged after a run means that run is done again;
 - it reads `0 failed`, and its skipped count is that platform's number in
   `plugin-tests/expected-skips.json`: the run itself fails on any other count.

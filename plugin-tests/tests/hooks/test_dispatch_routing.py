@@ -685,7 +685,7 @@ def test_bash_dispatch_stays_well_inside_the_hook_timeout_on_a_hostile_command(t
     command = message * 199 + "git status\n" * 36000 + "git reset --hard HEAD~1"
     started = time.perf_counter()
     r = _run(_BASH_DISPATCH, {"tool_input": {"command": command}, "cwd": str(tmp_path)})
-    assert time.perf_counter() - started < budget(8.0)
+    assert time.perf_counter() - started < budget(8.0, ceiling=14.0)
     assert json.loads(r.stdout)["hookSpecificOutput"]["permissionDecision"] == "ask"
 
 

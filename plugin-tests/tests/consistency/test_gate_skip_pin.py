@@ -130,6 +130,28 @@ def test_the_line_names_the_commit(scratch: Path):
     assert f"gate line: {sys.platform} {head} 2 passed" in _gate(scratch)[1]
 
 
+def test_a_commit_made_during_the_run_marks_the_line(scratch: Path):
+    """The line must not name a commit the tests did not run on."""
+    def git(*args: str) -> None:
+        subprocess.run(
+            ["git", "-C", str(scratch), "-c", "user.name=t", "-c", "user.email=t@example.com", *args],
+            capture_output=True, text=True, encoding="utf-8", errors="replace", check=True)
+
+    (scratch / ".gitignore").write_text(".pytest_cache/\n__pycache__/\n", encoding="utf-8")
+    git("init", "-q")
+    git("add", "-A")
+    git("commit", "-q", "-m", "x")
+    # A test that commits: the stand-in for a commit or a pull made while the gate runs.
+    (scratch / "plugin-tests" / "tests" / "test_zz_moves.py").write_text(
+        "import subprocess\n"
+        "def test_move():\n"
+        "    for args in (['add', '-A'], ['-c', 'user.name=t', '-c', 'user.email=t@example.com', 'commit', '-q', '-m', 'y']):\n"
+        "        subprocess.run(['git', *args], check=True)\n", encoding="utf-8")
+    code, out = _gate(scratch)
+    line = next(l for l in out.splitlines() if l.startswith("gate line: "))
+    assert code == 0 and "+moved " in line, out
+
+
 def test_the_real_pins_cover_both_platforms_a_release_needs():
     pins = json.loads((_DEV / "expected-skips.json").read_text(encoding="utf-8"))
     assert {"linux", "win32"} <= set(pins) and all(type(n) is int and n >= 0 for n in pins.values())

@@ -209,10 +209,11 @@ them in one Python process each; `warn-wholesale-rewrite` runs on its own after 
     operand of the command inside, so that `clean` is checked against that path only.
   - A short force flag with a redirection glued on (`git push -f>log`, `git branch -D>log`) is not
     seen.
-  - Some expansions are not read: a flag from a whole-word variable after a plain argument or in
-    double quotes, a refspec or a command name that is a variable, a quoted or backslashed `git` or
-    subcommand, a variable subcommand behind a prefix command that takes a value (such as `timeout`
-    with its seconds), and a substituted flag after a backtick span that opened on an earlier line.
+  - Some expansions are not read: a flag from a variable the command does not assign, or from a
+    computed one, after a plain argument or in double quotes; a refspec or a command name that is
+    a variable; a `git` typed in quotes, or a subcommand that starts with a backslash; a variable
+    subcommand behind a prefix command that takes a value (such as `timeout` with its seconds); and
+    a substituted flag after a backtick span that opened on an earlier line.
   - A remote set up to mirror (`git remote add --mirror=push`) mirrors on a plain `git push`.
 - **`ask-plugin-cache-edit`** asks before an Edit or Write whose target, resolved through symlinks
   and `..`, lies inside an installed plugin copy: the `cache/` or `marketplaces/` part of the

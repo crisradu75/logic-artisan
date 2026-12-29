@@ -5,9 +5,13 @@ nothing else: a timeout handed to the code under test, or a check that a deadlin
 behaviour and keeps its fixed number.
 
 The factor is the time of a small fixed workload (a CPU loop plus one interpreter start), divided
-by `REFERENCE_SECONDS`, measured once per process on first use. It is held between 1.0, so a fast
+by `REFERENCE_SECONDS`, measured once per process on first use as the fastest of three samples, so
+one stall while measuring does not loosen every limit. It is held between 1.0, so a fast
 machine keeps the written limit, and 10.0, so a stall while measuring cannot remove the limit.
-`CLA_TEST_TIME_FACTOR` replaces the measured factor with a number of your own.
+`CLA_TEST_TIME_FACTOR` replaces the measured factor with a number of your own, within the same range.
+
+`budget(seconds, ceiling=...)` never returns more than the ceiling: for a limit that stands for a
+hard outer bound (the hook timeout), which no machine's slowness moves.
 """
 
 from __future__ import annotations
@@ -47,14 +51,15 @@ def factor() -> float:
     override = os.environ.get(OVERRIDE_ENV, "").strip()
     if override:
         value = float(override)
-        if not (math.isfinite(value) and value > 0):
-            raise ValueError(f"{OVERRIDE_ENV} must be a positive number, not {override!r}")
+        if not (math.isfinite(value) and 0 < value <= MAX_FACTOR):
+            raise ValueError(f"{OVERRIDE_ENV} must be a number above 0 and at most {MAX_FACTOR}, not {override!r}")
         return value
-    return _clamped(_workload_seconds())
+    return _clamped(min(_workload_seconds() for _ in range(3)))
 
 
-def budget(seconds: float) -> float:
-    return seconds * factor()
+def budget(seconds: float, ceiling: float | None = None) -> float:
+    scaled = seconds * factor()
+    return scaled if ceiling is None else min(scaled, ceiling)
 
 
 if __name__ == "__main__":

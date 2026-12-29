@@ -7,7 +7,8 @@ run on a mismatch. It also prints one line to paste where a run has to be record
 
     gate line: <sys.platform> <short HEAD sha> <passed> passed, <failed> failed, <skipped> skipped
 
-The sha carries `+dirty` when the checkout has uncommitted changes, so the line names no commit.
+The sha carries `+dirty` when the checkout has uncommitted changes, and `+moved` when HEAD or that
+state changed while the run was going, so such a line names no commit a release can accept.
 
 A full run is one whose only path is `plugin-tests` or `plugin-tests/tests`, with no option that
 drops tests, and which ran to its end. Any other run gets neither the check nor the line.
@@ -29,10 +30,11 @@ _PIN = _HERE / "expected-skips.json"
 # Each drops tests from the run, so a skip count under it says nothing.
 _NARROWING_OPTIONS = (
     "keyword", "markexpr", "lf", "deselect", "collectonly", "ignore", "ignore_glob", "stepwise",
-    "setuponly", "setupplan",
+    "setuponly", "setupplan", "override_ini",
 )
 
 _LINES = pytest.StashKey[list]()
+_START = pytest.StashKey[str]()
 
 
 def _is_full_run(config: pytest.Config) -> bool:
@@ -60,7 +62,7 @@ def _dirty_mark() -> str:
     names no commit a release can accept."""
     try:
         out = subprocess.run(
-            ["git", "-C", str(_HERE), "status", "--porcelain"],
+            ["git", "-C", str(_HERE), "status", "--porcelain", "--untracked-files=all"],
             capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30,
         )
     except (OSError, subprocess.SubprocessError):
@@ -84,6 +86,12 @@ def _skip_problem(skipped: int) -> tuple[bool, str | None]:
     return False, None
 
 
+def pytest_sessionstart(session: pytest.Session) -> None:
+    config = session.config
+    if not hasattr(config, "workerinput") and _is_full_run(config):
+        config.stash[_START] = _head()
+
+
 @pytest.hookimpl(trylast=True)
 def pytest_sessionfinish(session: pytest.Session, exitstatus: int) -> None:
     config = session.config
@@ -100,7 +108,11 @@ def pytest_sessionfinish(session: pytest.Session, exitstatus: int) -> None:
     count = {key: len(reporter.stats.get(key, ())) for key in ("passed", "failed", "error", "skipped")}
     fails, line = _skip_problem(count["skipped"])
     # A test whose setup or teardown errored is counted as failed: the line has no other place for it.
-    lines = [f"gate line: {sys.platform} {_head()} {count['passed']} passed, "
+    # A commit, a pull or an edit during the run: the tests ran on something else than HEAD now.
+    head = _head()
+    if config.stash.get(_START, None) != head:
+        head += "+moved"
+    lines = [f"gate line: {sys.platform} {head} {count['passed']} passed, "
              f"{count['failed'] + count['error']} failed, {count['skipped']} skipped"]
     if line:
         lines.insert(0, line)
