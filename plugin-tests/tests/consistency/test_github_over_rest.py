@@ -291,8 +291,9 @@ def test_a_failed_lookup_is_could_not_check_and_each_skill_says_what_it_does_the
     assert "{number,state,merged_at,title," in text and "`-f state=all` in place of `-f state=open`" in text
     # A title is weak evidence: it may find the one open pull request, never prove a merge.
     loop = _flat(_SKILLS / "multi-lite" / "references" / "candidate-loop.md")
-    assert "Any match → leave it to the user: write `open — head unverifiable (ledger lost): title matches #<n>" in loop
-    assert "and never `merged`, because a similar title does not prove the candidate was built" in loop
+    assert "Any match → take the moved-head arm above (\"Exit 1 with any other reason\") with the reason `head unverifiable (ledger lost): title matches #<n>" in loop
+    assert "running that arm's changed-files check on each number" in loop
+    assert "and never write `merged`, because a similar title does not prove the candidate was built" in loop
     says = {
         "spec-to-pr/SKILL.md": 'A lookup that failed is "could not check", never "no pull request"',
         "_shared/references/ship.md": "when that lookup could not check or finds none, open the PR with `Stacked on <pr-base>.`",
