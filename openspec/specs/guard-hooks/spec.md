@@ -148,7 +148,7 @@ The guard hooks SHALL block, with the reason, a shell command holding `${CLAUDE_
 
 ### Requirement: A write outside the checkout through .. asks first
 
-The guard hooks SHALL ask the user, naming the path, before a shell command whose write redirect, `tee` or `mkdir` file, or `cp` or `mv` destination starts with `..` and resolves outside the checkout that holds the working directory, and SHALL stay silent for `cd ..`, a `..` path in any other argument, and a `..` path that stays inside the checkout.
+The guard hooks SHALL ask the user, naming the path, before a shell command whose write redirect, file a command creates, changes or deletes by name, or copy, move or link destination starts with `..` and resolves outside the checkout that holds the working directory, in shell or PowerShell form, and SHALL stay silent for `cd ..`, a `..` path in any other argument, and a `..` path that stays inside the checkout.
 
 #### Scenario: Copying a file next to the checkout
 

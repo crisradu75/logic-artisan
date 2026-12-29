@@ -197,7 +197,9 @@ _FROZEN_GLOBAL_OPTS = (
     r"|(?:-[A-Za-z])"
     r"|(?:--[A-Za-z][\w-]*(?:=\S+)?))" + _SEP + r")*"
 )
-_TAIL = r"((?:\\\r?\n|[^&|;\n])*)"
+# `_TAIL` now runs past the `&` of a redirection, on purpose; the copy follows, so the
+# comparison below still holds `GitInvocation` to the composed pattern.
+_TAIL = r"((?:\\\r?\n|(?<=[<>])&|&(?=>)|[^&|;\n])*)"
 
 
 def test_the_exported_option_pattern_is_unchanged():

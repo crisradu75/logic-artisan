@@ -76,7 +76,10 @@ _SEP = _GIT_SEP
 # invocation — a silent bypass of the force-push guard. The tail therefore
 # admits a continuation while still stopping at a bare newline, and the
 # `git`→subcommand gap uses `_SEP` for the same reason.
-_TAIL = r"((?:\\\r?\n|[^&|;\n])*)"
+#
+# An `&` that is part of a redirection (`2>&1`, `<&-`, `&>log`) does not end the command
+# either: `git clean 2>&1 -fd` runs with `-fd`, and stopping at that `&` hid the flag.
+_TAIL = r"((?:\\\r?\n|(?<=[<>])&|&(?=>)|[^&|;\n])*)"
 # Each is `GIT_CMD`, `_SEP`, the global options, then the subcommand and tail,
 # matched by `GitInvocation` in linear time: the regex it replaced took 25 s on
 # a 28 KB `git -c git -c git ... status`, past the hook timeout.

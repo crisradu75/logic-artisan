@@ -3,9 +3,9 @@ r"""PreToolUse hook: escalate history-destroying git commands to a prompt.
 
 Why ASK rather than BLOCK
 -------------------------
-`.claude/settings.local.json` allows `Bash(git *)` wholesale, and the launcher
-runs `--permission-mode auto`. Between them, the genuinely irreversible git
-operations run unattended: a force-push (rewrites a remote branch other people
+A repo's permission settings commonly allow `Bash(git *)` wholesale, and a
+session in auto mode confirms nothing. Between them, the genuinely irreversible
+git operations run unattended: a force-push (rewrites a remote branch other people
 and other worktrees may have based work on), `reset --hard` (discards
 uncommitted work with no reflog entry for what was in the working tree), and a
 branch force-delete (destroys a commit reachable from nowhere else).
@@ -90,8 +90,7 @@ Detection scope
   directory is probed instead: a repository named by `--git-dir` or `--work-tree`; every
   discard and clean in a command with a `GIT_DIR=` or `GIT_WORK_TREE=` anywhere
   in it, `-C` or not; and one after a `cd` in the same command (`cd ../other &&
-  git checkout -- f`), which every check here ignores. Arguments after an `&`
-  are not read (`git clean 2>&1 -fd`, `git checkout &>log -- f`). A redirection
+  git checkout -- f`), which every check here ignores. A redirection
   outside a wrapper (`bash -c "git clean -fd" > out.log`) leaves its target as an
   operand of the command inside. A short force flag with a redirection glued on
   (`git push -f>log`, `git branch -D>log`) is not seen. A redirection whose target holds a `$(...)`, a
@@ -176,6 +175,16 @@ Detection scope
   revision is resolved by `rev-parse --end-of-options` and only commit SHAs go
   on to the other probes (a quoted `"--output=<file>"` once made `rev-list`
   truncate that file before the user was asked).
+- Not a prompt, a note to the agent: a `git push` from a clone with no `pre-push`
+  hook at all says so, once per command, because without it nothing refuses a push
+  to the default branch or a tag rewrite. It costs one git call, on the shared
+  deadline. A clone with a `pre-push` of its own gets no note; on POSIX one git
+  would not run (not executable, or a link to nothing) counts as none. The
+  directory checked is the command's, not a `-C` one.
+- A PowerShell tool's command is read twice, as written and with each backtick
+  line continuation joined, and asks if either reading does, so a flag on the
+  continued line is seen. Not for the Bash tool: there a backtick at a line end
+  closes a command substitution.
 - A push that skips the `pre-push` guard: `--no-verify` (down to `--no-veri`),
   `-c core.hooksPath=...`, or one of that hook's own overrides typed into the
   command, `ALLOW_PUSH_TO_MAIN=1` (a push to the default branch) or
@@ -318,6 +327,7 @@ if _HOOKS_DIR not in sys.path:
 # `_destructive_git_probes` for every git call (`_run_git` and the probe budget
 # are not imported here, so patching them on this module fails loudly instead
 # of changing nothing).
+from _shell_text import join_powershell_lines  # noqa: E402
 from _shell_read import (  # noqa: E402
     _BRANCH,
     _PART_SEP,
@@ -406,8 +416,42 @@ class _AtStake:
         self.wanted: set[str] = set()
 
 
-def _reasons(command: str, cwd: str) -> list[str]:
+PRE_PUSH_MISSING_NOTE = (
+    "[ask-destructive-git] note: this clone has no `pre-push` hook git would run, so nothing refuses a "
+    "direct push to the default branch or a push that deletes or moves a tag. The plugin "
+    "ships one that a plugin cannot install by itself: copy `hooks/git/pre-push` from the "
+    "plugin into this clone's git hooks folder and make it executable, once per clone "
+    "(`/cla:cla-setup` shows the command). (hook: ask-destructive-git.py)"
+)
+
+
+def _pre_push_missing(directory: str, probes: _Probes) -> bool:
+    """True when git answers where the `pre-push` hook would be and no hook it would run is there.
+
+    One git call, on the shared deadline. Silent (False) when git cannot say (not a
+    repository, no answer, no time left) and when a hook is there, the plugin's or the
+    repo's own: a repo that runs its own `pre-push` has made that choice.
+    """
+    out = probes.git(directory, ["rev-parse", "--git-path", "hooks/pre-push"])
+    if out is None or out.returncode != 0:
+        return False
+    path = out.stdout.strip()
+    if not path:
+        return False
+    hook = os.path.join(directory, path)
+    if not os.path.isfile(hook):
+        return True  # nothing there, or a link to nothing
+    # git on POSIX skips a hook that is not executable; on Windows it runs any.
+    return os.name != "nt" and not os.access(hook, os.X_OK)
+
+
+def _reasons(
+    command: str, cwd: str, notes: list[str] | None = None, shared_start: float | None = None
+) -> list[str]:
     """Every destructive shape present in `command`, as human-readable causes.
+
+    `notes`, when given, collects what the agent should be told without a prompt:
+    today, that a push runs in a clone with no `pre-push` hook.
 
     `cwd` is where the command is about to run, and is the working directory
     the working-tree probes are resolved against. Every other check here is
@@ -417,7 +461,9 @@ def _reasons(command: str, cwd: str) -> list[str]:
     `command` is read as `_scan` expands it: wrapper bodies and rewritten git
     lines are part of it from here on, so every check below covers them too.
     """
-    started = time.monotonic()
+    # `shared_start` is given when this command is one of several readings of the
+    # same tool call, which then share the one deadline.
+    started = shared_start if shared_start is not None else time.monotonic()
     command, scanned, unread = _scan(command)
     # Every git call below draws on this one deadline:
     # `_destructive_git_probes.py` says how it bounds the hook.
@@ -677,6 +723,14 @@ def _reasons(command: str, cwd: str) -> list[str]:
 
     if _GH_PR_MERGE.search(scanned) or _api_merges(command, scanned):
         found.append(MERGE_REASON)
+    # Last, so it spends only what every check above left of the shared deadline,
+    # and it never adds a reason: a note, not a prompt.
+    if pushes and notes is not None:
+        try:
+            if _pre_push_missing(cwd, probes):
+                notes.append(PRE_PUSH_MISSING_NOTE)
+        except Exception:  # noqa: BLE001 -- a note that cannot be worked out is dropped
+            pass
     return found
 
 
@@ -691,6 +745,44 @@ def _cwd_of(payload: object) -> str:
     return cwd if isinstance(cwd, str) and cwd else os.getcwd()
 
 
+def _readings(payload: object, command: str) -> list[str]:
+    """The texts to check for `command`: itself, and for a PowerShell tool's command
+    also the text with its backtick line continuations joined
+    (`_shell_text.join_powershell_lines` says why only that tool's).
+
+    Both, never the joined text alone: which backtick continues a line cannot be
+    told without parsing PowerShell, and a reading that joined two commands wrongly
+    would hand the second one's `-n` to the first and lose a prompt. The price is a
+    prompt on a flag that follows a backtick ending a comment.
+    """
+    readings = [command]
+    if isinstance(payload, dict) and payload.get("tool_name") == "PowerShell":
+        joined = join_powershell_lines(command)
+        if joined != command:
+            readings.append(joined)
+    return readings
+
+
+def _reasons_of(payload: object, command: str, notes: list[str] | None = None) -> list[str]:
+    """`_reasons` over every reading of `command`, each cause once, the merge cause last."""
+    found: list[str] = []
+    seen_notes: list[str] = []
+    cwd = _cwd_of(payload)
+    started = time.monotonic()  # one deadline for every reading, not one each
+    for reading in _readings(payload, command):
+        for reason in _reasons(reading, cwd, seen_notes, started):
+            if reason not in found:
+                found.append(reason)
+    if MERGE_REASON in found:
+        found.remove(MERGE_REASON)
+        found.append(MERGE_REASON)
+    if notes is not None:
+        for note in seen_notes:
+            if note not in notes:
+                notes.append(note)
+    return found
+
+
 def main() -> int:
     if os.environ.get("ALLOW_DESTRUCTIVE_GIT") == "1":
         # Only worth saying when there was something to prompt about; otherwise
@@ -703,7 +795,7 @@ def main() -> int:
             return 0
         tool_input = payload.get("tool_input", {}) if isinstance(payload, dict) else {}
         command = tool_input.get("command") if isinstance(tool_input, dict) else None
-        if isinstance(command, str) and command and _reasons(command, _cwd_of(payload)):
+        if isinstance(command, str) and command and _reasons_of(payload, command):
             print(
                 "[ask-destructive-git] note: this command would normally prompt "
                 "for confirmation, but the check is DISABLED by "
@@ -721,7 +813,10 @@ def main() -> int:
     if not isinstance(command, str) or not command:
         return 0
 
-    found = _reasons(command, _cwd_of(payload))
+    notes: list[str] = []
+    found = _reasons_of(payload, command, notes)
+    for note in notes:
+        print(note, file=sys.stderr)
 
     # `ALLOW_PR_MERGE=1` drops ONLY the merge reason. A command that also
     # force-pushes still prompts, on the force-push — which is the whole point

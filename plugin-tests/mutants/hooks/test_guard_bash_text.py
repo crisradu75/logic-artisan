@@ -10,7 +10,8 @@ time, grouped by what a break would let through:
 - the three verdicts and what each exit/print path carries (`main`);
 - what counts as an unresolved root and what silences it (the two regexes, the assignment escape,
   heredoc bodies, comments, quoting);
-- what counts as a write target (redirect operators, `tee`, `mkdir`, `cp`/`mv`) and where `..`
+- what counts as a write or delete target (redirect operators, `tee`, `mkdir`, `rm`, `touch`,
+  `cp`/`mv`/`ln`, `rsync`, PowerShell's cmdlets) and where `..`
   lands (the checkout boundary, `.git` as a file for a linked worktree, absolute / `~` / `$` / drive
   / URL paths);
 - what counts as a multi-line message (`git commit -m` in every spelling, `gh pr|issue ...
@@ -23,8 +24,6 @@ Not in the batch, because no input tells the edit from the original:
 - dropping the `<<<` branch of `_angle`: a here-string then reads as an empty-delimiter heredoc
   operator plus a `<`, and the empty delimiter registers nothing, so the scan comes out the same
   (1,200 random token sequences gave identical verdicts, orig against mutant, 2026-11-19);
-- dropping the non-object-payload or non-string-command checks in `main`: the `except Exception`
-  that wraps them exits 0 for the same inputs, silently;
 - dropping the optional `export ` from the assignment escape: the alternative before it already
   matches `CLAUDE_PLUGIN_ROOT=` after the space that follows `export`;
 - a `$x` no longer marking its word quoted, `>&2` read as a write to a file named `2`, an absolute
@@ -45,8 +44,8 @@ TARGETS = [DEV / "tests" / "hooks" / "test_guard_bash_text.py"]
 _SPEC = [
     # ---- main(): the verdicts -------------------------------------------------------------
     ("a payload without a usable cwd no longer falls back to the process cwd",
-     "        if not isinstance(cwd, str) or not cwd:",
-     "        if False:"),
+     "    if not isinstance(cwd, str) or not cwd:",
+     "    if False:"),
     ("an unresolved root is no longer blocked",
      "    if found.placeholders:",
      "    if False:"),
@@ -136,14 +135,53 @@ _SPEC = [
      "            if item.op not in _WRITE_OPS:",
      "            if False:"),
     ("`tee` operands are no longer write targets",
-     '    if name == "tee":',
-     '    if name == "tee-disabled":'),
+     '    if name in ("tee", "rm", "rmdir", "unlink"):',
+     '    if name in ("rm", "rmdir", "unlink"):'),
+    ("`rm` operands are no longer delete targets",
+     '    if name in ("tee", "rm", "rmdir", "unlink"):',
+     '    if name in ("tee", "rmdir", "unlink"):'),
+    ("`touch` operands are no longer write targets",
+     '    if name == "touch":',
+     '    if name == "touch-disabled":'),
+    ("a lone rsync operand is read as a destination",
+     "        if len(operands) > 1:  # a lone operand is a listing, not a copy",
+     "        if len(operands) > 0:"),
+    ("PowerShell's write cmdlets are no longer read",
+     "    how = _POWERSHELL_WRITES.get(name)",
+     "    how = None"),
+    ("a PowerShell switch takes the next word as its value",
+     "            if not colon and not is_destination and not is_path and any(",
+     "            if False and any("),
+    ("a source named by `-Path` no longer makes the first operand the destination",
+     "operands[(0 if paths else 1):][:1]",
+     "operands[1:][:1]"),
+    ("a comma after an operand no longer joins the next word to it",
+     "        joins_next = _opens_list(args[i - 1])",
+     "        joins_next = False"),
+    ("a PowerShell tool's backslash is no longer read as a path separator",
+     "        found.outside.update(other.outside)",
+     "        pass"),
+    ("a spaced comma list after a named parameter is cut at its first comma",
+     "            while i < n and (open_list or _continues_list(args[i])):",
+     "            while False:"),
+    ("a quoted value ending in a comma swallows the next word",
+     '    return word.plain_tail and word.value.endswith(",")',
+     '    return word.value.endswith(",")'),
+    ("a quoted item followed by a comma no longer opens a list",
+     '    return word.plain_tail and word.value.endswith(",")',
+     '    return not word.quoted and word.value.endswith(",")'),
+    ("a quoted comma at the start of a word joins it to the list before",
+     '    return word.value.startswith(",") and (word.plain_prefix is None or word.plain_prefix > 0)',
+     '    return word.value.startswith(",")'),
+    ("a colon-attached value never opens a list",
+     "                open_list = _opens_list(args[i - 1])",
+     "                open_list = False"),
     ("`mkdir` operands are no longer write targets",
      '    if name == "mkdir":',
      '    if name == "mkdir-disabled":'),
     ("`mv` is no longer treated like `cp`",
-     '    if name in ("cp", "mv"):',
-     '    if name in ("cp",):'),
+     '    if name in ("cp", "mv", "ln"):',
+     '    if name in ("cp", "ln"):'),
     ("`-t` / `--target-directory` is ignored for cp and mv",
      "        if named:",
      "        if False:"),

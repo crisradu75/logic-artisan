@@ -387,7 +387,7 @@ def test_a_wrapped_write_outside_the_checkout_asks(tmp_path, command):
     rc, nested, _ = _decide(command, _checkout(tmp_path))
     assert rc == 0
     assert nested.get("permissionDecision") == "ask", command
-    assert "writes outside the checkout" in nested["permissionDecisionReason"]
+    assert "writes or deletes outside the checkout" in nested["permissionDecisionReason"]
     assert "guard-bash-text.py" in nested["permissionDecisionReason"]
 
 
@@ -548,7 +548,7 @@ def test_a_guard_repeating_one_reason_on_a_part_says_it_once(tmp_path):
         'echo a > ../../outside.txt && bash -c "echo a > ../../outside.txt"', _checkout(tmp_path)
     )
     assert rc == 0
-    assert nested["permissionDecisionReason"].count("writes outside the checkout") == 1
+    assert nested["permissionDecisionReason"].count("writes or deletes outside the checkout") == 1
 
 
 def test_parts_over_the_scan_cap_ask_unread(monkeypatch, capsys):

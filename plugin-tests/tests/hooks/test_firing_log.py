@@ -242,3 +242,41 @@ def test_a_pipe_at_either_file_does_not_hold_the_hook(name, tmp_path: Path) -> N
     (project / "cla.io" / "guard-log").mkdir()
     os.mkfifo(project / "cla.io" / "guard-log" / name)
     assert _run(script, payload, project) == healthy
+
+
+# requirement: guard-warnings / A logging failure changes no decision
+@pytest.mark.parametrize("linked", ["cla.io", "guard-log"])
+def test_a_linked_folder_is_not_written_through(linked, tmp_path: Path, monkeypatch, make_dir_alias) -> None:
+    """A link at `cla.io` or `guard-log` would send the log wherever it points."""
+    logger = _logger()
+    elsewhere = tmp_path / "elsewhere"
+    project = tmp_path / "p"
+    project.mkdir()
+    if linked == "cla.io":
+        (elsewhere / "guard-log").mkdir(parents=True)
+        make_dir_alias(project / "cla.io", elsewhere)
+    else:
+        elsewhere.mkdir()
+        (project / "cla.io").mkdir()
+        make_dir_alias(project / "cla.io" / "guard-log", elsewhere)
+    monkeypatch.setenv("CLAUDE_PROJECT_DIR", str(project))
+    logger._append("some-hook.py")
+    assert [p.name for p in elsewhere.rglob("*") if p.is_file()] == []
+
+
+# requirement: guard-warnings / A logging failure changes no decision
+def test_a_log_past_its_cap_is_set_aside_and_a_new_one_started(tmp_path: Path, monkeypatch) -> None:
+    logger = _logger()
+    folder = _project(tmp_path) / "cla.io" / "guard-log"
+    folder.mkdir()
+    monkeypatch.setenv("CLAUDE_PROJECT_DIR", str(tmp_path))
+    monkeypatch.setattr(logger, "_MAX_LOG_BYTES", 60)
+    for _ in range(4):  # 31 bytes a line: the third write finds the log past the cap
+        logger._append("some-hook.py")
+    older = (folder / "firings.log.1").read_text(encoding="utf-8").splitlines()
+    newer = (folder / "firings.log").read_text(encoding="utf-8").splitlines()
+    assert (len(older), len(newer)) == (2, 2)
+    assert all(_LINE.fullmatch(line) for line in older + newer)
+    for _ in range(4):  # a second rollover replaces the first: never more than two files
+        logger._append("some-hook.py")
+    assert sorted(p.name for p in folder.iterdir()) == [".gitignore", "firings.log", "firings.log.1"]
