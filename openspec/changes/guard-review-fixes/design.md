@@ -22,7 +22,8 @@ A known switch takes no value; any other parameter takes the next word, so `-Val
 The destructive-git guard blanks it before reading, keeping every offset. In bash a backtick at a line end usually closes a command substitution; joined there, the next line's `-n` turned a `git clean -fd` into a dry run and dropped its prompt.
 The `&` of `>&`, `<&` and `&>` no longer ends the tail, and the redirection is blanked whole so `&1` is not read as a path.
 - Rejected: admitting the backtick in the shared separator and tail patterns, because they cannot know the shell (the first cut did this, and review showed the lost prompt).
-A backtick an earlier backtick escapes, or one on a line with a `#` comment, is not joined. The guard reads the command both joined and as written and asks if either reading does, because telling a real continuation for certain needs a PowerShell parser, and a wrong join loses a prompt.
+The guard reads the command both joined and as written and asks if either reading does, on one shared deadline, because telling a real continuation from a backtick that ends a comment or is escaped needs a PowerShell parser, and a wrong join loses a prompt. The price is a prompt on a flag that follows such a backtick.
+- Rejected: not joining after a `#` or an escaped backtick, because the comment test read no quoting (`"fix #12"` hid a continued flag) and its pattern backtracked on a long run of backticks (found in the re-check).
 - Rejected: requiring a blank before the backtick, because a substitution closed after a blank is still misread.
 - Rejected: reading the joined text alone, because a backtick ending a comment then joined two commands (found in the second review).
 

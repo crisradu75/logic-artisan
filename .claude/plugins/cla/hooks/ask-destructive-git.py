@@ -445,7 +445,9 @@ def _pre_push_missing(directory: str, probes: _Probes) -> bool:
     return os.name != "nt" and not os.access(hook, os.X_OK)
 
 
-def _reasons(command: str, cwd: str, notes: list[str] | None = None) -> list[str]:
+def _reasons(
+    command: str, cwd: str, notes: list[str] | None = None, shared_start: float | None = None
+) -> list[str]:
     """Every destructive shape present in `command`, as human-readable causes.
 
     `notes`, when given, collects what the agent should be told without a prompt:
@@ -459,7 +461,9 @@ def _reasons(command: str, cwd: str, notes: list[str] | None = None) -> list[str
     `command` is read as `_scan` expands it: wrapper bodies and rewritten git
     lines are part of it from here on, so every check below covers them too.
     """
-    started = time.monotonic()
+    # `shared_start` is given when this command is one of several readings of the
+    # same tool call, which then share the one deadline.
+    started = shared_start if shared_start is not None else time.monotonic()
     command, scanned, unread = _scan(command)
     # Every git call below draws on this one deadline:
     # `_destructive_git_probes.py` says how it bounds the hook.
@@ -747,8 +751,9 @@ def _readings(payload: object, command: str) -> list[str]:
     (`_shell_text.join_powershell_lines` says why only that tool's).
 
     Both, never the joined text alone: which backtick continues a line cannot be
-    told for certain without parsing PowerShell, and a reading that joined two
-    commands wrongly would hand the second one's `-n` to the first and lose a prompt.
+    told without parsing PowerShell, and a reading that joined two commands wrongly
+    would hand the second one's `-n` to the first and lose a prompt. The price is a
+    prompt on a flag that follows a backtick ending a comment.
     """
     readings = [command]
     if isinstance(payload, dict) and payload.get("tool_name") == "PowerShell":
@@ -763,8 +768,9 @@ def _reasons_of(payload: object, command: str, notes: list[str] | None = None) -
     found: list[str] = []
     seen_notes: list[str] = []
     cwd = _cwd_of(payload)
+    started = time.monotonic()  # one deadline for every reading, not one each
     for reading in _readings(payload, command):
-        for reason in _reasons(reading, cwd, seen_notes):
+        for reason in _reasons(reading, cwd, seen_notes, started):
             if reason not in found:
                 found.append(reason)
     if MERGE_REASON in found:

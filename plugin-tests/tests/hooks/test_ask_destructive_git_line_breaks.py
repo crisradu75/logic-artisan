@@ -13,6 +13,7 @@ from __future__ import annotations
 import io
 import json
 import subprocess
+import time
 import sys
 
 import pytest
@@ -97,8 +98,6 @@ def test_in_bash_the_next_line_cannot_turn_a_clean_into_a_dry_run(command, tmp_p
     "# dry run first: `git clean -n`\ngit clean -fd",
     "git clean -n # preview `\ngit clean -fd",
     "git clean -fd ``\nWrite-Host -n",
-    # No comment, yet the two lines are two commands in bash's reading of the text.
-    "$x = \"#\"; git clean -fd `\n; Write-Host -n",
 ])
 def test_in_powershell_a_backtick_that_continues_nothing_loses_no_prompt(command, tmp_path, monkeypatch, capsys):
     """Joined blindly, the other line's `-n` read as this clean's dry run."""
@@ -108,12 +107,31 @@ def test_in_powershell_a_backtick_that_continues_nothing_loses_no_prompt(command
 
 
 @pytest.mark.parametrize("command", [
-    "git push origin x # see `y`\nWrite-Output --force",
-    "# then `git push origin x`\nnpm install --force",
-    "git push origin x ``\nWrite-Output --force",
+    'git commit -m "fix #12"; git push `\n --force origin feat',
+    'Write-Host "#"; git reset `\n --hard HEAD~1',
 ])
-def test_in_powershell_a_comment_or_escaped_backtick_joins_nothing(command, monkeypatch, capsys):
-    assert _run_tool("PowerShell", command, monkeypatch, capsys) is None, command
+def test_a_quoted_hash_does_not_hide_a_continued_flag(command, monkeypatch, capsys):
+    assert _run_tool("PowerShell", command, monkeypatch, capsys) is not None, command
+
+
+def test_many_backticks_cost_no_more_than_a_plain_command(monkeypatch, capsys):
+    """A pattern that backtracked over a run of backticks took seconds here."""
+    started = time.monotonic()
+    assert _run_tool("PowerShell", "echo " + "`" * 40000, monkeypatch, capsys) is None
+    assert time.monotonic() - started < 5
+
+
+def test_both_readings_share_one_deadline(tmp_path, monkeypatch, capsys):
+    seen: list[float] = []
+    real = hook._reasons
+
+    def spy(command, cwd, notes=None, shared_start=None):
+        seen.append(shared_start)
+        return real(command, cwd, notes, shared_start)
+
+    monkeypatch.setattr(hook, "_reasons", spy)
+    _run_tool("PowerShell", "git status `\n -s", monkeypatch, capsys)
+    assert len(seen) == 2 and seen[0] is not None and seen[0] == seen[1]
 
 
 def test_a_powershell_command_is_read_joined_and_as_written(tmp_path, monkeypatch, capsys):
@@ -129,10 +147,6 @@ def test_joining_keeps_every_offset():
     joined = shell_text.join_powershell_lines(command)
     assert len(joined) == len(command) and "`" not in joined and "\n" not in joined
     assert shell_text.join_powershell_lines("out=`git status`; echo ok") == "out=`git status`; echo ok"
-    for untouched in ("a ``\nb", "a # b `\nc", "#x `\r\nc"):
-        assert shell_text.join_powershell_lines(untouched) == untouched
-    assert shell_text.join_powershell_lines("a ```\nb") == "a ``  b"
-    assert shell_text.join_powershell_lines("a#b `\nc") == "a#b   c"  # a `#` inside a word starts no comment
 
 
 # requirement: git-guards / A force-push, hard reset or forced branch delete asks first

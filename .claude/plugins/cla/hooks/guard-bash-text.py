@@ -728,16 +728,20 @@ def _powershell_targets(how: str, args: list[_Word]) -> list[str]:
                 name.startswith(param) for name in _POWERSHELL_SWITCHES
             ):
                 continue
+            open_list = False
             if colon:
                 value = v[len(param) + 2 :]
             elif i < n:
                 value = args[i].value
+                open_list = value.endswith(",") and not args[i].quoted
                 i += 1
             else:
                 break
-            # `-Path a, b` and `-Path a ,b` are one list, as for an operand.
-            while i < n and (value.endswith(",") or args[i].value.startswith(",")):
+            # `-Path a, b` and `-Path a ,b` are one list, as for an operand. A comma
+            # inside quotes is text: `-Value "hello," ../x` names `../x` separately.
+            while i < n and (open_list or (args[i].value.startswith(",") and not args[i].quoted)):
                 value += args[i].value
+                open_list = value.endswith(",") and not args[i].quoted
                 i += 1
             if is_destination:
                 destination.append(value)
@@ -745,11 +749,11 @@ def _powershell_targets(how: str, args: list[_Word]) -> list[str]:
                 paths.extend(part for part in value.split(",") if part)
             continue
         parts = [part for part in v.split(",") if part]
-        if (joins_next or v.startswith(",")) and operands:
+        if (joins_next or (v.startswith(",") and not args[i - 1].quoted)) and operands:
             operands[-1].extend(parts)
         elif parts:
             operands.append(parts)
-        joins_next = v.endswith(",")
+        joins_next = v.endswith(",") and not args[i - 1].quoted
     if how == "dest":
         # With the source named by `-Path`, the first operand is the destination.
         return destination or [part for group in operands[(0 if paths else 1):][:1] for part in group]

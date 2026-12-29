@@ -301,6 +301,9 @@ _OUTSIDE_WRITES = [
     ("Move-Item -Path a.txt ,b.txt ../c", "../c"),
     ("Set-Content -Path a.txt, ../b.txt -Value hi", "../b.txt"),
     ("Clear-Content -Path a.txt, ../b.txt", "../b.txt"),
+    # a comma inside quotes is text, not a list
+    ('Set-Content -Value "hello," ../x.txt', "../x.txt"),
+    ("Set-Content -Value 'a' ',b' -Path ../x.txt", "../x.txt"),
     ("Clear-Content ../x.txt", "../x.txt"),
     ("sc ../x.txt hello", "../x.txt"),
     ("ln -t ../dir target", "../dir"),
