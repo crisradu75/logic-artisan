@@ -1,11 +1,16 @@
 ---
 name: release
-description: "Cut a new release of the cla plugin: verify the preconditions (on the default branch, clean tree, green test suite, work already reviewed and merged), bump the version in the two plugin manifests, the two marketplace catalog refs, and the CLAUDE.md release line in one commit on a release PR, cut the tag on that PR's head commit with `claude plugin tag`, then merge the PR with a merge commit. Refuses rather than guesses when a precondition fails, and never moves a tag that has already been published. Triggers on /release or natural language like 'cut a release', 'publish a new version', 'tag a version', 'ship the plugin', 'bump the plugin version'."
+description: "Cut a new release of the cla plugin: verify the preconditions (on the default branch, clean tree, green test suite, work already reviewed and merged), bump the version in the two plugin manifests, the two marketplace catalog refs, and the CLAUDE.md release line in one commit on a release PR, have the release-tag GitHub Action cut the tag on that PR's head commit, then merge the PR with a merge commit. Refuses rather than guesses when a precondition fails, and never moves a tag that has already been published. Triggers on /release or natural language like 'cut a release', 'publish a new version', 'tag a version', 'ship the plugin', 'bump the plugin version'."
 argument-hint: "[major|minor|patch|<explicit version>] (default: ask)"
 allowed-tools: Bash, Read, Edit, Grep, Glob
 ---
 
 # /release — publish a new version of the plugin
+
+It runs the same from a PC or a Claude Code cloud session: GitHub is reached only through `gh api`,
+and a GitHub Action pushes the tag, because a cloud session cannot. What a Linux cloud session
+cannot do is run the Windows-only tests: say in Step 2's question whether they passed on a Windows
+machine since the last change to a guard hook or shipped script, or that nobody has run them.
 
 Cutting a release is a **five-file edit plus a tag**, and getting either half wrong is
 expensive in a way ordinary mistakes are not: a published tag is what consumers have
@@ -94,8 +99,8 @@ a second one stops. Run as a delegated agent, return the question to the
 user rather than answering it, and accept a relayed reply only when it quotes the user's own words.
 "Don't release", or any other answer, stops: nothing is edited,
 branched, pushed, merged or tagged. Once a version is chosen, Step 3 and Step 4 run without another
-question. One more prompt can still come, from a guard: `ask-destructive-git` asks the user
-before Step 4's `gh pr merge` unless `ALLOW_PR_MERGE=1` prefixes it (a `/cla:multi-*` chain sets it).
+question. One more prompt can still come, from a guard: where the plugin is loaded, `ask-destructive-git` asks the user
+before Step 4's merge unless `ALLOW_PR_MERGE=1` prefixes it (a `/cla:multi-*` chain sets it).
 Step 4 says what to do on a no.
 
 ## Step 3 — The five-file edit, in one commit
@@ -105,8 +110,8 @@ All five files must move together. One test fails when they disagree
 `plugin-tests/tests/skills/release/test_release_preconditions.py`, which names every file and
 the version it holds). The Claude pair is also pinned by
 `plugin-tests/tests/consistency/test_marketplace_manifest.py`, and `CLAUDE.md`'s "Current
-release" line by `plugin-tests/tests/consistency/test_doc_facts.py`. `claude plugin tag` in
-Step 4 compares only the Claude pair, so the two GitHub Copilot CLI files are held by the test alone.
+release" line by `plugin-tests/tests/consistency/test_doc_facts.py`. Step 4's Action
+compares all five again before it tags.
 
 1. `.claude/plugins/cla/.claude-plugin/plugin.json` → `"version": "<new>"`
 2. `.claude/plugins/cla/plugin.json` (the Copilot CLI manifest, at the plugin root) →
@@ -154,16 +159,13 @@ git commit -m "release: <new>"
 Path-scoped `git add`, never `-A`.
 
 **The release commit reaches the default branch through a PR, not a push.** Push the
-branch and open the PR. Do not merge it yet: Step 4 tags its head commit first.
+branch and open the PR, and note the `number` it prints: Step 4's `<pr>`. Do not merge it yet:
+Step 4 tags its head commit first.
 
 ```bash
 git push -u origin release/<new>
-gh pr create --base <default-branch> --head release/<new> --title "release: <new>" \
-  --body "Version bump: <old> → <new>."
+gh api -X POST repos/crisradu75/logic-artisan/pulls -f base=<default-branch> -f head=release/<new> -f title='release: <new>' -f body='Version bump: <old> → <new>.' --jq '{number,html_url}'
 ```
-
-Pass `--body`: without it `gh pr create` opens an interactive editor, which in a
-non-interactive session is a hang two steps before an irreversible action.
 
 **Why a PR and not `git push`.** `hooks/git/pre-push` refuses a direct push to the default
 branch. The hook's message names an `ALLOW_PUSH_TO_MAIN=1` override, and it is not the
@@ -180,42 +182,53 @@ and 2.0.0 and 2.4.0 both sat merged and untagged until the owner pushed the tag 
 
 **1. Tag the release commit, the PR's head.** Stay on `release/<new>`. First check the
 PR can merge, because a pushed tag uses up the version: a PR that then cannot merge
-costs a restart at the next patch version. Go on only when `mergeable` is `MERGEABLE`
-and `mergeStateStatus` is `CLEAN`; `UNKNOWN` means GitHub is still computing, so ask
+costs a restart at the next patch version. Go on only when `mergeable` is `true`
+and `mergeable_state` is `clean`; `null` or `unknown` means GitHub is still computing, so ask
 again after a few seconds. On anything else, stop before tagging. Nothing is published
 yet, so the branch can still take a fix: make it, re-run Step 3's checks, and come back.
-The two shas below must also be equal; if they differ, the branch you are on is not
-what the PR will merge, so stop. Then dry-run, which prints the exact git commands it
-will run, the last cheap moment before an irreversible step:
+The PR's `sha` must also equal `git rev-parse HEAD`; if they differ, the branch you are on is not
+what the PR will merge, so stop. Then run the Action's own check here, the last cheap moment
+before an irreversible step, and start the Action only if it exits 0:
 
 ```bash
-gh pr view release/<new> --json mergeable,mergeStateStatus
+git fetch origin
+gh api repos/crisradu75/logic-artisan/pulls/<pr> --jq '{mergeable,mergeable_state,sha:.head.sha}'
 git rev-parse HEAD
-gh pr view release/<new> --json headRefOid --jq .headRefOid
-claude plugin tag .claude/plugins/cla --dry-run
-claude plugin tag .claude/plugins/cla --push
+python3 .claude/skills/release/scripts/cut_release_tag.py --commit "$(git rev-parse HEAD)"
+gh api -X POST repos/crisradu75/logic-artisan/actions/workflows/release-tag.yml/dispatches -f ref=<default-branch> -f "inputs[commit]=$(git rev-parse HEAD)" -F return_run_details=true --jq .workflow_run_id
+gh api repos/crisradu75/logic-artisan/actions/runs/<run-id> --jq '{status,conclusion,html_url}'
 python3 .claude/skills/release/scripts/check_catalog_tags.py --expect cla--v<new>
 ```
 
-**Pass the plugin directory.** Bare `claude plugin tag` looks for a manifest at the repo
-root (`.claude-plugin/plugin.json`) and fails here with `No plugin manifest found`: this
-repo's root `.claude-plugin/` holds `marketplace.json`, and the plugin's own manifest is
-one level down. It tags `HEAD` with the shape `<name>--v<version>` on any branch, and
-**refuses unless `plugin.json` and the marketplace entry already agree**, which they do
-on the release commit; so a refusal here means Step 3 is incomplete, not that the tool
-is wrong. `--push` sends the tag to `origin`.
+**The Action (`.github/workflows/release-tag.yml`) runs on the default branch**, so the check that
+decides is the reviewed one. It refuses unless the commit is the head of `release/<new>`, all five
+version copies agree, the version is higher than the default branch's, only the files Step 3
+commits have changed, and the five version files changed in nothing but the version. Then it pushes the annotated tag `cla--v<new>`. Read the run again every 10
+seconds or so until `status` is `completed`, for up to 15 minutes. When `conclusion` is not `success`,
+read the reason, which starts `REFUSED` or `NOT DONE`:
+
+```bash
+gh api repos/crisradu75/logic-artisan/actions/runs/<run-id>/jobs --jq '.jobs[].id'
+gh api repos/crisradu75/logic-artisan/check-runs/<job-id>/annotations --jq '.[].message'
+```
+
+On `REFUSED`, fix what it names or stop. If the answer to the start was lost, or the reason is
+`NOT DONE` or missing, start the Action once more: a tag already on this commit counts
+as success, and a tag on any other commit is refused.
 
 On the release branch the working tree's catalogs already name `cla--v<new>`, so
 `check_catalog_tags.py --expect cla--v<new>` passes as soon as the tag is on `origin`,
 and fails before. Do not merge until it exits 0.
 
-**If the tag push fails, stop and do not merge.** A cloud session's credentials push
-only its own branch, so a tag push there returns HTTP 403. Nothing is published: the
-default branch's catalogs still name the previous tag. Leave the PR open, hand the owner
-this step's commands and the merge below, and report the release as not done.
+**If the tag push fails, stop and do not merge.** The default branch's catalogs still name the
+previous tag, so consumers are unaffected. Say that nothing is published only when the run has
+completed and `check_catalog_tags.py --expect cla--v<new>` exits 1. While the run is still going, or
+on exit 2, say it is unknown whether the tag exists: a late push still uses up the version. Leave the PR open, give the owner the run's
+`html_url`, and report the release as not done. If GitHub Actions itself is down, the owner can push
+the same tag from a PC, on `release/<new>`, with `claude plugin tag .claude/plugins/cla --push`.
 
-**2. Merge the PR with a merge commit, pinned to the tagged commit.** `ask-destructive-git`
-asks the user before this command unless `ALLOW_PR_MERGE=1` prefixes it. Never add that prefix
+**2. Merge the PR with a merge commit, pinned to the tagged commit.** Where the plugin is
+loaded, `ask-destructive-git` asks the user before this command unless `ALLOW_PR_MERGE=1` prefixes it. Never add that prefix
 yourself, in a release or any other hand-run merge, because it removes the user's last check;
 only a `/cla:multi-*` chain sets it. **If the user
 says no, do not merge.** The tag is already published, so this version is used up: close
@@ -223,20 +236,21 @@ the PR, leave the tag, restart at the next patch version as described below, and
 in the report.
 
 ```bash
-gh pr merge release/<new> --merge --match-head-commit "$(git rev-parse 'cla--v<new>^{commit}')"
+git fetch origin tag cla--v<new>
+gh api -X PUT repos/crisradu75/logic-artisan/pulls/<pr>/merge -f merge_method=merge -f "sha=$(git rev-parse 'cla--v<new>^{commit}')" --jq '{merged,sha}'
 ```
 
-**`--merge`, never `--squash` or `--rebase`, for a release PR.** Both write a new commit
+**`merge_method=merge`, never `squash` or `rebase`, for a release PR.** Both of those write a new commit
 on the default branch, so the tagged commit would never be on it, and the
 `merge-base --is-ancestor` check below fails on a tag that points off the branch.
-`--match-head-commit` makes GitHub refuse the merge if the PR's head is no longer the
+`sha` makes GitHub refuse the merge if the PR's head is no longer the
 tagged commit.
 
 **If the PR needs another commit after the tag is pushed** (a conflict, a review
 change, a refused merge, a head that moved), the release restarts as a new version.
 Do not add the commit to this PR and do not move the tag: **a published tag is never
 moved**, even one the catalogs never named. Close the PR without merging
-(`gh pr close release/<new>`), leave `cla--v<new>` where it is, and start again at
+(`gh api -X PATCH repos/crisradu75/logic-artisan/pulls/<pr> -f state=closed`), leave `cla--v<new>` where it is, and start again at
 Step 1 with the next patch version; that release's changelog entry says `<new>` was
 tagged but never released. `hooks/git/pre-push` refuses a tag delete or move, and its
 `ALLOW_TAG_REWRITE=1` override is not part of a release.

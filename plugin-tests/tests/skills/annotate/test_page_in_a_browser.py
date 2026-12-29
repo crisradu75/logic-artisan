@@ -1138,9 +1138,11 @@ def test_a_drag_that_selects_text_in_a_card_does_not_toggle_it(cpage):
     cpage.click('.tab[data-tab="proposal"]')
     box = cpage.locator('[data-pane="proposal"] .cf .cf-x').first.bounding_box()
     y = box["y"] + 8
-    cpage.mouse.move(box["x"] + 4, y)
+    # Start inside the text: at this page's fractional font size, Chromium 159 on Linux
+    # drops a selection that starts on the card's first character.
+    cpage.mouse.move(box["x"] + 60, y)
     cpage.mouse.down()
-    cpage.mouse.move(box["x"] + 120, y, steps=8)
+    cpage.mouse.move(box["x"] + 180, y, steps=8)
     cpage.mouse.up()
     assert cpage.evaluate("() => !getSelection().isCollapsed"), "the drag selected nothing"
     assert not _card_state(cpage)["open"]

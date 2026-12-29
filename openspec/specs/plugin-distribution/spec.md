@@ -116,6 +116,25 @@ In the source repo, `/release` SHALL bump the version in the Claude plugin manif
 - **WHEN** the release pull request needs another commit after the tag was pushed
 - **THEN** the tag stays where it is and the release starts again as the next version
 
+### Requirement: The release tag can be published from a cloud session
+
+`/release` SHALL need no step a Claude Code cloud session refuses, publishing the tag through a GitHub-side job that tags only the head commit of that version's release branch, and only when every version copy agrees, the version is higher than the default branch's, and nothing but the version, the release notes and the setup stamp changed.
+
+#### Scenario: A release from a cloud session
+
+- **WHEN** the owner approves a release in a cloud session
+- **THEN** the tag is published and the release pull request merged without the owner's computer
+
+#### Scenario: A release branch carries unreviewed work
+
+- **WHEN** the release commit changes anything a release does not edit
+- **THEN** the job names the file and publishes no tag
+
+#### Scenario: The job is started twice
+
+- **WHEN** the job runs again for a commit that already has its tag
+- **THEN** it succeeds and the tag stays where it is
+
 ### Requirement: A shipped script never waits on git or gh without limit
 
 Every script the plugin ships, other than the guard hooks, SHALL end each git or gh call it makes within a set time, and SHALL report a call that ran out of time or could not start as a check that could not run, never as a pass or an empty answer.

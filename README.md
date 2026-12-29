@@ -95,7 +95,7 @@ in full in [docs/evidence.md](docs/evidence.md) and [docs/history.md](docs/histo
   for guard hooks ([the evidence](docs/evidence.md#mutation-testing-is-opt-in-the-pr-behind-the-rule)).
 - **Features are deleted when the data says so.** A guard that kept work inside its git worktree (a separate checkout of the repo) recorded 0 blocks
   across 127 session transcripts and was removed, with the launcher that existed to dodge it.
-- **No CI, by decision.** The local gate (the test run that must pass before a PR opens) is the gate, and its consequences are written down: a
+- **No CI, by decision.** One GitHub Action exists, and it only publishes release tags. The local gate (the test run that must pass before a PR opens) is the gate, and its consequences are written down: a
   green run speaks only for the platform it ran on
   ([the decision](docs/evidence.md#no-ci-the-decision-behind-the-rule)).
 

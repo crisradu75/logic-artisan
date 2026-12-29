@@ -8,6 +8,9 @@ the pull request that made them. Releases before 2.0.0 are in the git tags;
 
 ## [Unreleased]
 
+Not shipped: `/release` works from a Claude Code cloud session. It reaches GitHub through `gh api`, and
+a GitHub Action checks the release commit and publishes its tag.
+
 ## [2.9.0] — 2026-12-29
 
 ### Added

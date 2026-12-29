@@ -297,6 +297,14 @@ CLAUDE.md still carries: code that differs by platform is exercised only on the 
 and nothing gates a merge, so the local run before opening a PR is the only gate.
 `git log --oneline -- .github/workflows` shows both commits.
 
+**The one workflow since, `release-tag.yml` (owner decision, 2026-12-29).** Releases 2.0.0 and 2.4.0
+waited for the owner to push the tag by hand, and 2.9.0 was run on the owner's PC, because a Claude Code
+cloud session's GitHub proxy rejects a tag push
+([its documented limits](https://code.claude.com/docs/en/cloud-environments#github-proxy)). The owner
+asked for everything except the Windows tests to work from the cloud. The Action runs no tests and
+gates no merge, so the decision above stands: it checks one release commit and tags it. The owner
+approves each release in the conversation and chose no second approval on GitHub.
+
 ### Which tests skip, and where: the inventory behind "a green run is evidence about your machine only"
 
 Recorded 2026-11-12, after a full run reported 8 skips with nobody able to say which. Not a
