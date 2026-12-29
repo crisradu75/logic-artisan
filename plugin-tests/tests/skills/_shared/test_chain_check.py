@@ -5,8 +5,8 @@ Layout: `<tmp>/origin.git` (bare) and `<tmp>/work`, a checkout on `feature/a` wi
 template pushes to its own copy of the remote. The run notes sit in `work/cla.io/retro/`,
 untracked, as a chain keeps them: the clean-tree check must not count them.
 
-The fake `gh` is a small script in `<tmp>/bin`, first on PATH. It logs its arguments and prints
-the canned response the test wrote; it never reaches the network, and the real `gh` is shadowed.
+The fake `gh` is `fake_github.FakeGitHub`'s, in `<tmp>/bin`, first on PATH. It never reaches the
+network, and the real `gh` is shadowed.
 """
 
 from __future__ import annotations
@@ -20,10 +20,13 @@ from pathlib import Path
 
 import pytest
 
+from fake_github import FakeGitHub, answer, error, pull
+
 _SCRIPT = (
     Path(__file__).resolve().parents[4]
     / ".claude" / "plugins" / "cla" / "skills" / "_shared" / "scripts" / "chain_check.py"
 )
+_PULL = "repos/octo-owner/demo/pulls/7"
 _LITE = "id | status | branch | pr_number | head_sha | deferred | review | merge_commit"
 _PR = "change | branch | pr_number | head_sha | status | merge_commit | notes"
 
@@ -68,7 +71,8 @@ class Chain:
         self.work = tmp / "work"
         self.notes = self.work / "cla.io" / "retro" / "multi-lite-run-notes-2026-11-18.md"
         self.bin = tmp / "bin"
-        self.bin.mkdir()
+        self.hub = FakeGitHub()
+        self.hub.on_path(self.bin)
         self.head = _git(self.work, "rev-parse", "HEAD").stdout.strip()
         self.write_notes([("a", "open", "feature/a", "7", self.head, "0", "clean", "")])
         self.gh_pr()
@@ -87,47 +91,12 @@ class Chain:
 
     # -- the fake gh
 
-    def gh(self, stdout: str = "", stderr: str = "", code: int = 0) -> None:
-        (self.bin / "gh-response.json").write_text(
-            json.dumps({"stdout": stdout, "stderr": stderr, "code": code}), encoding="utf-8",
-        )
-        stub = self.bin / "gh"
-        stub.write_text(
-            f"#!{sys.executable}\n"
-            "import json, pathlib, sys\n"
-            "here = pathlib.Path(__file__).resolve().parent\n"
-            "with open(here / 'gh-args.log', 'a', encoding='utf-8') as log:\n"
-            "    log.write(json.dumps(sys.argv[1:]) + '\\n')\n"
-            "r = json.loads((here / 'gh-response.json').read_text(encoding='utf-8'))\n"
-            "r = r['by_number'][sys.argv[3]] if 'by_number' in r else r\n"
-            "sys.stdout.write(r['stdout']); sys.stderr.write(r['stderr']); sys.exit(r['code'])\n",
-            encoding="utf-8",
-        )
-        stub.chmod(0o755)
-        (self.bin / "gh.cmd").write_text(f'@"{sys.executable}" "%~dp0gh" %*\r\n', encoding="utf-8")
-
-    def gh_pr(self, **fields) -> None:
-        pr = {
-            "number": 7, "state": "OPEN", "headRefOid": self.head, "headRefName": "feature/a",
-            "baseRefName": "main", "isCrossRepository": False, "mergeCommit": None, "autoMergeRequest": None,
-        }
-        pr.update(fields)
-        self.gh(json.dumps(pr))
-
-    def gh_prs(self, prs: dict[int, dict]) -> None:
-        """Answer `gh pr view <n>` per number: an old chain's PR and this one's can both exist."""
-        self.gh()
-        base = {"headRefName": "feature/a", "baseRefName": "main", "isCrossRepository": False,
-                "mergeCommit": None, "autoMergeRequest": None}
-        answers = {str(n): {"stdout": json.dumps({**base, "number": n, **pr}), "stderr": "", "code": 0}
-                   for n, pr in prs.items()}
-        (self.bin / "gh-response.json").write_text(json.dumps({"by_number": answers}), encoding="utf-8")
+    def gh_pr(self, state: str = "OPEN", number: int = 7, **fields) -> None:
+        """The repository holds this pull request alone (fields as `fake_github.pull` takes them)."""
+        self.hub.pulls(pull(number, state, **{"sha": self.head, **fields}))
 
     def gh_calls(self) -> list[list[str]]:
-        log = self.bin / "gh-args.log"
-        if not log.exists():
-            return []
-        return [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines()]
+        return self.hub.calls
 
     # -- running the script
 
@@ -194,7 +163,7 @@ def test_before_merge_passes_on_the_recorded_head(chain: Chain):
     assert r.returncode == 0, r.stdout
     assert _first(r) == f"OK before-merge: #7 open on feature/a at {chain.head}, checkout clean"
     # The PR number comes from the row, never from the caller.
-    assert chain.gh_calls()[0][:3] == ["pr", "view", "7"]
+    assert chain.hub.routes == [_PULL]
 
 
 def test_before_merge_reads_a_multi_pr_row_with_backticks_and_a_hash(chain: Chain):
@@ -205,7 +174,7 @@ def test_before_merge_reads_a_multi_pr_row_with_backticks_and_a_hash(chain: Chai
 
 # requirement: change-chains / A chain checks a pull request's head before it merges it
 def test_before_merge_fails_on_a_head_moved_on_the_pr(chain: Chain):
-    chain.gh_pr(headRefOid="b" * 40)
+    chain.gh_pr(sha="b" * 40)
     r = chain.check("before-merge")
     assert r.returncode == 1
     assert _first(r) == "FAIL before-merge: head moved"
@@ -259,7 +228,7 @@ def test_before_merge_fails_on_a_pr_that_is_not_open(chain: Chain, state: str):
     assert _first(r) == f"FAIL before-merge: not open (state {state})"
 
 
-@pytest.mark.parametrize("fields", [{"headRefName": "feature/other"}, {"isCrossRepository": True}])
+@pytest.mark.parametrize("fields", [{"ref": "feature/other"}, {"repo": "someone/demo"}])
 # requirement: change-chains / A chain checks a pull request's head before it merges it
 def test_before_merge_refuses_a_pr_this_chain_did_not_open(chain: Chain, fields: dict):
     chain.gh_pr(**fields)
@@ -269,7 +238,7 @@ def test_before_merge_refuses_a_pr_this_chain_did_not_open(chain: Chain, fields:
 
 
 def test_before_merge_fails_on_another_base(chain: Chain):
-    chain.gh_pr(baseRefName="develop")
+    chain.gh_pr(base="develop")
     r = chain.check("before-merge")
     assert r.returncode == 1
     assert _first(r) == "FAIL before-merge: wrong base (develop)"
@@ -284,7 +253,7 @@ def test_before_merge_with_no_recorded_head_is_unverifiable(chain: Chain):
 
 
 def test_before_merge_names_the_first_reason_and_lists_every_problem(chain: Chain):
-    chain.gh_pr(headRefOid="c" * 40)
+    chain.gh_pr(sha="c" * 40)
     chain.commit()
     (chain.work / "README.md").write_text("# changed\n", encoding="utf-8")
     r = chain.check("before-merge")
@@ -294,7 +263,7 @@ def test_before_merge_names_the_first_reason_and_lists_every_problem(chain: Chai
 
 
 def test_before_merge_fails_on_a_recorded_pr_gh_cannot_find(chain: Chain):
-    chain.gh(stderr="GraphQL: Could not resolve to a PullRequest with the number of 7. (repository.pullRequest)\n", code=1)
+    chain.hub.pulls()
     r = chain.check("before-merge")
     assert r.returncode == 1
     assert _first(r) == "FAIL before-merge: recorded PR not found"
@@ -302,10 +271,10 @@ def test_before_merge_fails_on_a_recorded_pr_gh_cannot_find(chain: Chain):
 
 # requirement: change-chains / A chain checks a pull request's head before it merges it
 def test_before_merge_cannot_check_when_gh_fails(chain: Chain):
-    chain.gh(stderr="HTTP 401: Bad credentials\n", code=1)
+    chain.hub[_PULL] = error(401, "Bad credentials")
     r = chain.check("before-merge")
     assert r.returncode == 2
-    assert _first(r) == "UNCHECKED gh: 'gh pr view 7' failed: HTTP 401: Bad credentials"
+    assert _first(r) == "UNCHECKED gh: 'gh api repos/octo-owner/demo/pulls/7' failed: gh: Bad credentials (HTTP 401)"
 
 
 # requirement: change-chains / A chain checks a pull request's head before it merges it
@@ -316,7 +285,7 @@ def test_before_merge_cannot_check_without_gh(chain: Chain):
 
 
 def test_a_found_problem_wins_over_gh_failing(chain: Chain):
-    chain.gh(stderr="HTTP 401: Bad credentials\n", code=1)
+    chain.hub[_PULL] = error(401, "Bad credentials")
     (chain.work / "README.md").write_text("# changed\n", encoding="utf-8")
     r = chain.check("before-merge")
     assert r.returncode == 1
@@ -324,13 +293,10 @@ def test_a_found_problem_wins_over_gh_failing(chain: Chain):
     assert "UNCHECKED gh:" in r.stdout
 
 
-@pytest.mark.parametrize("stdout", ["not json", json.dumps({"state": "OPEN"}),
-                                    json.dumps({"number": 7, "state": "WEIRD", "headRefOid": "a" * 40,
-                                                "headRefName": "feature/a", "baseRefName": "main"}),
-                                    json.dumps({"number": 8, "state": "OPEN", "headRefOid": "a" * 40,
-                                                "headRefName": "feature/a", "baseRefName": "main"})])
-def test_before_merge_cannot_check_unreadable_gh_output(chain: Chain, stdout: str):
-    chain.gh(stdout)
+@pytest.mark.parametrize("said", [{"raw": {"code": 0, "out": "not json", "err": ""}}, {"state": "open"},
+                                  pull(7) | {"state": "weird"}, pull(8)], ids=["text", "fields", "state", "number"])
+def test_before_merge_cannot_check_unreadable_gh_output(chain: Chain, said: dict):
+    chain.hub[_PULL] = said
     r = chain.check("before-merge")
     assert r.returncode == 2
     assert _first(r).startswith("UNCHECKED gh:")
@@ -387,7 +353,7 @@ def test_notes_without_the_ledger_table_cannot_be_checked(chain: Chain, raw: str
 
 # requirement: change-chains / A chain counts a merge only when the host reports it merged
 def test_after_merge_passes_on_merged_and_names_the_merge_commit(chain: Chain):
-    chain.gh_pr(state="MERGED", mergeCommit={"oid": "d" * 40})
+    chain.gh_pr(state="MERGED", merge_commit="d" * 40)
     r = chain.check("after-merge")
     assert r.returncode == 0, r.stdout
     assert _first(r) == f"OK after-merge: #7 merged as {'d' * 40}"
@@ -395,7 +361,7 @@ def test_after_merge_passes_on_merged_and_names_the_merge_commit(chain: Chain):
 
 # requirement: change-chains / A chain counts a merge only when the host reports it merged
 def test_after_merge_reports_a_queued_merge(chain: Chain):
-    chain.gh_pr(autoMergeRequest={"enabledAt": "2026-11-18T00:00:00Z"})
+    chain.gh_pr(auto_merge=True)
     r = chain.check("after-merge")
     assert r.returncode == 1
     assert _first(r) == "FAIL after-merge: queued: merges later outside this run"
@@ -409,7 +375,7 @@ def test_after_merge_fails_on_a_pr_still_open(chain: Chain):
 
 
 def test_after_merge_cannot_check_when_gh_fails(chain: Chain):
-    chain.gh(stderr="HTTP 502\n", code=1)
+    chain.hub[_PULL] = error(502)
     r = chain.check("after-merge")
     assert r.returncode == 2
     assert _first(r).startswith("UNCHECKED gh:")
@@ -496,7 +462,7 @@ def test_resume_passes_on_an_open_pr_at_the_recorded_head(chain: Chain):
 
 # requirement: change-chains / A resumed chain acts only on its own pull request at the recorded head
 def test_resume_reports_a_merged_pr_with_its_merge_commit(chain: Chain):
-    chain.gh_pr(state="MERGED", mergeCommit={"oid": "f" * 40})
+    chain.gh_pr(state="MERGED", merge_commit="f" * 40)
     r = chain.check("resume")
     assert r.returncode == 0, r.stdout
     assert _first(r) == f"OK resume merged: #7 as {'f' * 40}"
@@ -504,7 +470,7 @@ def test_resume_reports_a_merged_pr_with_its_merge_commit(chain: Chain):
 
 # requirement: change-chains / A resumed chain acts only on its own pull request at the recorded head
 def test_resume_never_passes_a_moved_head(chain: Chain):
-    chain.gh_pr(headRefOid="b" * 40)
+    chain.gh_pr(sha="b" * 40)
     r = chain.check("resume")
     assert r.returncode == 1
     assert _first(r) == "FAIL resume: head moved since review"
@@ -526,7 +492,7 @@ def test_resume_reports_a_closed_pr(chain: Chain):
 
 
 def test_resume_reports_a_recorded_pr_gh_cannot_find(chain: Chain):
-    chain.gh(stderr="GraphQL: Could not resolve to a PullRequest with the number of 7.\n", code=1)
+    chain.hub.pulls()
     r = chain.check("resume")
     assert r.returncode == 1
     assert _first(r) == "FAIL resume: recorded PR not found"
@@ -534,7 +500,7 @@ def test_resume_reports_a_recorded_pr_gh_cannot_find(chain: Chain):
 
 # requirement: change-chains / A resumed chain acts only on its own pull request at the recorded head
 def test_resume_refuses_a_pr_this_chain_did_not_open_even_when_merged(chain: Chain):
-    chain.gh_pr(state="MERGED", headRefName="feature/other", mergeCommit={"oid": "f" * 40})
+    chain.gh_pr(state="MERGED", ref="feature/other", merge_commit="f" * 40)
     r = chain.check("resume")
     assert r.returncode == 1
     assert _first(r) == "FAIL resume: not opened by this chain"
@@ -650,10 +616,7 @@ def _two_chains(chain: Chain) -> tuple[str, str]:
     mine = retro / "multi-pr-run-notes-2026-11-17.md"  # this chain started yesterday
     chain.write_notes([("add-x", "feature/a", "3", "e" * 40, "merged", "f" * 40, "")], header=_PR, to=old)
     chain.write_notes([_pr_row(chain)], header=_PR, to=mine)
-    chain.gh_prs({
-        3: {"state": "MERGED", "headRefOid": "e" * 40, "mergeCommit": {"oid": "f" * 40}},
-        7: {"state": "OPEN", "headRefOid": chain.head},
-    })
+    chain.hub.pulls(pull(3, "MERGED", sha="e" * 40, merge_commit="f" * 40), pull(7, sha=chain.head))
     return "cla.io/retro/" + old.name, "cla.io/retro/" + mine.name
 
 
@@ -662,7 +625,7 @@ def test_an_old_chains_row_for_the_same_change_does_not_halt_this_chain(chain: C
     _, mine = _two_chains(chain)
     r = chain.run("before-merge", "--notes", mine, "--id", "add-x", "--base", "main")
     assert r.returncode == 0, r.stdout
-    assert [c[:3] for c in chain.gh_calls()] == [["pr", "view", "7"]]
+    assert chain.hub.routes == [_PULL]
 
 
 # requirement: change-chains / A resumed chain acts only on its own pull request at the recorded head
@@ -671,7 +634,7 @@ def test_an_old_chains_merged_pr_is_never_this_chains_resume_result(chain: Chain
     r = chain.run("resume", "--notes", mine, "--id", "add-x", "--base", "main")
     assert r.returncode == 0, r.stdout
     assert _first(r) == f"OK resume open: #7 at {chain.head}"
-    assert [c[:3] for c in chain.gh_calls()] == [["pr", "view", "7"]]
+    assert chain.hub.routes == [_PULL]
 
 
 def test_notes_take_one_file_and_no_glob(chain: Chain):
@@ -742,25 +705,45 @@ def test_a_root_below_the_top_still_sees_a_dirty_tree_above_it(chain: Chain):
     assert _first(r) == "FAIL before-merge: uncommitted changes"
 
 
-@pytest.mark.parametrize("value", ["missing", None, "false"])
-def test_an_unreadable_cross_repository_flag_cannot_be_checked(chain: Chain, value):
-    pr = {"number": 7, "state": "OPEN", "headRefOid": chain.head, "headRefName": "feature/a",
-          "baseRefName": "main", "mergeCommit": None, "autoMergeRequest": None}
-    if value != "missing":
-        pr["isCrossRepository"] = value
-    chain.gh(json.dumps(pr))
-    r = chain.check("before-merge")
-    assert r.returncode == 2
-    assert _first(r).startswith("UNCHECKED gh:") and "isCrossRepository" in _first(r)
+# requirement: change-chains / An unclear answer from GitHub is never a chain verdict
+@pytest.mark.parametrize("cmd", ["before-merge", "resume"])
+def test_a_deleted_fork_cannot_be_checked_but_a_found_problem_still_wins(chain: Chain, cmd: str):
+    chain.gh_pr(repo=None)
+    r = chain.check(cmd)
+    assert r.returncode == 2, r.stdout
+    assert _first(r).startswith("UNCHECKED gh:") and "no longer names the repository" in _first(r)
+    chain.gh_pr(repo=None, base="develop")
+    r = chain.check(cmd)
+    assert r.returncode == 1
+    assert _first(r) == f"FAIL {cmd}: wrong base (develop)"
+    assert "UNCHECKED gh:" in r.stdout
+
+
+# requirement: change-chains / An unclear answer from GitHub is never a chain verdict
+@pytest.mark.parametrize("cmd", ["before-merge", "resume"])
+@pytest.mark.parametrize("status", [403, 404])
+def test_a_404_where_no_pull_request_can_be_read_is_not_a_missing_one(chain: Chain, cmd: str, status: int):
+    chain.hub.pulls()
+    chain.hub["repos/octo-owner/demo/pulls"] = error(status)
+    r = chain.check(cmd)
+    assert r.returncode == 2, r.stdout
+    assert _first(r).startswith("UNCHECKED gh:")
+
+
+# requirement: plugin-distribution / The plugin's GitHub checks work where only REST answers
+def test_the_chain_check_asks_only_rest(chain: Chain):
+    for cmd in ("before-merge", "after-merge", "resume"):
+        chain.check(cmd)
+    assert {c[0] for c in chain.gh_calls()} == {"browse", "api"}
 
 
 # requirement: change-chains / A chain counts a merge only when the host reports it merged
 @pytest.mark.parametrize("fields,reason", [
-    ({"headRefOid": "e" * 40}, "merged at a head this run did not check"),
-    ({"baseRefName": "develop"}, "wrong base (develop)"),
+    ({"sha": "e" * 40}, "merged at a head this run did not check"),
+    ({"base": "develop"}, "wrong base (develop)"),
 ])
 def test_after_merge_refuses_a_merge_of_another_head_or_base(chain: Chain, fields: dict, reason: str):
-    chain.gh_pr(state="MERGED", mergeCommit={"oid": "d" * 40}, **fields)
+    chain.gh_pr(state="MERGED", merge_commit="d" * 40, **fields)
     r = chain.check("after-merge")
     assert r.returncode == 1
     assert _first(r) == f"FAIL after-merge: {reason}"
@@ -768,7 +751,7 @@ def test_after_merge_refuses_a_merge_of_another_head_or_base(chain: Chain, field
 
 def test_after_merge_with_no_recorded_head_is_unverifiable(chain: Chain):
     chain.write_notes([("a", "open", "feature/a", "7", "", "0", "clean", "")])
-    chain.gh_pr(state="MERGED", mergeCommit={"oid": "d" * 40})
+    chain.gh_pr(state="MERGED", merge_commit="d" * 40)
     r = chain.check("after-merge")
     assert r.returncode == 1
     assert _first(r) == "FAIL after-merge: head unverifiable (ledger lost)"
@@ -777,20 +760,20 @@ def test_after_merge_with_no_recorded_head_is_unverifiable(chain: Chain):
 # requirement: change-chains / A chain counts a merge only when the host reports it merged
 @pytest.mark.parametrize("cmd", ["after-merge", "resume"])
 def test_a_merge_with_no_merge_commit_cannot_be_recorded(chain: Chain, cmd: str):
-    chain.gh_pr(state="MERGED", mergeCommit=None)
+    chain.gh_pr(state="MERGED", merge_commit=None)
     r = chain.check(cmd)
     assert r.returncode == 2
-    assert _first(r) == "UNCHECKED gh: #7 is MERGED but gh names no merge commit"
+    assert _first(r) == "UNCHECKED gh: #7 is MERGED but GitHub names no merge commit"
 
 
 # requirement: change-chains / A resumed chain acts only on its own pull request at the recorded head
 @pytest.mark.parametrize("fields,reason", [
-    ({"state": "MERGED", "headRefOid": "e" * 40}, "merged at a head this run did not check"),
-    ({"state": "MERGED", "baseRefName": "develop"}, "wrong base (develop)"),
-    ({"baseRefName": "develop"}, "wrong base (develop)"),
+    ({"state": "MERGED", "sha": "e" * 40}, "merged at a head this run did not check"),
+    ({"state": "MERGED", "base": "develop"}, "wrong base (develop)"),
+    ({"base": "develop"}, "wrong base (develop)"),
 ])
 def test_resume_passes_a_merge_only_into_the_base_at_the_recorded_head(chain: Chain, fields: dict, reason: str):
-    chain.gh_pr(mergeCommit={"oid": "f" * 40}, **fields)
+    chain.gh_pr(merge_commit="f" * 40, **fields)
     r = chain.check("resume")
     assert r.returncode == 1
     assert _first(r) == f"FAIL resume: {reason}"
@@ -798,7 +781,7 @@ def test_resume_passes_a_merge_only_into_the_base_at_the_recorded_head(chain: Ch
 
 def test_resume_of_a_merged_pr_with_no_recorded_head_is_unverifiable(chain: Chain):
     chain.write_notes([("a", "open", "feature/a", "7", "", "", "", "")])
-    chain.gh_pr(state="MERGED", mergeCommit={"oid": "f" * 40})
+    chain.gh_pr(state="MERGED", merge_commit="f" * 40)
     r = chain.check("resume")
     assert r.returncode == 1
     assert _first(r) == "FAIL resume: head unverifiable (ledger lost)"
@@ -818,10 +801,10 @@ def test_deps_name_the_unmet_dependency_when_a_later_row_cannot_be_read(merged):
 
 def test_after_merge_on_a_recorded_pr_gh_cannot_find_cannot_be_checked(chain: Chain):
     # after-merge runs right after `gh pr merge`; a PR gh no longer finds is not a verdict either way.
-    chain.gh(stderr="GraphQL: Could not resolve to a PullRequest with the number of 7.\n", code=1)
+    chain.hub.pulls()
     r = chain.check("after-merge")
     assert r.returncode == 2, r.stdout
-    assert _first(r) == "UNCHECKED gh: gh reports no pull request #7"
+    assert _first(r) == "UNCHECKED gh: GitHub has no pull request #7"
 
 
 def test_a_crash_reads_as_could_not_check(chain: Chain, monkeypatch, capsys):
@@ -850,11 +833,11 @@ def test_a_64_hex_head_is_a_full_commit_id(chain: Chain):
     # A SHA-256 repository's heads have 64 hex digits; the row and gh agreeing on one passes.
     head = "ab" * 32
     chain.write_notes([("a", "open", "feature/a", "7", head, "0", "clean", "")])
-    chain.gh_pr(headRefOid=head)
+    chain.gh_pr(sha=head)
     r = chain.check("resume")
     assert r.returncode == 0, r.stdout
     assert _first(r) == f"OK resume open: #7 at {head}"
-    chain.gh_pr(headRefOid=head[:-1] + "c")
+    chain.gh_pr(sha=head[:-1] + "c")
     r = chain.check("resume")
     assert r.returncode == 1 and _first(r) == "FAIL resume: head moved since review"
 
@@ -901,3 +884,131 @@ def test_a_relative_notes_path_in_a_bare_repository_layout_cannot_be_placed(chai
     )
     assert r.returncode == 2
     assert _first(r).startswith("UNCHECKED repo: cannot tell the primary checkout") and "absolute path" in _first(r)
+
+
+# ---------------------------------------------------------------- after-merge --merge-response
+
+_ASYNC = answer("merge_async")
+_ACCEPTED = _ASYNC["202"]["direct-merge"]
+_RESULT = {name: _ASYNC["get"][f"response-if-the-{key}"] for name, key in (
+    ("pending", "merge-is-still-queued"), ("enqueued", "pull-request-is-enqueued"),
+    ("merged", "merge-succeeded"), ("failed", "merge-failed"))}
+_RESULT_ROUTE = f"{_PULL}/merge-async/{_ACCEPTED['details']['uuid']}"
+
+
+@pytest.fixture
+def follow(chain: Chain, monkeypatch, capsys):
+    """Run after-merge in this process on a fake clock: (exit code, output lines, seconds taken)."""
+    import chain_check
+
+    now = [0.0]
+    chain.hub._folder = None  # answered in this process, not by the script on PATH
+    chain.hub.patch(monkeypatch, chain_check._github)
+    monkeypatch.setattr(chain_check, "_clock", lambda: now[0])
+    monkeypatch.setattr(chain_check, "_sleep", lambda s: now.__setitem__(0, now[0] + s))
+
+    def run(saved) -> tuple[int, list[str], float]:
+        now[0] = 0.0
+        file = chain.tmp / "merge.json"
+        if saved is not None:
+            file.write_bytes(saved if isinstance(saved, bytes) else json.dumps(saved).encode())
+        code = chain_check.main(["after-merge", "--notes", str(chain.notes), "--id", "a", "--base", "main",
+                                 "--root", str(chain.work), "--merge-response", str(file)])
+        return code, capsys.readouterr().out.splitlines(), now[0]
+
+    return run
+
+
+def _then(chain: Chain, *results, merged_after: int | None = None) -> None:
+    """GitHub answers the merge request with `results` in turn; the PR reads merged from read `merged_after` on."""
+    done = pull(7, "MERGED", sha=chain.head, merge_commit="d" * 40)
+    if merged_after is not None:
+        chain.hub[_PULL] = {"sequence": [pull(7, sha=chain.head)] * merged_after + [done]}
+    chain.hub[_RESULT_ROUTE] = {"sequence": list(results)}
+
+
+# requirement: change-chains / A background merge is followed to its result
+def test_a_pending_merge_is_followed_until_the_pull_request_reads_as_merged(chain: Chain, follow):
+    # The result says merged one read before the pull request does.
+    _then(chain, _RESULT["pending"], _RESULT["merged"], merged_after=2)
+    code, lines, took = follow(_ACCEPTED)
+    assert (code, lines) == (0, [f"OK after-merge: #7 merged as {'d' * 40}"])
+    assert took == 15
+
+
+# requirement: change-chains / A background merge is followed to its result
+@pytest.mark.parametrize("saved", [_RESULT["failed"], _RESULT["enqueued"], None, b"{"], ids=["failed", "enqueued", "missing", "text"])
+def test_a_pull_request_that_reads_as_merged_wins_over_the_answer(chain: Chain, follow, saved):
+    chain.gh_pr("MERGED", merge_commit="d" * 40)
+    assert follow(saved)[0] == 0
+
+
+# requirement: change-chains / A background merge is followed to its result
+def test_a_merge_still_pending_at_the_limit_is_not_confirmed(chain: Chain, follow):
+    _then(chain, _RESULT["pending"])
+    code, lines, took = follow(_ACCEPTED)
+    assert (code, lines[0]) == (1, "FAIL after-merge: merge not confirmed (still pending)")
+    assert 60 <= took <= 90
+
+
+# requirement: change-chains / A background merge is followed to its result
+def test_a_merge_that_finishes_during_the_last_read_is_a_merge(chain: Chain, follow):
+    _then(chain, _RESULT["pending"], merged_after=1)
+    assert follow(_ACCEPTED)[0] == 0
+
+
+# requirement: change-chains / A background merge is followed to its result
+@pytest.mark.parametrize("saved,then", [(_RESULT["failed"], None), (_ACCEPTED, _RESULT["failed"])])
+def test_a_failed_merge_prints_githubs_message(chain: Chain, follow, saved, then):
+    _then(chain, then)
+    code, lines, _ = follow(saved)
+    assert (code, lines[0]) == (1, "FAIL after-merge: merge not confirmed (state OPEN)")
+    assert "Merge conflict: the pull request could not be merged." in lines[1]
+
+
+# requirement: change-chains / A chain counts a merge only when the host reports it merged
+@pytest.mark.parametrize("saved,then", [(_RESULT["enqueued"], None), (_ASYNC["200"]["merge-queue"], None),
+                                        (_ASYNC["202"]["merge-queue"], _RESULT["enqueued"])])
+def test_a_merge_queue_is_reported_as_queued(chain: Chain, follow, saved, then):
+    _then(chain, then)
+    code, lines, _ = follow(saved)
+    assert (code, lines[0]) == (1, "FAIL after-merge: queued: merges later outside this run")
+
+
+# requirement: change-chains / A chain counts a merge only when the host reports it merged
+def test_a_trial_merge_commit_is_never_reported_as_a_merge(chain: Chain, follow):
+    chain.gh_pr(merge_commit="d" * 40)
+    _then(chain, _RESULT["merged"])
+    code, lines, _ = follow(_RESULT["merged"])
+    assert (code, lines[0]) == (1, "FAIL after-merge: merge not confirmed (state OPEN)")
+    assert "d" * 40 not in "".join(lines)
+
+
+# requirement: change-chains / A background merge is followed to its result
+@pytest.mark.parametrize("saved", [
+    None, b"not json", b"[]", {"message": "Forbidden", "status": "403"}, {"status": "pending"},
+    {"status": "pending", "details": {"uuid": "../../../x"}},
+], ids=str)
+def test_a_saved_answer_with_no_merge_result_cannot_be_checked(chain: Chain, follow, saved):
+    code, lines, took = follow(saved)
+    assert code == 2, lines
+    assert lines[0].startswith("UNCHECKED merge-response:")
+    assert took == 0
+
+
+# requirement: change-chains / A background merge is followed to its result
+@pytest.mark.parametrize("then,limit", [(error(404), 5), (error(502), 90), ({"status": "403"}, 5)])
+def test_a_merge_request_github_does_not_answer_about_cannot_be_checked(chain: Chain, follow, then, limit):
+    _then(chain, then)
+    code, lines, took = follow(_ACCEPTED)
+    assert (code, took <= limit) == (2, True), (lines, took)
+
+
+def test_one_failed_read_does_not_end_the_wait(chain: Chain, follow):
+    _then(chain, error(502), _RESULT["merged"], merged_after=1)
+    assert follow(_ACCEPTED)[0] == 0
+
+
+def test_a_utf16_answer_saved_by_a_windows_shell_is_read(chain: Chain, follow):
+    code, lines, _ = follow(json.dumps(_RESULT["enqueued"]).encode("utf-16"))
+    assert (code, lines[0]) == (1, "FAIL after-merge: queued: merges later outside this run")

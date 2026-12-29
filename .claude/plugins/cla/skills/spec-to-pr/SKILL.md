@@ -74,7 +74,7 @@ below; this skill names no caller's internals either.
   - **Ends the run there**, with a line `Stopped: <point> — <reason>` at the top of the report,
     followed by the sections of the phases that ran; a caller matches any report line that starts
     with `Stopped:`. The points: an empty argument that settles on no change
-    (`change`), a missing permission (`permissions`), a
+    (`change`), a resume check that exits non-zero (`resume check`), a missing permission (`permissions`), a
     non-zero `git_state.py` exit (`git state`), the working-tree precheck ask (`working tree`), an
     investigation-first change (`investigation-first`), either of Archive's two halts (`archive`,
     naming the `✗ spec/<cap>` line or the stray path), and `--gate-on-push` or `--interactive`
@@ -242,7 +242,7 @@ Cap: `--pr-rounds N` (default `2`): round 2 runs only after round 1 applied a fi
 
 ## Resume / dry-run
 
-- **Implicit resume:** re-invoked on the same change, run `python3 ${CLAUDE_PLUGIN_ROOT}/skills/spec-to-pr/scripts/probe_state.py <change-name>` and skip to the first not-done phase in its JSON (`{propose, implement, branch, pr, fix_rounds_applied, archived, base_branch, tools_missing?, environment_errors?}`). Each phase is idempotent. Check `base_branch` before trusting a `false`/`0` in `branch`/`fix_rounds_applied`: a wrongly resolved base makes both read as legitimate negatives. `environment_errors` (unusable working directory, a timed-out child) is not `tools_missing` (not on PATH).
+- **Implicit resume:** re-invoked on the same change, run `python3 ${CLAUDE_PLUGIN_ROOT}/skills/spec-to-pr/scripts/probe_state.py <change-name>` and skip to the first not-done phase in its JSON (`{propose, implement, branch, pr, fix_rounds_applied, archived, base_branch, tools_missing?, environment_errors?}`). **Any non-zero exit stops the run:** print the reason it gave on stderr and start no phase, because exit 2 means the repository or GitHub could not be checked, and reading that as "no pull request" redoes finished work or opens a second one. Under `--unattended` the line is `Stopped: resume check — <the reason>`. Each phase is idempotent. Check `base_branch` before trusting a `false`/`0` in `branch`/`fix_rounds_applied`: a wrongly resolved base makes both read as legitimate negatives. `environment_errors` (unusable working directory, a timed-out child) is not `tools_missing` (not on PATH); neither is about GitHub, which has no field of its own.
 - **A non-empty `<inherits>` survives the probe — always run the checklist's Step 2b, whatever the probe says.** The JSON has **no `review` field**, so a change resumed with `implement` true skips Review and every inherited obligation goes unanswered. So run **Step 2b alone** — one `grep -rl` per token, one verdict line each — *before* the first phase the probe selects, and apply any non-`HONOURED` entry to the artifacts as a Critical before continuing. It needs no dispatch, size gate or context brief, which is why it is unconditional. Print the verdict lines even when all are `HONOURED`; Handoff mirrors them.
 - **A resume that reaches Handoff under `Full gate: final-commit-only`** with no run-log commit on the branch (`git log --format=%s origin/<pr-base>..HEAD` shows no `chore: spec-to-pr run log`) runs the full gate first, or Handoff's Test row says it did not run and why.
 - **`--dry-run`:** every probe and check runs; every write (commit, push, PR open, apply, file edit) is suppressed.
