@@ -268,7 +268,7 @@ def main() -> int:
     try:
         second = reread(command)
     except NotRead:
-        second = None  # past a cap: `guard_parts` reports it, and the dispatcher asks
+        second = None  # nested too deep: `guard_parts` reports it, and the dispatcher asks
     if second:
         readings.append(second[0])
     if any(map(shadows_cd, readings)):

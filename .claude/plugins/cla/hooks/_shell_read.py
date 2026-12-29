@@ -51,7 +51,7 @@ if _HOOKS_DIR not in sys.path:
 
 from _shell_text import GitInvocation  # noqa: E402
 from _shell_text import GIT_SEP as _GIT_SEP  # noqa: E402
-from _shell_quotes import NotRead as _QuotesNotRead
+from _shell_quotes import NotRead as _QuotesNotRead  # noqa: E402
 from _shell_quotes import reread as _reread_quotes  # noqa: E402
 from _shell_text import strip_quoted_spans as _strip_quoted_spans  # noqa: E402
 
@@ -293,22 +293,24 @@ class _Reread(str):
 _REREAD_MAX = 250_000
 
 
-def _with_second_readings(parts: list[str]) -> list[str]:
+def _with_second_readings(parts: list[str]) -> tuple[list[str], bool]:
     """`parts`, then a `_Reread` of each whose quotes the plain reading pairs
-    wrongly. The room to walk each one is added to the work cap. One it cannot
-    read in full counts as past that cap, so the command asks."""
+    wrongly, and False when one nests too deep for that. The room to walk each
+    one is added to the work cap."""
     found = list(parts)
+    complete = True
     for part in parts:
         try:
             read = _reread_quotes(part)
         except _QuotesNotRead:
-            raise _OverBudget from None
+            complete = False
+            continue
         if read is not None:
             again = _Reread(part)
             again.level, again.scanned = read
             _WORK_LEFT[0] += _WORK_FACTOR * len(part)
             found.append(again)
-    return found
+    return found, complete
 
 
 def _bodies_of(parts: list[str], read) -> list[str]:
@@ -775,7 +777,11 @@ def _expand_into(parts: list[str]) -> tuple[list[str], str | None]:
     goes, so a reading cut short by `_OverBudget` keeps what it found."""
     command = parts[0]
     budget = len(command) + _EXPAND_SLACK
-    frontier = [command] if len(command) > _REREAD_MAX else _with_second_readings([command])
+    unresolved = False
+    frontier = [command]
+    if len(command) <= _REREAD_MAX:
+        frontier, whole = _with_second_readings(frontier)
+        unresolved = not whole
     parts += frontier[1:]
     for _ in range(_WRAP_DEPTH):
         bodies = _bodies_of(frontier, _wrapper_bodies)
@@ -785,13 +791,13 @@ def _expand_into(parts: list[str]) -> tuple[list[str], str | None]:
         if budget < 0:
             parts += bodies
             return parts, UNRESOLVED_REASON
-        frontier = _with_second_readings(bodies)
+        frontier, whole = _with_second_readings(bodies)
+        unresolved = unresolved or not whole
         parts += frontier
     else:
         if any(_NAMES_GIT.search(b) for p in frontier for b in _wrapper_bodies(p)):
             return parts, WRAP_DEPTH_REASON
     names = _assignments(parts)
-    unresolved = False
     seen = set(parts)
     frontier = list(parts)
     for _ in range(_EXPAND_ROUNDS):
@@ -1081,13 +1087,14 @@ def _guard_bodies(part: str) -> list[str]:
 
 def _every_body(command: str) -> tuple[list[str], bool]:
     """Every wrapper body (`_guard_bodies`), `_WRAP_DEPTH` levels deep, and the
-    second readings, in the order found, and whether it was read in full: False when the appended-text
-    or the work cap stopped it, or a wrapper sits deeper than `_WRAP_DEPTH`."""
+    second readings, in the order found, and whether it was read in full: False
+    when the appended-text or the work cap stopped it, a wrapper sits deeper than
+    `_WRAP_DEPTH`, or quotes nest too deep for a second reading."""
     found: list[str] = []
     budget = len(command) + _EXPAND_SLACK
     _WORK_LEFT[0] = _WORK_FACTOR * budget
     try:
-        frontier = _with_second_readings([command])
+        frontier, complete = _with_second_readings([command])
         found += [p.level for p in frontier if isinstance(p, _Reread)]
         for _ in range(_WRAP_DEPTH):
             bodies = _bodies_of(frontier, _guard_bodies)
@@ -1096,7 +1103,8 @@ def _every_body(command: str) -> tuple[list[str], bool]:
                 return found, False
             if not bodies:
                 break
-            frontier = _with_second_readings(bodies)
+            frontier, whole = _with_second_readings(bodies)
+            complete = complete and whole
             found += [p.level if isinstance(p, _Reread) else p for p in frontier]
         else:
             # the depth ran out: a body still waiting below it was not read, so
@@ -1107,7 +1115,7 @@ def _every_body(command: str) -> tuple[list[str], bool]:
         return found, False
     finally:
         _WORK_LEFT[0] = float("inf")
-    return found, True
+    return found, complete
 
 
 @functools.lru_cache(maxsize=4)

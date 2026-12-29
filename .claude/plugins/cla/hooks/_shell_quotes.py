@@ -17,14 +17,16 @@ Known misses, each needing a later quote to pair with: a PowerShell `` `" ``
 inside a string (in Bash that backtick opens a substitution), a PowerShell
 `<# ... #>` comment, and a stray quote after a PowerShell string that ends in a
 backslash (a folder path); in Bash, quotes of its own inside a backtick span or a
-`${X:-"..."}` that sits in double quotes, a quote after a `case` pattern's `)` in
-a `$(...)`, and the text after an unclosed quote.
+`${X:-"..."}` that sits in double quotes, a comment inside backticks, a heredoc
+delimiter with a `$` or a line break in it, a quote after a `case` pattern's `)`
+in a `$(...)`, and the text after an unclosed quote.
 
 Standard library only; imports `_shell_text` alone.
 """
 
 from __future__ import annotations
 
+import bisect
 import functools
 import re
 
@@ -32,14 +34,12 @@ from _shell_text import _blank_keeping_substitutions, _runs_an_interpreter, stri
 
 
 class NotRead(Exception):
-    """The walk reached one of the caps below, so its reading is not complete."""
+    """The text nests past `_MAX_DEPTH`, so it was not read in full."""
 
 
-# How deep `$(...)` inside double quotes, and scripts in heredocs, are read.
+# How deep `$(...)` inside double quotes, and scripts in heredocs, are read: each
+# level reads its text again.
 _MAX_DEPTH = 24
-# Each heredoc operator costs a compiled pattern, and a search to the end when its
-# closing line is missing, so no more than this many are looked up.
-_MAX_HEREDOCS = 200
 _CODE_STOP = re.compile(r"[\\'\"#()<\n@$]")
 _DOUBLE_STOP = re.compile(r"\\|\"|\$\(")
 _ANSI = re.compile(r"\$'(?:[^'\\]|\\.)*'", re.S)
@@ -58,7 +58,7 @@ class _Reader:
     def __init__(self, text: str) -> None:
         self.text = text
         self.out = list(text)
-        self.heredocs = 0
+        self.closing: dict[str, list[tuple[int, int]]] | None = None
         self.no_here_string: set[str] = set()
 
     def code(self, i: int, end: int, nested: bool, depth: int) -> int:
@@ -80,7 +80,9 @@ class _Reader:
             if ch == "\\":
                 if i + 1 < end and text[i + 1] in "'\"":
                     self.out[i + 1] = "_"
-                i = escaped_to = i + 2
+                i += 2
+                if text[i - 1 : i] not in ("\r", "\n"):
+                    escaped_to = i
             elif ch == "'":
                 i = text.find("'", i + 1, end) + 1 or end
             elif ch == '"':
@@ -95,7 +97,7 @@ class _Reader:
             elif ch == "@":
                 i = self.here_string(i, end)
             elif ch == "#":
-                if i == first or (i != escaped_to and text[i - 1] in " \t\r\n;&|("):
+                if i == first or (i != escaped_to and text[i - 1] in " \t\r\n;&|()"):
                     stop = text.find("\n", i, end)
                     stop = end if stop < 0 else stop
                     if self.uneven(i, stop):
@@ -159,23 +161,35 @@ class _Reader:
         line = self.text[self.text.rfind("\n", 0, heredocs[0].start()) + 1 : i]
         runs = _runs_an_interpreter(line)
         for op in heredocs:
-            self.heredocs += 1
-            if self.heredocs > _MAX_HEREDOCS:
-                raise NotRead
             word = _DELIMITER_QUOTING.sub("", op.group(1))
-            close = re.compile(r"^\t*" + re.escape(word) + r"(?=[ \t]*\r?$|\))", re.M).search(
-                self.text, i, end
-            )
+            close = self.closing_line(word, i, end)
             if close is None:
-                continue
-            stop = close.start()
+                continue  # `<<` that opens no heredoc, as in `1 << n`
+            stop = close[0]
             if runs:
                 self.code(i, stop, False, depth + 1)  # a script: its quotes are the shell's
             elif self.uneven(i, stop):
                 self.blank(i, stop, live=word == op.group(1))
             self.level(i, stop, i, stop)
-            i = close.end()
+            i = close[1]
         return i
+
+    def closing_line(self, word: str, i: int, end: int) -> tuple[int, int] | None:
+        """The first line in `[i, end)` that closes a heredoc named `word`: where
+        the line starts and where the word on it ends. The lines are indexed once,
+        so a text full of `<<` stays linear."""
+        if self.closing is None:
+            self.closing = {}
+            at = 0
+            for line in self.text.split("\n"):
+                name = line.lstrip("\t")
+                start = at + len(line) - len(name)
+                for key in {name.rstrip(" \t\r"), name.partition(")")[0]}:
+                    self.closing.setdefault(key, []).append((at, start + len(key)))
+                at += len(line) + 1
+        lines = self.closing.get(word, [])
+        k = bisect.bisect_left(lines, (i, 0))
+        return lines[k] if k < len(lines) and lines[k][1] <= end else None
 
     def blank(self, a: int, b: int, live: bool) -> None:
         """Blank text the shell does not run, keeping line breaks, and, with
@@ -213,7 +227,7 @@ class _Reader:
 def reread(text: str) -> tuple[str, str] | None:
     """`text` with the quotes that mislead `strip_quoted_spans` rewritten, and
     that text quote-stripped, both the length of `text`; None when it would show
-    a guard nothing the plain reading does not. Raises `NotRead` past a cap."""
+    a guard nothing the plain reading does not. Raises `NotRead` when it nests too deep."""
     if "'" not in text and '"' not in text:
         return None
     reader = _Reader(text)

@@ -24,6 +24,9 @@ _BEFORE = [
     'echo "5\\" pipe" "a" ; ',
     "echo $'it\\'s' && ",
     "echo it\\'s && ",
+    "echo a\\ #it\\'s ; ",
+    "echo a \\\n# it's\n",
+    "(true)# it's\n",
     'echo 5\\" && echo "a" && ',
     "# don't delete the branch\n",
     '# a 5" pipe\n',
@@ -75,6 +78,7 @@ def test_a_hidden_command_is_read_wherever_it_runs(command, monkeypatch, capsys)
         "git commit -m \"it's\"",
         "# don't git push --force\necho 'x'",
         "cat > n.md <<'EOF'\nDon't run git push --force\nEOF\necho 'x'",
+        "cat > n.md <<'EOF'\nDon't run $(git push --force)\nEOF\necho 'x'",
         # one single-quoted word to the shell, which never runs the push
         "echo don't && git push --force origin main && echo won't",
         "ALLOW_PR_MERGE=1 gh pr merge 1 -b \"it's\" -t 'x'",
@@ -134,12 +138,30 @@ def test_a_command_too_long_to_read_twice_asks(monkeypatch, capsys):
     assert json.loads(out)["hookSpecificOutput"]["permissionDecision"] == "ask"
 
 
-@pytest.mark.parametrize("before", ["cat <<A\nx\nA\n" * quotes._MAX_HEREDOCS + "cat <<A\nit's\nA\n",
-                                    'echo "' + '$(echo "' * 25 + "it's" + '")' * 25 + '"; '])
-def test_a_command_past_a_cap_of_the_second_reading_asks(before, monkeypatch, capsys):
-    command = before + _MERGE
+_TOO_DEEP = 'echo "' + '$(echo "' * 25 + "it's" + '")' * 25 + '"; '
+
+
+def test_a_command_nested_too_deep_for_the_second_reading_asks(monkeypatch, capsys):
+    assert _run(_TOO_DEEP + _MERGE, monkeypatch, capsys) is not None
+    assert shell.guard_parts(_TOO_DEEP + _MERGE)[1] is False
+
+
+def test_nesting_too_deep_keeps_what_the_plain_reading_finds(monkeypatch, capsys):
+    refused = "git commit --allow-empty -m \\\"fix: review round 2\\\""
+    deep = _TOO_DEEP.replace("it's", "x")
+    for command in (deep + 'bash -c "' + refused + '"', 'bash -c "' + refused + "\"; bash -c '" + deep + "'"):
+        assert _dispatch(command, monkeypatch, capsys)[0] == 2, command
+
+
+def test_a_script_full_of_shift_operators_raises_no_prompt(monkeypatch, capsys):
+    lines = "".join(f'std::cout << "a{n}" << x; // don\'t\n' for n in range(301))
+    for before in ("cat > t.cpp <<'EOF' && bash build.sh\n", "sudo tee t.cpp <<'EOF'\n", "python3 - <<'EOF'\n"):
+        assert _dispatch(before + lines + "EOF\n", monkeypatch, capsys) == (0, "", "")
+
+
+def test_a_heredoc_is_read_however_many_come_before_it(monkeypatch, capsys):
+    command = "cat <<A\nx\nA\n" * 300 + "cat <<A\nit's\nA\n" + _MERGE
     assert _run(command, monkeypatch, capsys) is not None
-    assert shell.guard_parts(command)[1] is False
 
 
 @pytest.mark.parametrize(
@@ -189,5 +211,5 @@ def test_the_second_reading_is_linear(unit):
     try:
         quotes.reread(command)
     except quotes.NotRead:
-        pass  # past a cap, which asks
+        pass  # nested too deep, which asks
     assert time.process_time() - started < 5
