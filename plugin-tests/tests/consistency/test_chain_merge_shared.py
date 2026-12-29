@@ -269,7 +269,7 @@ def test_the_merge_gate_reads_the_fetched_diff_and_counts_an_unread_list_as_sour
 def test_multi_pr_reports_every_note_and_open_reason() -> None:
     report = _read(_PR / "references" / "cleanup.md").split("\n5. ", 1)[1]
     for note in ("`gate skipped: no source-affecting paths`",
-                 "`base not updated`", "`branch not deleted: <first line of the error>`", "`branch kept: newer commits`", "`queued: merges later outside this run`",
+                 "`base not updated`", "`branch not deleted: <first line of the error>`", "`branch kept: <why>`", "`queued: merges later outside this run`",
                  "`conflicts resolved, not re-reviewed`", "`findings lost on resume`", "**Left open**"):
         assert note in report, f"cleanup step 5 does not report {note}"
     conflicts = next(line for line in _read(_PR_LOOP).splitlines() if "**The reason is `conflicts`**" in line)

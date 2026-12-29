@@ -317,7 +317,7 @@ design.
 command that removes it: for a local one `git branch -D <branch>`, all of them on one line; for one on
 GitHub the `DELETE` call above with its values filled in, and the PR's link. Before the
 command for one on GitHub say why it is still there: newer commits, an open PR that GitHub would close
-with it, or a check that did not run, and then that the user should look for both before running it. Run neither command here: a force-delete can lose
+with it, a check that did not run, or GitHub's refusal, and then that the user should look for both before running it. Run neither command here: a force-delete can lose
 commits, so it is the user's.
 
 ### If the merge call fails
