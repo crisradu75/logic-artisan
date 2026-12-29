@@ -22,7 +22,8 @@ This file is the short list. The rules live in the places it links to.
 
 ## The gate
 
-There is no CI, by design ([why](CLAUDE.md#no-ci--verification-is-local)). Before opening a pull
+There is no CI, by design ([why](CLAUDE.md#no-ci--verification-is-local)); the one GitHub Action
+only publishes release tags. Before opening a pull
 request, run both commands:
 
 ```bash

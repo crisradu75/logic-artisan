@@ -254,7 +254,7 @@ def test_the_skill_tags_the_release_pr_before_merging_it_with_a_merge_commit():
     writes a new commit, and the tag would point off the branch."""
     body = _SKILL_MD.read_text(encoding="utf-8")
     step_3 = _bash_lines(_section(body, "## Step 3", "## Step 4"))
-    assert not [l for l in step_3 if l.startswith("gh pr merge")], (
+    assert not [l for l in step_3 if "/merge" in l], (
         "Step 3 merges the release PR before Step 4 tags it")
     step_4 = _bash_lines(_section(body, "## Step 4", "## Step 5"))
 
@@ -263,22 +263,27 @@ def test_the_skill_tags_the_release_pr_before_merging_it_with_a_merge_commit():
         assert hits, f"Step 4 no longer runs `{prefix}`"
         return hits[0]
 
-    mergeable = first("gh pr view release/<new> --json mergeable,mergeStateStatus")
-    tag = first("claude plugin tag .claude/plugins/cla --push")
+    mergeable = first("gh api repos/crisradu75/logic-artisan/pulls/<pr> --jq '{mergeable,mergeable_state")
+    dry_run = first("python3 .claude/skills/release/scripts/cut_release_tag.py --commit")
+    assert "--push" not in step_4[dry_run], "the local check must not push the tag itself"
+    tag = first("gh api -X POST repos/crisradu75/logic-artisan/actions/workflows/release-tag.yml/dispatches")
+    assert " -f ref=<default-branch> " in step_4[tag] and "inputs[commit]=" in step_4[tag], (
+        "the Action must run the default branch's copy, on a named commit")
+    assert dry_run < tag, "Step 4 must run the tag check before it starts the Action"
     assert mergeable < tag, (
         "Step 4 must check the PR can merge before the tag push uses up the version")
     proof = first("python3 .claude/skills/release/scripts/check_catalog_tags.py --expect cla--v<new>")
-    merge = first("gh pr merge")
+    merge_call = "gh api -X PUT repos/crisradu75/logic-artisan/pulls/<pr>/merge "
+    merge = first(merge_call)
     assert tag < proof < merge, (
         "Step 4 must push the tag, prove it is on origin, and only then merge the PR")
-    merges = [line for line in step_4 if line.startswith("gh pr merge")]
+    merges = [line for line in step_4 if line.startswith(merge_call)]
     assert len(merges) == 1, f"expected one merge command in Step 4, found {merges}"
-    assert " --merge " in f"{merges[0]} ", f"the release PR is not merged with --merge: {merges[0]}"
-    assert "--match-head-commit" in merges[0], (
+    assert re.findall(r"merge_method=(\w+)", merges[0]) == ["merge"], (
+        f"the release PR is not merged with a merge commit: {merges[0]}")
+    assert """"sha=$(git rev-parse 'cla--v<new>^{commit}')\"""" in merges[0], (
         "the merge is not pinned to the tagged commit, so a head that moved after the "
         "tag would merge an untagged commit")
-    for flag in ("--squash", "--rebase", "-s ", "-r "):
-        assert flag not in f"{merges[0]} ", f"the release PR merge carries {flag.strip()}"
     # The tagged commit has to reach the default branch: the ancestry check runs
     # after the merge, not before.
     assert first("git fetch origin && git merge-base --is-ancestor cla--v<new>^{}") > merge
@@ -288,16 +293,16 @@ def test_the_skill_tags_the_release_pr_before_merging_it_with_a_merge_commit():
 def test_the_skill_restarts_as_a_new_version_when_the_tagged_pr_needs_a_commit():
     body = _SKILL_MD.read_text(encoding="utf-8")
     step_4 = " ".join(_section(body, "## Step 4", "## Step 5").split())
-    assert "**`--merge`, never `--squash` or `--rebase`, for a release PR.**" in step_4
+    assert "**`merge_method=merge`, never `squash` or `rebase`, for a release PR.**" in step_4
     assert "**If the PR needs another commit after the tag is pushed**" in step_4
     assert "the release restarts as a new version" in step_4
     assert "**If the tag push fails, stop and do not merge.**" in step_4
-    assert "and `mergeStateStatus` is `CLEAN`" in step_4 and "stop before tagging" in step_4
+    assert "and `mergeable_state` is `clean`" in step_4 and "stop before tagging" in step_4
 
 
 # requirement: plugin-distribution / A release is tagged before its catalogs name it
 def test_the_skill_expects_the_merge_prompt_and_restarts_on_a_no():
-    """`ask-destructive-git` asks before `gh pr merge` unless `ALLOW_PR_MERGE=1`
+    """`ask-destructive-git` asks before a merge unless `ALLOW_PR_MERGE=1`
     prefixes it, so the skill cannot promise the merge runs unasked. A no comes
     after the tag is published, so it costs the version."""
     body = _SKILL_MD.read_text(encoding="utf-8")
@@ -305,7 +310,7 @@ def test_the_skill_expects_the_merge_prompt_and_restarts_on_a_no():
     assert "no second question" not in flat, (
         "the skill promises no further prompt, but the merge guard asks")
     step_2 = " ".join(_section(body, "## Step 2", "## Step 3").split())
-    assert "`ask-destructive-git` asks the user before Step 4's `gh pr merge`" in step_2
+    assert "`ask-destructive-git` asks the user before Step 4's merge" in step_2
     step_4 = " ".join(_section(body, "## Step 4", "## Step 5").split())
     assert "`ask-destructive-git` asks the user before this command unless `ALLOW_PR_MERGE=1`" in step_4
     assert "**If the user says no, do not merge.**" in step_4
@@ -343,3 +348,12 @@ def test_step_1_names_the_server_side_tag_guard_without_making_it_a_precondition
     step1 = " ".join(body.split("## Step 1", 1)[1].split("## Step 2", 1)[0].split())
     assert "server-side guard is a GitHub tag ruleset restricting updates and deletions of `cla--v*`" in step1
     assert "It is not a precondition: the owner sets it" in step1
+
+
+# requirement: plugin-distribution / The release tag can be published from a cloud session
+def test_the_skill_uses_no_command_a_cloud_session_refuses():
+    """A Claude Code cloud session refuses GraphQL, which most `gh` commands use, and a tag push."""
+    commands = _bash_lines(_SKILL_MD.read_text(encoding="utf-8"))
+    refused = [c for c in commands if re.search(r"\bgh (?!api\b)", c)
+               or "claude plugin tag" in c or re.search(r"git push .*(--tags|cla--v)", c)]
+    assert not refused, f"the release runs commands a cloud session refuses: {refused}"

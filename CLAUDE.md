@@ -35,8 +35,8 @@ which never ships.
 ## Releasing
 
 - Use `/release` (it lives in this repo at `.claude/skills/release/` and does not ship). It holds the
-  preconditions, the five-file version edit, the changelog move and the tag command; cut a release
-  only from `main`, only after the work is reviewed and merged. The "Current release" line below is
+  preconditions, the five-file version edit, the changelog move and the step that starts the tag
+  Action, and works from a PC or a cloud session; cut a release only from `main`, only after the work is reviewed and merged. The "Current release" line below is
   one of the five files.
 - **A published tag is never moved.** A fix after a release is a new version.
 - **Never publish from a marketplace added from a local folder.** Other repos add the marketplace
@@ -169,7 +169,8 @@ small addition to something already built and tested does not need them.
 ## No CI — verification is local
 
 - **This repo runs no CI, by design. Do not add a workflow;** if a change seems to need one, raise
-  it. Merging is unguarded, so the two commands in the last table row are the whole shipping gate.
+  it. The one exception runs no tests: `.github/workflows/release-tag.yml` publishes a release's tag,
+  because a cloud session cannot push one (owner decision 2026-12-29). Merging is unguarded, so the two commands in the last table row are the whole shipping gate.
 - **A green run is evidence about your machine only.** Several hooks behave differently on Windows
   and on Linux/macOS; do not claim the other platform passed.
 - **After merging a change, run `ls openspec/changes/`.** Archiving is a step of `/cla:spec-to-pr`;

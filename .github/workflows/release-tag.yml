@@ -1,0 +1,40 @@
+name: release-tag
+
+# The one workflow in this repo, and it runs no tests: the gate stays local
+# (CLAUDE.md, "No CI"). It publishes a release's tag from GitHub's side, because a
+# Claude Code cloud session cannot push one. `/release` Step 4 starts it on `main`,
+# so the workflow and the script that decide are always the reviewed ones; the
+# release commit is only read, never checked out or run.
+
+on:
+  workflow_dispatch:
+    inputs:
+      commit:
+        description: "Full sha of the release PR's head commit"
+        required: true
+        type: string
+
+permissions: {}
+
+concurrency:
+  group: release-tag
+  cancel-in-progress: false
+
+jobs:
+  tag:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      # Pinned to a commit (v7.0.1), because this job can write to the repo.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+      - name: Check the release commit, then tag it
+        env:
+          COMMIT: ${{ inputs.commit }}
+          GIT_COMMITTER_NAME: github-actions[bot]
+          GIT_COMMITTER_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
+        run: python3 .claude/skills/release/scripts/cut_release_tag.py --commit "$COMMIT" --push
