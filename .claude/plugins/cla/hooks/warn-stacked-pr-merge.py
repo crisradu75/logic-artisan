@@ -31,7 +31,8 @@ answer, the time limit, a branch written as a variable), it says so and why.
 
 Known misses, stated rather than implied: `git push origin --delete`, a GraphQL `deleteRef`,
 a `gh api` route whose `git/refs/` is in a variable, options between `gh` and `merge`
-(`gh pr -R o/r merge`), a quoted `"--delete-branch"`, and a `GH_HOST=` prefix.
+(`gh pr -R o/r merge`), a quoted `"--delete-branch"`, an xargs
+placeholder other than `{}` in a wrapped command or a route, and a `GH_HOST=` prefix.
 """
 
 from __future__ import annotations
@@ -303,7 +304,7 @@ def _api_target(host: str | None, route: str, github, gh, cwd: str | None, deadl
     prefix, branch = _REFS.fullmatch(re.split(r"[?#]", route, maxsplit=1)[0].rstrip("/")).groups()
     if branch in _BRANCH:
         branch = _current_branch(cwd, deadline)
-    elif branch is None or _expands(branch):
+    elif branch is None or _expands(branch) or "{" in branch:  # `{}` is xargs' own
         raise _Unsure(f"the branch to delete is written as {branch or route!r}, which only the shell can fill in")
     repo = _ROUTE_REPO.fullmatch(prefix)
     if repo is None:
