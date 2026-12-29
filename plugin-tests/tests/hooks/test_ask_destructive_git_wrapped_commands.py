@@ -191,8 +191,9 @@ def test_each_part_is_quote_stripped_on_its_own():
     command = "echo \"it's\" ; bash -c 'git push -f origin x' ; echo '"
     text, scanned, _ = hook._scan(command)
     assert len(text) == len(scanned)
-    parts = text.split(shell._PART_SEP)
-    assert scanned.split(shell._PART_SEP) == [shell_text.strip_quoted_spans(p) for p in parts]
+    parts, _ = shell.expand(command)
+    assert text == shell._PART_SEP.join(parts)
+    assert scanned.split(shell._PART_SEP) == [shell._stripped(p) for p in parts]
 
 
 # requirement: git-guards / A git subcommand or flag from an unresolved expansion asks first

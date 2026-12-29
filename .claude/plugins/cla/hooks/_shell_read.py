@@ -51,6 +51,7 @@ if _HOOKS_DIR not in sys.path:
 
 from _shell_text import GitInvocation  # noqa: E402
 from _shell_text import GIT_SEP as _GIT_SEP  # noqa: E402
+from _shell_quotes import reread as _reread_quotes  # noqa: E402
 from _shell_text import strip_quoted_spans as _strip_quoted_spans  # noqa: E402
 
 # Horizontal whitespace, or a backslash line continuation. A continuation is a
@@ -278,11 +279,55 @@ def _spend(chars: int) -> None:
         raise _OverBudget
 
 
+class _Reread(str):
+    """A part read a second time: the same text, with the quote-stripped twin
+    `_shell_quotes.reread` gives it, and `level`, the text that twin is of."""
+
+    scanned: str
+    level: str
+
+
+# `_expand` reads a longer command once. `guard_parts` still reads it twice, the
+# two are then over the length the dispatcher lets the guards scan, and it asks.
+_REREAD_MAX = 250_000
+
+
+def _with_second_readings(parts: list[str]) -> list[str]:
+    """`parts`, then a `_Reread` of each whose quotes the plain reading pairs
+    wrongly. The room to walk each one is added to the work cap."""
+    found = list(parts)
+    for part in parts:
+        read = _reread_quotes(part)
+        if read is not None:
+            again = _Reread(part)
+            again.level, again.scanned = read
+            _WORK_LEFT[0] += _WORK_FACTOR * len(part)
+            found.append(again)
+    return found
+
+
+def _bodies_of(parts: list[str], read) -> list[str]:
+    """The wrapper bodies `read` finds in `parts`. A second reading adds only
+    those the plain readings, which come first, did not give."""
+    bodies: list[str] = []
+    for part in parts:
+        new = read(part)
+        if isinstance(part, _Reread):
+            known = set(bodies)
+            new = [b for b in new if b not in known]
+        bodies += new
+    return bodies
+
+
 @functools.lru_cache(maxsize=128)
+def _stripped_text(part: str) -> str:
+    return _strip_quoted_spans(part)
+
+
 def _stripped(part: str) -> str:
     """`part` quote-stripped. Several readers below strip the same part; one
     pass serves them all."""
-    return _strip_quoted_spans(part)
+    return part.scanned if isinstance(part, _Reread) else _stripped_text(part)
 
 
 @functools.lru_cache(maxsize=16)
@@ -706,7 +751,8 @@ def _rewrites(part: str, names: dict[str, list[str | None]]) -> tuple[list[str],
 
 def _expand(command: str) -> tuple[list[str], str | None]:
     """`command` as a list of parts to read: the command itself, then each
-    wrapper body and each rewritten git line; and the reason to ask when it
+    wrapper body and each rewritten git line, with a `_Reread` of each command
+    or body whose quotes need one; and the reason to ask when it
     could not be read in full (an expansion it could not resolve, a cap it
     reached), else None."""
     parts = [command]
@@ -724,15 +770,18 @@ def _expand_into(parts: list[str]) -> tuple[list[str], str | None]:
     goes, so a reading cut short by `_OverBudget` keeps what it found."""
     command = parts[0]
     budget = len(command) + _EXPAND_SLACK
-    frontier = [command]
+    frontier = [command] if len(command) > _REREAD_MAX else _with_second_readings([command])
+    parts += frontier[1:]
     for _ in range(_WRAP_DEPTH):
-        frontier = [b for p in frontier for b in _wrapper_bodies(p)]
-        if not frontier:
+        bodies = _bodies_of(frontier, _wrapper_bodies)
+        if not bodies:
             break
-        parts += frontier
-        budget -= sum(len(b) for b in frontier)
+        budget -= sum(len(b) for b in bodies)
         if budget < 0:
+            parts += bodies
             return parts, UNRESOLVED_REASON
+        frontier = _with_second_readings(bodies)
+        parts += frontier
     else:
         if any(_NAMES_GIT.search(b) for p in frontier for b in _wrapper_bodies(p)):
             return parts, WRAP_DEPTH_REASON
@@ -753,7 +802,7 @@ def _expand_into(parts: list[str]) -> tuple[list[str], str | None]:
             return parts, UNRESOLVED_REASON if unresolved else None
         parts += new
         budget -= sum(len(line) for line in new)
-        if budget < 0 or len(parts) > _EXPAND_MAX_LINES:
+        if budget < 0 or sum(not isinstance(p, _Reread) for p in parts) > _EXPAND_MAX_LINES:
             return parts, UNRESOLVED_REASON
         frontier = new
     return parts, UNRESOLVED_REASON
@@ -795,6 +844,8 @@ def expand(command: str) -> tuple[tuple[str, ...], str | None]:
 #   - an assignment earlier in the same text (`export X=1; ...`, `X=1 bash -c`)
 #     that the body names as `$X` or `${X}` goes in front of it as
 #     `export X=...;`, since the inner shell inherits it.
+# A command or body whose quotes the plain reading pairs wrongly is followed by
+# its `_shell_quotes.reread` text, so every guard sees what a stray apostrophe hid.
 # A wrapper deeper than `_WRAP_DEPTH` is not read; the reading then says it is
 # incomplete, and the dispatcher asks. Named misses: `su <user> -c` is read, but a
 # login shell with no `-c` is not; an arithmetic `$((x<<y))` reads as a heredoc
@@ -1024,22 +1075,24 @@ def _guard_bodies(part: str) -> list[str]:
 
 
 def _every_body(command: str) -> tuple[list[str], bool]:
-    """Every wrapper body (`_guard_bodies`), `_WRAP_DEPTH` levels deep, in the
-    order found, and whether it was read in full: False when the appended-text
+    """Every wrapper body (`_guard_bodies`), `_WRAP_DEPTH` levels deep, and the
+    second readings, in the order found, and whether it was read in full: False when the appended-text
     or the work cap stopped it, or a wrapper sits deeper than `_WRAP_DEPTH`."""
     found: list[str] = []
     budget = len(command) + _EXPAND_SLACK
     _WORK_LEFT[0] = _WORK_FACTOR * budget
     try:
-        frontier = [command]
+        frontier = _with_second_readings([command])
+        found += [p.level for p in frontier if isinstance(p, _Reread)]
         for _ in range(_WRAP_DEPTH):
-            frontier = [b for p in frontier for b in _guard_bodies(p)]
-            budget -= sum(map(len, frontier))
+            bodies = _bodies_of(frontier, _guard_bodies)
+            budget -= sum(map(len, bodies))
             if budget < 0:
                 return found, False
-            if not frontier:
+            if not bodies:
                 break
-            found += frontier
+            frontier = _with_second_readings(bodies)
+            found += [p.level if isinstance(p, _Reread) else p for p in frontier]
         else:
             # the depth ran out: a body still waiting below it was not read, so
             # the reading is not complete and the dispatcher asks
@@ -1056,8 +1109,8 @@ def _every_body(command: str) -> tuple[list[str], bool]:
 def guard_parts(command: str) -> tuple[tuple[str, ...], bool]:
     """The parts the Bash dispatcher hands every guard that reads parts, and
     whether the reading was complete. The parts are every wrapper body in
-    `command` (`_every_body`), each once, in order, the command itself left
-    out. Rewritten git lines are not among them: they fill in a git
+    `command` (`_every_body`), and the second reading of the command and of
+    each body that needs one, each once, in order, the command itself left out. Rewritten git lines are not among them: they fill in a git
     subcommand or a push, reset or branch flag, which only
     `ask-destructive-git` reads."""
     bodies, complete = _every_body(command)

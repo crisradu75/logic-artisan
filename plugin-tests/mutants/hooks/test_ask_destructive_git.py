@@ -1068,7 +1068,7 @@ for _what, _args in (
     ("a resolved option is dropped from the line",
      ("lines += [part[m.start():a] + v + part[b:limit] for v in values]", " + v + ", " + ")),
     ("text past the cap is read anyway",
-     ("        budget -= sum(len(b) for b in frontier)", "len(b)", "0 * len(b)")),
+     ("        budget -= sum(len(b) for b in bodies)", "len(b)", "0 * len(b)")),
     ("a wrapper past the depth cap is allowed",
      ("        if any(_NAMES_GIT.search(b) for p in frontier", "if any", "if False and any")),
     ("a wrapper past the depth cap gives the unresolved reason",
