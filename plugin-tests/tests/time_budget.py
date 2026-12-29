@@ -8,10 +8,12 @@ The factor is the time of a small fixed workload (a CPU loop plus one interprete
 by `REFERENCE_SECONDS`, measured once per process on first use as the fastest of three samples, so
 one stall while measuring does not loosen every limit. It is held between 1.0, so a fast
 machine keeps the written limit, and 10.0, so a stall while measuring cannot remove the limit.
-`CLA_TEST_TIME_FACTOR` replaces the measured factor with a number of your own, within the same range.
+`CLA_TEST_TIME_FACTOR` replaces the measured factor with a number of your own, above 0 and at most 10.
 
-`budget(seconds, ceiling=...)` never returns more than the ceiling: for a limit that stands for a
-hard outer bound (the hook timeout), which no machine's slowness moves.
+`budget()` never returns more than its ceiling, by default `HOOK_CEILING_SECONDS`: these limits
+guard hooks that the harness stops at 15 seconds, a bound no machine's slowness moves, so a limit
+scaled past it would pass the very hang it is there to catch. Pass `ceiling=None` only for a
+limit on something no hook timeout covers.
 """
 
 from __future__ import annotations
@@ -30,6 +32,8 @@ REFERENCE_SECONDS = 0.054
 
 MIN_FACTOR = 1.0
 MAX_FACTOR = 10.0
+# Under the 15 second timeout every hook in `hooks.json` runs with.
+HOOK_CEILING_SECONDS = 14.0
 OVERRIDE_ENV = "CLA_TEST_TIME_FACTOR"
 
 
@@ -57,7 +61,7 @@ def factor() -> float:
     return _clamped(min(_workload_seconds() for _ in range(3)))
 
 
-def budget(seconds: float, ceiling: float | None = None) -> float:
+def budget(seconds: float, ceiling: float | None = HOOK_CEILING_SECONDS) -> float:
     scaled = seconds * factor()
     return scaled if ceiling is None else min(scaled, ceiling)
 

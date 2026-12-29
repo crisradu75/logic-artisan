@@ -23,7 +23,7 @@ def test_the_measured_factor_stays_in_its_range():
 def test_a_slower_machine_gets_more_time_within_the_clamp(monkeypatch, times_reference, expected):
     monkeypatch.setattr(
         time_budget, "_workload_seconds", lambda: time_budget.REFERENCE_SECONDS * times_reference)
-    assert time_budget.budget(2.0) == pytest.approx(2.0 * expected)
+    assert time_budget.budget(2.0, ceiling=None) == pytest.approx(2.0 * expected)
 
 
 def test_the_workload_is_sampled_three_times_once_per_process(monkeypatch):
@@ -51,6 +51,9 @@ def test_a_ceiling_holds_on_the_slowest_machine(monkeypatch):
     monkeypatch.setenv(time_budget.OVERRIDE_ENV, "10")
     assert time_budget.budget(8.0, ceiling=14.0) == 14.0
     assert time_budget.budget(1.0, ceiling=14.0) == 10.0
+    # The default is the hook ceiling: a bare budget() in a hook test cannot pass a 15 s hang.
+    assert time_budget.budget(8.0) == time_budget.HOOK_CEILING_SECONDS < 15
+    assert time_budget.budget(8.0, ceiling=None) == 80.0
 
 
 def test_one_stalled_sample_does_not_set_the_factor(monkeypatch):
