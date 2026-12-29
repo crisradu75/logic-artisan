@@ -296,6 +296,11 @@ _OUTSIDE_WRITES = [
     ("Copy-Item -Path a.txt ../b.txt", "../b.txt"),
     ("Copy-Item a,b ../c", "../c"),
     ("Copy-Item a, b ../c", "../c"),
+    ("Copy-Item a ,b ../c", "../c"),
+    ("Copy-Item -Path a.txt, b.txt ../c", "../c"),
+    ("Move-Item -Path a.txt ,b.txt ../c", "../c"),
+    ("Set-Content -Path a.txt, ../b.txt -Value hi", "../b.txt"),
+    ("Clear-Content -Path a.txt, ../b.txt", "../b.txt"),
     ("Clear-Content ../x.txt", "../x.txt"),
     ("sc ../x.txt hello", "../x.txt"),
     ("ln -t ../dir target", "../dir"),
@@ -363,6 +368,8 @@ _NOT_OUTSIDE_WRITES = [
     "Copy-Item a,../b dest",
     "Copy-Item -Path ../a.txt b.txt",
     "Set-Content out.txt ../x, ../y",
+    "Copy-Item -Path a.txt, ../b.txt dest",
+    "Remove-Item sub/x -Exclude a, ../x",
     "rsync ../src/",
     "rsync -e ../ssh-wrapper src/ build/",
 ]
@@ -383,6 +390,16 @@ def test_a_powershell_backslash_path_is_read_as_a_path(monkeypatch, repo, comman
     # The Bash tool keeps bash's reading: there the backslash escapes the next character.
     payload["tool_name"] = "Bash"
     assert _run(monkeypatch, None, None, raw=json.dumps(payload)) == (0, "", "")
+
+
+# requirement: guard-hooks / A write outside the checkout through .. asks first
+def test_a_bash_body_in_a_powershell_command_keeps_its_own_reading(monkeypatch, repo):
+    """With every backslash read as `/`, the escaped blank split the destination and the ask was lost."""
+    command = "cp x ../a\\ b"  # as the dispatcher hands over the body of `bash -c '...'`
+    payload = {"tool_name": "PowerShell", "tool_input": {"command": command}, "cwd": str(repo)}
+    rc, out, err = _run(monkeypatch, None, None, raw=json.dumps(payload))
+    assert rc == 0, err
+    assert "../a" in json.loads(out)["hookSpecificOutput"]["permissionDecisionReason"]
 
 
 

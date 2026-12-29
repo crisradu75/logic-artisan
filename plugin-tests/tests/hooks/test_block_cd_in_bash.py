@@ -92,6 +92,7 @@ def test_every_persisting_directory_change_is_a_directive(cmd):
         "cd ",
         "cd;ls",
         "cd&&ls",
+        "cd||exit 1",  # `||` is not a pipe: this `cd` runs in the current shell
         "cd&",
         "cd >/dev/null",
         "cd>/dev/null",

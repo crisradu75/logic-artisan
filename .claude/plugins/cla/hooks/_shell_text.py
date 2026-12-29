@@ -382,7 +382,8 @@ def strip_quoted_spans(cmd: str) -> str:
 # this layer has, and it sat behind the one separator nobody re-checked.
 GIT_SEP = r"(?:[ \t]|\\\r?\n)+"
 
-_POWERSHELL_CONTINUATION = re.compile(r"`\r?\n")
+_POWERSHELL_CONTINUATION = re.compile(r"(`+)(\r?\n)")
+_POWERSHELL_COMMENT = re.compile(r"(?:^|[ \t;|&(){])#")
 
 
 def join_powershell_lines(command: str) -> str:
@@ -393,8 +394,23 @@ def join_powershell_lines(command: str) -> str:
     line end usually CLOSES a command substitution, and joining the next line there
     would hand that line's flags to this command (`-n` on the next line read as this
     `git clean`'s dry run) or take a prompt away from it.
+
+    Two backticks that continue nothing in PowerShell are left as they are: one
+    that an earlier backtick escapes (an even run), and one on a line that holds a
+    `#` comment. The comment test reads no quoting, so a caller that must not lose
+    a prompt reads the command both joined and as written.
     """
-    return _POWERSHELL_CONTINUATION.sub(lambda m: " " * len(m.group()), command)
+
+    def joined(match: "re.Match[str]") -> str:
+        ticks, newline = match.group(1), match.group(2)
+        if len(ticks) % 2 == 0:
+            return match.group()
+        line_start = command.rfind("\n", 0, match.start()) + 1
+        if _POWERSHELL_COMMENT.search(command, line_start, match.start()):
+            return match.group()
+        return ticks[:-1] + " " * (1 + len(newline))
+
+    return _POWERSHELL_CONTINUATION.sub(joined, command)
 
 _GIT_GLOBAL_VALUE_OPTS = r"(?:git-dir|work-tree|namespace|super-prefix)"
 # The four option shapes, shared by `GIT_GLOBAL_OPTS` and `_GIT_OPT_STEPS` below

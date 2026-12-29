@@ -158,7 +158,7 @@ _RUNS_CD_PREFIX = re.compile(r"(?:builtin|command|time|!)\s+")  # a prefix that 
 # `\cd` skips an alias. A `cd` with no target counts too (it goes to the home directory):
 # the word ends at whitespace, the end of the text, `;`, `&` or a redirect. Not at `|`:
 # a `cd` piped onward runs in a subshell, and `ls|cd|pwd)` is a `case` pattern.
-_CD_WORD = re.compile(r"\\?cd(?:\s|$|[;&<>])")
+_CD_WORD = re.compile(r"\\?cd(?:\s|$|[;&<>]|\|\|)")
 _SKIP_WHITESPACE = re.compile(r"\s*")
 
 

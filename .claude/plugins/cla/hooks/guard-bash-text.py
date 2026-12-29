@@ -735,13 +735,17 @@ def _powershell_targets(how: str, args: list[_Word]) -> list[str]:
                 i += 1
             else:
                 break
+            # `-Path a, b` and `-Path a ,b` are one list, as for an operand.
+            while i < n and (value.endswith(",") or args[i].value.startswith(",")):
+                value += args[i].value
+                i += 1
             if is_destination:
                 destination.append(value)
             elif is_path:
                 paths.extend(part for part in value.split(",") if part)
             continue
         parts = [part for part in v.split(",") if part]
-        if joins_next and operands:
+        if (joins_next or v.startswith(",")) and operands:
             operands[-1].extend(parts)
         elif parts:
             operands.append(parts)
@@ -1031,13 +1035,18 @@ def main() -> int:
     cwd = payload.get("cwd")
     if not isinstance(cwd, str) or not cwd:
         cwd = os.getcwd()
-    if payload.get("tool_name") == "PowerShell":
-        # A backslash is a path separator there, not an escape: read as bash would,
-        # `Remove-Item ..\x` loses it and the `..` path is never seen.
-        command = command.replace("\\", "/")
     # Any other error is left to raise: the dispatcher turns a crashed enforcing
     # guard into an ask, where swallowing it here would allow an unchecked command.
     found = check(command, cwd)
+    if payload.get("tool_name") == "PowerShell" and "\\" in command:
+        # A backslash is a path separator there, not an escape: read as bash would,
+        # `Remove-Item ..\x` loses it and the `..` path is never seen. Read both
+        # ways, because the command may also hold a bash body (`bash -c '...'`)
+        # where the backslash does escape.
+        other = check(command.replace("\\", "/"), cwd)
+        found.placeholders.update(other.placeholders)
+        found.outside.update(other.outside)
+        found.messages.update(other.messages)
 
     if found.placeholders:
         parts = [_block_reason(found)]

@@ -90,11 +90,49 @@ def test_in_bash_the_next_line_cannot_turn_a_clean_into_a_dry_run(command, tmp_p
     assert rules.CLEAN_REASON in _reason(payload)
 
 
+# requirement: git-guards / Discarding uncommitted work asks first
+@pytest.mark.parametrize("command", [
+    # A backtick that ends a comment, or that another backtick escapes, continues nothing.
+    "git clean -n # preview, then `git clean`\ngit clean -fd",
+    "# dry run first: `git clean -n`\ngit clean -fd",
+    "git clean -n # preview `\ngit clean -fd",
+    "git clean -fd ``\nWrite-Host -n",
+    # No comment, yet the two lines are two commands in bash's reading of the text.
+    "$x = \"#\"; git clean -fd `\n; Write-Host -n",
+])
+def test_in_powershell_a_backtick_that_continues_nothing_loses_no_prompt(command, tmp_path, monkeypatch, capsys):
+    """Joined blindly, the other line's `-n` read as this clean's dry run."""
+    payload = _run_tool("PowerShell", command, monkeypatch, capsys, cwd=_untracked(tmp_path))
+    assert payload is not None, command
+    assert rules.CLEAN_REASON in _reason(payload)
+
+
+@pytest.mark.parametrize("command", [
+    "git push origin x # see `y`\nWrite-Output --force",
+    "# then `git push origin x`\nnpm install --force",
+    "git push origin x ``\nWrite-Output --force",
+])
+def test_in_powershell_a_comment_or_escaped_backtick_joins_nothing(command, monkeypatch, capsys):
+    assert _run_tool("PowerShell", command, monkeypatch, capsys) is None, command
+
+
+def test_a_powershell_command_is_read_joined_and_as_written(tmp_path, monkeypatch, capsys):
+    """Each cause once, whichever reading found it."""
+    command = "git clean -fd `\n --force; git push `\n --force origin feat"
+    payload = _run_tool("PowerShell", command, monkeypatch, capsys, cwd=_untracked(tmp_path))
+    reason = _reason(payload)
+    assert reason.count(rules.CLEAN_REASON) == 1 and "force" in reason
+
+
 def test_joining_keeps_every_offset():
     command = "git push `\r\n origin `\n --force"
     joined = shell_text.join_powershell_lines(command)
     assert len(joined) == len(command) and "`" not in joined and "\n" not in joined
     assert shell_text.join_powershell_lines("out=`git status`; echo ok") == "out=`git status`; echo ok"
+    for untouched in ("a ``\nb", "a # b `\nc", "#x `\r\nc"):
+        assert shell_text.join_powershell_lines(untouched) == untouched
+    assert shell_text.join_powershell_lines("a ```\nb") == "a ``  b"
+    assert shell_text.join_powershell_lines("a#b `\nc") == "a#b   c"  # a `#` inside a word starts no comment
 
 
 # requirement: git-guards / A force-push, hard reset or forced branch delete asks first

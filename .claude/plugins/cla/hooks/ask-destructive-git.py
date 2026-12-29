@@ -181,9 +181,10 @@ Detection scope
   deadline. A clone with a `pre-push` of its own gets no note; on POSIX one git
   would not run (not executable, or a link to nothing) counts as none. The
   directory checked is the command's, not a `-C` one.
-- A PowerShell tool's command has each backtick line continuation joined before
-  anything is read, so a flag on the continued line is seen. Not for the Bash
-  tool: there a backtick at a line end closes a command substitution.
+- A PowerShell tool's command is read twice, as written and with each backtick
+  line continuation joined, and asks if either reading does, so a flag on the
+  continued line is seen. Not for the Bash tool: there a backtick at a line end
+  closes a command substitution.
 - A push that skips the `pre-push` guard: `--no-verify` (down to `--no-veri`),
   `-c core.hooksPath=...`, or one of that hook's own overrides typed into the
   command, `ALLOW_PUSH_TO_MAIN=1` (a push to the default branch) or
@@ -740,12 +741,40 @@ def _cwd_of(payload: object) -> str:
     return cwd if isinstance(cwd, str) and cwd else os.getcwd()
 
 
-def _as_one_shell_reads_it(payload: object, command: object) -> object:
-    """A PowerShell tool's command with its backtick line continuations joined
-    (`_shell_text.join_powershell_lines` says why only that tool's)."""
-    if isinstance(command, str) and isinstance(payload, dict) and payload.get("tool_name") == "PowerShell":
-        return join_powershell_lines(command)
-    return command
+def _readings(payload: object, command: str) -> list[str]:
+    """The texts to check for `command`: itself, and for a PowerShell tool's command
+    also the text with its backtick line continuations joined
+    (`_shell_text.join_powershell_lines` says why only that tool's).
+
+    Both, never the joined text alone: which backtick continues a line cannot be
+    told for certain without parsing PowerShell, and a reading that joined two
+    commands wrongly would hand the second one's `-n` to the first and lose a prompt.
+    """
+    readings = [command]
+    if isinstance(payload, dict) and payload.get("tool_name") == "PowerShell":
+        joined = join_powershell_lines(command)
+        if joined != command:
+            readings.append(joined)
+    return readings
+
+
+def _reasons_of(payload: object, command: str, notes: list[str] | None = None) -> list[str]:
+    """`_reasons` over every reading of `command`, each cause once, the merge cause last."""
+    found: list[str] = []
+    seen_notes: list[str] = []
+    cwd = _cwd_of(payload)
+    for reading in _readings(payload, command):
+        for reason in _reasons(reading, cwd, seen_notes):
+            if reason not in found:
+                found.append(reason)
+    if MERGE_REASON in found:
+        found.remove(MERGE_REASON)
+        found.append(MERGE_REASON)
+    if notes is not None:
+        for note in seen_notes:
+            if note not in notes:
+                notes.append(note)
+    return found
 
 
 def main() -> int:
@@ -759,8 +788,8 @@ def main() -> int:
         except json.JSONDecodeError:
             return 0
         tool_input = payload.get("tool_input", {}) if isinstance(payload, dict) else {}
-        command = _as_one_shell_reads_it(payload, tool_input.get("command") if isinstance(tool_input, dict) else None)
-        if isinstance(command, str) and command and _reasons(command, _cwd_of(payload)):
+        command = tool_input.get("command") if isinstance(tool_input, dict) else None
+        if isinstance(command, str) and command and _reasons_of(payload, command):
             print(
                 "[ask-destructive-git] note: this command would normally prompt "
                 "for confirmation, but the check is DISABLED by "
@@ -774,12 +803,12 @@ def main() -> int:
     except json.JSONDecodeError:
         return 0
     tool_input = payload.get("tool_input", {}) if isinstance(payload, dict) else {}
-    command = _as_one_shell_reads_it(payload, tool_input.get("command") if isinstance(tool_input, dict) else None)
+    command = tool_input.get("command") if isinstance(tool_input, dict) else None
     if not isinstance(command, str) or not command:
         return 0
 
     notes: list[str] = []
-    found = _reasons(command, _cwd_of(payload), notes)
+    found = _reasons_of(payload, command, notes)
     for note in notes:
         print(note, file=sys.stderr)
 

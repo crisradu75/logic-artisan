@@ -4,7 +4,7 @@ Trigger: security (guard hooks, a protected area).
 
 ## Decisions
 
-**1. A `cd` ends at whitespace, the end of the text, `;`, `&` or a redirect, not at `|`.**
+**1. A `cd` ends at whitespace, the end of the text, `;`, `&`, `||` or a redirect, not at a single `|`.**
 A piped `cd` runs in a subshell, and `ls|cd|pwd)` is a `case` pattern.
 The word must still start a command, so `cdk`, `cd-tool` and `(cd)` stay allowed.
 - Rejected: treating every `cd` word as a directive, because prose and arguments hold the word.
@@ -22,9 +22,12 @@ A known switch takes no value; any other parameter takes the next word, so `-Val
 The destructive-git guard blanks it before reading, keeping every offset. In bash a backtick at a line end usually closes a command substitution; joined there, the next line's `-n` turned a `git clean -fd` into a dry run and dropped its prompt.
 The `&` of `>&`, `<&` and `&>` no longer ends the tail, and the redirection is blanked whole so `&1` is not read as a path.
 - Rejected: admitting the backtick in the shared separator and tail patterns, because they cannot know the shell (the first cut did this, and review showed the lost prompt).
+A backtick an earlier backtick escapes, or one on a line with a `#` comment, is not joined. The guard reads the command both joined and as written and asks if either reading does, because telling a real continuation for certain needs a PowerShell parser, and a wrong join loses a prompt.
 - Rejected: requiring a blank before the backtick, because a substitution closed after a blank is still misread.
+- Rejected: reading the joined text alone, because a backtick ending a comment then joined two commands (found in the second review).
 
 **8. In a PowerShell tool's command the `..` check reads a backslash as `/`.** It separates path parts there and escapes nothing; read as bash, `Remove-Item ..\x` was never seen.
+The command is checked both ways and the findings merged, because it may also hold bash text where the backslash escapes.
 - Rejected: leaving it a documented miss, because it is the usual Windows spelling.
 
 **5. The two block guards catch only a JSON error.** Anything else raises to the dispatcher, which asks.
