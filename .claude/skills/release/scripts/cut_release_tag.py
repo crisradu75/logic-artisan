@@ -152,6 +152,10 @@ def only_the_version_changed(root: Path, fork: str, commit: str, version: str) -
         RELEASE_LINE_FILE: "**Current release: `cla--v{}`",
     }
     for path, shape in shapes.items():
+        # The mode comes first: a file turned into a symlink keeps the same text.
+        modes = [git(root, "ls-tree", at, "--", path).split(" ", 1)[0] for at in (fork, commit)]
+        if modes[0] != modes[1]:
+            raise Refused(f"{path} changes its file mode from {modes[0]} to {modes[1]}")
         before = _text_at(root, fork, path)
         if before.replace(shape.format(old), shape.format(version), 1) != _text_at(root, commit, path):
             raise Refused(f"{path} changes more than the version from {old} to {version}")

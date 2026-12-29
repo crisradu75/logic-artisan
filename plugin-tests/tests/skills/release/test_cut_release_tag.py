@@ -167,6 +167,17 @@ def test_a_version_file_that_changes_more_than_the_version_is_refused(work: Path
     _assert_refused(work, result, f"{rel} changes more than the version")
 
 
+def test_a_manifest_turned_into_a_symlink_is_refused(work: Path):
+    """Its text still matches, but it would check out as a dangling link."""
+    _git(work, "add", "-A")
+    blob = _git(work, "rev-parse", f":{_CLAUDE_MANIFEST}")
+    _git(work, "update-index", "--cacheinfo", f"120000,{blob},{_CLAUDE_MANIFEST}")
+    _git(work, "commit", "-q", "-m", "release: 1.1.0")
+    _git(work, "push", "-q", "origin", "HEAD")
+    result = _run(work, _git(work, "rev-parse", "HEAD"), "--push")
+    _assert_refused(work, result, "changes its file mode from 100644 to 120000")
+
+
 @pytest.mark.parametrize("rel", _VERSION_FILES)
 def test_a_missing_version_file_is_refused_not_retried(work: Path, rel: str):
     (work / rel).unlink()
@@ -224,6 +235,7 @@ def test_main_moving_on_does_not_block_the_release(work: Path):
     sha = _release(work)
     _git(work, "checkout", "-q", "main")
     _write(work, "code.py", "x = 3\n")
+    _write(work, "CLAUDE.md", _version_file("CLAUDE.md", "1.0.0") + "A rule merged since.\n")
     _commit(work, "other work")
     _git(work, "push", "-q", "origin", "main")
     assert _run(work, sha, "--push").returncode == 0
