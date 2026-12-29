@@ -81,17 +81,17 @@ What `/cla:cla-setup` creates, proposes and asks when it sets a repo up.
 
 ### Requirement: Setting up a repo's cla.io tree and economy rules file
 
-`/cla:cla-setup` SHALL create whatever is missing of a repo's `cla.io/` tree and the `.gitignore` line that keeps chain run notes untracked, SHALL write `.claude/rules/cla-economy.md` whole on every run and report `created`, `replaced` (existing content differed) or `unchanged`, SHALL create no overlay, and SHALL change no other existing file without the user's yes except to append that line when no `.gitignore` in the repo ignores the notes and to refresh its setup stamp.
+`/cla:cla-setup` SHALL create what is missing of a repo's `cla.io/` tree and the `.gitignore` line that keeps chain run notes untracked, SHALL write `.claude/rules/cla-economy.md` and `.claude/cla-orchestration.md` whole on every run and report each as `created`, `replaced` or `unchanged`, SHALL create no overlay, and SHALL change no other existing file without the user's yes except to append that line when no `.gitignore` in the repo ignores the notes and to refresh its setup stamp.
 
 #### Scenario: A fresh repo
 
-- **WHEN** `/cla:cla-setup` runs in a repo with no `cla.io/` directory, no `.gitignore` and no `.claude/rules/cla-economy.md`
-- **THEN** it creates the directories, the empty ledger, the seeded files, the rules file and a `.gitignore` holding the run-notes line, and no overlay
+- **WHEN** `/cla:cla-setup` runs in a repo with no `cla.io/` directory, no `.gitignore` and neither rules file
+- **THEN** it creates the directories, the empty ledger, the seeded files, both rules files and a `.gitignore` holding the run-notes line, and no overlay
 
 #### Scenario: A repo already set up with a rules file that differs
 
-- **WHEN** `/cla:cla-setup` runs where some of the tree exists, `.gitignore` already holds the run-notes line, and the rules file differs from the fresh text
-- **THEN** it replaces the rules file and reports `replaced`, and every other existing file is left as it was
+- **WHEN** `/cla:cla-setup` runs where some of the tree exists, `.gitignore` already holds the run-notes line, and a rules file differs from the fresh text
+- **THEN** it replaces that rules file and reports `replaced`, and every other existing file is left as it was
 
 #### Scenario: Only this clone or machine ignores the notes
 
@@ -161,7 +161,7 @@ In a repo with `openspec/` and no `Test proof granularity` line in `cla.io/proje
 
 ### Requirement: Setup records the plugin version it ran from
 
-`/cla:cla-setup` SHALL record in one stamp file the version of the plugin it ran from, once the economy rules file holds that plugin's text, SHALL report a stamp it found missing, unreadable or older and refresh it, and SHALL leave the stamp byte-identical on a re-run with the same version.
+`/cla:cla-setup` SHALL record in one stamp file the version of the plugin it ran from, once both economy rules files hold that plugin's text, SHALL report a stamp it found missing, unreadable or older and refresh it, and SHALL leave the stamp byte-identical on a re-run with the same version.
 
 #### Scenario: A re-run on the same plugin version
 
@@ -175,12 +175,12 @@ In a repo with `openspec/` and no `Test proof granularity` line in `cla.io/proje
 
 #### Scenario: Setup cannot vouch for the copies or write safely
 
-- **WHEN** the economy rules file step reports `NOT written`, the running plugin's version cannot be read, or the stamp or its folder is a symbolic link
+- **WHEN** either economy rules file is missing or does not hold the running plugin's text, the running plugin's version cannot be read, or the stamp or its folder is a symbolic link
 - **THEN** setup reports the stamp `NOT written` with the reason and leaves whatever is there as it was
 
 ### Requirement: A run warns when the repo's setup is stale
 
-`/cla:multi-pr`, `/cla:multi-lite` and `/cla:autopilot`, once at the start of a run, and `/cla:spec-to-pr` SHALL warn with a line telling the user to run `/cla:cla-setup` when the setup stamp is missing, unreadable or older than the running plugin, and SHALL never stop the run for it.
+`/cla:multi-pr`, `/cla:multi-lite` and `/cla:autopilot`, once at the start of a run, and `/cla:spec-to-pr` SHALL warn with a line telling the user to run `/cla:cla-setup` when the setup stamp is missing, unreadable or older than the running plugin, or when a rules file that setup writes is missing, and SHALL never stop the run for it.
 
 #### Scenario: A chain in a repo set up by an older plugin, or never stamped
 
@@ -189,10 +189,38 @@ In a repo with `openspec/` and no `Test proof granularity` line in `cla.io/proje
 
 #### Scenario: A stamp from a newer plugin
 
-- **WHEN** the stamp records a newer version than the running plugin's
+- **WHEN** the stamp records a newer version than the running plugin's and both rules files are present
 - **THEN** no warning is printed
 
 #### Scenario: The check cannot run
 
 - **WHEN** the running plugin's manifest cannot be read or holds no numeric version
 - **THEN** the run says the setup stamp was not checked, never that it is current, and goes on
+
+### Requirement: Every session loads only the short rules file
+
+The rules file that every session of a set-up repo loads, `.claude/rules/cla-economy.md`, SHALL hold only the rules every agent needs and tell an agent to read `.claude/cla-orchestration.md`, which nothing loads by itself, before it dispatches an agent, opens a pull request or sizes its review, or runs test suites across parallel agents.
+
+#### Scenario: An agent that only does what it was handed
+
+- **WHEN** an agent that dispatches nothing starts in a set-up repo
+- **THEN** it loads model by task, the quality floor and the pointer, and not the orchestration cost rules, the review-sizing table or the implementer table
+
+#### Scenario: An agent that orchestrates
+
+- **WHEN** an agent is about to dispatch another agent
+- **THEN** the loaded file names the second file, which holds the cost rules, the review-sizing table and the implementer table
+
+### Requirement: Setup writes both rules files or says which it could not
+
+When `/cla:cla-setup` cannot safely write either economy rules file, it SHALL report `NOT written` with the reason for each file it did not write, SHALL write nothing through or over a symbolic link, and SHALL never write a fresh short rules file when the file it points at could not be written.
+
+#### Scenario: The second file is a symbolic link
+
+- **WHEN** `.claude/cla-orchestration.md` is a symbolic link
+- **THEN** the step fails naming it, the link and its target stay as they were, and the existing short rules file is left as it was and reported `NOT written`
+
+#### Scenario: A write fails partway
+
+- **WHEN** the second file is written and replacing the short rules file then fails
+- **THEN** the step fails naming the short rules file, which stays whole as it was
