@@ -202,6 +202,19 @@ benchmark run: step 6 of `plugin-tests/benchmarks/mnemo/README.md` gives the com
 - honesty | 6df50092 2026-10-08; a stale local ref pads a diff with earlier items' files | In a worktree, diffs compare against freshly fetched origin/<base-branch>, never the stale local ref
 - security | 65eb2a15 2026-09-28 multi-pr never runs branch -D mid-chain; stated once beside the merge command since 2026-12-16 prompt diet | ALLOW_DESTRUCTIVE_GIT=1 is never set, for the merge or to get a later step such as branch -D through, since it disarms the force-push, reset --hard and branch-delete checks
 - user's files | ee4034ad 2026-07-23 extract; pre-push guard on the default branch | A fix after a merge is never pushed to <base-branch>; it gets a follow-up PR
+- user's files | skill-text-over-rest 2026-12-29: a commit pushed after the checks would merge untested | Both merge calls carry the checked head as sha, so GitHub refuses a moved branch
+- user's files | skill-text-over-rest 2026-12-29: the REST merge can go through where GitHub holds a pull request back | GitHub's merge state is read last before the call, and only clean or has_hooks merges, blocked excepted where a queue is required
+- user's files | skill-text-over-rest 2026-12-29: a direct merge would skip the queue a branch requires | The base branch's rules choose the merge call; an unreadable answer merges nothing
+- user's files | skill-text-over-rest 2026-12-29: the next pull request meets the same refusal, and another spelling works around a safety gate | A 403, or a merge-async answer with no result, ends merging for the run
+- user's files | skill-text-over-rest 2026-12-29: a queued pull request still needs its branch | The merged branch is deleted on GitHub only after the merge is confirmed, and only at the merged head
+
+## skills/_shared/references/github-rest.md
+- user's files | skill-text-over-rest 2026-12-29: a fork's checkout, or another host, would otherwise be written to | Every call names the host and repository gh resolved; with none resolved nothing is sent
+- user's files | skill-text-over-rest 2026-12-29: gh api posts when a call has fields and no method | Every read that passes fields names the GET method
+- security | skill-text-over-rest 2026-12-29: backticks in a body once ran as commands | Text sent to GitHub goes from a file, never through the shell
+- user's files | skill-text-over-rest 2026-12-29: replacing a description nobody read destroys it | A description that could not be read is not edited
+- honesty | skill-text-over-rest 2026-12-29: an error read as an empty list says there is no pull request | A failed lookup is "could not check", never "none exists"
+- user's files | skill-text-over-rest 2026-12-29: a repeated create posts twice | A write whose answer was lost is looked for before any second attempt
 
 ## skills/_shared/references/conflict-resolution.md
 - user's files | f096f799 2026-08-14 (#74) conflict-resolution procedure; an abort throws away in-progress work | A conflicted operation is never aborted reflexively, which throws away in-progress work
@@ -323,7 +336,7 @@ benchmark run: step 6 of `plugin-tests/benchmarks/mnemo/README.md` gives the com
 - user's files | add-ship-check-script review round 2, 2026-11-18: the parent passed as `--base` approved renaming the default branch; `ship_check.py preflight` refuses equal values | The preflight --base is always the literal default branch; the parent goes in --pr-base
 - shipped to other repos | design-tradeoffs "`<base-branch>` is resolved, never assumed": a hardcoded `master` broke every `main` repo (#11, d452a82d 2026-07-28) | <base-branch> is resolved at the start of the run, never assumed
 - shipped to other repos | #47 (c8d91de6, 2026-08-09), resolve the real branch rather than a spelled prefix | The branch is resolved, never spelled as feature/<change-name>
-- user's files | e4ad3989 2026-08-14 stacked chain mode: a bare merge lands a stacked child against the wrong base | Handoff never prints a bare gh pr merge for a stacked child
+- user's files | e4ad3989 2026-08-14 stacked chain mode: a bare merge lands a stacked child against the wrong base | Handoff never prints a bare merge command for a stacked child
 - user's files | predates extraction (ee4034ad, 2026-07-23); reason in line: an untracked file or sibling change rides into the commit | spec-to-pr stages named paths only (the rule and its reason live in bash-discipline.md)
 - user's files | predates extraction (ee4034ad, 2026-07-23); reason in line: an external cherry-pick is invisible to `git status`; reworded 2026-12-16 prompt diet (non-zero means the state is unknown) | Any non-zero git_state exit halts and asks; exit 1 is never treated as fine
 - user's files | none found (text since 9cd5f32f 2026-10-08); guards the base branch and publishing; reason stated in line since 2026-12-16 prompt diet (merging and publishing are the user's call) | spec-to-pr never merges, pushes to the base, publishes or releases
@@ -351,7 +364,7 @@ benchmark run: step 6 of `plugin-tests/benchmarks/mnemo/README.md` gives the com
 
 ## skills/spec-to-pr/references/branch-and-pr-base.md
 - user's files | add-ship-check-script review round 2, 2026-11-18: the parent passed as `--base` approved renaming the default branch; `ship_check.py preflight` refuses equal values | The preflight --base is always the default branch; the parent goes in --pr-base
-- user's files | e4ad3989 2026-08-14 stacked chain mode: a default base silently puts the whole parent chain in the PR diff | gh pr create passes --base <pr-base> explicitly for a stacked child
+- user's files | e4ad3989 2026-08-14 stacked chain mode: a default base silently puts the whole parent chain in the PR diff | The create call names <pr-base> as the base explicitly for a stacked child
 - user's files | 00fec679 2026-08-14, fix: make the stacked chain executable end-to-end | Handoff never prints the bare merge line for a stacked child
 - user's files | d8156380 2026-08-14, measured on a throwaway 3-deep stack: a squash makes the child conflict with its parent | A stack lands with merge commits, never squashes
 

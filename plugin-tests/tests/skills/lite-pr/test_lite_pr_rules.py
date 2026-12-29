@@ -47,7 +47,7 @@ def test_the_fix_round_rewrites_the_pr_description_and_keeps_the_risk_and_checks
     assert "rewrite the PR description" in step
     assert "describes the branch as it is now, with no log of the review" in step
     assert "Keep the `Risk:` line on one line in its format and the `Checks:` line in its format" in step
-    assert "gh pr edit --body-file" in step
+    assert "\"Change a pull request's description\" in" in step and "file outside the working tree" in step
     # The Ship step's Checks list names the no-seam note the Implement step records.
     ship = _flat(_line("Before it opens the PR, make the risk call"))
     assert "no-seam (`no regression test: no correct seam for <cause>`) note" in ship

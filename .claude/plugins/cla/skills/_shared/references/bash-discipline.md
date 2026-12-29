@@ -6,7 +6,7 @@ These shapes defeat the project's Bash permission allowlist matching, or write w
 
 - ❌ **Compound bash:** `cd <path> && <cmd>`. Use absolute paths and call the command directly. The Bash tool's working directory does NOT reliably persist between calls; default to absolute paths or `git -C <abs-path>`.
 - ❌ **Heredoc subshell:** `git commit -m "$(cat <<'EOF' ... EOF)"` for commit messages or PR bodies. Write the message/body to a file and use `git commit -F <file>`.
-- ❌ **Multi-line `--body` argument:** `gh pr create --body "...\n## ..."`. Use `--body-file <path>` (via `gh pr edit --body-file <path>`) — not `Skill(commit-commands:commit-push-pr)`, which costs turns for no capability.
+- ❌ **Inline body text:** `gh api … -f body="...\n## ..."`. Write the body to a file and pass `-F body=@<path>` (`${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/github-rest.md`, "Rules for every call").
 - ❌ **Long `git add` file lists:** `git add file1 file2 ... file39`. Use a glob or directory: `git add openspec/changes/<name>/`.
 - ❌ **Writing outside the checkout:** `> ../run.log`, `cp <file> ../<file>.bak`. Write captured command output, logs and scratch copies to the session scratchpad. With no scratchpad, use an in-repo directory the repo gitignores, such as `temp/`. Nothing here makes `temp/` ignored, so run `git check-ignore -q temp/` first. If it is not ignored, write nothing there and report it. Never write them anywhere else outside the checkout. Never write to `..`, which in a consuming repo holds the user's other projects.
 - ❌ **`git add -A` (or `git add .`).** Stage named paths on every staging call, because the tree can hold untracked files that are not this change's: an Archive-phase `git add -A` once swept a parallel session's in-progress cherry-pick into the archive commit, and the tree can change mid-run even when it started clean. A broad add over untracked files also prompts (`ask-broad-git-add`), which stalls an unattended chain. Every skill's staging rule points here.
@@ -22,7 +22,7 @@ These shapes defeat the project's Bash permission allowlist matching, or write w
 ## Mandated alternatives
 
 - ✅ Single-line `git commit -m "<message>"` for trivial commits, or `git commit -F <message-file>` for a multi-paragraph one.
-- ✅ `--body-file <path>` for every PR body and PR edit.
+- ✅ `-F body=@<path>` for every PR body, PR edit, issue and comment.
 - ✅ Absolute paths everywhere — never rely on a prior `cd`.
 - ✅ Path-scoped staging: `git add openspec/changes/<name>/ <member>/src/ <other-member>/src/` (Ship — name the specific source paths the change touched, never a broader parent), `git add openspec/changes/<name>/ openspec/changes/archive/<YYYY-MM-DD>-<name>/ openspec/specs/<cap1>/ [openspec/specs/<cap2>/ ...]` (Archive — one path group per thing the archive produced). **Never a broad `git add openspec/` for Archive**, because it stages *untracked* files too: in a `multi-pr` chain every not-yet-shipped sibling change sits untracked under `openspec/changes/`, and the broad form sweeps them into this archive commit. Several top-level paths are enumerated on one `git add` line.
 

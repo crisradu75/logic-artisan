@@ -49,9 +49,13 @@ rule below saves some without dropping quality.
 11. **Plan the merge order up front, and merge one PR at a time.** Only the last PR in the order
     edits a file that several areas share. Earlier PRs list the lines they need in their body.
     The last PR applies them, so no merge leaves the next PR conflicting.
-12. **Check GitHub for PR state.** Run `gh pr view` on the PR to learn whether it is open or
-    merged, and `gh pr checks` for green, rather than waiting on an agent's report, which can be
-    stale. "No checks reported" may mean none have registered yet, just after a push: wait once
+12. **Check GitHub for PR state.** Read it with `gh api`, which also works in a cloud session,
+    rather than waiting on an agent's report, which can be stale (pass `--hostname` when the repo is
+    not on `gh`'s default host). `repos/<owner>/<repo>/pulls/<n>`
+    says whether the PR is open or merged (`state`, `merged`) and gives its head commit. For green,
+    read that commit's `repos/<owner>/<repo>/commits/<sha>/check-runs` and
+    `repos/<owner>/<repo>/commits/<sha>/status`, every page. A status of `pending` with a
+    `total_count` of 0 means no statuses, not a wait. No checks in either may mean none have registered yet, just after a push: wait once
     and query again. Still none means the repo runs no CI for this PR. Any other error means the
     state is unknown, so do not treat the PR as green.
 13. **Plan for an agent that cannot push.** A guard hook or a deleted shared file can block it.

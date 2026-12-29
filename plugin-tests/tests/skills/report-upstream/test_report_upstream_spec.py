@@ -58,7 +58,7 @@ def test_the_target_comes_from_the_manifest_and_is_never_guessed():
 # requirement: upstream-reports / A known defect gets a comment, not a second issue
 def test_an_open_duplicate_gets_a_comment_and_a_closed_one_a_question():
     text = _flat()
-    assert "gh issue list --repo <owner/repo> --search" in text
+    assert "Use \"Search pull requests or issues\" there with `is:issue`" in text
     assert "**add a comment**" in text
     assert "Do not open a second issue" in text
     assert "ask the user whether this is a regression before opening anything" in text
@@ -70,7 +70,7 @@ def test_the_issue_has_the_required_parts_is_opened_from_a_body_file_and_ends_wi
     for part in ("**Path:**", "**Plugin version:**", "**Platform:**", "### What happens",
                  "### Why it belongs in core", "### Suggested fix"):
         assert part in text
-    assert "--body-file" in text
+    assert "Post it with \"Open an issue\" in `github-rest.md`, whose body comes from that file" in text
     assert "Report the issue URL as the last line of output" in text
     assert "It does not fix anything" in text
 
@@ -87,19 +87,19 @@ def test_the_draft_is_shown_and_approved_before_any_comment_or_new_issue():
     assert "Show the draft before anything is posted" in text
     assert "ask in plain text whether to post it" in text
     assert "Post only on an explicit yes" in text
-    assert "covers both `gh issue comment` and `gh issue create`" in text
-    assert text.index("Post only on an explicit yes") < text.index("gh issue create --repo")
+    assert "covers both a comment and a new issue" in text
+    assert text.index("Post only on an explicit yes") < text.index("Post it with \"Open an issue\"")
     assert "AskUserQuestion" not in _allowed_tools()
 
 
 # requirement: upstream-reports / A known defect gets a comment, not a second issue
 def test_a_failed_gh_call_stops_and_the_draft_carries_no_secrets():
     text = _flat()
-    assert "If `gh issue list` exits non-zero" in text and 'An error is not "no match"' in text
+    assert "If the search or this call fails in any other way" in text and 'An error is not "no match"' in text
     assert "it carries no secret, env value, token, local absolute path or username" in text
     assert "paths relative to the plugin root" in text
-    assert "only if `gh` printed one" in text
-    assert "A failed `gh issue create` or `gh issue comment` shows its error and stops" in text
+    assert "only if GitHub returned one" in text
+    assert "A failed post shows its error and stops, unless GitHub refused access" in text
     assert "step 4 drafts the comment text instead of an issue" in text
 
 

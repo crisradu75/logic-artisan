@@ -60,11 +60,11 @@ git push
 
 A path you missed is added alone, by name, then the two-sided check runs again: a bare `openspec/` after the check re-sweeps the siblings it exists to catch.
 
-**Push post-check (required),** because a 0-exit push is not enough: a `pre-push` hook can skip the commit and exit 0, the run can drift onto another branch, a detached HEAD can push to a non-PR ref. Each as a separate Bash call:
+**Push post-check (required),** because a 0-exit push is not enough: a `pre-push` hook can skip the commit and exit 0, the run can drift onto another branch, a detached HEAD can push to a non-PR ref. Two separate calls:
 ```
 python3 "${CLAUDE_PLUGIN_ROOT}/skills/_shared/scripts/ship_check.py" pushed --branch <branch>
-gh pr view <#> --json commits
 ```
-The script must exit 0: it checks that the current branch is `<branch>`, that `HEAD` equals the remote's `refs/heads/<branch>`, and that the branch's configured upstream is that branch on `origin`, and its first line names that sha. The sha must appear in the returned `commits[]`, compared in your own context: a commit on the remote branch is not yet proof it is in this PR. Any failing → Archive `⚠ proceeded with issues`, captured for Handoff, and a prominent warning in the report: "archive commit DID NOT REACH the PR — merging the PR will not include the archive". Never mark Archive `✓` on the local file moves or a 0-exit push alone.
+Then read the PR's head: the `sha` of "Read a pull request" in `${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/github-rest.md`.
+The script must exit 0: it checks that the current branch is `<branch>`, that `HEAD` equals the remote's `refs/heads/<branch>`, and that the branch's configured upstream is that branch on `origin`, and its first line names that sha. The PR's `sha` must equal it, compared in your own context: a commit on the remote branch is not yet proof it is in this PR. GitHub can take a few seconds to move the PR's head, so on a mismatch wait once with `python3 -c "import time; time.sleep(15)"` and read again. Any failing → Archive `⚠ proceeded with issues`, captured for Handoff, and a prominent warning in the report: "archive commit DID NOT REACH the PR — merging the PR will not include the archive". Never mark Archive `✓` on the local file moves or a 0-exit push alone.
 
 The archive commit is not re-reviewed: Revise's cap is spent, and the archive is mechanical.

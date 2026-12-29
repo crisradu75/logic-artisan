@@ -252,21 +252,22 @@ def test_a_conflicting_pr_is_left_open_not_rebased():
     assert rest.count("rebas") == 0
     assert rest.count("merge commit") == 0
     # The shared merge checks give a conflicting PR the `conflicts` reason the sentence names.
-    _assert_all(_flat(_CHAIN_MERGE), ["`DIRTY` → the reason is `conflicts`."])
+    _assert_all(_flat(_CHAIN_MERGE), ["`dirty` → the reason is `conflicts`."])
 
 
 # requirement: autopilot / A moved head is never merged
 def test_a_moved_head_is_never_merged():
     # autopilot merges through the shared merge steps, which hold the head checks.
     _assert_all(_flat(_SKILL), [
-        "Merge it through \"Pre-merge checks\" to \"If `gh pr merge` exits non-zero\" in `chain-merge.md`",
+        "Merge it through \"Pre-merge checks\" to \"If the merge call fails\" in `chain-merge.md`",
         "Record `branch`, `pr_number` and `head_sha` (\"Record the head\").",
     ])
     _assert_all(_flat(_CHAIN_MERGE), [
-        "`headRefOid` must equal `head_sha`; a different head means commits nobody tested or reviewed here, "
+        "The PR's head must equal `head_sha`; a different head means commits nobody tested or reviewed here, "
         "so do not merge, and the reason is `head moved`.",
         "The row records a `head_sha`. None → `head unverifiable (ledger lost)`.",
-        "--match-head-commit <head_sha>",
+        "-X PUT repos/<owner>/<repo>/pulls/<pr>/merge -f sha=<head_sha>",
+        "-X PUT repos/<owner>/<repo>/pulls/<pr>/merge-async -f sha=<head_sha>",
     ])
 
 
@@ -311,7 +312,7 @@ def test_cleanup_removes_only_what_the_run_created_and_merged():
     # The shared steps it follows delete only a branch whose PR merged at the branch's own tip, and
     # leave open, unmerged and other people's worktrees alone.
     _assert_all(_flat(_CLEANUP), [
-        "Only `MERGED` with a matching head qualifies. A branch whose PR is still open or closed unmerged, "
+        "Only an entry with a `merged_at` and a matching `sha` qualifies. Could not check → leave the branch alone and say why in the report. A branch whose PR is still open or closed unmerged, "
         "or whose head does not match (an older PR, or local commits never pushed), is left alone",
         "any worktree of a change that did not merge, and any worktree the user set up for reasons outside "
         "this chain — don't touch those.",
@@ -326,7 +327,8 @@ def test_the_end_report_says_what_is_done_and_what_is_not():
         "No test commands named → say that no final run happened; that is not green.",
         "Report: done or not done; each item as merged (with its PR and any note beside its status, such as "
         "`gate skipped: no source-affecting paths`) or not merged (with why); the final "
-        "run's result; every decision taken without asking; deferred findings; left-over branches; and the "
+        "run's result; every decision taken without asking; deferred findings; left-over branches, on GitHub "
+        "and local, each with the command that removes it (\"Merge, then confirm it landed\" in `chain-merge.md`); and the "
         "open questions, irreversible steps first.",
     ])
 
@@ -336,16 +338,16 @@ def test_a_queued_merge_does_not_count_as_merged():
     # autopilot merges through the shared steps up to the non-zero-exit arms, which hold the
     # confirmation that a queued or auto-merge PR is not merged.
     _assert_all(_flat(_SKILL), [
-        "Merge it through \"Pre-merge checks\" to \"If `gh pr merge` exits non-zero\" in `chain-merge.md`",
+        "Merge it through \"Pre-merge checks\" to \"If the merge call fails\" in `chain-merge.md`",
         "Skip it if anything it depends on did not merge",
     ])
     chain = _flat(_CHAIN_MERGE)
     queued = (
-        "the reason is `queued: merges later outside this run`. It is not merged now, so it does not count as "
-        "merged; the skill's final report says plainly that it will merge on its own."
+        "`queued: merges later outside this run` (the PR joined a merge queue, or auto-merge is on) → that is the "
+        "reason. It is not merged now, so it does not count as merged, and its branch is not deleted; the skill's final report says plainly that it will merge on its own."
     )
     _assert_all(chain, ["**An exit code of 0 does not prove a merge.**", queued])
-    assert chain.index("## Pre-merge checks") < chain.index(queued) < chain.index("### If `gh pr merge` exits")
+    assert chain.index("## Pre-merge checks") < chain.index(queued) < chain.index("### If the merge call fails")
 
 
 # requirement: autopilot / Nothing unrelated is added to a reviewed branch
@@ -395,7 +397,7 @@ def test_a_run_with_no_pr_and_no_stop_fails_its_item():
     # The arm it follows asks GitHub first and never merges a PR the report left out.
     loop = _flat(_SKILLS / "multi-lite" / "references" / "candidate-loop.md")
     _assert_all(loop, [
-        "run `gh pr list --head <that branch> --state all --json number,state,headRefOid`",
+        "look that branch up (\"Find a branch's pull request\" in",
         "leave `head_sha` empty",
     ])
 
@@ -410,7 +412,7 @@ def test_a_refused_merge_stops_merging_for_the_session():
     ])
     # A new session tries again: autopilot's resume drops the header line.
     _assert_all(_section("3. Run notes"), [
-        "drops any `merging stopped` header line (a host's refusal belongs to the session that met it)",
+        "drops any `merging stopped` header line (a refusal belongs to the session that met it)",
     ])
 
 

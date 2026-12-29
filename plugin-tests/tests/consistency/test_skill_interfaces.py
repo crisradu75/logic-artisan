@@ -234,13 +234,13 @@ def test_a_confirmed_cause_reaches_the_pr_body_or_the_commit():
     mirror = handoff.split("## 2. ", 1)[1].split("## 3. ", 1)[0]
     assert "**A `confirmed cause:` line from Test goes in the body too**" in mirror
     assert "**No issues, a confirmed cause only:**" in mirror
-    # The cause is copied word for word, so it must never sit inside a double-quoted --body.
-    assert "passed with `--body-file`, never as a double-quoted `--body`,**" in mirror
+    # The cause is copied word for word, so it must never sit inside a shell command.
+    assert "**Every body here is written to the fixed file below with the Write tool and sent from it, never inline,**" in mirror
     short = mirror.split("**Few short issues:**", 1)[1].split("- **", 1)[0]
     assert "Confirmed cause" not in short and "only when there is no confirmed cause" in short
     assert "in the PR body instead, word for word" in _flat(_SKILLS / "spec-to-pr" / "SKILL.md")
     ship = _flat(_SKILLS / "lite-pr" / "SKILL.md").split("### Ship ", 1)[1].split("### Review ", 1)[0]
-    assert "reported a `confirmed cause:` line, hand that line over word for word for the commit message" in ship
+    assert "reported a `confirmed cause:` line, that line goes in the message word for word" in ship
 
 
 def test_the_mutation_gate_backup_route_is_open_to_an_attended_run_too():

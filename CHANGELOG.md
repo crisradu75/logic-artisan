@@ -8,6 +8,25 @@ the pull request that made them. Releases before 2.0.0 are in the git tags;
 
 ## [Unreleased]
 
+### Changed
+
+- **The skills reach GitHub only through commands a Claude Code cloud session answers.** Opening,
+  reading, editing and commenting on a pull request or an issue goes through `gh api`, from one shared
+  reference, on the repository and host `gh` resolves. `gh pr`, `gh issue` and `gh repo` are refused
+  there (`gh pr diff` works), so `/cla:lite-pr` could not open its pull request and Archive could not
+  check that its commit arrived. `/cla:lite-pr` now commits, pushes and opens the pull request itself.
+  Handoff prints the pull request's link beside the merge command.
+- **A chain merges through `gh api`, at the commit it checked.** It uses the merge queue where the base
+  branch requires one, and deletes the branch only after the merge is confirmed. It no longer merges a
+  pull request that is behind a base whose rules want it up to date, and a refusal by GitHub ends
+  merging for the run. The final report names each branch left behind.
+- **`/cla:report-upstream` prints the report where the session may not file it,** with the target's link,
+  and finds that out before it asks you to approve posting.
+- **A lookup that failed is reported as "could not check", never as "none found",** and a pull request,
+  issue or comment whose answer was lost is looked for before anything is sent again.
+- **To get all of it:** rerun `/cla:cla-setup`, which replaces the economy rules file, and copy
+  the `pre-push` hook into each clone again, for the new command in its advice.
+
 ### Fixed
 
 - **The merge guard sees a merge made through `gh api`.** A `PUT` to `pulls/N/merge`, `merge-async` or
