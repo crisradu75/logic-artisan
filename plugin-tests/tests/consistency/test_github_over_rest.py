@@ -353,7 +353,7 @@ def test_the_development_only_rule_forbids_every_api_merge() -> None:
 def test_a_report_the_session_may_not_file_is_printed_before_any_ask_to_post() -> None:
     text = _flat(_SKILLS / "report-upstream" / "SKILL.md")
     assert text.index("find out whether this session may reach the target") < text.index("ask in plain text whether to post it")
-    assert "GitHub refuses access (HTTP 403, or 404 for a repository it hides) → nothing can be filed from here" in text
+    assert "GitHub refuses access (HTTP 403 that names no rate limit, or 404 for a repository it hides) → nothing can be filed from here" in text
     printed = text.split("### When it cannot be filed", 1)[1]
     for part in ("that nothing was filed, and why", "whether the search for duplicates ran. If it did not, tell the user to look for a duplicate first",
                  "the exact title and body, or the comment text", "the target's link", "Print no issue URL as if one had been opened"):
@@ -435,10 +435,11 @@ def test_both_merge_calls_carry_the_checked_head_and_live_only_here() -> None:
 
 
 # requirement: change-chains / A refused merge ends merging for the run
+# requirement: change-chains / A merge call whose answer was lost is not repeated
 def test_a_refusal_ends_merging_and_an_error_about_one_pull_request_does_not() -> None:
     failed = _landing().split("### If the merge call fails", 1)[1]
     arms = [line for line in failed.splitlines() if line.startswith("- **")]
-    host, queue, refused, other = arms
+    host, queue, refused, lost, other = arms
     assert "The host runtime refused" in host and "merging stopped: host refused merge of <id>" in host
     assert "names a merge queue" in queue and "`merge-async` call above, once" in queue
     assert "HTTP 403" in refused and "`merging stopped: GitHub refused merge of <id>: <message>`" in refused
@@ -446,6 +447,8 @@ def test_a_refusal_ends_merging_and_an_error_about_one_pull_request_does_not() -
     # Arms are read first match first, so only a 403 may stop the run before the last arm is reached.
     assert "either call with HTTP 403" in refused and "names no rate limit" in refused and '"status": "403"' in refused
     assert not re.search(r"\b(?:405|409|422|429|5xx)\b|no merge result", host + queue + refused)
+    assert "it may have merged or may still merge" in lost and "Do not make the call again" in lost
+    assert "does **not** set `merging stopped`" in lost and "exited 2" in lost
     assert "a rate limit (HTTP 429, or a 403 that names one)" in other
     assert "only when this PR's `merge-async` command ran" in failed and "merge-answer-<pr>.json" in _landing()
     assert "does **not** set `merging stopped`" in other and "a head that moved" in other
@@ -457,6 +460,7 @@ def test_a_refusal_ends_merging_and_an_error_about_one_pull_request_does_not() -
 
 
 # requirement: change-chains / A chain deletes a merged branch only once the merge is confirmed
+# requirement: change-chains / A chain keeps a merged branch others still use
 def test_the_branch_goes_only_after_the_merge_is_confirmed_and_only_at_the_merged_head() -> None:
     landing = _landing()
     deletion = "-X DELETE repos/<owner>/<repo>/git/refs/heads/<branch>"
@@ -464,6 +468,11 @@ def test_the_branch_goes_only_after_the_merge_is_confirmed_and_only_at_the_merge
     assert landing.index("after-merge --notes") < landing.index("2. `MERGED` is the fact.") < landing.index(deletion)
     step = " ".join(_between(landing, "3. **Delete the merged branch on GitHub**", "4. **Bring the local base up to date.**").split())
     assert step.index("git ls-remote origin refs/heads/<branch>") < step.index(deletion)
+    children = "/pulls -f state=open -f base=<branch>"
+    assert step.index(children) < step.index("git ls-remote origin")
+    assert "An entry whose `base` is `<branch>` → keep the branch" in step
+    assert "A failed read, or entries with another base only → keep it too" in step
+    assert "or a resume printed `OK resume merged`" in step
     assert "It prints `head_sha` → delete it, once" in step
     assert "It prints another commit → someone pushed after the merge: keep the branch and record `branch kept: newer commits`" in step
     assert "record `branch not deleted: <first line of the error>` beside the merged status and go on" in step

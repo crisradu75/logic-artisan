@@ -206,7 +206,7 @@ benchmark run: step 6 of `plugin-tests/benchmarks/mnemo/README.md` gives the com
 - user's files | skill-text-over-rest 2026-12-29: the REST merge can go through where GitHub holds a pull request back | GitHub's merge state is read last before the call, and only clean or has_hooks merges, blocked excepted where a queue is required
 - user's files | skill-text-over-rest 2026-12-29: a direct merge would skip the queue a branch requires | The base branch's rules choose the merge call; an unreadable answer merges nothing
 - user's files | skill-text-over-rest 2026-12-29: the next pull request meets the same refusal, and another spelling works around a safety gate | A 403 that names no rate limit, from either merge call, ends merging for the run
-- user's files | skill-text-over-rest 2026-12-29: a queued pull request still needs its branch | The merged branch is deleted on GitHub only after the merge is confirmed, and only at the merged head
+- user's files | skill-text-over-rest 2026-12-29: a queued pull request still needs its branch | The merged branch is deleted on GitHub only after the merge is confirmed, only at the merged head, and only when no open pull request is based on it
 
 ## skills/_shared/references/github-rest.md
 - user's files | skill-text-over-rest 2026-12-29: a fork's checkout, or another host, would otherwise be written to | Every call names the host and repository gh resolved; with none resolved nothing is sent

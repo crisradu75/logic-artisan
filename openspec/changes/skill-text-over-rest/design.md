@@ -47,7 +47,7 @@ When the plain call's refusal names a merge queue, the chain makes one `merge-as
 
 **7. A refusal by GitHub uses the existing `merging stopped` header line,** with GitHub's message in place of the host's. After any failed call, `after-merge` runs first, as today, because the merge may have happened.
 
-**8. Branch deletion.** After `after-merge` exits 0, `git ls-remote` must still show the recorded head; then `gh api -X DELETE .../git/refs/heads/<branch>`, which the stacked warning reads. A branch already gone is success. `git push origin --delete` goes, because no warning reads it. REST deletes no local branch, so `/cla:multi-lite` now reports its own, as `/cla:multi-pr` does.
+**8. Branch deletion.** After `after-merge` exits 0, or a resume finds the change merged at its recorded head, no open pull request may be based on the branch (GitHub would close it) and `git ls-remote` must still show the recorded head; then `gh api -X DELETE .../git/refs/heads/<branch>`, which the stacked warning reads. A branch already gone is success. `git push origin --delete` goes, because no warning reads it. REST deletes no local branch, so `/cla:multi-lite` now reports its own, as `/cla:multi-pr` does.
 
 **9. `pr_checks.py` runs in the background** with its own 900-second limit, which replaces the watch and its watchdog.
 

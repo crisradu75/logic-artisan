@@ -34,10 +34,11 @@ A search that comes back with `incomplete_results: true` and no match could not 
 
 **A write whose answer was lost is never repeated blindly,** because the first call may have worked.
 Lost means a timeout, a dropped connection, a 5xx, or an answer without the fields asked for. Look for what
-it may have made (the lookup named in that step), twice, 15 seconds apart, because a list can lag. Found → use it. The lookup answered and shows none
+it may have made (the lookup named in that step), twice, 15 seconds apart, because a list can lag. Found → use it, but only an open pull request, or an issue or comment created since the
+first attempt; an older one is not the answer to this call. The lookup answered and shows none
 → try once more. The lookup failed too → stop and say it may have been posted. A 4xx answer is not
 lost: nothing was made, so report its message, except a 422 that says a pull request already exists:
-look that one up and use it.
+look up the open one on the same base and use it.
 
 ## Resolve the repository
 
@@ -79,8 +80,8 @@ without merging.
 
 ## Open a pull request
 
-Look first with "Find a branch's pull request": an open one for this branch is used, not doubled. If its
-`base` is not `<base>`, report that and stop, because its diff is not the one you are about to review.
+Look first with "Find a branch's pull request": an open one for this branch is used, not doubled. When only
+ones with another `base` are open, report that and stop, because its diff is not the one you are about to review.
 
 ```
 gh api --hostname <host> -X POST repos/<owner>/<repo>/pulls -f title='<title>' -f head=<head-owner>:<branch> -f base=<base> -F body=@<file> --jq "{number,html_url,state}"
@@ -113,11 +114,11 @@ gh api --hostname <host> -X PATCH repos/<owner>/<repo>/pulls/<pr> -f base=<base>
 ## List the open pull requests
 
 ```
-gh api --hostname <host> -X GET repos/<owner>/<repo>/pulls -f state=open -f per_page=100 --jq "map({number,title,base:.base.ref,ref:.head.ref})"
+gh api --hostname <host> -X GET repos/<owner>/<repo>/pulls -f state=open -f per_page=100 --jq "map({number,state,merged_at,title,base:.base.ref,ref:.head.ref})"
 ```
 
-An answer of 100 entries is a full page: read the next with `-f page=2`, and so on. `-f state=all`
-lists the closed and merged ones too.
+An answer of 100 entries is a full page: read the next with `-f page=2`, and so on. Put
+`-f state=all` in place of `-f state=open` to list the closed and merged ones too (`gh` refuses both).
 
 ## Search pull requests or issues
 
