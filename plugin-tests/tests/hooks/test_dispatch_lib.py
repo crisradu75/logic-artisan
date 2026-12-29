@@ -190,14 +190,17 @@ def _branch_create_pattern():
 # The global-option pattern as it stood before #526, frozen as the reference
 # `GitInvocation` is held to below. The git guards composed it as
 # `GIT_CMD + GIT_SEP + <this> + <subcommand>` and searched with the result.
-_SEP = r"(?:[ \t]|\\\r?\n)+"
+# `GIT_SEP` and `_TAIL` gained PowerShell's backtick line break (and `_TAIL` the `&` of a
+# redirection) on purpose; the copies here follow, so the comparison below still holds
+# `GitInvocation` to the composed pattern.
+_SEP = r"(?:[ \t]|\\\r?\n|`\r?\n)+"
 _FROZEN_GLOBAL_OPTS = (
     r"(?:(?:(?:-[cC]" + _SEP + r"\S+)"
     r"|(?:--(?:git-dir|work-tree|namespace|super-prefix)\b(?:=\S+|" + _SEP + r"\S+)?)"
     r"|(?:-[A-Za-z])"
     r"|(?:--[A-Za-z][\w-]*(?:=\S+)?))" + _SEP + r")*"
 )
-_TAIL = r"((?:\\\r?\n|[^&|;\n])*)"
+_TAIL = r"((?:\\\r?\n|`\r?\n|(?<=>)&|&(?=>)|[^&|;\n])*)"
 
 
 def test_the_exported_option_pattern_is_unchanged():

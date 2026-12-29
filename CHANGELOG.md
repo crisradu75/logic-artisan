@@ -11,6 +11,29 @@ the pull request that made them. Releases before 2.0.0 are in the git tags;
 Not shipped: `/release` works from a Claude Code cloud session. It reaches GitHub through `gh api`, and
 a GitHub Action checks the release commit and publishes its tag.
 
+### Added
+
+- **A push from a clone with no `pre-push` hook says so.** The plugin's `pre-push` hook is the only
+  thing that refuses a push to the default branch or a tag rewrite, and a plugin cannot install it.
+  `ask-destructive-git` now tells the agent on each push from a clone that has no `pre-push` hook at
+  all. It is a note, never a prompt, and a clone with a `pre-push` of its own gets none.
+
+### Fixed
+
+- **`block-cd-in-bash` blocks a `cd` with no target.** `cd` alone, `cd;ls`, `cd&&ls` and `cd&` passed,
+  because the guard looked for a target after the word. A bare `cd` goes to the home directory and
+  persists like any other.
+- **A delete through `..` asks, as a write there does.** `guard-bash-text` asked before `mkdir ../x`
+  but not before `rm -rf ../x`. Its ask now also covers `rm`, `rmdir`, `unlink`, `touch`, the
+  destination of `ln` and `rsync`, and PowerShell's delete and write cmdlets.
+- **`ask-destructive-git` reads a flag after a PowerShell line break or a redirection.** A `--force`,
+  `--hard` or `-D` on the line after a backtick, or after `2>&1` or `&>log`, was never read, so the
+  command ran with no prompt.
+- **A block guard that fails inside asks.** `guard-bash-text` and `block-dishonest-commit` turned an
+  internal error into a silent allow. The error now reaches the dispatcher, which asks.
+- **The guard firing log is capped.** Past 1 MB it becomes `firings.log.1` and a new one starts, and
+  nothing is written through a linked `cla.io` or `guard-log` folder.
+
 ## [2.9.0] — 2026-12-29
 
 ### Added

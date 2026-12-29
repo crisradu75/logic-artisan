@@ -380,7 +380,11 @@ def strip_quoted_spans(cmd: str) -> str:
 # working-tree-discard guards alike, because every one of them composes this
 # blob. A guard that allows the thing it exists to stop is the worst failure
 # this layer has, and it sat behind the one separator nobody re-checked.
-GIT_SEP = r"(?:[ \t]|\\\r?\n)+"
+# PowerShell continues a line with a backtick where bash uses a backslash, and a
+# command run through the PowerShell tool is read here too. In bash a backtick before
+# a newline opens a command substitution, so reading it as a joined line can only add
+# a prompt there, never drop one.
+GIT_SEP = r"(?:[ \t]|\\\r?\n|`\r?\n)+"
 
 _GIT_GLOBAL_VALUE_OPTS = r"(?:git-dir|work-tree|namespace|super-prefix)"
 # The four option shapes, shared by `GIT_GLOBAL_OPTS` and `_GIT_OPT_STEPS` below

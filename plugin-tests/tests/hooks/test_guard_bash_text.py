@@ -190,7 +190,7 @@ def test_without_the_variable_the_block_offers_no_root(monkeypatch, tmp_path):
 def test_the_block_also_carries_the_other_findings(monkeypatch, tmp_path):
     command = 'python3 ${CLAUDE_PLUGIN_ROOT}/x.py > ../out.log && git commit -m "a\nb"'
     reason = _blocks(monkeypatch, command, tmp_path)
-    assert "Also: this command writes outside the checkout" in reason
+    assert "Also: this command writes or deletes outside the checkout" in reason
     assert "`../out.log`" in reason
     assert "[guard-bash-text]" in reason
 
@@ -249,6 +249,42 @@ _OUTSIDE_WRITES = [
     ("A=1 B=2 cp a ../b", "../b"),
     ("/bin/cp a ../b", "../b"),
     ("CP.EXE a ../b", "../b"),
+    # deletes and other writes
+    ("rm -rf ../sibling", "../sibling"),
+    ("rm a ../b c", "../b"),
+    ("rm -- ../b", "../b"),
+    ("rmdir ../empty", "../empty"),
+    ("unlink ../f", "../f"),
+    ("touch ../x", "../x"),
+    ("touch -d yesterday ../x", "../x"),
+    ("touch -r ref.txt ../x", "../x"),
+    ("ln -s target ../link", "../link"),
+    ("rsync -a build/ ../deploy/", "../deploy/"),
+    ("rsync -a -e ssh build/ ../deploy/", "../deploy/"),
+    ("git status && rm -rf ../sibling", "../sibling"),
+    # PowerShell
+    ("Remove-Item ../sibling -Recurse -Force", "../sibling"),
+    ("Remove-Item -Recurse -Force ../sibling", "../sibling"),
+    ("Remove-Item -Path ../sibling -Recurse", "../sibling"),
+    ("Remove-Item -LiteralPath ../sibling", "../sibling"),
+    ("Remove-Item -Pa ../sibling", "../sibling"),
+    ("Remove-Item -Path:../sibling", "../sibling"),
+    ("Remove-Item a,../b", "../b"),
+    ("ri ../sibling", "../sibling"),
+    ("del ../f.txt", "../f.txt"),
+    ("rd ../dir", "../dir"),
+    ("Set-Content ../out.txt -Value hello", "../out.txt"),
+    ("Set-Content -Value hello -Path ../out.txt", "../out.txt"),
+    ("Add-Content ../log.txt hello", "../log.txt"),
+    ("Get-Process | Out-File ../ps.txt", "../ps.txt"),
+    ("Get-Process | Out-File -FilePath ../ps.txt -Append", "../ps.txt"),
+    ("New-Item ../x.txt -ItemType File", "../x.txt"),
+    ("Copy-Item a.txt ../b.txt", "../b.txt"),
+    ("Copy-Item a.txt -Destination ../b.txt", "../b.txt"),
+    ("Copy-Item -Destination ../b.txt a.txt", "../b.txt"),
+    ("Copy-Item -Path a.txt -Dest ../b.txt -Force", "../b.txt"),
+    ("Move-Item a.txt ../b.txt", "../b.txt"),
+    ("copy a.txt ../b.txt", "../b.txt"),
 ]
 
 
@@ -290,6 +326,24 @@ _NOT_OUTSIDE_WRITES = [
     "tee < ../in.txt",
     "diff <(cat a) ../b",
     "echo $((1 >> 2))",
+    # deletes and other writes that stay inside, or only read from outside
+    "rm -rf sub/x",
+    "rm sub/../y",
+    "touch -r ../ref.txt x",
+    "touch -d ../x y",
+    "ln -s ../target link",
+    "rsync -a ../src/ build/",
+    "rsync -a --exclude ../x src/ build/",
+    "echo rm -rf ../sibling",
+    "git rm ../x",
+    "Remove-Item sub/x -Recurse",
+    "Get-Content ../in.txt",
+    "Set-Content out.txt -Value ../x",
+    "Set-Content -Path out.txt ../x",
+    "Copy-Item ../a.txt b.txt",
+    "Copy-Item -Path ../a.txt -Destination b.txt",
+    "Move-Item ../a.txt b.txt",
+    "Remove-Item -Exclude ../x sub/y",
 ]
 
 
@@ -486,12 +540,18 @@ def test_a_command_the_shell_would_refuse_is_silent(monkeypatch, repo, command):
     _silent(monkeypatch, command, repo)
 
 
-def test_an_internal_error_fails_open(monkeypatch, tmp_path):
+# requirement: guard-hooks / A guard that could not run asks first
+def test_an_internal_error_is_not_swallowed(monkeypatch, tmp_path):
+    """It raises out of `main()`, which the dispatcher turns into an ask
+    (`test_an_errored_enforcing_hook_escalates_to_ask`); exit 0 here would allow
+    a command nobody checked."""
     def boom(*_args):
         raise RuntimeError("boom")
 
     monkeypatch.setattr(hook, "check", boom)
-    _silent(monkeypatch, "python3 ${CLAUDE_PLUGIN_ROOT}/x.py", tmp_path)
+    assert hook.HOOK_CLASS == "block"
+    with pytest.raises(RuntimeError):
+        _run(monkeypatch, "python3 ${CLAUDE_PLUGIN_ROOT}/x.py", tmp_path)
 
 
 def test_a_non_dict_payload_root_fails_open(monkeypatch):

@@ -148,10 +148,14 @@ def _decide(stdin_text: str) -> tuple[int, str]:
 
 
 def main() -> int:
+    raw = sys.stdin.read()
     try:
-        code, message = _decide(sys.stdin.read())
-    except Exception:  # noqa: BLE001 -- bad input fails open
+        json.loads(raw)
+    except ValueError:  # not JSON: there is no command to read
         return 0
+    # Any other error is left to raise: the dispatcher turns a crashed enforcing
+    # guard into an ask, where swallowing it here would allow an unchecked commit.
+    code, message = _decide(raw)
     if message:
         print(message, file=sys.stderr)
     return code

@@ -8,7 +8,7 @@ already the project root. This deterministic hook enforces that.
 
 Detection: scan the Bash command for any unquoted occurrence of `cd ` as a
 shell directive. Specifically block:
-  - leading `cd ` / `cd\t` / `cd;` / `cd&`
+  - leading `cd ` / `cd\t` / `cd;` / `cd&`, and a `cd` with no target (it goes home)
   - ` && cd `, ` || cd `, ` ; cd `
   - newline-followed-`cd `
   - `{ cd x; }`, and `cd` after `if`, `then`, `elif`, `else`, `while`, `until` or `do`
@@ -154,7 +154,9 @@ _SEPARATOR = re.compile(r"[;&|\n]")
 _BRACE_GROUP = re.compile(r"\{\s")                              # `{ cd x; }`
 _COMPOUND_KEYWORD = re.compile(r"(?:then|do|else|if|elif|while|until)\s+")
 _RUNS_CD_PREFIX = re.compile(r"(?:builtin|command|time|!)\s+")  # a prefix that still runs cd
-_CD_WORD = re.compile(r"\\?cd\s+\S")                            # `\cd` skips an alias
+# `\cd` skips an alias. A `cd` with no target counts too (it goes to the home directory):
+# the word ends at whitespace, the end of the text, a separator or a redirect.
+_CD_WORD = re.compile(r"\\?cd(?:\s|$|[;&|<>])")
 _SKIP_WHITESPACE = re.compile(r"\s*")
 
 

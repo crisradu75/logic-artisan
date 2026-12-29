@@ -39,10 +39,13 @@ What it checks, and what each finding does
    variable itself (`CLAUDE_PLUGIN_ROOT=...`, `export ...`, PowerShell's
    `$env:CLAUDE_PLUGIN_ROOT = ...`).
 
-2. ASK: a write outside the checkout through `..`. The target of a write
-   redirect (`>`, `>>`, `>|`, `&>`, `&>>`, `<>`, `>&<file>`), any file operand
-   of `tee` or `mkdir`, or the destination of `cp` or `mv` (the last operand, or
-   `-t`/`--target-directory`), when the path, normalised, starts with `..` and
+2. ASK: a write or delete outside the checkout through `..`. The target of a
+   write redirect (`>`, `>>`, `>|`, `&>`, `&>>`, `<>`, `>&<file>`), any file
+   operand of `tee`, `mkdir`, `rm`, `rmdir`, `unlink` or `touch`, the destination
+   of `cp`, `mv`, `ln` or `rsync` (the last operand, or `-t`/`--target-directory`),
+   or a path PowerShell's `Remove-Item`, `Set-Content`, `Add-Content`, `Out-File`,
+   `New-Item`, `Clear-Content`, `Copy-Item` or `Move-Item` (and their aliases)
+   deletes or writes, when the path, normalised, starts with `..` and
    resolves (against the payload's `cwd`) outside the checkout that holds the
    cwd: the nearest directory upward with a `.git` entry, a linked worktree
    included, or the cwd itself when there is none. So `../x` from a
@@ -93,9 +96,10 @@ Bash quoting is used for PowerShell too. Its single quotes are literal and its
 double quotes expand, as in bash; its backtick escape is not modelled, which
 can only make a finding less likely (the scan gives up on the command).
 
-Failure: unparseable input, a missing command, an unterminated quote or
-substitution (the shell would refuse the command), or any exception: exit 0
-silently. It runs no subprocess; its only I/O is looking for a `.git` entry
+Failure: unparseable input, a missing command, or an unterminated quote or
+substitution (the shell would refuse the command): exit 0 silently. An internal
+error is not swallowed: it raises, and the Bash dispatcher counts this file as
+an enforcing guard that did not run and asks. It runs no subprocess; its only I/O is looking for a `.git` entry
 above the cwd when a `..` write target is found. If this file fails to load,
 the Bash dispatcher counts it as an enforcing guard that did not run and asks.
 
@@ -678,19 +682,83 @@ def _analyse(seg: list) -> tuple[list[str], list[str]]:
     return targets, _inline_messages(words[k], words[k + 1 :])
 
 
+# PowerShell cmdlets (and their aliases) that delete or write a file. Each value is
+# `(how)`: "all" = every path operand is a target, "first" = the first one,
+# "dest" = `-Destination` or the second operand.
+_POWERSHELL_WRITES = {
+    "remove-item": "all", "ri": "all", "del": "all", "erase": "all", "rd": "all",
+    "set-content": "first", "add-content": "first", "out-file": "first",
+    "new-item": "first", "ni": "first", "clear-content": "first",
+    "copy-item": "dest", "cpi": "dest", "copy": "dest",
+    "move-item": "dest", "mi": "dest", "move": "dest",
+}
+# Parameters that take no value, so the word after one is an operand.
+_POWERSHELL_SWITCHES = frozenset({
+    "recurse", "force", "whatif", "confirm", "verbose", "debug", "passthru",
+    "nonewline", "append", "noclobber", "container", "asbytestream",
+})
+_POWERSHELL_PATH_PARAMS = ("path", "literalpath", "filepath")
+
+
+def _powershell_targets(how: str, args: list[_Word]) -> list[str]:
+    """The paths a PowerShell write cmdlet names. Parameter names may be
+    shortened, as PowerShell allows, down to two letters here."""
+    operands: list[str] = []
+    paths: list[str] = []
+    destination: list[str] = []
+    i = 0
+    n = len(args)
+    while i < n:
+        v = args[i].value
+        i += 1
+        if len(v) > 1 and v[0] == "-" and v[1].isalpha():
+            param, colon, attached = v[1:].lower().partition(":")
+            if param in _POWERSHELL_SWITCHES:
+                continue
+            if colon:
+                value = v[len(param) + 2 :]
+            elif i < n:
+                value = args[i].value
+                i += 1
+            else:
+                break
+            if len(param) >= 2 and "destination".startswith(param):
+                destination.append(value)
+            elif len(param) >= 2 and any(name.startswith(param) for name in _POWERSHELL_PATH_PARAMS):
+                paths.extend(value.split(","))
+            continue
+        operands.extend(v.split(","))
+    if how == "dest":
+        return destination or operands[1:2]
+    if how == "first":
+        return paths or operands[:1]
+    return paths + operands
+
+
 def _command_targets(name: str, args: list[_Word]) -> list[str]:
-    """The files `tee` and `mkdir` write, and the destination of `cp` and `mv`."""
-    if name == "tee":
+    """The files a command writes or deletes: every operand of `tee`, `mkdir`,
+    `rm`, `rmdir`, `unlink` and `touch`, the destination of `cp`, `mv`, `ln` and
+    `rsync`, and the paths of PowerShell's delete and write cmdlets."""
+    if name in ("tee", "rm", "rmdir", "unlink"):
         return _operands(args, "", frozenset())[0]
     if name == "mkdir":
         return _operands(args, "m", frozenset({"--mode"}))[0]
-    if name in ("cp", "mv"):
+    if name == "touch":
+        return _operands(args, "drt", frozenset({"--date", "--reference", "--time"}))[0]
+    if name in ("cp", "mv", "ln"):
         operands, values = _operands(args, "tS", frozenset({"--target-directory", "--suffix"}))
         named = [v for opt, v in values if opt in ("-t", "--target-directory")]
         if named:
             return named
         if len(operands) >= 2:
             return [operands[-1]]
+    if name == "rsync":
+        operands = _operands(args, "ef", frozenset({"--rsh", "--exclude", "--include", "--filter"}))[0]
+        if len(operands) > 1:  # a lone operand is a listing, not a copy
+            return [operands[-1]]
+    how = _POWERSHELL_WRITES.get(name)
+    if how:
+        return _powershell_targets(how, args)
     return []
 
 
@@ -913,10 +981,10 @@ def _block_reason(found: _Findings) -> str:
 
 def _ask_reason(found: _Findings) -> str:
     return (
-        f"this command writes outside the checkout through `..`: {_named(found.outside)}. In a "
+        f"this command writes or deletes outside the checkout through `..`: {_named(found.outside)}. In a "
         "repo that installs this plugin, `..` holds the user's other projects. Write logs, "
         "captured output and scratch copies to the session scratchpad, or to a gitignored "
-        "folder inside the repo; confirm only if the user asked for this write. " + _TAG
+        "folder inside the repo; confirm only if the user asked for this. " + _TAG
     )
 
 
@@ -933,18 +1001,20 @@ def _warning(found: _Findings) -> str:
 def main() -> int:
     try:
         payload = json.loads(sys.stdin.read())
-        if not isinstance(payload, dict):
-            return 0
-        tool_input = payload.get("tool_input")
-        command = tool_input.get("command") if isinstance(tool_input, dict) else None
-        if not isinstance(command, str) or not command:
-            return 0
-        cwd = payload.get("cwd")
-        if not isinstance(cwd, str) or not cwd:
-            cwd = os.getcwd()
-        found = check(command, cwd)
-    except Exception:  # noqa: BLE001 -- fail open: a guard does not break normal work
+    except ValueError:  # not JSON: there is no command to read
         return 0
+    if not isinstance(payload, dict):
+        return 0
+    tool_input = payload.get("tool_input")
+    command = tool_input.get("command") if isinstance(tool_input, dict) else None
+    if not isinstance(command, str) or not command:
+        return 0
+    cwd = payload.get("cwd")
+    if not isinstance(cwd, str) or not cwd:
+        cwd = os.getcwd()
+    # Any other error is left to raise: the dispatcher turns a crashed enforcing
+    # guard into an ask, where swallowing it here would allow an unchecked command.
+    found = check(command, cwd)
 
     if found.placeholders:
         parts = [_block_reason(found)]

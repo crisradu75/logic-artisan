@@ -84,6 +84,59 @@ def test_every_persisting_directory_change_is_a_directive(cmd):
     assert mod.cd_outside_quotes(cmd) is True, cmd
 
 
+# requirement: guard-hooks / A cd inside a shell command is blocked
+@pytest.mark.parametrize(
+    "cmd",
+    [
+        "cd",  # no target: goes to the home directory, and persists
+        "cd ",
+        "cd;ls",
+        "cd&&ls",
+        "cd&",
+        "cd|cat",
+        "cd >/dev/null",
+        "cd>/dev/null",
+        "ls\ncd",
+        "ls && cd",
+        "builtin cd",
+        "{ cd; }",
+        "if true; then cd; fi",
+        "\\cd",
+    ],
+)
+def test_a_cd_with_no_target_is_a_directive(cmd):
+    assert mod.cd_outside_quotes(cmd) is True, cmd
+
+
+@pytest.mark.parametrize(
+    "cmd",
+    [
+        "cdk deploy",
+        "cd-tool x",
+        "cd.sh",
+        "cd_helper",
+        "cd=1 make",
+        "ls; cdparanoia",
+        "echo 'cd'",
+        'git commit -m "cd"',
+        "(cd)",  # a subshell's change ends with it
+    ],
+)
+def test_a_word_that_only_starts_with_cd_is_allowed(cmd):
+    """Non-vacuity partner of the no-target cases."""
+    assert mod.cd_outside_quotes(cmd) is False, cmd
+
+
+# requirement: guard-hooks / A cd inside a shell command is blocked
+@pytest.mark.parametrize("command", ["cd", "cd;ls", "cd&&ls", "ls && cd"])
+def test_main_blocks_a_cd_with_no_target_in_a_subagent_too(monkeypatch, capsys, command):
+    for fields in ({}, {"agent_id": "af137411c37b9a1eb"}):
+        payload = {"tool_name": "Bash", "tool_input": {"command": command}, **fields}
+        monkeypatch.setattr("sys.stdin", __import__("io").StringIO(__import__("json").dumps(payload)))
+        assert mod.main() == 2, (command, fields)
+        assert "block-cd-in-bash.py" in capsys.readouterr().err
+
+
 @pytest.mark.parametrize(
     "cmd",
     [
@@ -213,6 +266,26 @@ def test_malformed_payload_does_not_block(monkeypatch, capsys):
 
     monkeypatch.setattr("sys.stdin", io.StringIO("not json"))
     assert mod.main() == 0
+
+
+@pytest.mark.parametrize("payload", ["[]", '"cd /tmp"', "7", "null", '{"tool_input": "cd /tmp"}',
+                                     '{"tool_input": {"command": ["cd", "/tmp"]}}', '{"tool_input": {}}'])
+def test_a_payload_or_command_of_the_wrong_shape_does_not_block(monkeypatch, capsys, payload):
+    import io
+
+    monkeypatch.setattr("sys.stdin", io.StringIO(payload))
+    assert mod.main() == 0
+    assert capsys.readouterr().err == ""
+
+
+# requirement: guard-hooks / A cd inside a shell command is blocked
+def test_a_command_nested_too_deep_to_reread_still_blocks_its_cd(monkeypatch, capsys):
+    """The second reading gives up on this text; the plain reading must still decide."""
+    too_deep = 'echo "' + '$(echo "' * 25 + "it's" + '")' * 25 + '"'
+    with pytest.raises(mod.NotRead):
+        mod.reread(too_deep)
+    assert _run(monkeypatch, capsys, too_deep)[0] == 0
+    assert _run(monkeypatch, capsys, too_deep + "\ncd /tmp")[0] == 2
 
 
 # ---------------------------------------------------------------- subagents
@@ -368,13 +441,13 @@ def test_whitespace_runs_keep_their_verdicts():
         "alias \t\t cd=true",
         "ls\n \n function \n cd \n ( \n ) \n {",
         "ls\r\n\x0b\x0c cd x",
+        "cd\n \n",  # no target: still a directive
+        "echo \n \n cd",  # a `cd` on its own line, no target
     ):
         assert mod.cd_outside_quotes(cmd) or mod.shadows_cd(cmd), repr(cmd)
     for cmd in (
-        "echo \n \n cd",
         "echo   cd   x",
         "ls \n \n pushd x",
-        "cd\n \n",
     ):
         assert not mod.cd_outside_quotes(cmd) and not mod.shadows_cd(cmd), repr(cmd)
 
@@ -387,12 +460,12 @@ def test_keyword_and_prefix_chains_keep_their_verdicts():
         "a &&\n\\cd x",
         "!\nthen\ncd x",           # a keyword after a prefix is not part of the chain, but a later start is
         "x\n!\n!\n!\ncd x",
+        "then\ndo\n!\ncd",         # no argument: still a directive
     ):
         assert mod.cd_outside_quotes(cmd), repr(cmd)
     for cmd in (
         "builtin then cd x",       # a keyword after a prefix: not a command position
         "!\nthen\nfoo cd x",
-        "then\ndo\n!\ncd",         # no argument
         "thenx cd y",
         "x\n!\n!\n!\nls cd x",
     ):

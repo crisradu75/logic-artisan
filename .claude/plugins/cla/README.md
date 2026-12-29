@@ -155,7 +155,9 @@ them in one Python process each; `warn-wholesale-rewrite` runs on its own after 
   `${CLAUDE_PLUGIN_ROOT}/` or `$CLAUDE_PLUGIN_ROOT/` path the shell would expand: the Bash tool's
   shell does not set that variable, so the path collapses to `/...` (a placeholder copied from a
   `references/` file; single quotes, `\$`, a quoted heredoc and a comment stay silent). **Asks**
-  before a write redirect, `tee`, `mkdir`, or a `cp`/`mv` destination whose path starts with `..`
+  before a write redirect, a `tee`, `mkdir`, `touch`, `rm`, `rmdir` or `unlink` file, a `cp`, `mv`,
+  `ln` or `rsync` destination, or a path PowerShell's `Remove-Item`, `Set-Content`, `Add-Content`,
+  `Out-File`, `New-Item`, `Copy-Item` or `Move-Item` writes or deletes, when it starts with `..`
   and lands outside the checkout, where a consuming repo keeps the user's other projects. **Warns**
   on a `git commit -m`, a `gh pr`/`gh issue` `--body` or a `gh api` `-f body=` holding a real newline
   or a `$(cat <<...)` heredoc (use `-F` / `--body-file` / `-F body=@<file>`). Reads only the command text, so it runs on every call at no
@@ -185,8 +187,7 @@ them in one Python process each; `warn-wholesale-rewrite` runs on its own after 
   at the current directory; a `cd` earlier in the same command is ignored (`cd ../other && git
   checkout -- f` is checked in the current directory); on Windows, a file under another Git Bash mount
   (`git checkout -- /tmp/repo/f.txt`) stays silent, and a drive path that also exists as written is
-  checked there. Arguments after an `&` are not read (`git clean 2>&1 -fd`, `git checkout &>log --
-  f`). A redirection outside a wrapper (`bash -c "git clean -fd" > out.log`) leaves its target as an
+  checked there. A redirection outside a wrapper (`bash -c "git clean -fd" > out.log`) leaves its target as an
   operand of the command inside. A short force flag with a redirection glued on (`git push -f>log`,
   `git branch -D>log`) is not seen. A `checkout`, `switch`, `restore` or `clean` redirected to a
   target that holds a `$(...)`, a backtick or a process substitution (`> >(tee log)`) asks, because
@@ -228,7 +229,8 @@ once**. `<plugin>` is this plugin's installed directory, a version-keyed copy un
 cp "<plugin>/hooks/git/pre-push" .git/hooks/pre-push && chmod +x .git/hooks/pre-push
 ```
 
-Until you run that, nothing stops a direct push.
+Until you run that, nothing stops a direct push. `ask-destructive-git` tells the agent so, without a
+prompt, on each push from a clone that has no `pre-push` hook at all.
 
 **The hook guards only the clones that installed it.** The GitHub web UI, the REST API and a clone
 without the hook can still delete or move a tag, or push to the default branch. A GitHub ruleset

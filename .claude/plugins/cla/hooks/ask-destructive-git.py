@@ -3,9 +3,9 @@ r"""PreToolUse hook: escalate history-destroying git commands to a prompt.
 
 Why ASK rather than BLOCK
 -------------------------
-`.claude/settings.local.json` allows `Bash(git *)` wholesale, and the launcher
-runs `--permission-mode auto`. Between them, the genuinely irreversible git
-operations run unattended: a force-push (rewrites a remote branch other people
+A repo's permission settings commonly allow `Bash(git *)` wholesale, and a
+session in auto mode confirms nothing. Between them, the genuinely irreversible
+git operations run unattended: a force-push (rewrites a remote branch other people
 and other worktrees may have based work on), `reset --hard` (discards
 uncommitted work with no reflog entry for what was in the working tree), and a
 branch force-delete (destroys a commit reachable from nowhere else).
@@ -90,8 +90,7 @@ Detection scope
   directory is probed instead: a repository named by `--git-dir` or `--work-tree`; every
   discard and clean in a command with a `GIT_DIR=` or `GIT_WORK_TREE=` anywhere
   in it, `-C` or not; and one after a `cd` in the same command (`cd ../other &&
-  git checkout -- f`), which every check here ignores. Arguments after an `&`
-  are not read (`git clean 2>&1 -fd`, `git checkout &>log -- f`). A redirection
+  git checkout -- f`), which every check here ignores. A redirection
   outside a wrapper (`bash -c "git clean -fd" > out.log`) leaves its target as an
   operand of the command inside. A short force flag with a redirection glued on
   (`git push -f>log`, `git branch -D>log`) is not seen. A redirection whose target holds a `$(...)`, a
@@ -176,6 +175,11 @@ Detection scope
   revision is resolved by `rev-parse --end-of-options` and only commit SHAs go
   on to the other probes (a quoted `"--output=<file>"` once made `rev-list`
   truncate that file before the user was asked).
+- Not a prompt, a note to the agent: a `git push` from a clone with no `pre-push`
+  hook at all says so, once per command, because without it nothing refuses a push
+  to the default branch or a tag rewrite. It costs one git call, on the shared
+  deadline. A clone with a `pre-push` of its own gets no note, and the directory
+  checked is the command's, not a `-C` one.
 - A push that skips the `pre-push` guard: `--no-verify` (down to `--no-veri`),
   `-c core.hooksPath=...`, or one of that hook's own overrides typed into the
   command, `ALLOW_PUSH_TO_MAIN=1` (a push to the default branch) or
@@ -406,8 +410,36 @@ class _AtStake:
         self.wanted: set[str] = set()
 
 
-def _reasons(command: str, cwd: str) -> list[str]:
+PRE_PUSH_MISSING_NOTE = (
+    "[ask-destructive-git] note: this clone has no `pre-push` hook, so nothing refuses a "
+    "direct push to the default branch or a push that deletes or moves a tag. The plugin "
+    "ships one that a plugin cannot install by itself: copy `hooks/git/pre-push` from the "
+    "plugin into this clone's git hooks folder and make it executable, once per clone "
+    "(`/cla:cla-setup` shows the command). (hook: ask-destructive-git.py)"
+)
+
+
+def _pre_push_missing(directory: str, probes: _Probes) -> bool:
+    """True when git answers where the `pre-push` hook would be and no file is there.
+
+    One git call, on the shared deadline. Silent (False) when git cannot say (not a
+    repository, no answer, no time left) and when a hook is there, the plugin's or the
+    repo's own: a repo that runs its own `pre-push` has made that choice.
+    """
+    out = probes.git(directory, ["rev-parse", "--git-path", "hooks/pre-push"])
+    if out is None or out.returncode != 0:
+        return False
+    path = out.stdout.strip()
+    if not path:
+        return False
+    return not os.path.lexists(os.path.join(directory, path))
+
+
+def _reasons(command: str, cwd: str, notes: list[str] | None = None) -> list[str]:
     """Every destructive shape present in `command`, as human-readable causes.
+
+    `notes`, when given, collects what the agent should be told without a prompt:
+    today, that a push runs in a clone with no `pre-push` hook.
 
     `cwd` is where the command is about to run, and is the working directory
     the working-tree probes are resolved against. Every other check here is
@@ -677,6 +709,14 @@ def _reasons(command: str, cwd: str) -> list[str]:
 
     if _GH_PR_MERGE.search(scanned) or _api_merges(command, scanned):
         found.append(MERGE_REASON)
+    # Last, so it spends only what every check above left of the shared deadline,
+    # and it never adds a reason: a note, not a prompt.
+    if pushes and notes is not None:
+        try:
+            if _pre_push_missing(cwd, probes):
+                notes.append(PRE_PUSH_MISSING_NOTE)
+        except Exception:  # noqa: BLE001 -- a note that cannot be worked out is dropped
+            pass
     return found
 
 
@@ -721,7 +761,10 @@ def main() -> int:
     if not isinstance(command, str) or not command:
         return 0
 
-    found = _reasons(command, _cwd_of(payload))
+    notes: list[str] = []
+    found = _reasons(command, _cwd_of(payload), notes)
+    for note in notes:
+        print(note, file=sys.stderr)
 
     # `ALLOW_PR_MERGE=1` drops ONLY the merge reason. A command that also
     # force-pushes still prompts, on the force-push — which is the whole point

@@ -288,7 +288,9 @@ _VALUE_OPTS = frozenset(
 
 # A redirection's operator with the blanks after it. The number belongs to it only
 # as a word of its own: `f2>out` names `f2`.
-_REDIRECTION = re.compile(r"(?:(?<!\S)\d+)?(?<!\\)(?:<<<|<<-?|<>|>>|<|>)(?:[ \t]|\\\r?\n)*")
+# `&>` and `&>>` are operators too, and the `&` of `2>&1` belongs to its operator: the
+# tail now runs past both, so each is blanked whole instead of leaving `&1` as a path.
+_REDIRECTION = re.compile(r"(?:(?<!\S)\d+)?(?<!\\)(?:<<<|<<-?|<>|&>>|&>|>>|<|>)&?(?:[ \t]|\\\r?\n)*")
 # To the end of the line, a `\` there or not. Only after a blank that is not
 # escaped: in `my\ #1.txt`, and in a word a `\`-newline joins, `#` is text.
 _COMMENT = re.compile(r"(?<=[^\\][ \t])#[^\n]*")
