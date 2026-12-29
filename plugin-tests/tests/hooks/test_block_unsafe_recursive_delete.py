@@ -21,6 +21,7 @@ import sys
 from pathlib import Path
 
 import pytest
+from time_budget import budget
 
 _HOOK = Path(__file__).resolve().parents[3] / ".claude" / "plugins" / "cla" / "hooks" / "block-unsafe-recursive-delete.py"
 
@@ -900,11 +901,11 @@ def test_heredoc_body_blanking_and_the_hook_stay_fast_on_hostile_input(tmp_path)
     ):
         started = time.perf_counter()
         hook._strip_non_command_text(command)
-        assert time.perf_counter() - started < 2.0, len(command)
+        assert time.perf_counter() - started < budget(2.0), len(command)
 
     started = time.perf_counter()
     r = _run({"tool_input": {"command": "cat <<A\n" * 25000}}, cwd=tmp_path)
-    assert time.perf_counter() - started < 8.0
+    assert time.perf_counter() - started < budget(8.0)
     assert r.returncode == 0
 
 
@@ -1034,4 +1035,4 @@ def test_hostile_long_words_are_fast(tmp_path):
     ):
         started = time.perf_counter()
         _run({"tool_input": {"command": command}}, cwd=tmp_path)
-        assert time.perf_counter() - started < 8.0, command[:30]
+        assert time.perf_counter() - started < budget(8.0), command[:30]

@@ -45,6 +45,15 @@ These invariants commonly live in *phase-step prose* rather than the hoisted blo
 - **Pointer resolution** — every mandatory-read pointer resolves to a real file; a cross-skill pointer (e.g. `${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/runtime-rules.md`) uses the full path.
 - **A behaviour-preservation read** — diff removed-vs-retained lines and confirm no correctness-gating invariant left inline context and each stub is self-sufficient.
 
+## When a sentence of prose earns a test
+
+Prefer not to add a test that only pins a sentence of skill prose. It proves the sentence survives,
+not that an agent follows it, and every later rewording has to edit the test too. The exception is a
+sentence that is a rule guarding a protected area, where losing it unnoticed is the harm: the areas
+are defined in `.claude/plugins/cla/skills/_shared/references/blocking-findings.md`. A test that
+checks something the sentence depends on (a path that resolves, a command that exists, two files
+that must agree) is not this case.
+
 ## Completion criteria — every step says how the agent knows it is done
 
 A step an agent cannot self-check is a step it will report complete while half-done. Progressive

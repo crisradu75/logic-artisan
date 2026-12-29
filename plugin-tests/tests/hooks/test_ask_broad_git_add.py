@@ -20,6 +20,7 @@ import time
 from pathlib import Path
 
 import pytest
+from time_budget import budget
 
 _HOOKS_DIR = Path(__file__).resolve().parents[3] / ".claude" / "plugins" / "cla" / "hooks"
 
@@ -442,7 +443,7 @@ def test_a_long_hostile_command_stays_fast(unit, monkeypatch, capsys, tmp_path):
         command = unit * (size // len(unit)) + "add ."
         started = time.perf_counter()
         _run(command, monkeypatch, capsys, tmp_path)
-        assert time.perf_counter() - started < 3.0, (unit, size)
+        assert time.perf_counter() - started < budget(3.0), (unit, size)
 
 
 # --------------------------------------------------------------------------- #

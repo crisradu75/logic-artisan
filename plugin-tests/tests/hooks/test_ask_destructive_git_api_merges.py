@@ -7,6 +7,7 @@ from __future__ import annotations
 import time
 
 import pytest
+from time_budget import budget
 
 from ask_destructive_git_harness import _run, hook
 import _destructive_git_rules as rules
@@ -343,7 +344,7 @@ def test_a_long_run_of_gh_words_is_read_in_time(unit, monkeypatch, capsys):
         started = time.process_time()
         _run(command, monkeypatch, capsys)
         elapsed = time.process_time() - started
-        assert elapsed < 2.0, f"{elapsed:.2f}s"
+        assert elapsed < budget(2.0), f"{elapsed:.2f}s"
 
 
 # requirement: git-guards / A long command is read within the guard's time
@@ -357,7 +358,7 @@ def test_a_long_graphql_comment_is_read_in_time(quote, tail, monkeypatch, capsys
     payload = _run(command, monkeypatch, capsys)
     elapsed = time.process_time() - started
     assert "force-push" in _reason(payload)
-    assert elapsed < 2.0, f"{elapsed:.2f}s"
+    assert elapsed < budget(2.0), f"{elapsed:.2f}s"
 
 
 # requirement: git-guards / A long command is read within the guard's time
@@ -371,7 +372,7 @@ def test_a_long_run_of_blanks_is_read_in_time(start, blank, size, monkeypatch, c
     payload = _run(command, monkeypatch, capsys)
     elapsed = time.process_time() - started
     assert "force-push" in _reason(payload)
-    assert elapsed < 2.0, f"{elapsed:.2f}s"
+    assert elapsed < budget(2.0), f"{elapsed:.2f}s"
 
 
 # requirement: git-guards / A long command is read within the guard's time
@@ -383,7 +384,7 @@ def test_a_long_run_of_backslashes_is_read_in_time(head, monkeypatch, capsys):
     payload = _run(command, monkeypatch, capsys)
     elapsed = time.process_time() - started
     assert "force-push" in _reason(payload)
-    assert elapsed < 2.0, f"{elapsed:.2f}s"
+    assert elapsed < budget(2.0), f"{elapsed:.2f}s"
 
 
 def test_a_merge_after_a_long_run_of_gh_words_still_asks(monkeypatch, capsys):

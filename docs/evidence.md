@@ -245,13 +245,12 @@ whole list.
 
 Measured 2026-08-28 with
 `python3 plugin-tests/mutate.py plugin-tests/mutants/consistency/test_check_labels_agree.py`
-over a then-nine-mutant batch: two survived and neither could have done otherwise. The
+over a then-nine-mutant batch (since deleted with the other consistency batches): two survived and neither could have done otherwise. The
 `defined - _delegated_labels() - covered` one was fixed by mutating the *prose* the guard
 reads instead of the guard, which does discriminate and is killed; the `_MIN_MARKED_LINES`
 floor constant was deleted from the batch with the reason recorded in it.
 
-(The batch has since been reworked, so re-run it rather
-than expecting nine.)
+(The batch is in git history only.)
 
 ### Concurrent mutation runs: the flake behind the rule
 

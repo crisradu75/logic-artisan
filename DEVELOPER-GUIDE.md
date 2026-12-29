@@ -346,7 +346,9 @@ The hooks wire themselves from `hooks/hooks.json` when the plugin loads; there i
 `settings.json` step. Two dispatchers each run several leaf hooks in one Python process (11 on the
 Bash/PowerShell matcher, 4 on Edit/Write); `warn-wholesale-rewrite` runs on its own after a Write,
 and `warn-agent-dispatch` and `warn-agent-reply-format` on their own before and after an Agent call:
-**18 leaf hooks**, in three severities.
+**18 leaf hooks**, in three severities. A guard file's prefix, `block-`, `ask-` or `warn-`, names
+the strongest thing it does (`block-dishonest-commit` also warns). `guard-bash-text.py` is the one
+exception: its three checks block, ask and warn, so no one of those prefixes names it.
 
 **The guards catch mistakes; they are not the security boundary.** They read the text of a tool
 call, so a determined or confused command can get past them. For pushes to the default branch and
@@ -363,7 +365,7 @@ refusals. Nothing here sandboxes any other command.
 | | `block-worktree-path-escape` | a Write or Edit outside the current worktree (section 7) |
 | | `block-dishonest-commit` | a `git commit` whose message ends in a `Measured-by: none` trailer (it certifies a check nobody ran), or an `--allow-empty` commit with a `fix: review round N` subject; any other `--allow-empty` only warns. Silent for a mention in the body and for a commit inside another command's heredoc |
 | | `guard-bash-text` | in a Bash or PowerShell command's text: **blocks** a `${CLAUDE_PLUGIN_ROOT}/` or `$CLAUDE_PLUGIN_ROOT/` path the shell would expand (the Bash tool's shell never has the variable, so it becomes `/...`); **asks** before a write or delete that starts with `..` and lands outside the checkout (a redirect, `tee`, `mkdir`, `touch`, `rm`, `rmdir`, a `cp`/`mv`/`ln`/`rsync` destination, PowerShell's delete and write cmdlets); **warns** on a multi-line `git commit -m`, `gh pr|issue --body` or `gh api -f body=` (newline or `$(cat <<...)`). Enforcing, at no budget cost: one linear pass over the text, no subprocess |
-| **Ask**: a permission prompt, since the action may be fine | `ask-destructive-git` | force-push, `reset --hard`, branch force-delete, PR merges (by `gh pr merge` or through `gh api`, auto-merge and the merge queue included), a `checkout`/`switch`/`restore`/`clean` that would discard uncommitted work, a saving `git stash` during a merge, cherry-pick or revert, a `git rebase` (or a rebasing `git pull`) that would rewrite commits already on a remote-tracking ref (it sees this clone's remote-tracking refs only, so a stale or missing one, as in a single-branch clone or a push to a URL, is a known miss), a `switch -C`/`checkout -B` that would orphan commits, and a merging switch (`-m`) over staged work; a push that skips or overrides the `pre-push` guard (`--no-verify`, `core.hooksPath`, `ALLOW_PUSH_TO_MAIN=1` or `ALLOW_TAG_REWRITE=1`, PowerShell's `$env:` form included); a `git push --mirror`. When a check needs git and git cannot be started, does not answer in time or would run in a directory the guard cannot find, it asks and says the check could not run and why. A `-C` path that holds a `$`, a backtick, an unquoted `*`, `?` or `[` or, on Windows, a cmd `%NAME%`, or starts with `~`, counts as one it cannot find; any other path counts only when no such directory exists as written, so `/tmp/x` is checked in `C:\tmp\x` where that exists. On Windows a Git Bash or Cygwin drive path (`/c/x`, `/cygdrive/c/x`), after `-C` or as a file (`git checkout -- /c/repo/f.txt`), is read as `C:/x` when it does not exist as written and `C:/x` does; when neither exists, it asks, also for a file already deleted that the command would restore. Known prompt: a directory made earlier in the same command (`git clone <url> d && git -C d checkout main`) is not there yet when the guard looks, so it asks. Known misses: a `gh api` route that is wholly a variable, or a GraphQL query from a file, a variable or standard input, may merge unseen; under `--git-dir` or `--work-tree`, or with a `GIT_DIR=` or `GIT_WORK_TREE=` anywhere in the command, the rebase, pull and branch checks stay silent and the `checkout`, `restore`, `switch -f` and `clean` checks look at the current directory; a `cd` earlier in the same command is ignored (`cd ../other && git checkout -- f` is checked in the current directory); on Windows, a file under another Git Bash mount (`git checkout -- /tmp/repo/f.txt`) stays silent, and a drive path that also exists as written is checked there |
+| **Ask**: a permission prompt, since the action may be fine | `ask-destructive-git` | force-push, `reset --hard`, branch force-delete, PR merges (by `gh pr merge` or through `gh api`), and other git commands that would destroy uncommitted work or rewrite pushed history; every case, and the one list of known misses, is in the [plugin README](.claude/plugins/cla/README.md#always-on-guardrails-hooks) |
 | | `ask-plugin-cache-edit` | a Write or Edit whose resolved target is inside an installed plugin copy: `cache/` or `marketplaces/` under the plugins directory (`~/.claude/plugins`, or where `CLAUDE_CONFIG_DIR` or `CLAUDE_CODE_PLUGIN_CACHE_DIR` puts it), or `$CLAUDE_PLUGIN_ROOT` when that root is in there; silent for a `--plugin-dir` working tree (this repo), for `data/` and on bad input. Enforcing, at no budget cost: it runs no subprocess, and if it fails to load the dispatcher asks on every Edit and Write |
 | | `ask-secret-in-checkpoint` | a Write or Edit under `cla.io/` in `checkpoints/`, `decisions/`, `feedback/` or `lessons-learned/` whose new text holds a secret-shaped string (AWS, GitHub, Anthropic, OpenAI, Slack, Google or Stripe live key, a `PRIVATE KEY` header, a JWT, or a URL with a real `user:password@`); the ask names the kind and line, not the value. Silent for placeholders, prose and bad input. Enforcing, at no budget cost: it runs no subprocess, and if it fails to load or its scan crashes the dispatcher asks. |
 | | `ask-staged-debug-tag` | a `git commit` that would add a line holding a `/cla:diagnose` debug tag (best-effort: reads `git diff --cached`, pathspecs after `--`); names up to ten |
@@ -480,31 +482,11 @@ CLA installs *into* a repo, scoped to that project, not globally. In the repo th
    The list lives only there, because that file is the one an installing repo receives, and copies
    of it drifted before.
 
-   On a machine that has never run an interactive Claude Code session, add Anthropic's marketplace
-   first: `claude plugin marketplace add anthropics/claude-plugins-official`.
+   That section also has the step for a machine that has never run an interactive session, and the
+   minimum Claude Code version for updating an older install.
 
-   Updating from 2.6.0 or earlier, `claude plugin update` installs those two only on Claude Code
-   2.1.319 or later. On an older version without them, CLA does not load after the update: re-run
-   `claude plugin install cla@cris-logic-artisan` with the `--scope` you installed it with, or
-   install both plugins yourself at that scope.
-
-2. **Install CLA from the marketplace.** You get a snapshot pinned to an exact release tag:
-
-   ```bash
-   claude plugin marketplace add crisradu75/logic-artisan
-   claude plugin install cla@cris-logic-artisan --scope project
-   ```
-
-   Then run `claude plugin list` and check that `cla`'s status is not an error (such as "isn't
-   installed").
-
-   > **Windows:** run the install from the shell your sessions launch with: Git Bash, or a Claude
-   > Code session's own Bash tool. PowerShell's `Set-Location` rewrites path casing to the on-disk
-   > name, and Claude Code keys an install by that exact string. A session started from a shell
-   > with different casing for the same directory then finds `cla` "enabled in project settings but
-   > isn't installed" (`claude plugin list` shows "✘ failed to load"), with none of `cla`'s skills
-   > or guard hooks active and nothing else saying so. If both spellings are in use, install from
-   > each.
+2. **Install CLA from the marketplace.** The commands, the check to run afterwards and the Windows
+   note are in the plugin README, [Installing and updating](.claude/plugins/cla/README.md#installing-and-updating).
 
 3. **Run `/cla:cla-setup`.** It creates whatever is missing of `cla.io/` (never overwriting what is
    there), seeds the OpenSpec authoring rules, and writes two economy rules files the plugin
@@ -534,8 +516,8 @@ CLA installs *into* a repo, scoped to that project, not globally. In the repo th
    cp <plugin>/hooks/git/pre-push .git/hooks/pre-push && chmod +x .git/hooks/pre-push
    ```
 
-**Updating.** Run `claude plugin marketplace update cris-logic-artisan`, then
-`claude plugin update cla@cris-logic-artisan`, then restart the session and re-run
+**Updating.** Run the two update commands in the plugin README,
+[Installing and updating](.claude/plugins/cla/README.md#installing-and-updating), restart the session and re-run
 `/cla:cla-setup` to accept the updates it lists (the `CHANGELOG.md` entry for each version says
 what they are). `cla.io/` is untouched by the update itself, because it lives in the repo and not
 in the plugin directory.
@@ -591,16 +573,12 @@ Contributing to CLA rather than using it? The rules are in `CLAUDE.md`, which ev
 loads. This section is the reference behind them: what runs, where things live, and why each
 script exists.
 
-- **The gate is local; there is no CI, by design:**
-
-  ```bash
-  pytest plugin-tests -q -n 4 --dist loadfile       # the whole suite
-  openspec validate --specs --strict                # the live specs
-  ```
-
-  Both green is the only gate before a PR. A third command, `pytest plugin-tests/sweep`, is not part
-  of it: it holds the tests that only check the docs agree with each other, plus the rule ledger.
-  Run it before a release or after a large docs change. Watch the skip count: a skipped guard has not run (one
+- **The gate is local; there is no CI, by design.** Its two commands are in
+  [CLAUDE.md, "Running the tests"](CLAUDE.md#running-the-tests), and both green is the only gate
+  before a PR. A third command, `pytest plugin-tests/sweep`, is not part of it: it holds the tests
+  that only check the docs agree with each other, plus the rule ledger. Run it before a release or
+  after a large docs change.
+  A full run fails when its skip count differs from `plugin-tests/expected-skips.json`, because a skipped guard has not run (one
   pre-push permission-bit test always skips on Windows), and the skip count is how you check a
   parallel run against a serial one. `-n 4 --dist loadfile` needs `pytest-xdist`; without it,
   drop both flags. The worker count and `--dist loadfile` rules are in `CLAUDE.md`, "The parallel
@@ -700,9 +678,12 @@ The repo-root trees that do NOT ship:
 plugin-tests/                  the repo's ONE pytest scope
   pyproject.toml               testpaths, norecursedirs, and the 10-entry pythonpath
   mutate.py                    mutation checker: break a fix, confirm a test fails, restore
+  conftest.py                  full gate run only: checks the skip count, prints the gate line
+  expected-skips.json          the expected skip count per platform
   tests/<area>/                conformance, consistency, launcher, hooks, lib, skills/<name>
   mutants/<area>/              mutation batches, named after the area or skill they test — a sibling of tests/, never a child
   sweep/docs/                  checks that the docs agree with each other; not in the gate (`pytest plugin-tests/sweep`)
+  benchmarks/mnemo/            a fixed test of how CLA writes specs; nothing there runs under pytest
   scripts/check_no_project_tokens.py
   scripts/measure_load.py
   scripts/meter.py
@@ -710,14 +691,27 @@ plugin-tests/                  the repo's ONE pytest scope
   scripts/sync_copilot_agents.py
 .claude/skills/release/        repo-local skill, invoked as /release (not /cla:release)
   SKILL.md
+  scripts/cut_release_tag.py
   scripts/check_shipped_tree.py
   scripts/check_copilot_models.py
   scripts/check_catalog_tags.py
-.claude/skills/openspec-*/     OpenSpec's generated skills
-.agents/skills/openspec-*/     the same OpenSpec skills, generated for agents that read .agents/
+.agents/skills/openspec-*/     OpenSpec's generated skills
+.claude/skills/openspec-*      symlinks to the .agents/ copies
+.claude/rules/                 cla-economy.md, written by /cla:cla-setup
+.claude/cla-orchestration.md   written by /cla:cla-setup
 .claude-plugin/                marketplace.json — the Claude Code catalog
 .github/plugin/                marketplace.json — the GitHub Copilot CLI catalog
+.github/workflows/             release-tag.yml, the one Action
+.github/                       also the issue and pull request templates
+cla.io/                        this repo's own facts, decisions, feedback and run log
+docs/                          evidence, history, rule ledger, skill authoring
+openspec/                      live specs, the spec map and changes (archive/ included)
+cla, cla.cmd                   the launchers
 ```
+
+The root also holds the Markdown documents, `LICENSE`, `.gitignore` and `.gitattributes`. Under
+`openspec/changes/archive/`, `port-copilot-cli-guard-hooks` appears under two dates: the
+2026-11-12 one stands, and the 2026-11-04 one is kept as history.
 
 `pyproject.toml` sets `testpaths = ["tests"]`, `norecursedirs` (pytest's default list plus
 `mutants` and `sweep`), and a `pythonpath` that reaches into the plugin, because the scripts under test stay
@@ -771,20 +765,20 @@ command imports (`spec_proof_*.py`, `render_doc_*.py`, `render_change_*.py`,
 | `plugin-tests/scripts/meter.py` *(dev tree)* | Totals the tokens a session transcript's `usage` fields record, split by model and counting main chat and subagents together, so a token-diet change quotes measured spend instead of word counts; one API message appears once per content block in a transcript, and a plain sum counts it several times. |
 | `plugin-tests/scripts/migrate_run_records.py` *(dev tree)* | One-off rewrite of old-shape `spec-to-pr-runs.jsonl` records into the shape `log_run.py` enforces: every mapping comes from a shape found in a real ledger, a valid record is left untouched, and one that still fails is reported and left exactly as it was. |
 | `plugin-tests/scripts/sync_copilot_agents.py` *(dev tree)* | Writes the Copilot CLI copy of each helper agent from its Claude Code agent: the body is copied unchanged and `tools` and `model` are mapped by documented tables and `color` is dropped, which is a rewrite of frontmatter that a sentence of prose would get wrong. The tests import it and fail when a committed copy differs. |
-| `cla-setup/scripts/check_fact_paths.py` | Existence-checks every repo-relative path the facts file and overlays name, in the *consuming* repo — which has no pytest gate over the plugin cache, so a checker filed as a test is unreachable there. It skips a path `_is_machine_local` accepts (read the function for the rule). It also reports a path under a top-level directory that git history shows was renamed or removed, and skips one whose first part never was a top-level name here. A path with a placeholder (`{...}`, `<...>`) is never checked; a stale line whose path also ends a tracked path elsewhere gets a hint naming up to three (`_stale_hint`). |
-| `cla-setup/scripts/seed_openspec_rules.py` | Seeds or compares the OpenSpec `rules:` block in the *consuming* repo's config. The block was an 8172-byte bash block in `SKILL.md`, and a Bash-tool command that long is cut off on Windows: in the Bash tool here, `echo "<padding>" | wc -c` of about 9.3 KB failed with `unexpected EOF while looking for matching quote` and of about 5.7 KB ran (issue #385), so the model could not paste a bigger block. The comparison (quoted and CRLF forms, artifact names, config left byte-identical) is also the part a model gets wrong when it improvises. The one place the rules text lives; a test pins it equal to this repo's own config. It also picks the `lean` or `protected` change-budget sentence from the `Change budget:` line of the facts file's `## Stakes` section (a config that carries any budget sentence is left alone). |
-| `cla-setup/scripts/render_economy_rules.py` | Renders `.claude/rules/cla-economy.md` and `.claude/cla-orchestration.md` from the four `_shared/references` sources; checks the markers and both paths before writing either, refuses a symlink or a folder at either path, and replaces each through a unique temp file, the orchestration file first so the rules file never points at one that was not written. The marker checks and the CRLF-proof byte comparison are what prose gets wrong. |
-| `cla-setup/scripts/setup_stamp.py` | Writes and checks `cla.io/setup-stamp.json`, the plugin version that last set a repo up, so the chains and `spec-to-pr` can warn when a repo's setup copies are older than the plugin. The version is read from the plugin's own manifest and compared number by number (2.10.0 is newer than 2.9.0, which a string compare gets wrong); `write` refuses a symlink and writes only once both rules files equal the fresh render, so a failed item 7a never marks the copies current; `check` exits 2, never 0, when the manifest cannot be read. In this repo `/release` also runs `write` after the version bump, so a release does not leave every run here warning "stale". |
-| `cla-setup/scripts/setup_guard.py` | Checks the promises `cla-setup` makes about a repo's own files, which were prose only: `snapshot` at the start of a run hashes the instruction files (any letter case at the root and in `.claude/`), `.claude/settings.json` and `.claude-plugin/plugin.json` (not `settings.local.json`, which Claude Code writes on a "don't ask again"), the repo's own `.claude/rules/*.md`, an existing feedback `notes.md`, the `*.local.md` files under `cla.io/`, the terminology file and the overlays, and records the time and `HEAD`; `verify` at the end reports each one changed, created or deleted without an `--approved` yes, and any overlay or terminology file created, which no yes covers. A snapshot and not `git diff`, because git compares with the last commit: it cannot tell a file the owner had already edited from one the run edited, sees nothing in a gitignored `*.local.md`, and shows a pre-existing untracked overlay as `??` either way. `snapshot` replaces nothing but an earlier snapshot (an empty file and a symlink at `--out` are refused), so the skill's clean-up never deletes a user's file. Exit 2 on a missing, corrupt, foreign or stale snapshot (over 24 h old, or `HEAD` moved off its line), never a pass. |
-| `save-permissions/scripts/merge_permissions.py` | Merges new entries into `.claude/settings.local.json`'s allowlist; exit 1 leaves the file byte-identical on non-UTF-8 or invalid JSON, a non-object top level or `permissions`, a non-list `allow`, a non-string entry, a symlink or a junction; exit 3 refuses a new entry of a form Claude Code's permissions docs, or a headless test recorded in the script, show never matches, a whole-line compound `Bash` rule included, and leaves alone any form neither settles; writes through a unique temp file and `os.replace`, then reads the file back and exits 1 (`written but not confirmed:`, file replaced) if a new entry is missing; `--list-dead` lists dead entries already saved. Replaced two parallel inline snippets (Python and PowerShell) an agent had to copy exactly; the dead-form list and the read-back are code because a by-eye scan covered only some dead forms and an optional tail read of a sorted list could not show where new entries landed. |
-| `plugin-tests/scripts/check_no_project_tokens.py` *(dev tree)* | Five scans in one run over the plugin tree (prose tokens, source tokens, absolute developer paths, readability, this repo's issue and PR numbers); the readability check is what stops the others passing vacuously. A bullet opening with bold in the token overlay is prose, not a token, so the overlay's own explanation bullets are not counted as tokens. |
-| `_shared/scripts/check_spec_proof.py` | Ties each requirement (or scenario) a branch adds or changes to a test marker or a `manual:` reason, and runs the spec-format, change-budget and spec-map checks. It needs the merge-base diff and a scan of every test file, which prose cannot do reliably, and a consuming repo (no pytest gate over the plugin) must run it itself. What it reports, and every marker form, is in the script's own header docstring. |
-| `spec-to-pr-retro/scripts/spec_to_pr_aggregate.py` | Deterministic counting over every repo's spec-to-pr ledger listed in `cla.io/fleet.local.md` (falling back to this repo's, and saying so), because any one repo's sample is thin enough to mislead; reports how often Revise's round 2 (which runs only after round 1 applied a protected-area fix) still finds something, the evidence its default rests on; `--nudge` is the one line Handoff prints when recent runs keep exhausting a cap (Revise: with findings left open) or repeating a warn reason. |
+| `cla-setup/scripts/check_fact_paths.py` | Existence-checks every repo-relative path the facts file and overlays name, in the *consuming* repo, which has no pytest gate over the plugin cache; what it skips and reports is in the script. |
+| `cla-setup/scripts/seed_openspec_rules.py` | Seeds or compares the OpenSpec `rules:` block in the *consuming* repo's config, the one place the rules text lives, because the block is too long to paste into a Bash command on Windows and a model gets the comparison wrong; details in its header docstring. |
+| `cla-setup/scripts/render_economy_rules.py` | Renders the two economy rules files from their `_shared/references` sources, because the marker checks and the CRLF-proof byte comparison are what prose gets wrong; details in its header docstring. |
+| `cla-setup/scripts/setup_stamp.py` | Writes and checks the plugin version that last set a repo up, so the chains and `spec-to-pr` can warn that a repo's setup copies are stale; details in its header docstring. |
+| `cla-setup/scripts/setup_guard.py` | Checks by snapshot, because `git diff` cannot, that a `cla-setup` run changed none of the repo's own files without a yes; details in its header docstring. |
+| `save-permissions/scripts/merge_permissions.py` | Merges entries into `.claude/settings.local.json` without ever damaging it, refuses forms known never to match and reads the file back, none of which a copied inline snippet did reliably; details in its header docstring. |
+| `plugin-tests/scripts/check_no_project_tokens.py` *(dev tree)* | Scans the plugin tree for project words, developer paths, this repo's issue and PR numbers and unreadable files, the last so that the other scans cannot pass vacuously; details in its header docstring. |
+| `_shared/scripts/check_spec_proof.py` | Ties each requirement a branch adds or changes to a test marker or a `manual:` reason, which needs the merge-base diff and a scan of every test file; details in its header docstring. |
+| `spec-to-pr-retro/scripts/spec_to_pr_aggregate.py` | Counts deterministically over the spec-to-pr ledgers of every listed repo, because any one repo's sample is thin enough to mislead; details in its header docstring. |
 | `new-worktree/scripts/manual_worktree.py` | Routes around the Windows path-casing refusal, and refuses to remove a worktree holding uncommitted work — where a model slip destroys work. |
 | `.claude/skills/release/scripts/check_shipped_tree.py` *(repo-local)* | Enumerates the tracked plugin tree against a 19-pattern allowlist before a tag is cut. `git-subdir` has no exclusion field, and the obvious denylist was measured to miss 7 of 72 dev-only files — including the two runners and the release skill itself. |
-| `.claude/skills/release/scripts/check_copilot_models.py` *(repo-local)* | Verifies the Copilot agent copies match their Claude sources, have a mapped source-model alias, and omit account-specific model IDs so Copilot inherits the session model. An explicit model can silently fall back for an account that cannot select it, so this check runs locally before a tag; its tests cover invalid aliases, stale copies and explicit model pins. |
-| `.claude/skills/release/scripts/check_catalog_tags.py` *(repo-local)* | Fails while either marketplace catalog's `ref` names a tag `origin` lacks: the catalogs are read from the default branch, so a release merged without its tag breaks every consumer's `marketplace update` (2.0.0, 2.4.0). Runs as `/release`'s precondition and as its postcondition after the tag push; a tag only in the local clone counts as missing, and an unreachable remote exits 2, never a pass. |
-| `.claude/skills/release/scripts/cut_release_tag.py` *(repo-local)* | Checks a release commit, then creates and pushes its tag. `.github/workflows/release-tag.yml` runs it on GitHub's side, because a cloud session cannot push a tag; a published tag cannot be taken back, and whoever starts the Action names the commit, so the conditions (head of `release/<version>`, five agreeing version copies, a higher version, only the version and release notes changed, tag not yet used) are code, not prose. |
+| `.claude/skills/release/scripts/check_copilot_models.py` *(repo-local)* | Checks before a tag that the Copilot agent copies match their sources and pin no model, because an explicit model can silently fall back for an account that cannot select it; details in the script. |
+| `.claude/skills/release/scripts/check_catalog_tags.py` *(repo-local)* | Fails while either marketplace catalog names a tag `origin` lacks, which would break every consumer's `marketplace update`; details in the script. |
+| `.claude/skills/release/scripts/cut_release_tag.py` *(repo-local)* | Checks a release commit and pushes its tag from the GitHub Action, because a published tag cannot be taken back and so its conditions are code, not prose; details in the script. |
 | `annotate/scripts/annotations_store.py` | The annotation corpus: append-only merge rule, tombstones, and a refusal to read past a conflict marker rather than fabricate a corpus from both sides. |
 | `annotate/scripts/render_doc.py` | Markdown → an annotatable page whose every block carries a source line, plus the anchor check that says which annotations the last edit orphaned. |
 | `annotate/scripts/render_html.py` | Instruments an author's own HTML in place — attributes spliced at source offsets, so stripping them returns the original bytes and the document under review stays the document under review. Refuses a file whose markup already uses those attributes, because that collision mis-anchors every annotation in the element and is invisible on the page. |
@@ -795,11 +789,11 @@ command imports (`spec_proof_*.py`, `render_doc_*.py`, `render_change_*.py`,
 | `multi-pr/scripts/check_cite_drift.py` | Finds where each `path:line` cite in a later chain change now points, by reading the cited text at the chain-start commit and searching the merged tree for it. Prose can say "the cite moved" but cannot say where to, or that the text now occurs twice. |
 | `spec-to-pr/scripts/probe_state.py` | Resume detection across `openspec status`, GitHub (through `_github.py`; an unclear answer exits 2 with no JSON), and `<base>..<branch>` ranges, with branch-resolution fallback. |
 | `_shared/scripts/git_state.py` | One deterministic exit code for "an in-progress rebase/cherry-pick/merge exists", checked at every commit boundary across six skills. |
-| `_shared/scripts/ship_check.py` | Makes the git comparisons around a push that the skills used to leave to the agent's eye: `preflight` (a new branch collides with no local, remote-tracking or remote branch by exact name, a renamed branch holds no commits to lose and is not the default branch, a stacked parent's upstream is on the remote), `pushed` (branch, `HEAD` against `ls-remote`, the configured upstream read from config, since a single-branch clone has no `@{u}`) and `trailers` (`Measured-by:` lines against git's parsed trailers). Exit 2 when the remote does not answer, never a pass; a comparison read by eye is the step principle 3 says fails. |
-| `_shared/scripts/chain_check.py` | Makes the comparisons the two chains used to make by eye before they merge or resume a pull request nobody is watching: `before-merge` (the PR is open, on the branch the run notes recorded and not a fork, against the base; its head, `ls-remote` and `HEAD` equal the recorded `head_sha`; a clean tree outside `cla.io/retro`), `after-merge` (`MERGED` into the base at `head_sha`, else queued or not confirmed), `fix-pushed` (the chain's own fix committed past `head_sha` and on the remote), `resume` (open on the recorded head, or merged into the base at it) and `deps` (each dependency's row merged with a `merge_commit` the base holds). It reads the number, branch and head from the run-notes row itself, from the one notes file this run writes (never another chain's, which can reuse an id), read from the primary clone when the path is relative, so none is retyped, and prints the reason the chain records; exit 2 when GitHub or the remote gives no clear answer (a refusal, a missing field, a 404 from a repository it cannot read), never a pass. `after-merge --merge-response <file>` takes the saved answer of a background merge and follows it for up to 90 seconds. Reads GitHub through `_github.py`, and imports `ship_check.py`'s git helpers. |
+| `_shared/scripts/ship_check.py` | Makes the git comparisons around a push that would otherwise be read by eye, and never passes when the remote does not answer; details in its header docstring. |
+| `_shared/scripts/chain_check.py` | Makes the comparisons the two chains need before they merge or resume a pull request nobody is watching, and never passes on an unclear answer; details in its header docstring. |
 | `_shared/scripts/_git_common.py` | Repo root plus the `branch-prefix.local.md` overlay contract, for `probe_state.py`; raises rather than fall back to the working directory when git cannot name the root. |
-| `_shared/scripts/_proc.py` | The one way a shipped script (hooks aside) starts git or gh: a required timeout and directory, UTF-8 decoding and captured output, so no script can leave a skill waiting on a hung git or quietly run in the wrong folder, and gh found on PATH, never in the working directory; `test_git_calls_go_through_proc.py` fails on a spawn anywhere else, `subprocess` aliases and `os.system`-style calls included. Not a command: the scripts load it by path. |
-| `_shared/scripts/_github.py` | The one way a shipped script, and `warn-stacked-pr-merge`, reads GitHub: `gh api` GETs only, since a cloud session refuses GraphQL and `gh pr` with it. It resolves the repository and host as `gh` does, finds a branch's pull request on the repository it was pushed to, reads every page, and raises "could not check" with a reason for anything unclear, so no caller can take a refusal for "none". Not a command. |
+| `_shared/scripts/_proc.py` | The one way a shipped script (hooks aside) starts git or gh, so none can hang or run in the wrong folder; a spawn anywhere else fails `test_git_calls_go_through_proc.py`. |
+| `_shared/scripts/_github.py` | The one way a shipped script reads GitHub (`gh api` GETs only), so that no caller can take a refusal for "none"; details in its header docstring. |
 | `_shared/scripts/pr_checks.py` | One verdict on a commit's remote checks, from check runs and commit statuses, waiting up to `--wait` seconds (900): 0 passed or none reported, 1 failed or still pending, 2 could not check. It replaces `gh pr checks`, which needs GraphQL; two endpoints, their pages and a bounded wait are more than prose can hold. |
 
 ### Running a mutation batch
@@ -829,7 +823,7 @@ fix. When one runs, these rules hold. The story behind each is in
 
 ### Adding a skill
 
-Four contracts, each enforced by a test, so a miss fails the suite instead of shipping:
+Each contract below is enforced by a test, so a miss fails the suite instead of shipping:
 
 1. **`skills/<name>/SKILL.md` is the entrypoint, and the directory name is the command.** Its
    frontmatter needs a non-empty `name` and `description`, and `name` must equal the directory, or
@@ -855,7 +849,10 @@ Four contracts, each enforced by a test, so a miss fails the suite instead of sh
    quotes a step's bold title or a heading, never a step number. `test_skill_interfaces.py` and
    `test_cross_file_pointers.py` pin both.
 
-Then add the skill to the plugin README's phase table and to the cheat sheet below. If its
+Then add the skill to the plugin README's phase table, to the cheat sheet below and to the
+`## Skills` table in `openspec/spec-map.md` (one row naming the specs that cover it, or `none`;
+`plugin-tests/sweep/docs/test_spec_map_skill_index.py`, in the docs sweep and not the gate, checks
+the rows). A new spec also needs a link from a workflow step in that file. If its
 frontmatter forbids model invocation, also add it to the one sentence naming those skills in
 `CLAUDE.md` and in section 1. `plugin-tests/tests/consistency/test_doc_facts.py` fails if the phase
 table misses the skill or any of those three copies disagrees with the frontmatter; nothing checks
@@ -967,7 +964,7 @@ an origin on every line.
 | Capture this session's lessons | `codify-learnings` |
 | Tune the spec-to-pr loop | `spec-to-pr-retro` |
 | Set up CLA in a new repo | marketplace install → `/cla:cla-setup` |
-| Pull newer CLA core into a repo | `claude plugin marketplace update cris-logic-artisan`, then `claude plugin update cla@cris-logic-artisan` |
+| Pull newer CLA core into a repo | the update commands in the plugin README, [Installing and updating](.claude/plugins/cla/README.md#installing-and-updating) |
 | Report a defect in the portable core | `report-upstream` |
 | Publish a new version of the plugin | `/release` (repo-local, not `/cla:release`) |
 | Hand off a long session | `checkpoint` |

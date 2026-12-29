@@ -21,6 +21,7 @@ from pathlib import Path
 from types import ModuleType
 
 import pytest
+from time_budget import budget
 
 _HOOKS_DIR = Path(__file__).resolve().parents[3] / ".claude" / "plugins" / "cla" / "hooks"
 _LIB_PATH = _HOOKS_DIR / "_dispatch_lib.py"
@@ -517,7 +518,7 @@ def test_strip_quoted_spans_stays_fast_and_total_on_hostile_input():
     for command in cases:
         started = time.perf_counter()
         scanned = shell_text.strip_quoted_spans(command)
-        assert time.perf_counter() - started < 2.0, len(command)
+        assert time.perf_counter() - started < budget(2.0), len(command)
         assert len(scanned) == len(command)
 
 

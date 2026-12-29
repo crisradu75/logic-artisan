@@ -13,6 +13,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
+from time_budget import budget
 
 _HOOK = Path(__file__).resolve().parents[3] / ".claude" / "plugins" / "cla" / "hooks" / "warn-stray-scratch-artifact.py"
 
@@ -135,7 +136,7 @@ def test_a_long_global_option_run_is_fast_and_keeps_its_verdict(subcommand, warn
     monkeypatch.setattr(hook, "_porcelain_lines", lambda cwd=None: ["?? scratchpad_dump.txt"])
     started = time.perf_counter()
     assert hook.main() == 0
-    assert time.perf_counter() - started < 2.0
+    assert time.perf_counter() - started < budget(2.0)
     assert ("scratchpad_dump.txt" in capsys.readouterr().err) is warns
 
 

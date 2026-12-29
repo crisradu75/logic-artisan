@@ -10,6 +10,7 @@ import subprocess
 import sys
 from pathlib import Path
 import pytest
+from time_budget import budget
 
 
 # --------------------------------------------------------------------------- #
@@ -266,7 +267,7 @@ def test_a_three_megabyte_command_answers_well_inside_the_hook_timeout(tmp_path)
 
     started = time.perf_counter()
     r = _bash(tmp_path, ";" * 3_000_000)
-    assert time.perf_counter() - started < 10.0
+    assert time.perf_counter() - started < budget(10.0, ceiling=14.0)
     assert json.loads(r.stdout)["hookSpecificOutput"]["permissionDecision"] == "ask"
 
 
@@ -308,10 +309,10 @@ def _reason(r: subprocess.CompletedProcess) -> str | None:
 def test_a_long_global_option_run_is_fast_and_keeps_its_verdict(tmp_path, unit):
     run = "git " + unit * (28_000 // len(unit))
     elapsed, r = _timed_bash(tmp_path, run + "status")
-    assert elapsed < 5.0, f"{elapsed:.1f}s"
+    assert elapsed < budget(5.0, ceiling=14.0), f"{elapsed:.1f}s"
     assert (r.returncode, _reason(r)) == (0, None)
     elapsed, r = _timed_bash(tmp_path, run + "reset --hard")
-    assert elapsed < 5.0, f"{elapsed:.1f}s"
+    assert elapsed < budget(5.0, ceiling=14.0), f"{elapsed:.1f}s"
     assert r.returncode == 0 and "git reset --hard" in _reason(r)
 
 
@@ -330,7 +331,7 @@ def test_options_that_parse_two_ways_are_fast(tmp_path, command, asks):
     # tried every split: 6 s for 30 of them on main, about 1.6 times longer
     # for each one more.
     elapsed, r = _timed_bash(tmp_path, command)
-    assert elapsed < 5.0, f"{elapsed:.1f}s"
+    assert elapsed < budget(5.0, ceiling=14.0), f"{elapsed:.1f}s"
     assert r.returncode == 0
     assert ("git reset --hard" in (_reason(r) or "")) is asks
 

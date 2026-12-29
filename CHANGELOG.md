@@ -11,6 +11,12 @@ the pull request that made them. Releases before 2.0.0 are in the git tags;
 Not shipped: `/release` works from a Claude Code cloud session. It reaches GitHub through `gh api`, and
 a GitHub Action checks the release commit and publishes its tag.
 
+Not shipped: a full gate run now fails when its skip count differs from the number pinned for the
+platform in `plugin-tests/expected-skips.json`, and prints a `gate line:`; `/release` refuses without
+one such line from Linux and one from Windows for the commit being released. Timing limits in the hook
+tests scale on a slow machine. The mutation batches for consistency tests and the old `cla.io/audits/`
+are deleted. The `ask-destructive-git` known-miss list now lives once, in the plugin README.
+
 ### Added
 
 - **A push from a clone with no `pre-push` hook says so.** The plugin's `pre-push` hook is the only

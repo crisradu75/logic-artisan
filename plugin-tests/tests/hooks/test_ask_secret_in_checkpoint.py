@@ -25,6 +25,7 @@ import time
 from pathlib import Path
 
 import pytest
+from time_budget import budget
 
 _HOOKS_DIR = Path(__file__).resolve().parents[3] / ".claude" / "plugins" / "cla" / "hooks"
 _HOOK = _HOOKS_DIR / "ask-secret-in-checkpoint.py"
@@ -603,14 +604,14 @@ def test_a_megabyte_payload_is_scanned_in_linear_time(repo, monkeypatch, name):
     # Measured at about 0.5-0.7 s per payload (Python 3.13, Linux, timing
     # `_findings` on each of these); a scan that backtracks quadratically, or
     # rescans a run from every start, takes minutes on any of them.
-    assert time.perf_counter() - started < 5.0
+    assert time.perf_counter() - started < budget(5.0)
 
 
 def test_a_megabyte_payload_with_a_secret_at_the_end_still_asks(repo, monkeypatch):
     text = LARGE["prose"] + "\n" + SAMPLES["Google API key"] + "\n"
     started = time.perf_counter()
     reason = _asks(monkeypatch, _payload(_checkpoint(repo), text))
-    assert time.perf_counter() - started < 5.0
+    assert time.perf_counter() - started < budget(5.0)
     assert "a Google API key on line 2" in reason
 
 

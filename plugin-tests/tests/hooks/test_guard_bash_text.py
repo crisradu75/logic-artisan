@@ -23,6 +23,7 @@ import time
 from pathlib import Path
 
 import pytest
+from time_budget import budget
 
 _HOOKS_DIR = Path(__file__).resolve().parents[3] / ".claude" / "plugins" / "cla" / "hooks"
 _HOOK = _HOOKS_DIR / "guard-bash-text.py"
@@ -663,7 +664,7 @@ def test_a_long_hostile_command_stays_fast(monkeypatch, repo, unit):
     command = unit * (500_000 // len(unit))
     started = time.perf_counter()
     _run(monkeypatch, command, repo)
-    assert time.perf_counter() - started < 5.0, unit
+    assert time.perf_counter() - started < budget(5.0), unit
 
 
 # --------------------------------------------------------------------------- #

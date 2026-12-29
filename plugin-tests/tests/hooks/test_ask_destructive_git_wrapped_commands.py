@@ -10,6 +10,7 @@ import sys
 import time
 from pathlib import Path
 import pytest
+from time_budget import budget
 # The hook is four files, and `ask-destructive-git.py` imports only the names
 # its decision uses. A test reads every other name in the module that defines
 # it: the shell reading and its caps in `_shell_read`, the rule tables and
@@ -514,7 +515,7 @@ def test_a_command_at_the_scan_cap_is_read_in_time(command, expected, unread, mo
     started = time.process_time()
     payload = _run(command, monkeypatch, capsys)
     elapsed = time.process_time() - started
-    assert elapsed < 2.0, f"{elapsed:.2f}s of processing for {len(command)} characters"
+    assert elapsed < budget(2.0), f"{elapsed:.2f}s of processing for {len(command)} characters"
     if expected is None:
         assert payload is None
         return

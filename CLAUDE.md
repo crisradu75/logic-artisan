@@ -71,6 +71,9 @@ pytest plugin-tests/sweep                        # the docs sweep: occasional, n
   each annotate browser test file starts its own local server port and Chromium, and a plain `-n`
   run can split one file across workers, which then fight over the port. That suite skips without
   Playwright, so a green plain `-n` run can mean it never ran.
+- **A full run pins its skip count per platform** in `plugin-tests/expected-skips.json` and fails on any
+  other count (a platform with no pin gets a note only); a change that adds or removes a skip updates the pin for each platform it touches, and
+  the run ends with a `gate line:` that `/release` asks for from Linux and from Windows.
 - **Trust a parallel run only when its pass AND skip counts match a serial run of the same code.**
   Some test folders skip themselves entirely, so the only sign one didn't run is a higher skip
   count. Re-check whenever you change which tests the command runs.

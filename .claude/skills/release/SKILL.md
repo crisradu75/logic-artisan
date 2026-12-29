@@ -8,9 +8,9 @@ allowed-tools: Bash, Read, Edit, Grep, Glob
 # /release — publish a new version of the plugin
 
 It runs the same from a PC or a Claude Code cloud session: GitHub is reached only through `gh api`,
-and a GitHub Action pushes the tag, because a cloud session cannot. What a Linux cloud session
-cannot do is run the Windows-only tests: say in Step 2's question whether they passed on a Windows
-machine since the last change to a guard hook or shipped script, or that nobody has run them.
+and a GitHub Action pushes the tag, because a cloud session cannot. What one machine cannot do is
+run the other platform's tests: Step 1 needs a gate line from Linux and one from Windows, so from a
+Linux cloud session the person running the release runs the gate on a Windows machine and pastes its line.
 
 Cutting a release is a **five-file edit plus a tag**, and getting either half wrong is
 expensive in a way ordinary mistakes are not: a published tag is what consumers have
@@ -58,12 +58,30 @@ python3 .claude/skills/release/scripts/check_catalog_tags.py
 | Working tree clean (`git status --porcelain` prints nothing) | An uncommitted edit is either in the release or it isn't; a dirty tree means nobody knows which. **Nothing is excluded, and nothing should be:** no pathspec, so the check covers the whole repo from any directory, and a half-resolved merge conflict shows up here too. The run ledgers under `cla.io/retro/` are written at a controlled moment and should be committed, not hidden. |
 | Up to date with `origin` | Tagging a stale local branch publishes a tree that is not what `main` holds. |
 | `pytest plugin-tests -q -n 4 --dist loadfile` fully green | There is no CI. This run, plus the spec validation below, is the whole gate that exists. |
+| A `gate line:` from Linux (`linux`) and one from Windows (`win32`), both for the commit being released, each with `0 failed` | Because no CI runs and one platform's green run says nothing about the other. See "The two gate lines" below; a missing or failing line for either platform refuses the release. |
 | `openspec validate --specs --strict` passes with no warning | It is the second command in CLAUDE.md's "Before opening a PR" gate, so the OpenSpec CLI is now a release precondition: without it on `PATH` this step fails and no tag is cut. |
 | The work is reviewed and merged | See the invariant above. |
 | The docs match the code since the last tag | Re-check every count and present-tense claim in `README.md`, `DEVELOPER-GUIDE.md` and `.claude/plugins/cla/README.md` against `git log <last-tag>..HEAD`, and fix them in a PR first. A release that ships stale counts needs a docs PR after it. |
 | `check_shipped_tree.py` exits 0 | `git-subdir` has no exclusion field, so a stray dev asset in the plugin tree ships to every consumer — and a published tag is never moved. |
 | `check_copilot_models.py` exits 0 | It verifies generated Copilot agent copies stay in step with their Claude sources and inherit the session model instead of pinning account-specific IDs. A source model alias without a defined inheritance policy, a stale profile, or an explicit Copilot model refuses the release. It is local-only; exit 2 means the sources could not be checked. Fix the source alias policy and regenerate the copies in a PR first, never as part of the release. |
 | `check_catalog_tags.py` exits 0 | Every `ref` in both catalogs names a tag `origin` has. Exit 1 means an earlier release was merged but its tag never reached `origin`, so every consuming repo's `marketplace update` is failing now: stop, and have the owner push that tag from its merged release commit before any new version. Exit 2 means `origin` could not be asked, which is not a pass. |
+
+**The two gate lines.** A full gate run ends by printing one line:
+`gate line: <platform> <sha> <n> passed, <n> failed, <n> skipped`. The `pytest` run above prints this
+machine's. The other platform's comes from the same command on a clean checkout of the same commit
+there: run it if you can reach such a machine, otherwise the person running the release pastes the
+line. Never write or edit a line yourself, because it is the only record that the run happened.
+Accept a line only when all three hold:
+
+- its platform is `linux` or `win32`, and the two lines name one each;
+- its sha is the head of the default branch: `git rev-parse <sha>` prints the same as
+  `git rev-parse HEAD`. A line reading `unknown`, one whose sha ends `+dirty` or `+moved` (a run on uncommitted changes, or a checkout that changed during the run), or one from an earlier commit, does not count, so a PR
+  merged after a run means that run is done again;
+- it reads `0 failed`, and its skipped count is that platform's number in
+  `plugin-tests/expected-skips.json`: the run itself fails on any other count.
+
+When one is missing or refused, stop, say which platform, and give the command to run there. Keep
+both lines as printed: Step 2's question shows them and Step 3 quotes them in the release PR body.
 
 The invariant's server-side guard is a GitHub tag ruleset restricting updates and deletions of `cla--v*` (DEVELOPER-GUIDE §8); `pre-push` covers only the clones that installed it. It is not a precondition: the owner sets it, and `gh api repos/{owner}/{repo}/rulesets` shows whether it exists.
 
@@ -88,6 +106,7 @@ only sets the proposal and still needs this question. It shows:
 
 - the proposed version, with the patch, minor and major alternatives as the other options, and a
   last option "Don't release";
+- the two gate lines from Step 1;
 - the output of `git log --oneline <last-tag>..HEAD`;
 - the `CHANGELOG.md` section that will move under the new version heading (the `[Unreleased]`
   entries, or the entry Step 3 will write from that log when `[Unreleased]` is empty).
@@ -160,11 +179,12 @@ Path-scoped `git add`, never `-A`.
 
 **The release commit reaches the default branch through a PR, not a push.** Push the
 branch and open the PR, and note the `number` it prints: Step 4's `<pr>`. Do not merge it yet:
-Step 4 tags its head commit first.
+Step 4 tags its head commit first. The body quotes the two gate lines Step 1 accepted, as printed.
+The line Step 3's own re-run prints is not one of them, because that run tested the uncommitted bump.
 
 ```bash
 git push -u origin release/<new>
-gh api -X POST repos/crisradu75/logic-artisan/pulls -f base=<default-branch> -f head=release/<new> -f title='release: <new>' -f body='Version bump: <old> → <new>.' --jq '{number,html_url}'
+gh api -X POST repos/crisradu75/logic-artisan/pulls -f base=<default-branch> -f head=release/<new> -f title='release: <new>' -f body='Version bump: <old> → <new>. Gate runs on the commit this release is cut from: <linux gate line>; <win32 gate line>' --jq '{number,html_url}'
 ```
 
 **Why a PR and not `git push`.** `hooks/git/pre-push` refuses a direct push to the default

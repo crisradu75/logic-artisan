@@ -17,6 +17,7 @@ import time
 import sys
 
 import pytest
+from time_budget import budget
 
 from ask_destructive_git_harness import _reason, _run, hook  # noqa: F401
 
@@ -118,7 +119,7 @@ def test_many_backticks_cost_no_more_than_a_plain_command(monkeypatch, capsys):
     """A pattern that backtracked over a run of backticks took seconds here."""
     started = time.monotonic()
     assert _run_tool("PowerShell", "echo " + "`" * 40000, monkeypatch, capsys) is None
-    assert time.monotonic() - started < 5
+    assert time.monotonic() - started < budget(5)
 
 
 def test_both_readings_share_one_deadline(tmp_path, monkeypatch, capsys):

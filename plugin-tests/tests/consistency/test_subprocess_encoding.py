@@ -263,8 +263,7 @@ def test_the_alternate_spellings_are_not_an_escape_hatch(source):
     #
     # Every case ABOVE is rejected by the FIRST or SECOND condition, so the
     # module check never executed and neither narrowing half was pinned on its
-    # own. Measured in `mutants/consistency/test_subprocess_encoding.py`'s
-    # header: dropping `func.attr in _SPAWNERS` SURVIVED, dropping
+    # own. Measured by breaking each half of it in turn: dropping `func.attr in _SPAWNERS` SURVIVED, dropping
     # `func.value.id in _SPAWN_MODULES` SURVIVED, dropping BOTH was killed — a
     # conjunction no test can distinguish from either of its halves.
     #

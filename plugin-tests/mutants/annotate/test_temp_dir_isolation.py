@@ -1,6 +1,6 @@
 """Mutants for the suite-wide temp-dir redirect in plugin-tests/tests/conftest.py.
 
-    python3 plugin-tests/mutate.py plugin-tests/mutants/consistency/test_temp_dir_isolation.py
+    python3 plugin-tests/mutate.py plugin-tests/mutants/annotate/test_temp_dir_isolation.py
 
 The covering tests assert where temp paths resolve — in this process and in a
 subprocess — so no other process on the machine can make them fail. A killed
