@@ -307,7 +307,12 @@ _OUTSIDE_WRITES = [
     ('Clear-Content -Path "a.txt", "../b.txt"', "../b.txt"),
     ('Copy-Item "a.txt", "b.txt" ../dest', "../dest"),
     ("Clear-Content -Path:a.txt, ../b.txt", "../b.txt"),
-    ('Remove-Item "a.txt" ,"../b.txt"', "../b.txt"),
+    ('Clear-Content "a.txt" ,"../b.txt"', "../b.txt"),
+    ('Copy-Item a.txt ",../b"', "../b"),  # a quoted comma is part of the name, not a list
+    # a quoted list after another parameter does not shift the operands
+    ('Copy-Item -Recurse -Exclude "node_modules", ".git" src ../backup', "../backup"),
+    ('Copy-Item src -Exclude "*.log", "*.tmp" ../backup', "../backup"),
+    ('Set-Content -Value "line1", "line2" ../x.txt', "../x.txt"),
     ("Clear-Content ../x.txt", "../x.txt"),
     ("sc ../x.txt hello", "../x.txt"),
     ("ln -t ../dir target", "../dir"),
@@ -379,6 +384,8 @@ _NOT_OUTSIDE_WRITES = [
     'Copy-Item "../a.txt", "../b.txt" dest',
     'Copy-Item -Path "../a.txt", "../b.txt" -Destination dest',
     "Remove-Item b.txt -Exclude a, ../b",
+    'Remove-Item b.txt -Exclude "a", "../b"',
+    'Copy-Item -Recurse -Include "*.md", "*.txt" ../docs docs',
     "Remove-Item sub/x -Exclude a, ../x",
     "rsync ../src/",
     "rsync -e ../ssh-wrapper src/ build/",

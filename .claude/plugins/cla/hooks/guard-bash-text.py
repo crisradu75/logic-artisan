@@ -182,7 +182,7 @@ MAX_NAMED = 5
 
 
 class _Word:
-    __slots__ = ("chars", "quoted", "newline", "heredoc", "plain_prefix")
+    __slots__ = ("chars", "quoted", "newline", "heredoc", "plain_prefix", "plain_tail")
 
     def __init__(self) -> None:
         self.chars: list[str] = []
@@ -190,11 +190,13 @@ class _Word:
         self.newline = False     # a quoted part holds a real newline
         self.heredoc = False     # a `$(...)` in it opens a heredoc
         self.plain_prefix: int | None = None  # length of the leading unquoted text
+        self.plain_tail = False  # its last piece is unquoted text: `"a",` yes, `"a,"` no
 
     def mark_quoted(self) -> None:
         if self.plain_prefix is None:
             self.plain_prefix = sum(len(c) for c in self.chars)
         self.quoted = True
+        self.plain_tail = False
 
     @property
     def value(self) -> str:
@@ -287,7 +289,9 @@ class _Scan:
                 continue
             plain = _PLAIN_CODE.match(cmd, i)
             if plain is not None:
-                self._word(f).chars.append(plain.group())
+                w = self._word(f)
+                w.chars.append(plain.group())
+                w.plain_tail = True
                 i = plain.end()
                 continue
             if c == "\n":
@@ -375,7 +379,9 @@ class _Scan:
             if c in "<>":
                 i = self._angle(stack, f, i)
                 continue
-            self._word(f).chars.append(c)
+            w = self._word(f)
+            w.chars.append(c)
+            w.plain_tail = True
             i += 1
         if len(stack) > 1:
             self.complete = False
@@ -703,15 +709,10 @@ _POWERSHELL_SWITCHES = (
 _POWERSHELL_PATH_PARAMS = ("path", "literalpath", "filepath")
 
 
-def _opens_list(word: _Word, names_paths: bool) -> bool:
-    """Whether the comma that ends `word` continues a list into the next word.
-
-    A word does not record where its quotes end, so `"a",` (a list) and `"a,"` (text)
-    look alike. For a path they are read as a list, the common case. For any other
-    parameter's value they are read as text, so `-Value "hello," ../x` still names
-    `../x` as a path; the price is an ask on `-Exclude "a", "../b"`.
-    """
-    return word.value.endswith(",") and (names_paths or not word.quoted)
+def _opens_list(word: _Word) -> bool:
+    """Whether `word` ends with an unquoted comma, and so continues a list into the
+    next word: `"a",` does, `"a,"` is text (`-Value "hello," ../x` names `../x`)."""
+    return word.plain_tail and word.value.endswith(",")
 
 
 def _continues_list(word: _Word) -> bool:
@@ -744,20 +745,19 @@ def _powershell_targets(how: str, args: list[_Word]) -> list[str]:
                 name.startswith(param) for name in _POWERSHELL_SWITCHES
             ):
                 continue
-            names_paths = is_destination or is_path
             if colon:
                 value = v[len(param) + 2 :]
-                open_list = _opens_list(args[i - 1], names_paths)
+                open_list = _opens_list(args[i - 1])
             elif i < n:
                 value = args[i].value
-                open_list = _opens_list(args[i], names_paths)
+                open_list = _opens_list(args[i])
                 i += 1
             else:
                 break
             # `-Path a, b` and `-Path a ,b` are one list, as for an operand.
             while i < n and (open_list or _continues_list(args[i])):
                 value += args[i].value
-                open_list = _opens_list(args[i], names_paths)
+                open_list = _opens_list(args[i])
                 i += 1
             if is_destination:
                 destination.append(value)
@@ -769,7 +769,7 @@ def _powershell_targets(how: str, args: list[_Word]) -> list[str]:
             operands[-1].extend(parts)
         elif parts:
             operands.append(parts)
-        joins_next = _opens_list(args[i - 1], True)
+        joins_next = _opens_list(args[i - 1])
     if how == "dest":
         # With the source named by `-Path`, the first operand is the destination.
         return destination or [part for group in operands[(0 if paths else 1):][:1] for part in group]
