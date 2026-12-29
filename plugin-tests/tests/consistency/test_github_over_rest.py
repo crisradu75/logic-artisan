@@ -291,12 +291,8 @@ def test_a_failed_lookup_is_could_not_check_and_each_skill_says_what_it_does_the
     assert "{number,state,merged_at,title," in text and "`-f state=all` in place of `-f state=open`" in text
     # A title is weak evidence: it may find the one open pull request, never prove a merge.
     loop = _flat(_SKILLS / "multi-lite" / "references" / "candidate-loop.md")
-    assert "Only a single match that is open on `<base-branch>` counts as this candidate's PR." in loop
-    assert "Any other match (merged, closed, on another base, or more than one) → `failed — pull request check inconclusive" in loop
-    assert "naming each, quarantined the same way, and never `merged`" in loop
-    assert "its ledger header says `earlier ledger missing`" in loop and "or `not this candidate: #<n>` beside the status" in loop
-    assert "add the header line `earlier ledger missing`" in _flat(_SKILLS / "multi-lite" / "references" / "bootstrap-and-tracking.md")
-    assert "Entries that are all from other branches → could not check." in text
+    assert "Any match → leave it to the user: write `open — head unverifiable (ledger lost): title matches #<n>" in loop
+    assert "and never `merged`, because a similar title does not prove the candidate was built" in loop
     says = {
         "spec-to-pr/SKILL.md": 'A lookup that failed is "could not check", never "no pull request"',
         "_shared/references/ship.md": "when that lookup could not check or finds none, open the PR with `Stacked on <pr-base>.`",
