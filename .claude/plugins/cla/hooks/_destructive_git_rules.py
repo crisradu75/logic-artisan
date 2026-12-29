@@ -575,15 +575,17 @@ _GH_API = re.compile(
     r"(" + _GH_NAME + r")" + _API_SEP + r"(?:-[^\s&|;]*" + _API_SEP + r"(?:[^\s&|;-][^\s&|;]*" + _API_SEP + r")??){0,6}"
     + r"api(?![\w-])"
 )
+_API_BLANKS = re.compile(_API_SEP[:-1] + "*")
 _TICK = re.compile(r"(?<!\\)`")
 _MAY_MERGE = re.compile(r"(?i)/merge|auto_?merge|mergePullRequest|enqueuePullRequest|\$'")
 # The two halves of a merge as plain text, for a call that was read only in part.
 _PUT_TEXT = re.compile(r"(?i)(?:-X|--method)[ \t=]*[\"']?PUT\b")
-_ROUTE_TEXT = re.compile(r"(?i)\bpulls/[^\s\"'`/]+/(?:merge|ccr/auto_merge)\b")
+# The number may be joined in: `("repos/o/r/pulls/" + $n + "/merge")`.
+_ROUTE_TEXT = re.compile(r"(?i)\bpulls/[^;\r\n]{1,200}?/(?:merge|ccr/auto_merge)\b")
 # Quoting a word reader can lose its place in: a substitution, `$'...'`, an escaped
 # quote, a `${...}` that is more than a name, and PowerShell's parentheses,
 # here-strings and backtick escapes. A `(` a reader stopped at is one too.
-_HARD_QUOTING = re.compile(r"[(]|\$['\"]|\\['\"]|\$\{\w+[^\w}]|@['\"]\r?\n|`(?!\r?\n)")
+_HARD_QUOTING = re.compile(r"[(]|\$['\"]|\\['\" \t]|\$\{\w+[^\w}]|@['\"]\r?\n|`(?!\r?\n)")
 _QUOTING = re.compile(r"\$(?=\")|[\\\"'`\r\n]")
 _ALL_EXPANSION = re.compile(r"\$|`(?!\r?\n)")
 _PS_CONTINUATION = re.compile(r"`(?=\r?\n)")
@@ -659,7 +661,9 @@ def _expands(word: str) -> bool:
 
 
 def _is_merge_route(word: str) -> bool:
-    route = re.split(r"[?#]", word, maxsplit=1)[0].rstrip("/").lower()
+    route = word.rstrip("/").lower()
+    if not route.endswith(_API_MERGE_ENDS):  # `${URL##*/}` holds a `#` that cuts nothing
+        route = re.split(r"[?#]", route, maxsplit=1)[0].rstrip("/")
     if not route.endswith(_API_MERGE_ENDS):
         return False
     return "/pulls/" in "/" + route or _API_ROUTE_IN_VARIABLE.fullmatch(route) is not None
@@ -688,17 +692,17 @@ def _is_api_merge(words: list[str]) -> bool:
 
 def _is_half_a_merge(words: list[str], rest: str) -> bool:
     """True when a call that reads as no merge names one half of it (a merge route,
-    a `PUT` with no route, `graphql` with no query) and the text up to the next call holds the other. The
-    caller asks this only of a call whose quoting the word readers may have lost their
-    place in, so that what follows went unread."""
+    a `PUT` with no route, `graphql` with no query) or neither, and the text up to
+    the next call holds the rest. The caller asks this only of a call whose quoting
+    the word readers may have lost their place in, so that what follows went unread."""
     operands, method, fields = _api_call(words)
     if any(_API_GRAPHQL.fullmatch(o) for o in operands) and not any(f.startswith("query=") for f in fields):
         return _GRAPHQL_MERGE_NAME.search(rest) is not None
-    if method is None:
-        return any(_is_merge_route(o) for o in operands) and _PUT_TEXT.search(rest) is not None
-    if method.strip().upper() != "PUT" or any("/" in o for o in operands):
+    routes = [o for o in operands if "/" in o]
+    route_there = any(_is_merge_route(o) for o in routes) or (not routes and _ROUTE_TEXT.search(rest) is not None)
+    if not route_there:
         return False
-    return _ROUTE_TEXT.search(rest) is not None
+    return _PUT_TEXT.search(rest) is not None if method is None else method.strip().upper() == "PUT"
 
 
 def _query_from_command(words: list[str]) -> bool:
@@ -762,7 +766,9 @@ def _api_merges(command: str, scanned: str) -> list[int]:
         if merges_in(nested, text, start, limit):
             return True
         # Past plain quoting alone, a reader is sure of where the call ends.
-        if _HARD_QUOTING.search(text, start, max(stop, nested_stop) + 2) is None:
+        # What stopped it, past blanks, counts as read.
+        stopped = _API_BLANKS.match(text, max(stop, nested_stop)).end()
+        if _HARD_QUOTING.search(text, start, stopped + 1) is None:
             return False
         rest = command[start:upto]
         return _is_half_a_merge(words, rest) or _is_half_a_merge(nested, rest)
