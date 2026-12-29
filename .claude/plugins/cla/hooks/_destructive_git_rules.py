@@ -16,6 +16,7 @@ the names its decision uses; a test or mutant batch reaches every name here.
 
 from __future__ import annotations
 
+import functools
 import os
 import re
 import sys
@@ -45,6 +46,16 @@ _STASH_NON_SAVING = re.compile(
 )
 # Env vars that point git at a repository other than the one at the cwd.
 _GIT_ENV_REPO = re.compile(r"(?:^|[\s;&|(])GIT_(?:DIR|WORK_TREE)=")
+
+
+@functools.lru_cache(maxsize=4)
+def _names_a_git_env_repo(scanned: str) -> bool:
+    """Whether the command sets `GIT_DIR` or `GIT_WORK_TREE`. Cached: it is asked once
+    per git call in the text, and searching each time took a long chain of
+    `git checkout -- f` past the hook timeout."""
+    return _GIT_ENV_REPO.search(scanned) is not None
+
+
 _OPERATION_MARKERS = ("MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD")
 
 
@@ -1037,7 +1048,7 @@ def _invocation_dir(opts: str, scanned: str, cwd: str) -> str | None:
     text before any path is joined: `normpath` turns `$REPO/..` into the hook's
     own directory, which exists.
     """
-    if re.search(r"--(?:git-dir|work-tree)\b", opts) or _GIT_ENV_REPO.search(scanned):
+    if re.search(r"--(?:git-dir|work-tree)\b", opts) or _names_a_git_env_repo(scanned):
         return None
     d = cwd
     moves = list(_DASH_C.finditer(opts))

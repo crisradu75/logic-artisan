@@ -351,6 +351,25 @@ The guard hooks SHALL ask the user before a git command they would ask about whe
 - **WHEN** an agent runs `bash -c "git status"` or `eval "$(ssh-agent)"`
 - **THEN** no prompt is shown
 
+### Requirement: A quote inside text does not hide the command after it
+
+The guard hooks SHALL check a command that follows an apostrophe or an escaped quote standing as plain text, in a double-quoted string, an `$'...'` string, a comment, a heredoc, a PowerShell here-string or outside quotes, or a string inside a quoted `$(...)`, as they check it without that quote, and SHALL NOT treat text that stays inside quotes as a command because of it.
+
+#### Scenario: A merge after a comment with an apostrophe
+
+- **WHEN** an agent runs `gh pr comment 27 --body "It's ready" && gh pr merge 27 --subject 'x'`
+- **THEN** the user is asked before it runs
+
+#### Scenario: A force-push inside a quoted substitution
+
+- **WHEN** an agent runs `out="$(cd "$HOME" && git push --force origin x)"`
+- **THEN** the user is asked before it runs
+
+#### Scenario: A message that names a force-push
+
+- **WHEN** an agent runs `git commit -m "don't git push --force" && echo 'x'`
+- **THEN** no prompt is shown
+
 ### Requirement: A git subcommand or flag from an unresolved expansion asks first
 
 The guard hooks SHALL read a git subcommand, or a push, reset or branch option, that is quoted, or that a variable assigned a plain value in the same command supplies, as its value, and SHALL ask the user when the subcommand, an option whose literal start is `-`, or an unquoted option of a push, reset or branch before its first operand comes from an expansion they cannot resolve.

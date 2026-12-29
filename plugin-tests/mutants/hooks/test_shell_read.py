@@ -81,7 +81,7 @@ MUTANTS = [
     ("a wrapper past the depth cap is reported complete",
      SHELL, "            if any(_guard_bodies(p) for p in frontier):", "            if False:", T),
     ("the appended-text cap never trips",
-     SHELL, "            budget -= sum(map(len, frontier))", "            budget -= 0", T),
+     SHELL, "            budget -= sum(map(len, bodies))", "            budget -= 0", T),
     ("the work cap does not bound guard_parts",
      SHELL, "    _WORK_LEFT[0] = _WORK_FACTOR * budget", '    _WORK_LEFT[0] = float("inf")', T),
     ("a body found twice is handed on twice",

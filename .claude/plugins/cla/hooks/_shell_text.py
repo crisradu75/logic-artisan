@@ -313,11 +313,12 @@ def strip_quoted_spans(cmd: str) -> str:
       `ask-destructive-git.py` reads `expand` (wrapper bodies that hold git, and
       `git $X` expansions) itself. A caller that uses this function alone, with
       neither, still sees a wrapped command blanked.
-    - NOT handled — the paren counter ignores quotes and `case` patterns, and
-      the single-quote pass runs first, so an apostrophe in earlier prose can
-      pair with a later one.
-    - NOT handled — escaped or nested quotes (`\\'`, `"a 'b' c"` interactions),
-      including a double quote inside a `$(...)` that sits in double quotes.
+    - NOT handled — the paren counter ignores quotes and `case` patterns.
+    - NOT handled HERE — the single-quote pass runs first and escapes are not
+      read, so an apostrophe in a double-quoted string, a comment or a heredoc,
+      or a `\\'` or `\\"`, can pair with a later quote and blank the commands
+      between. `_shell_quotes.py` gives a second reading that pairs quotes as the
+      shell does, and `_shell_read.py` hands it to the guards beside this one.
     - NOT handled — `<(...)` / `>(...)` process substitution inside double
       quotes, which the shell does not execute there; unquoted ones were never
       blanked.

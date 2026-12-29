@@ -59,6 +59,13 @@ the pull request that made them. Releases before 2.0.0 are in the git tags;
   of the line again for every `gh` on it, so a long enough command ran past the hook's time limit and
   went through unchecked. A long run of backslashes on the line did the same.
 
+- **An apostrophe in a message no longer hides the command after it.** In
+  `gh pr comment 27 --body "It's ready" && gh pr merge 27 --subject 'x'` the guards paired the
+  apostrophe with the quote before `x` and took the merge for quoted text, so no guard saw it. An
+  apostrophe in a comment, a heredoc or a PowerShell here-string, and an escaped quote, did the same,
+  and so did a string inside a quoted `$(...)`, as in `out="$(cd "$HOME" && git push --force)"`.
+  The guards now also read such a command with its quotes paired as the shell pairs them.
+
 ## [2.8.3] — 2026-12-24
 
 ### Fixed

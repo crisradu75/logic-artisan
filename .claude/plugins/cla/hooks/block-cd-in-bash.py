@@ -18,7 +18,9 @@ persist. So are `pushd`/`popd` and PowerShell's location cmdlets, whose paired f
 restores the directory.
 
 Allow `cd` when it appears inside quoted strings (commit messages, docstrings,
-echoed prose). The matcher walks the command token-by-token outside quotes.
+echoed prose). The matcher walks the command token-by-token outside quotes. A
+command where an apostrophe is plain text (`echo "it's"; cd x && echo 'y'`) is
+also read as `_shell_quotes.reread` pairs its quotes.
 
 SHADOWING IS ALSO BLOCKED, and for a different reason than the rest of this
 hook. `cd() { :; }` and `alias cd=true` do not change any working directory —
@@ -77,6 +79,13 @@ import json
 import os
 import re
 import sys
+from pathlib import Path
+
+_HOOKS_DIR = str(Path(__file__).resolve().parent)
+if _HOOKS_DIR not in sys.path:
+    sys.path.insert(0, _HOOKS_DIR)
+
+from _shell_quotes import NotRead, reread  # noqa: E402
 
 # `cd() {`, `cd ()  {`, `function cd {`, `function cd() {`, `alias cd=...`.
 # Anchored the same way as the directive matcher — start of string or after a
@@ -255,7 +264,14 @@ def main() -> int:
     command = tool_input.get("command") if isinstance(tool_input, dict) else None
     if not isinstance(command, str):
         return 0
-    if shadows_cd(command):
+    readings = [command]
+    try:
+        second = reread(command)
+    except NotRead:
+        second = None  # nested too deep: `guard_parts` reports it, and the dispatcher asks
+    if second:
+        readings.append(second.level)  # not `inner`: a `cd` in a `$(...)` does not persist
+    if any(map(shadows_cd, readings)):
         print(
             "blocked: this command redefines `cd` as a shell function or alias. "
             "Redefining a command that a guard hook polices disables the guard for "
@@ -267,7 +283,7 @@ def main() -> int:
         )
         return 2
     # `command` came out of `payload`, so it is a dict here.
-    if not cd_outside_quotes(command) or subagent_may_cd(payload, command):
+    if not any(map(cd_outside_quotes, readings)) or subagent_may_cd(payload, command):
         return 0
     print(
         "blocked: shell command contains `cd`; the working dir is already the "
