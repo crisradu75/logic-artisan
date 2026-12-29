@@ -282,10 +282,10 @@ def _spend(chars: int) -> None:
 
 class _Reread(str):
     """A part read a second time: the same text, with the quote-stripped twin
-    `_shell_quotes.reread` gives it, and `level`, the text that twin is of."""
+    `_shell_quotes.reread` gives it, and the `texts` other guards read for it."""
 
     scanned: str
-    level: str
+    texts: tuple[str, ...]
 
 
 # `_expand` reads a longer command once. `guard_parts` still reads it twice, the
@@ -307,7 +307,8 @@ def _with_second_readings(parts: list[str]) -> tuple[list[str], bool]:
             continue
         if read is not None:
             again = _Reread(part)
-            again.level, again.scanned = read
+            again.scanned = read.scanned
+            again.texts = tuple(t for t in (read.level, read.inner) if t and t != part)
             _WORK_LEFT[0] += _WORK_FACTOR * len(part)
             found.append(again)
     return found, complete
@@ -856,7 +857,7 @@ def expand(command: str) -> tuple[tuple[str, ...], str | None]:
 #     that the body names as `$X` or `${X}` goes in front of it as
 #     `export X=...;`, since the inner shell inherits it.
 # A command or body whose quotes the plain reading pairs wrongly is followed by
-# its `_shell_quotes.reread` text, so every guard sees what a stray apostrophe hid.
+# its `_shell_quotes.reread` texts, so every guard sees what a stray apostrophe hid.
 # A wrapper deeper than `_WRAP_DEPTH` is not read; the reading then says it is
 # incomplete, and the dispatcher asks. Named misses: `su <user> -c` is read, but a
 # login shell with no `-c` is not; an arithmetic `$((x<<y))` reads as a heredoc
@@ -1095,7 +1096,7 @@ def _every_body(command: str) -> tuple[list[str], bool]:
     _WORK_LEFT[0] = _WORK_FACTOR * budget
     try:
         frontier, complete = _with_second_readings([command])
-        found += [p.level for p in frontier if isinstance(p, _Reread)]
+        found += [t for p in frontier[1:] for t in p.texts]
         for _ in range(_WRAP_DEPTH):
             bodies = _bodies_of(frontier, _guard_bodies)
             budget -= sum(map(len, bodies))
@@ -1105,7 +1106,7 @@ def _every_body(command: str) -> tuple[list[str], bool]:
                 break
             frontier, whole = _with_second_readings(bodies)
             complete = complete and whole
-            found += [p.level if isinstance(p, _Reread) else p for p in frontier]
+            found += [t for p in frontier for t in (p.texts if isinstance(p, _Reread) else (p,))]
         else:
             # the depth ran out: a body still waiting below it was not read, so
             # the reading is not complete and the dispatcher asks

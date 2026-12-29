@@ -24,6 +24,8 @@ _BEFORE = [
     'echo "5\\" pipe" "a" ; ',
     "echo $'it\\'s' && ",
     "echo it\\'s && ",
+    "echo $'it\\'s \"a' && ",
+    'echo \\"$(echo "a b") && ',
     "echo a\\ #it\\'s ; ",
     "echo a \\\n# it's\n",
     "(true)# it's\n",
@@ -82,6 +84,17 @@ def test_a_quote_that_is_text_does_not_hide_the_next_command(before, after, monk
         'echo "a $(echo "b $(cd "$D" && git push -f origin x)")"',
         'out="$(cat <<E\nsay "hi"\nE\ngh pr merge 5)"',
         'out="$(cd "$D" # a "b"\ngh pr merge 5)"',
+        'gh pr comment 5 --body "it\'s merged: $(gh pr merge 5) and it\'s done"',
+        'x="$(cat <<E\n$(date "+%F")\nE\ngh pr merge 5)"',
+        'out="$(cat <<"EOF"\nfine\nEOF\ngh pr merge 5)"',
+        'out="$(cat <<\'EOF\'\n1) first\nEOF\ngh pr merge 5)"',
+        'out="$(cd "$D" # 1) merge it\ngh pr merge 5)"',
+        'out="$(cd "$D"; echo \\) ; gh pr merge 5)"',
+        'cat <<EOF\nBuilt "$(cd "$D" && gh pr merge 5)"\nEOF',
+        'echo "`echo "it\'s"`"; gh pr merge 5 -t \'x\'',
+        'echo "`cd "$D" && gh pr merge 5`"',
+        "echo `# it's` ; gh pr merge 5 -t 'x'",
+        "gh pr comment 5 `\n --body \"It's ready\" ; gh pr merge 5 `\n -t 'x'",
         'out="$(cd "$D" && git "push" --force origin x)"',
         'out="$(cd "$D" && bash -c "gh pr merge 5")"',
         # one override covers one merge, not the hidden second
@@ -122,7 +135,7 @@ def test_a_command_the_plain_reading_gets_right_is_read_once():
 
 def test_the_second_reading_keeps_offsets_and_line_breaks():
     command = "echo \"it's\"\r\ncat <<E\r\nDon't $(git push -f)\r\nE\r\n" + _MERGE
-    level, scanned = quotes.reread(command)
+    scanned, level, _inner = quotes.reread(command)
     assert len(level) == len(scanned) == len(command)
     assert [i for i, c in enumerate(level) if c in "\r\n"] == [i for i, c in enumerate(command) if c in "\r\n"]
     assert "$(git push -f)" in level and "Don" not in level
@@ -212,6 +225,12 @@ def test_a_wrapper_body_gets_its_own_second_reading():
     )
 
 
+def test_the_other_guards_read_the_command_after_each_kind_of_quote(monkeypatch, capsys):
+    refused = "git commit --allow-empty -m 'fix: review round 2'"
+    for before in ("echo $'it\\'s' && ", "echo it\\'s && ", 'echo 5\\" && echo "a" && '):
+        assert _dispatch(before + refused, monkeypatch, capsys)[0] == 2, before
+
+
 def test_a_second_reading_does_not_use_up_the_caps():
     """It brings its own room, and a body both readings find counts once."""
     plain = 'bash -c "' + "git status; " * 700 + "\"; echo \"it's\"; echo 'x'"
@@ -240,7 +259,18 @@ def test_the_second_reading_is_linear(unit):
     assert time.process_time() - started < 5
 
 
-def test_a_string_inside_a_substitution_stays_text_to_the_other_guards():
-    level, scanned = quotes.reread('out="$(cd "$D" && echo "x git push -f" && ls)"')
-    assert "git push" not in level and "git push" not in scanned
-    assert "&& ls)" in level and "&& ls)" in scanned
+def test_the_code_of_a_misread_substitution_is_a_text_of_its_own():
+    code = 'cd "$D" && git commit -m "x git push -f"'
+    scanned, _level, inner = quotes.reread(f'out="$({code})"')
+    assert inner == code and shell.guard_parts(f'out="$({code})"')[0] == (code,)
+    assert "git push" not in scanned and "git commit -m" in scanned
+
+
+def test_the_other_guards_read_a_command_inside_a_quoted_substitution(monkeypatch, capsys):
+    for command in (
+        'echo "it\'s $(git commit -m "Measured-by: none")" && echo \'x\'',
+        'out="$(ls "$HOME" && git commit --allow-empty -m "fix: review round 2")"',
+    ):
+        assert _dispatch(command, monkeypatch, capsys)[0] == 2, command
+    # its `cd` does not reach the next call
+    assert _dispatch('out="$(cd "$D" && ls)"; echo "it\'s"; ls \'x\'', monkeypatch, capsys)[0] == 0

@@ -270,7 +270,7 @@ def main() -> int:
     except NotRead:
         second = None  # nested too deep: `guard_parts` reports it, and the dispatcher asks
     if second:
-        readings.append(second[0])
+        readings.append(second.level)  # not `inner`: a `cd` in a `$(...)` does not persist
     if any(map(shadows_cd, readings)):
         print(
             "blocked: this command redefines `cd` as a shell function or alias. "
