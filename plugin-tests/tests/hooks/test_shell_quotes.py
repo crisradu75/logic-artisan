@@ -95,6 +95,14 @@ def test_a_quote_that_is_text_does_not_hide_the_next_command(before, after, monk
         "bash -s \"$(true)\" <<'E'\n# don't\ngh pr merge 5\necho 'x'\nE",
         "bash \\\n<<'E'\n# don't\ngh pr merge 5\necho 'x'\nE",
         "bash <<E\nX=\"\\$(gh pr merge 5)\"\nE",
+        *(
+            opener + " <<'E'\n# don't\ngh pr merge 5\necho 'x'\nE"
+            for opener in (
+                "wsl bash", "sudo -iu bob", "C:/Git/bin/bash.exe", "chroot /mnt /bin/bash", "$BASH",
+                "sshpass -p x ssh h", "A=$(date +%s) bash", "case $x in a) bash", "docker-compose exec -T app sh",
+            )
+        ),
+        "bash -c \"cd x && $(cat <<'E'\n# don't\ngh pr merge 5\necho 'x'\nE\n)\"",
         "/usr/bin/env bash <<'E'\n# don't\ngh pr merge 5\necho 'x'\nE",
         "sudo -s <<'E'\n# don't\ngh pr merge 5\necho 'x'\nE",
         "docker exec -i c /bin/bash <<'E'\n# don't\ngh pr merge 5\necho 'x'\nE",
@@ -151,6 +159,11 @@ def test_text_that_stays_quoted_raises_no_prompt(command, monkeypatch, capsys):
         "git commit -q -F - <<'EOF' && bash scripts/check.sh",
         "sudo tee docs/bash.md <<'EOF'",
         "python3 bash.py <<'EOF'",
+        "docker exec -i web tee /app/README.md <<'EOF'",
+        "docker exec -i app python - <<'EOF'",
+        "time git commit -s -F - <<'EOF'",
+        "bash x.sh & cat > b.md <<'EOF'",
+        "git commit -F - <<'EOF' -m \"bash\"",
     ],
 )
 def test_a_document_is_not_a_script_because_its_command_names_a_shell(opener, monkeypatch, capsys):

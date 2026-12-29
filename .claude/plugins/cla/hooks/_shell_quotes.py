@@ -67,19 +67,25 @@ _OPERATOR = re.compile(
 )
 _QUOTED_PART = re.compile(r"'[^']*'|\"[^\"]*\"")
 _DELIMITER_QUOTING = re.compile(r"""['"\\]""")
-# A shell where a command may start, or behind a command that runs another: a heredoc
-# it reads is a script. A shell's name in a title or a path is not. Another
-# interpreter's source has quotes of its own, so it is read as text.
+# A shell as a whole unquoted word of the command, or as the last part of a path: a
+# heredoc on that command is a script, whatever runs the shell (`sudo`, `docker exec`,
+# `wsl`). A shell's name inside a title or a file name is not. Another interpreter's
+# source has quotes of its own, so it is read as text.
 _RUNS_A_SHELL = re.compile(
-    r"(?i)(?:^|[;&|({`!]|\b(?:then|do|else|elif|if|while|until)[ \t])[ \t]*(?:\w+=\S*[ \t]+)*"
-    r"(?:(?:[\w.~$/-]*/)?(?:sudo|env|exec|command|nohup|time|timeout|nice|xargs|docker|podman|kubectl)[ \t](?:[^;&|]{0,200}[ \t])?)?"
-    r"(?:[\w.~$/-]*/)?(?:(?:bash|sh|zsh|dash|ksh|mksh|ash|fish|csh|tcsh|su|ssh|eval|source|pwsh|powershell|cmd|iex)"
-    r"(?:\.exe)?(?![\w./-])|\.(?=[ \t])|\$\{?(?:SHELL|0)\b|(?:sudo[ \t]+)?-[si](?=[ \t]))"
+    r"(?i)(?<![\w.~$-])(?:bash|sh|zsh|dash|ksh|mksh|ash|fish|csh|tcsh|su|ssh|eval|pwsh|powershell|cmd|iex)"
+    r"(?:\.exe)?(?![\w./\\:=-])|\$\{?(?:SHELL|BASH|0)\b"
+    r"|(?<![\w./-])(?:\.|source)[ \t]+(?:/dev/|<\()"
+    r"|\bsudo[ \t]+(?:-[ugh][ \t]+\S{1,80}[ \t]+|-\w{1,20}[ \t]+){0,5}-\w{0,9}[si]"
 )
-_SEPARATOR = re.compile(r";|&&|\|\|")
+# `bash -c "cd x && $(cat <<E`: the string is still open, so its `&&` ends nothing.
+_OPEN_SCRIPT = re.compile(r"[ \t]-\w{0,9}c[ \t]+\"[^\"]*\Z")
+_QUOTED = re.compile(r"'[^'\n]*'|\"[^\"\n]*\"")
+_SEPARATOR = re.compile(r";|&&|\|\||(?<![<>&|])&(?![>&])")
 _CLOSES_A_GROUP = re.compile(r"[ \t]*(?:[})]|(?:fi|done|esac)\b)")
 # What a shell removes the backslash of when it passes an unquoted heredoc on.
 _PASSED_ON = re.compile(r"\\(?=[$`\\])")
+# Characters copied for that in one command, so that many heredocs stay quick to read.
+_MAX_COPIED = 50_000_000
 _NOT_A_LINE_BREAK = re.compile(r"[^\r\n]")
 _BEFORE_A_WORD = frozenset(" \t\r\n;&|(")
 _IN_WORD = re.compile(r"(?<=\w)'(?=\w)")
@@ -97,6 +103,7 @@ class _Reader:
         self.spans: list[tuple[int, int]] = []
         self.prose: list[tuple[int, int]] = []  # comments and heredoc text
         self.closing: dict[tuple[bool, bool, str], list[tuple[int, int]]] | None = None
+        self.copied = 0
         self.no_here_string: set[str] = set()
         self.no_tick = False
 
@@ -268,9 +275,9 @@ class _Reader:
         at = heredocs[0].start()
         ahead = "".join(self.scanned[line:at]).replace("\\\n", "  ")
         cut = max((m.end() for m in _SEPARATOR.finditer(ahead)), default=0)
-        if not _CLOSES_A_GROUP.match(ahead, cut):
+        if not _CLOSES_A_GROUP.match(ahead, cut) and not _OPEN_SCRIPT.search(self.text, line, at):
             ahead = ahead[cut:]
-        behind = _SEPARATOR.split(self.text[at:i], maxsplit=1)[0]
+        behind = _SEPARATOR.split(_QUOTED.sub("''", self.text[at:i]), maxsplit=1)[0]
         runs = _RUNS_A_SHELL.search(ahead + behind) is not None
         for op in heredocs:
             word = _DELIMITER_QUOTING.sub("", op.group(1))
@@ -291,6 +298,9 @@ class _Reader:
                 text = self.text
                 self.scanned[i:stop] = text[i:stop]
                 if word == op.group(1) and _PASSED_ON.search(text, i, stop):
+                    self.copied += len(text)
+                    if self.copied > _MAX_COPIED:
+                        raise NotRead
                     script = _PASSED_ON.sub("_", text[i:stop])
                     self.text = text[:i] + script + text[stop:]
                 self.code(i, stop, False, depth + 1)
