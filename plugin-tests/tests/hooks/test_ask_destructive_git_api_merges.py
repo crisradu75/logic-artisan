@@ -161,6 +161,8 @@ _SPELLINGS = [
     f"gh api -X PUT -f commit_message=@'\nDon't break src/app paths\n'@ {_PR}merge",
     f"gh api --method PUT `\n  -f commit_message=@'\r\nDon't parse docs/x.md twice.\r\n'@ `\n  {_PR}merge",
     f'gh api {_PR}merge -f commit_message=@"\nsay "a; b" (it\'s x/y)\n"@ -X PUT',
+    f"gh api -X PUT `\n -H \"Accept: a/b\" -f commit_message=@'\n'@ `\n {_PR}merge",
+    f'gh api -X PUT `\n  -f commit_message="say `"hi there`" ok" `\n  {_PR}merge -f merge_method=squash',
     f'gh api -X PUT -f @"\ncommit_message=He said "a; b"\n"@ {_PR}merge',
     f'gh api -X PUT -f commit_title="${{TITLE:-"Fix; tidy"}}" {_PR}merge',
     f'gh api -X PUT -f "p=C:\\tmp\\" -f "a=x | y" {_PR}merge',

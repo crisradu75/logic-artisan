@@ -590,7 +590,8 @@ _QUOTING = re.compile(r"\$(?=\")|[\\\"'`\r\n]")
 _ALL_EXPANSION = re.compile(r"\$|`(?!\r?\n)")
 # A PowerShell here-string. Its text ends only at the closing mark, so an apostrophe in
 # it is no quote. One left open runs to the end, so that the text is read once.
-_PS_HERE_STRING = re.compile(r"@(['\"])[ \t]*\r?\n.*?(?:\n\1@|\Z)", re.S)
+_PS_HERE_STRING = re.compile(r"@(['\"])[ \t]*(?=\r?\n).*?(?:\n\1@|\Z)", re.S)
+_PS_ESCAPE = re.compile(r"`[\"'`$]")
 _PS_CONTINUATION = re.compile(r"`(?=\r?\n)")
 # How a merge route ends. Whatever comes before `pulls/` (a slash, a host, a
 # variable for the repository) is the same merge. A variable may also hold everything
@@ -734,7 +735,7 @@ def _api_merges(command: str, scanned: str) -> list[int]:
     left = max(_API_READ_LIMIT * len(command), _API_READ_FLOOR)
     # The command as PowerShell reads it, at the same offsets.
     ps = _PS_HERE_STRING.sub(lambda m: "'" + "x" * (len(m.group()) - 2) + "'", command)
-    ps = _PS_CONTINUATION.sub(r"\\", ps)
+    ps = _PS_CONTINUATION.sub(r"\\", _PS_ESCAPE.sub("xx", ps))
 
     hard_quoting = _HARD_QUOTING.search(command) is not None
 
