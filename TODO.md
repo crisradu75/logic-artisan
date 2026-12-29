@@ -24,3 +24,12 @@ Leftover review suggestions. The inbox is emptied by regular sweep PRs.
 - `_shared/references/cleanup.md`: "Phase 4" and "step 5" are the multi-PR skill's numbering, left from before the move.
 - `setup_stamp.py`: the header's first paragraph and the cla-setup spec say a rules file is "missing"; the check also covers an empty file or a folder at the path.
 - `openspec/changes/archive/`: `port-copilot-cli-guard-hooks` is archived twice; DEVELOPER-GUIDE should say which copy stands.
+- `plugin-tests/conftest.py`: an edit and its revert, or a checkout to another commit and back, during a full run leaves the gate line unmarked; `pytest.exit(returncode=0)` mid-run would still print a `0 failed` line; `{"linux": null}` reads as no pin; the skip check compares totals only, so one lost and one new skip cancel out; on a mismatch pytest's own summary is still the last line.
+- `plugin-tests/expected-skips.json`: a Windows machine with symlink rights (elevated or Developer Mode) skips fewer tests than the pin of 36.
+- `plugin-tests/conftest.py`: no test covers the `-o` exclusion or the untracked-files status flag.
+- `/release`: a pin changed in the same range as a new skip is caught only by PR review; Step 2 could show the pin's diff since the last tag.
+- `plugin-tests/tests/time_budget.py`: the factor is wall time, but some limits measure CPU time, so load loosens those more than it slows them (the 14 second ceiling still holds).
+- Plugin README, `ask-destructive-git`: "asks when a subcommand or flag comes from a variable it cannot resolve" is broader than the known-miss list under it, and the list leaves out the deliberate non-checks named in the guard's docstring.
+- `plugin-tests/sweep/docs/test_guard_tables_agree.py`: the docstring calls the guide the one full reference; for `ask-destructive-git` the plugin README now is.
+- `openspec/specs/plugin-distribution`, "Publishing a release": does not state the two-platform gate-line precondition `/release` now has.
+- Root README: "Install OpenSpec" still has no command; the repo names none.
