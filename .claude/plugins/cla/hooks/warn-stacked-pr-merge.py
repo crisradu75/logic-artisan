@@ -30,9 +30,9 @@ could not find out whether anything is stacked (gh missing, offline, an unclear
 answer, the time limit, a branch written as a variable), it says so and why.
 
 Known misses, stated rather than implied: `git push origin --delete`, a GraphQL `deleteRef`,
-a `gh api` route whose `git/refs/` is in a variable, options between `gh` and `merge`
+a `gh api` route whose `git/refs/` is in a variable or comes from xargs, options between `gh` and `merge`
 (`gh pr -R o/r merge`), a quoted `"--delete-branch"`, an xargs
-placeholder other than `{}` in a wrapped command or a route, and a `GH_HOST=` prefix.
+placeholder other than `{}` in a wrapped merge or a route, and a `GH_HOST=` prefix.
 """
 
 from __future__ import annotations
@@ -100,10 +100,10 @@ _GH_REPO_EXPORT = re.compile(r"\bexport[ \t]+GH_REPO=([^\s;&|]*)")
 _TIME_LIMIT_SECONDS = 7.0
 
 # A branch deletion's route. `gh` takes it with a leading slash or as a full URL.
-# After `git/refs/`, a variable may hold the `heads/` too.
-_REFS = re.compile(r"(?i)(.*?)/?git/refs/(?:heads(?:/|%2F)(.+)|[$`].*)", re.S)
+# After `git/refs/`, a variable or xargs' `{}` may hold the `heads/` too.
+_REFS = re.compile(r"(?i)(.*?)/?git/refs/(?:heads(?:/|%2F)(.+)|[{$`].*)", re.S)
 _ROUTE_REPO = re.compile(r"(?i)(?:https?://([^/]+?)(?:/api/v3)?)?/?repos/([^/]+)/([^/]+)")
-_MAY_DELETE = re.compile(r"(?i)refs/(?:heads|[$`])")
+_MAY_DELETE = re.compile(r"(?i)refs/(?:heads|[{$`])")
 _DELETE_TEXT = re.compile(r"(?i)(?:-X|--method)[ \t=]*['\"]?DELETE\b")
 # A deletion whose quoting no reader could follow to its route.
 _UNREAD = (None, "")
