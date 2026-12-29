@@ -25,7 +25,7 @@ repo: it has no product code.
 ## Dev / build / test commands
 
 - Install: `pip install pytest-xdist` (optional browser suite: `pip install playwright && playwright install chromium`).
-- Fresh clone, before the gate: `git fetch --unshallow --tags` (when the clone is shallow), and install the `pre-push` hook as root `CLAUDE.md` says.
+- Fresh clone, before the gate: `git fetch --tags` (add `--unshallow` when the clone is shallow), and install the `pre-push` hook as root `CLAUDE.md` says.
 - No build or lint step, and no CI; the one GitHub Action, `.github/workflows/release-tag.yml`, only publishes release tags.
 - Gate: `pytest plugin-tests -q -n 4 --dist loadfile` — always `-n 4` (never `-n auto`) with `--dist loadfile`.
 - Serial fallback: `pytest plugin-tests`; trust a parallel run only when its pass and skip counts match a serial run of the same tree.
