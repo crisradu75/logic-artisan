@@ -1,0 +1,27 @@
+{
+  "decisions_file": "cla.io/decisions/cloud-and-windows-github-access-2026-12-28.md",
+  "batch_slug": "cloud-and-windows-github-access",
+  "branch": "claude/project-thread-rz3anm",
+  "sequence_source": "file-sequencing-section",
+  "changes": [
+    {
+      "name": "guard-rest-merges",
+      "decisions_covered": [1, 2, 4],
+      "one_line_scope": "The guard hooks ask before a merge or auto-merge made through gh api, and treat bodies sent through gh api as they treat gh pr and gh issue bodies.",
+      "depends_on": []
+    },
+    {
+      "name": "read-github-over-rest",
+      "decisions_covered": [1, 2, 3, 4],
+      "one_line_scope": "One shared REST reader for the resume probe, the chain merge checks and the stacked-PR warning, plus a checks reader, each telling could-not-check from a real answer.",
+      "depends_on": ["guard-rest-merges"]
+    },
+    {
+      "name": "skill-text-over-rest",
+      "decisions_covered": [1, 2, 3, 4, 5, 6],
+      "one_line_scope": "Every skill step that runs gh pr, gh issue or gh repo uses gh api, from one shared command reference.",
+      "depends_on": ["guard-rest-merges", "read-github-over-rest"]
+    }
+  ],
+  "lite_items": []
+}

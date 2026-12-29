@@ -347,7 +347,78 @@ def _word_end(text: str, i: int, limit: int | None = None) -> int:
     return end
 
 
-def _command_words(text: str, i: int, limit: int | None = None) -> list[tuple[int, int]]:
+_NESTED_PLAIN = re.compile(r"[^\\\"'`$()<>;&|#\s]+")
+_NESTED_HEREDOC = re.compile(r"<<-?[ \t]*(?:(['\"])([^'\"\n]+)\1|([A-Za-z_][\w.-]*))")
+_ANSI_STRING = re.compile(r"\$'(?:[^'\\]|\\.)*'?", re.S)
+_NESTED_TICK = re.compile(r"(?<!\\)`")
+
+
+def _is_escaped(text: str, i: int) -> bool:
+    """True when an odd run of backslashes stands right before `text[i]`."""
+    at = i
+    while at > 0 and text[at - 1] == "\\":
+        at -= 1
+    return (i - at) % 2 == 1
+
+
+def _nested_word_end(text: str, i: int, limit: int | None = None) -> int:
+    """`_word_end`, except that a `$(...)` inside double quotes has quotes of its
+    own, `$'...'` may hold an escaped `'`, and a heredoc in it is passed over whole. `_word_end` ends the string at
+    the first inner `"`, which in `"$(gh x --jq ".[0] | .id")" -X PUT` hides what
+    follows. Anything left open runs to the limit."""
+    n = len(text) if limit is None else limit
+    first = i
+    open_: list[str] = []  # the `"` and `(` still open
+    while i < n:
+        plain = _NESTED_PLAIN.match(text, i, n)
+        if plain:
+            i = plain.end()
+            continue
+        ch = text[i]
+        quoted = bool(open_) and open_[-1] == '"'
+        step = 1
+        if ch == "\\":
+            step = 2
+        elif ch == '"':
+            open_.pop() if quoted else open_.append(ch)
+        elif ch == "`":
+            tick = _NESTED_TICK.search(text, i + 1, n)
+            step = (tick.end() if tick else n) - i
+        elif text.startswith("$(", i):
+            open_.append("(")
+            step = 2
+        elif quoted:
+            pass
+        elif text.startswith("$'", i):
+            step = _ANSI_STRING.match(text, i, n).end() - i
+        elif ch == "'":
+            j = text.find("'", i + 1, n)
+            step = (n if j < 0 else j + 1) - i
+        elif not open_:
+            if ch in _STOP:
+                break
+        elif ch == "(":
+            open_.append(ch)
+        elif ch == ")":
+            open_.pop()
+        elif ch == "#" and text[i - 1].isspace() and not _is_escaped(text, i - 1):
+            j = text.find("\n", i, n)
+            step = (n if j < 0 else j) - i
+        elif text.startswith("<<<", i):
+            step = 3
+        elif text.startswith("<<", i):
+            heredoc = _NESTED_HEREDOC.match(text, i, n)
+            if heredoc:
+                word = re.escape(heredoc.group(2) or heredoc.group(3))
+                last = re.compile(r"\n[ \t]*" + word + r"[ \t]*(?=[\r\n)]|\Z)").search(text, heredoc.end(), n)
+                step = (last.end() if last else n) - i
+        i += step
+    i = min(i, n)
+    _spend(i - first)
+    return i
+
+
+def _command_words(text: str, i: int, limit: int | None = None, word_end=_word_end) -> list[tuple[int, int]]:
     """The `(start, end)` of each word from `i` to the end of its simple
     command, or to `limit`. A redirection operator is skipped (its target stays
     a word); a line continuation is not an end."""
@@ -368,7 +439,7 @@ def _command_words(text: str, i: int, limit: int | None = None) -> list[tuple[in
         elif ch in _STOP:
             break
         else:
-            end = _word_end(text, i, n)
+            end = word_end(text, i, n)
             spans.append((i, end))
             i = end
     return spans
@@ -418,8 +489,9 @@ def _live_ticks(scanned: str) -> tuple[list[int], list[int]]:
     close a span, and the offset each line starts at. A backtick is escaped
     only by an odd run of backslashes right before it (`\\\\`` is an escaped
     backslash, then a live backtick); quoted ones are blanked there already.
-    One pass per text."""
-    ticks = [m.end() - 1 for m in re.finditer(r"(\\*)`", scanned) if len(m.group(1)) % 2 == 0]
+    One pass per text: the lookbehind keeps a long run of backslashes from being
+    read again from each one."""
+    ticks = [m.end() - 1 for m in re.finditer(r"(?<!\\)(\\*)`", scanned) if len(m.group(1)) % 2 == 0]
     starts = [0] + [m.end() for m in re.finditer(r"\n", scanned)]
     return ticks, starts
 

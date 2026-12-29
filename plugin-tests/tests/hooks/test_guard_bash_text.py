@@ -388,6 +388,12 @@ _MULTILINE_MESSAGES = [
     ('gh issue create --title t --body "a\nb"', "`gh issue create --body`"),
     ('gh issue comment 5 --body "a\nb"', "`gh issue comment --body`"),
     ("gh.exe issue edit 5 --body $'a\\nb'", "`gh issue edit --body`"),
+    ('gh api repos/o/r/issues -f body="a\nb"', "`gh api -f body=`"),
+    ('gh api -X PATCH "repos/o/r/pulls/5" -F "body=a\nb"', "`gh api -f body=`"),
+    ('gh api repos/o/r/issues/5/comments --raw-field body="a\nb"', "`gh api -f body=`"),
+    ('gh api --field=body="a\nb" repos/o/r/pulls', "`gh api -f body=`"),
+    ('gh api repos/o/r/pulls -fbody="a\nb"', "`gh api -f body=`"),
+    ("gh api repos/o/r/pulls -f title=t -f body=" + _HEREDOC_MESSAGE, "`gh api -f body=`"),
 ]
 
 
@@ -398,6 +404,7 @@ def test_a_multi_line_inline_message_warns(monkeypatch, tmp_path, command, label
     assert label in warning
     assert "git commit -F <file>" in warning
     assert "--body-file <file>" in warning
+    assert "-F body=@<file>" in warning
 
 
 _SINGLE_LINE_MESSAGES = [
@@ -415,7 +422,11 @@ _SINGLE_LINE_MESSAGES = [
     'gh pr create --title t --body "one line"',
     "gh pr create --title t --body-file body.md",
     'gh pr view 5 --json body --jq ".body"',
-    'gh api repos/o/r/issues -f body="a\nb"',
+    'gh api repos/o/r/issues -f body="one line"',
+    "gh api repos/o/r/issues -F body=@body.md",
+    'gh api graphql -f query="query {\n x }"',
+    'gh api repos/o/r/labels -f body="a\nb"',
+    'gh api repos/o/r/pulls -f title="a\nb" -f body=x',
     'gh release create v1 --notes "a\nb"',
 ]
 

@@ -190,9 +190,19 @@ Detection scope
   destructive in the same sense, but outward-facing and effectively
   irreversible, and the thing that fails there is AUTHORIZATION — which a hook
   cannot read, so the prompt is unconditional. NOT matched (regex cannot reach
-  them, and they are named rather than implied): a shell alias, a case variant
-  like `GH pr merge`, and the REST form `gh api -X PUT .../pulls/N/merge`.
-  See `_GH_PR_MERGE` for the incident that added it.
+  them, and they are named rather than implied): a shell alias, and a case
+  variant like `GH pr merge`. See `_GH_PR_MERGE` for the incident that added it.
+- The same merge through `gh api`: a `PUT` to `pulls/N/merge`,
+  `pulls/N/merge-async` or `pulls/N/ccr/auto_merge` (a Claude Code cloud
+  session's auto-merge route), and a `graphql` query that calls
+  `mergePullRequest`, `enablePullRequestAutoMerge` or `enqueuePullRequest`. A
+  method the shell fills in asks. A read, a `DELETE`, and a merge named only in
+  text the call sends stay silent; where a command substitution builds the
+  query, a mutation's name anywhere after it asks. When quoting hides part of a
+  call, one half of a merge asks if the other half follows as text. NOT
+  matched: a route that is wholly a variable, and a query from a file, a
+  variable or standard input, because asking there would prompt on ordinary API
+  calls. See `_api_merges`.
 - Every shape above also when a shell wrapper runs it from quoted text
   (`bash -c "..."`, `sh -c`, `zsh -c`, `eval "..."`, `pwsh -Command`,
   `-EncodedCommand`, `Invoke-Expression`/`iex`, `cmd /c`), nested up to three
@@ -348,6 +358,7 @@ from _destructive_git_rules import (  # noqa: E402
     STASH_UNCHECKED_REASON,
     UNCHECKED_REASON,
     WHOLE_TREE_REASON,
+    _api_merges,
     _every_merge_is_authorized,
     _force_deletes_a_branch,
     _invocation_dir,
@@ -664,7 +675,7 @@ def _reasons(command: str, cwd: str) -> list[str]:
             file=sys.stderr,
         )
 
-    if _GH_PR_MERGE.search(scanned):
+    if _GH_PR_MERGE.search(scanned) or _api_merges(command, scanned):
         found.append(MERGE_REASON)
     return found
 
@@ -744,7 +755,7 @@ def main() -> int:
     # survives stripping intact and the per-command form still works.
     if found and (
         os.environ.get("ALLOW_PR_MERGE") == "1"
-        or _every_merge_is_authorized(_scan(command)[1])
+        or _every_merge_is_authorized(_scan(command)[1], _scan(command)[0])
     ):
         kept = [r for r in found if r != MERGE_REASON]
         if len(kept) != len(found):
