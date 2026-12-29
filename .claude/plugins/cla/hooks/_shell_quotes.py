@@ -24,7 +24,10 @@ backslash (a folder path); in Bash, a `${X:-"..."}` that sits in double quotes, 
 heredoc delimiter with a `$` or a line break in it, a heredoc line that ends in a
 backslash before the closing word, `<<` in arithmetic when a later line holds
 only its right side, a script a shell gets from a heredoc it is not on the line
-of (`(cat <<E ...) | bash`, a file saved and then run), a quote after a `case` pattern's `)` in a `$(...)`, and the
+of (`(cat <<E ...) | bash`, a file saved and then run), a shell on that line whose
+name is quoted (`"$SHELL" <<E`), sits in a group behind the pipe
+(`cat <<E | (true && bash)`) or has a `&&`, `||` or `;` in a `$(...)` between it and
+the `<<`, a quote after a `case` pattern's `)` in a `$(...)`, and the
 text after an unclosed quote.
 
 Standard library only; imports `_shell_text` alone.
@@ -41,7 +44,8 @@ from _shell_text import strip_quoted_spans
 
 
 class NotRead(Exception):
-    """The text nests past `_MAX_DEPTH`, so it was not read in full."""
+    """The text nests past `_MAX_DEPTH`, or its heredocs cost past `_MAX_COPIED`,
+    so it was not read in full."""
 
 
 class Reading(NamedTuple):
@@ -77,14 +81,15 @@ _RUNS_A_SHELL = re.compile(
     r"|(?<![\w./-])(?:\.|source)[ \t]+(?:/dev/|<\()"
     r"|\bsudo[ \t]+(?:-[ugh][ \t]+\S{1,80}[ \t]+|-\w{1,20}[ \t]+){0,5}-\w{0,9}[si]"
 )
-# `bash -c "cd x && $(cat <<E`: the string is still open, so its `&&` ends nothing.
-_OPEN_SCRIPT = re.compile(r"[ \t]-\w{0,9}c[ \t]+\"[^\"]*\Z")
+# `bash -c "cd x && $(cat <<E`, and `eval "...`: the string is still open, so its `&&` ends nothing.
+_OPEN_SCRIPT = re.compile(r"(?:[ \t]-\w{0,9}c|\beval)[ \t]+\"[^\"]*\Z")
 _QUOTED = re.compile(r"'[^'\n]*'|\"[^\"\n]*\"")
 _SEPARATOR = re.compile(r";|&&|\|\||(?<![<>&|])&(?![>&])")
 _CLOSES_A_GROUP = re.compile(r"[ \t]*(?:[})]|(?:fi|done|esac)\b)")
 # What a shell removes the backslash of when it passes an unquoted heredoc on.
 _PASSED_ON = re.compile(r"\\(?=[$`\\])")
-# Characters copied for that in one command, so that many heredocs stay quick to read.
+# Characters read again for heredocs in one command: past it, many heredocs would
+# outlast the time a hook has, and a hook that runs out of time allows the command.
 _MAX_COPIED = 50_000_000
 _NOT_A_LINE_BREAK = re.compile(r"[^\r\n]")
 _BEFORE_A_WORD = frozenset(" \t\r\n;&|(")
@@ -273,6 +278,7 @@ class _Reader:
         while line > 1 and self.text[line - 2] == "\\":  # a line continuation
             line = self.text.rfind("\n", 0, line - 1) + 1
         at = heredocs[0].start()
+        self.spend(40 * (i - line))  # searched, which costs more than a copy
         ahead = "".join(self.scanned[line:at]).replace("\\\n", "  ")
         cut = max((m.end() for m in _SEPARATOR.finditer(ahead)), default=0)
         if not _CLOSES_A_GROUP.match(ahead, cut) and not _OPEN_SCRIPT.search(self.text, line, at):
@@ -298,9 +304,7 @@ class _Reader:
                 text = self.text
                 self.scanned[i:stop] = text[i:stop]
                 if word == op.group(1) and _PASSED_ON.search(text, i, stop):
-                    self.copied += len(text)
-                    if self.copied > _MAX_COPIED:
-                        raise NotRead
+                    self.spend(len(text))
                     script = _PASSED_ON.sub("_", text[i:stop])
                     self.text = text[:i] + script + text[stop:]
                 self.code(i, stop, False, depth + 1)
@@ -316,6 +320,12 @@ class _Reader:
             self.level(i, stop, i, stop)
             i = close[1]
         return i
+
+    def spend(self, characters: int) -> None:
+        """Count text read again for a heredoc, and give up past the limit."""
+        self.copied += characters
+        if self.copied > _MAX_COPIED:
+            raise NotRead
 
     def closing_line(
         self, word: str, tabs: bool, inside: bool, i: int, end: int

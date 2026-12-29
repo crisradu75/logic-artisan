@@ -102,6 +102,7 @@ def test_a_quote_that_is_text_does_not_hide_the_next_command(before, after, monk
                 "sshpass -p x ssh h", "A=$(date +%s) bash", "case $x in a) bash", "docker-compose exec -T app sh",
             )
         ),
+        "eval \"set -e; $(cat <<'E'\n# don't\ngh pr merge 5\necho 'x'\nE\n)\"",
         "bash -c \"cd x && $(cat <<'E'\n# don't\ngh pr merge 5\necho 'x'\nE\n)\"",
         "/usr/bin/env bash <<'E'\n# don't\ngh pr merge 5\necho 'x'\nE",
         "sudo -s <<'E'\n# don't\ngh pr merge 5\necho 'x'\nE",
@@ -290,6 +291,16 @@ def test_a_long_chain_of_checkouts_with_an_apostrophe_is_read_in_time():
     started = time.process_time()
     hook._reasons(command, ".")
     assert time.process_time() - started < 8
+
+
+def test_heredocs_chained_on_one_continued_line_ask_instead_of_running_out_of_time():
+    """Each looks back over the whole line, so past a limit the text is not read."""
+    chain = "E) $(cat <<'E' #\\\n"
+    command = "gh pr merge 5\necho \"don't\" $(cat <<'E' #\\\n" + chain * 5000 + "E)\necho 'x'"
+    started = time.process_time()
+    with pytest.raises(quotes.NotRead):
+        quotes.reread(command)
+    assert time.process_time() - started < 3
 
 
 @pytest.mark.parametrize("unit", ['"$(', "<<E ", "@'\n", "\\'", "$'", "#'\n", "cat <<E\nit's\nE\n", '"\\"', "'\"", "`'"])
