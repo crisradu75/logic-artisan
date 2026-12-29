@@ -58,6 +58,8 @@ class Read:
     pending: list[str] = field(default_factory=list)
     failed: list[str] = field(default_factory=list)
     unread: list[str] = field(default_factory=list)
+    names: set[str] = field(default_factory=set)
+    waiting: set[str] = field(default_factory=set)  # the names of the pending ones
 
 
 def _name(item: dict, key: str) -> str:
@@ -72,7 +74,9 @@ def read_checks(gh: _github.Reader, commit: str) -> Read:
         out.unread.append(f"check runs: {why}")
     for run in runs:
         name, status, conclusion = _name(run, "name"), run.get("status"), run.get("conclusion")
+        out.names.add(name)
         if status != "completed":
+            out.waiting.add(name)
             out.pending.append(f"{name} ({status})")
         elif conclusion in _PASSED:
             out.passed.append(name)
@@ -84,6 +88,9 @@ def read_checks(gh: _github.Reader, commit: str) -> Read:
     # The combined `state` is not used: it is `pending` for a commit that has no status at all.
     for status in statuses:
         name, state = _name(status, "context"), status.get("state")
+        out.names.add(name)
+        if state == "pending":
+            out.waiting.add(name)
         (out.passed if state == "success" else out.pending if state == "pending" else out.failed).append(
             name if state == "success" else f"{name} ({state})")
     return out
@@ -93,14 +100,14 @@ def verdict(gh: _github.Reader, commit: str, wait: float) -> tuple[int, list[str
     """(exit code, output lines)."""
     end = _clock() + wait
     empty_reads = failed_reads = 0
-    seen = False
+    waited_for: set[str] = set()
     while True:
         read = read_checks(gh, commit)
         left = end - _clock()
-        if read.pending:
-            seen = True
-        elif seen and not read.passed and not read.failed and not read.unread:
-            read.unread.append("checks that were pending are no longer listed")
+        gone = waited_for - read.names
+        if gone and not read.unread:
+            read.unread.append(f"checks that were pending are no longer listed: {', '.join(sorted(gone))}")
+        waited_for |= read.waiting
         if read.failed:
             return 1, ["FAIL pr-checks: checks not green"] + [f"PROBLEM failed: {c}" for c in read.failed] + \
                 [f"UNCHECKED gh: {u}" for u in read.unread]

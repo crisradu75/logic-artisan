@@ -238,6 +238,7 @@ def test_target_stops_at_every_shell_operator(op):
     ("GH_REPO=a/b gh pr merge 42 -d -R o/r", "42", "o/r"),
     ("gh pr merge -d > 7 2>&1", None, None),
     ("gh pr merge -d -- 42", "42", None),
+    ("gh pr merge -d # land 42 -R o/r", None, None),
 ])
 def test_target_and_repository_are_read_as_gh_reads_them(command, target, repo):
     assert hook._merge_target(command) == (target, repo)
@@ -427,11 +428,28 @@ def test_another_command_says_nothing_and_asks_github_nothing(hub, warned, comma
     "gh pr merge $(gh pr view --json number -q .number) -d",
     "gh pr merge 305 -d --repo $REPO",
     "GH_REPO=$REPO gh pr merge 305 -d",
+    "gh pr merge 305 -d --repo $O/$R",
 ])
 def test_a_branch_or_repository_only_the_shell_knows_could_not_be_checked(hub, warned, command: str):
     err = warned(command)
     assert err.startswith(UNSURE) and err.count(UNSURE) == 1 and "$" in err
     assert "is written as" in err and hub.calls == []
+
+
+# requirement: guard-warnings / A stacked pull request check that could not run says so
+@pytest.mark.parametrize("command", ["echo 5 | xargs gh pr merge -d", "xargs -I{} gh pr merge {} -d < prs"])
+def test_a_pull_request_xargs_fills_in_could_not_be_checked(hub, warned, command: str):
+    assert "xargs fills in the pull request" in warned(command) and hub.calls == []
+
+
+def test_a_long_command_is_read_in_time():
+    for text in ("GH_REPO=", "export GH_REPO=", "gh pr merge 5 ", "gh pr merge -d;", "# "):
+        command = text * (100_000 // len(text)) + "; gh pr merge 5 -d"
+        began = time.monotonic()
+        merges = list(hook._merges(command))
+        for merge in merges:
+            hook._merge_target(*merge)
+        assert time.monotonic() - began < 2, text
 
 
 # requirement: guard-warnings / Deleting the base of a stacked pull request warns
@@ -443,6 +461,7 @@ def test_a_branch_or_repository_only_the_shell_knows_could_not_be_checked(hub, w
     f"gh pr merge 305 -d -R {OWNER}/{NAME}",
     "gh pr merge 7 --merge && gh pr merge 305 -d",
     "gh pr merge 305 --delete-branch; echo done",
+    "gh pr merge 305 --delete-branch>log",
 ])
 def test_a_merge_is_looked_up_however_its_pull_request_is_named(hub, warned, command: str):
     err = warned(command)
@@ -454,6 +473,7 @@ def test_a_merge_is_looked_up_however_its_pull_request_is_named(hub, warned, com
     "gh pr merge 12 --repo ghe.example.com/team/app --delete-branch",
     "GH_REPO=ghe.example.com/team/app gh pr merge 12 -d",
     "gh pr merge https://ghe.example.com/team/app/pull/12 -d",
+    "export GH_REPO=ghe.example.com/team/app; gh pr merge 1 --merge && gh pr merge 12 -d",
 ])
 def test_a_merge_in_a_named_repository_is_looked_up_there(monkeypatch, warned, command: str):
     github, _ = hook._reader(None, time.monotonic() + 5)

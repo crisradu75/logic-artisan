@@ -168,18 +168,28 @@ def test_a_forks_pull_request_is_found_through_the_remote_it_was_pushed_to(hub, 
     assert (found.number, found.cross_repo) == (7, True)
 
 
-def test_a_forks_pull_request_git_shows_no_push_for_is_not_checked(hub, gh, tmp_repo):
-    """Pushed without `-u` from a single-branch clone: no push remote and no tracking ref."""
+@pytest.mark.parametrize("push_remote", [None, "origin"])
+@pytest.mark.parametrize("fork", [{**answer("repository"), "owner": {"login": "me"}, "fork": True}, error(404)])
+def test_a_forks_pull_request_git_does_not_prove_a_push_for_is_not_checked(hub, gh, tmp_repo, push_remote, fork):
+    """Pushed by name from a single-branch clone: no tracking ref, and a push remote that only says
+    where a push would go. A fork this account cannot see (a 404) still has its pull requests listed."""
     _git(tmp_repo, "remote", "add", "fork", "https://github.com/me/demo.git")
-    hub["repos/me/demo"] = {**answer("repository"), "owner": {"login": "me"}, "fork": True}
+    if push_remote:
+        _git(tmp_repo, "config", "branch.feature/a.remote", push_remote)
+    hub["repos/me/demo"] = fork
     hub.pulls(pull(7, repo="me/demo"))
     with pytest.raises(_github.NotChecked, match="#7 is open from 'feature/a' in me/demo"):
         gh.pulls_from("feature/a")
-    hub.pulls(pull(7, "CLOSED", repo="me/demo"), pull(6, "CLOSED"))
-    assert gh.pulls_from("feature/a").number == 6
-    # A remote whose repository is gone, or that is no address, holds no open pull request.
-    _git(tmp_repo, "remote", "set-url", "fork", "https://github.com/gone/demo.git")
+    # The step the message names settles it.
+    if "error" not in fork:
+        _git(tmp_repo, "update-ref", "refs/remotes/fork/feature/a", "HEAD")
+        assert gh.pulls_from("feature/a").number == 7
+
+
+def test_other_remotes_with_no_open_pull_request_change_nothing(hub, gh, tmp_repo):
+    _git(tmp_repo, "remote", "add", "fork", "https://github.com/gone/demo.git")
     _git(tmp_repo, "remote", "add", "backup", "/srv/me/demo.git")
+    hub.pulls(pull(6, "CLOSED"), pull(7, "CLOSED", repo="gone/demo"))
     assert gh.pulls_from("feature/a").number == 6
 
 

@@ -94,9 +94,10 @@ def test_every_unfinished_status_is_pending(commit: Commit, status: str):
 
 # requirement: change-chains / Checks that were not all read never pass
 def test_a_pending_check_that_disappears_is_never_no_checks(commit: Commit):
-    commit.runs(runs(None), runs())
-    code, lines = commit.check("--wait", "900")
-    assert code == 2 and "no longer listed" in lines[0]
+    for later in (runs(), runs("success")):
+        commit.runs(runs("success", None), later)
+        code, lines = commit.check("--wait", "900")
+        assert code == 2 and "no longer listed: c2" in lines[0], later
 
 
 # requirement: change-chains / A commit with no checks is not held up

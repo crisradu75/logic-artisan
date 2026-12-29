@@ -213,18 +213,20 @@ class Reader:
     def has_remote(self) -> bool:
         return bool(self._git("remote"))
 
-    def _pushed_to(self, branch: str) -> list[Repo]:
-        """The repositories `branch` was pushed to, as GitHub names them now.
+    def _pushed_to(self, branch: str) -> tuple[list[Repo], bool]:
+        """The repositories `branch` was pushed to, as GitHub names them now, and whether git is sure.
 
         That is its push remote, and every remote with a remote-tracking ref of the same name:
         the push remote alone misses a branch cut from `upstream/main` and pushed to a fork by
-        name. Empty when git shows neither.
+        name. Only a tracking ref proves a push: the push remote is where one would go. With
+        neither, the repository `gh` resolves.
         """
         # A `*` never matches a `/`, and a remote's name may hold one, so compare whole refs.
         names = [self._git("for-each-ref", "--format=%(push:remotename)", f"refs/heads/{branch}")]
         refs = set(self._git("for-each-ref", "--format=%(refname)", "refs/remotes").splitlines())
         remotes = self._git("remote").splitlines()
-        names += [name for name in remotes if f"refs/remotes/{name}/{branch}" in refs]
+        tracked = [name for name in remotes if f"refs/remotes/{name}/{branch}" in refs]
+        names += tracked
         repos: list[Repo] = []
         # "." is a branch that tracks another local branch.
         for name in dict.fromkeys(n for n in names if n and n != "."):
@@ -233,7 +235,7 @@ class Reader:
             if repo is None:
                 raise NotChecked(f"the remote {name!r}, which {branch!r} was pushed to, is not a GitHub address")
             repos.append(repo)
-        return self._named_now(repos)
+        return self._named_now(repos or [self.repo()]), bool(tracked)
 
     def _url_repo(self, url: str) -> Repo | None:
         m = _PUSH_URL.fullmatch(url)
@@ -242,7 +244,7 @@ class Reader:
     def _remote_repo(self, name: str) -> Repo | None:
         return self._url_repo(self._git("remote", "get-url", "--push", "--", name).splitlines()[0])
 
-    def _named_now(self, repos: list[Repo], *, gone_is_none: bool = False) -> list[Repo]:
+    def _named_now(self, repos: list[Repo], *, gone_as_written: bool = False) -> list[Repo]:
         """Each repository once, under the owner GitHub gives it: after a transfer, the old one
         still in a remote's URL would match nothing."""
         answers: dict[str, Repo] = {}
@@ -250,10 +252,11 @@ class Reader:
             try:
                 data = self.get(f"repos/{repo.owner}/{repo.name}", host=repo.host)
             except _Http404:
-                if gone_is_none:
-                    continue
-                raise
-            now = Repo(repo.host, _text(data, "owner.login"), _text(data, "name"))
+                if not gone_as_written:
+                    raise
+                now = repo  # its pull requests are listed elsewhere, under this owner
+            else:
+                now = Repo(repo.host, _text(data, "owner.login"), _text(data, "name"))
             answers.setdefault(f"{now.owner}/{now.name}".lower(), now)
         return list(answers.values())
 
@@ -306,23 +309,21 @@ class Reader:
         """The pull request opened from `branch`, or None when GitHub says there is none.
 
         The open one wins, then the newest. Only one from a repository `branch` was pushed to
-        counts, so another person's branch of the same name never does. When git does not show where
-        it was pushed, that is the repository `gh` resolves; an open one from another remote's
-        repository then raises, because it may be this branch's.
+        counts, so another person's branch of the same name never does. When git does not prove
+        where it was pushed, an open one from another remote's repository raises, because it may be
+        this branch's.
         """
-        pushed_to = self._pushed_to(branch)
-        if pushed_to:
-            return self._newest_from(pushed_to, branch)
-        here = self._named_now([self.repo()])
-        pull = self._newest_from(here, branch)
-        if pull is not None and pull.state == "OPEN":
+        pushed_to, sure = self._pushed_to(branch)
+        pull = self._newest_from(pushed_to, branch)
+        if sure or (pull is not None and pull.state == "OPEN"):
             return pull
         remotes = [self._remote_repo(name) for name in self._git("remote").splitlines()]
-        others = self._named_now([r for r in remotes if r is not None], gone_is_none=True)
-        other = self._newest_from([r for r in others if r not in here], branch)
+        others = self._named_now([r for r in remotes if r is not None], gone_as_written=True)
+        other = self._newest_from([r for r in others if r not in pushed_to], branch)
         if other is not None and other.state == "OPEN":
             raise NotChecked(f"#{other.number} is open from {branch!r} in {other.head_repo}, and git does not show "
-                             f"whether this branch was pushed there; 'git fetch' that remote's {branch!r} to settle it")
+                             f"whether this branch was pushed there. If it was, run 'git fetch <remote> "
+                             f"{branch}:refs/remotes/<remote>/{branch}' with that remote; if not, rename this branch")
         return pull
 
     def _newest_from(self, sources: list[Repo], branch: str) -> Pull | None:
