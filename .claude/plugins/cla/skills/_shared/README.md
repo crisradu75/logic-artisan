@@ -54,8 +54,8 @@ One skill's own procedure stays in that skill's `references/`, however long it i
 
 ### Files that stay with their owner
 
-Three files are read from outside their skill and stay where they are, because each is its owner's
-own procedure, which another skill runs or follows as a caller:
+A file that is its owner's own procedure stays with its owner, also when another skill runs or
+follows it as a caller. For example:
 
 - `review-change/references/checklist.md` and `dispatch.md`: the review procedure. `spec-to-pr`
   runs it inline to save the turns a skill hop costs.

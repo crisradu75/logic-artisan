@@ -38,11 +38,30 @@
 - **WHEN** either economy rules file is missing or does not hold the running plugin's text, the running plugin's version cannot be read, or the stamp or its folder is a symbolic link
 - **THEN** setup reports the stamp `NOT written` with the reason and leaves whatever is there as it was
 
+### Requirement: A run warns when the repo's setup is stale
+
+`/cla:multi-pr`, `/cla:multi-lite` and `/cla:autopilot`, once at the start of a run, and `/cla:spec-to-pr` SHALL warn with a line telling the user to run `/cla:cla-setup` when the setup stamp is missing, unreadable or older than the running plugin, or when a rules file that setup writes is missing, and SHALL never stop the run for it.
+
+#### Scenario: A chain in a repo set up by an older plugin, or never stamped
+
+- **WHEN** a chain run starts where the stamp is missing or records an older version
+- **THEN** the chain prints one warning at its start, ending with "run /cla:cla-setup", and goes on
+
+#### Scenario: A stamp from a newer plugin
+
+- **WHEN** the stamp records a newer version than the running plugin's
+- **THEN** no warning is printed
+
+#### Scenario: The check cannot run
+
+- **WHEN** the running plugin's manifest cannot be read or holds no numeric version
+- **THEN** the run says the setup stamp was not checked, never that it is current, and goes on
+
 ## ADDED Requirements
 
 ### Requirement: Every session loads only the short rules file
 
-The rules file that every session of a set-up repo loads, `.claude/rules/cla-economy.md`, SHALL hold only the rules every agent needs and tell an agent to read `.claude/cla-orchestration.md`, which nothing loads by itself, before it dispatches an agent, opens or reviews a pull request, or runs test suites across parallel agents.
+The rules file that every session of a set-up repo loads, `.claude/rules/cla-economy.md`, SHALL hold only the rules every agent needs and tell an agent to read `.claude/cla-orchestration.md`, which nothing loads by itself, before it dispatches an agent, opens a pull request or sizes its review, or runs test suites across parallel agents.
 
 #### Scenario: An agent that only does what it was handed
 

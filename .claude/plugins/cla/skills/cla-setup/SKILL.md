@@ -207,7 +207,7 @@ no prompt whenever they differ (report `created`, `replaced` or `unchanged` for 
 fails for either leaves both as they were. A failure prints `NOT written` with the reason for each file
 not written and stops only this block; carry on with item 7b. **Read
 `references/economy-rules-block.md` first** for the block; the sources and the checks before writing
-are in the header of `scripts/render_economy_rules.py`, which it runs.
+are in the header of `scripts/render_economy_rules.py`, which it runs. Then run `git -C "$ROOT" check-ignore -q .claude/cla-orchestration.md`: exit 0 means the repo's ignore rules drop the second file, so a clone would get a short file that points at nothing. Tell the user to un-ignore it (for a `.claude/*` rule, add `!.claude/cla-orchestration.md`) and commit it; change no ignore file yourself, because the rule may be deliberate.
 
 ### 7b. The setup stamp — `cla.io/setup-stamp.json`
 

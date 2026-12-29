@@ -19,7 +19,7 @@ A fresh short file never points at a file that was refused.
 - Rejected: checking only the short file, because a deleted second file would then pass as set up.
 
 **4. The shared definition takes the default path's rule whole.**
-It is the stricter one: any path not clearly docs, and a docs file the gate checks.
+Any path not clearly docs, and a docs file the gate checks, plus the one case only the full path's rule caught: a docs file under a `src` folder, widened to any docs file the build or the product loads.
 - Rejected: keeping the full path's suffix list as a fast first test, because a list is what let a Markdown-only change skip a gate that reads Markdown.
 
 **5. The chain skills keep citing the default path's Test phase.**

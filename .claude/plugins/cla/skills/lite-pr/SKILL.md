@@ -1,6 +1,6 @@
 ---
 name: lite-pr
-description: "The default path for a change; use spec-to-pr for a protected area or behaviour shipped to other repos. Plans, implements with docs and tests, tests once, opens the PR and reviews it, with no OpenSpec artifacts: one review round with a single fix round (a second, on the fix diff, for a protected-area fix). Stops on an unresolved test failure, and asks or waits only for a known-failing test or a likely duplicate. Triggers: /cla:lite-pr, 'take this change to a PR', 'quick PR for X', 'small change, just ship it'."
+description: "The default path for a change; use spec-to-pr for a protected area, behaviour shipped to other repos, or a change that already has an OpenSpec folder. Plans, implements with docs and tests, tests once, opens the PR and reviews it, with no OpenSpec artifacts: one review round with a single fix round (a second, on the fix diff, for a protected-area fix). Stops on an unresolved test failure, and asks or waits only for a known-failing test or a likely duplicate. Triggers: /cla:lite-pr, 'take this change to a PR', 'quick PR for X', 'small change, just ship it'."
 argument-hint: "[description | (empty)]"
 ---
 

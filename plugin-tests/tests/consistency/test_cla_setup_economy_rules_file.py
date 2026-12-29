@@ -240,9 +240,11 @@ def test_the_orchestration_rules_are_in_the_second_file_only(tmp_path: Path) -> 
     for kept in ("## Model by task", "## Quality floor", "Pass an explicit `model:` on every dispatch"):
         assert kept in short and kept not in second, kept
     pointer = " ".join(short.split("## Before you orchestrate", 1)[1].split())
-    assert ("Before you dispatch an agent, open or review a pull request, or run test suites across parallel "
-            "agents, read `.claude/cla-orchestration.md`") in pointer
-    assert "An agent that only implements or reviews what it was handed does not need it." in pointer
+    assert ("Before you dispatch an agent, open a pull request, size or dispatch its review, or run test suites "
+            "across parallel agents, read `.claude/cla-orchestration.md`") in pointer
+    # The quality floor's debris check needs rule 7, so an implementer is not told to skip the file.
+    assert "An agent that implements what it was handed reads only rule 7 there, before its final test run" in pointer
+    assert "An agent that only reviews what it was handed does not need the file." in pointer
     assert "below" not in short, "the short file points at text that moved"
 
 

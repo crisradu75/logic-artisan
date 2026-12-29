@@ -213,7 +213,7 @@ def test_write_refuses_a_symlinked_stamp_or_folder_and_writes_through_neither(tm
 ])
 def test_check_warns_on_missing_unreadable_or_older_and_only_then(tmp_path: Path, running, stamp, code, word) -> None:
     plugin = _plugin(tmp_path / "plugin", version=running)
-    root = _repo(tmp_path, plugin, rules=False)
+    root = _repo(tmp_path, plugin)
     if stamp is not None:
         _set_stamp(root, stamp)
     before = sorted(p.name for p in root.rglob("*"))
@@ -299,6 +299,26 @@ def test_write_refuses_a_directory_at_the_stamp_or_a_junctioned_folder(tmp_path:
     out = _run(plugin, "write", root2)
     assert out.returncode == 1 and "resolves outside the repo" in out.stdout, out.stdout
     assert list(outside.iterdir()) == []
+
+
+# requirement: cla-setup / A run warns when the repo's setup is stale
+@pytest.mark.parametrize("gone", [".claude/cla-orchestration.md", ".claude/rules/cla-economy.md"])
+@pytest.mark.parametrize("stamp", ["2.7.0", "2.8.0"])
+def test_check_warns_when_a_rules_file_is_gone_though_the_stamp_is_current(tmp_path: Path, gone: str, stamp: str) -> None:
+    """A clone of a repo whose ignore rules drop the second file, or a deleted copy: the short
+    file then points at nothing, and a current stamp used to hide it."""
+    plugin = _plugin(tmp_path / "plugin", version="2.7.0")
+    root = _repo(tmp_path, plugin)
+    _set_stamp(root, _stamp_bytes(stamp))
+    assert _run(plugin, "check", root).returncode == 0
+    (root / gone).unlink()
+    out = _run(plugin, "check", root)
+    line = out.stdout.strip()
+    assert out.returncode == 1, line + out.stderr
+    assert line.startswith(f"setup incomplete: {gone} missing") and line.endswith("; run /cla:cla-setup"), line
+    # The render script is not needed to notice it.
+    (plugin / "skills" / "cla-setup" / "scripts" / "render_economy_rules.py").unlink()
+    assert _run(plugin, "check", root).returncode == 1
 
 
 # requirement: cla-setup / A run warns when the repo's setup is stale

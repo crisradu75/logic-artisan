@@ -10,4 +10,6 @@ gate in any language it omits.
 
 **A docs file, Markdown included, is not clearly docs when the gate checks it**, because a change to a file the gate reads can fail that gate and would then merge untested. Run the gate when either holds: a grep of the gate commands in `cla.io/project-facts.md`, the config files they load (a linter's or test runner's config) and the test tree shows a line naming the file, or a pattern or path argument that selects it (a mention in prose or a comment does not count); or a gate command is a tool that checks that file type (prettier, markdownlint, a spell, prose or link checker, or a pre-commit hook that runs one), including one you can see is reached through a wrapper. Otherwise that file is clearly docs.
 
+**A docs file is also not clearly docs when the build or the product loads it**, because a change to it changes what ships: any path with a `src` component (`src/content/post.md`, `src/prompts/system.md`), and a file elsewhere that code, a build step or a packaging list reads, such as a template, a prompt, or the text of a skill or agent.
+
 When no changed path is source-affecting, there is nothing to gate.

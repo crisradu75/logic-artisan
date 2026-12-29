@@ -42,3 +42,12 @@ def test_the_definition_sends_everything_but_unchecked_docs_to_the_gate():
     assert "whatever its suffix" in text
     assert "A docs file, Markdown included, is not clearly docs when the gate checks it" in text
     assert "When no changed path is source-affecting, there is nothing to gate." in text
+
+
+# requirement: change-workflow / The test gate is skipped only for a change that is clearly docs
+def test_a_docs_file_the_build_or_product_loads_is_not_clearly_docs():
+    """The full path's old rule tested any path with a `src` component; the shared rule keeps that."""
+    text = _flat(_DEFINITION)
+    assert "A docs file is also not clearly docs when the build or the product loads it" in text
+    assert "any path with a `src` component" in text
+    assert "a file elsewhere that code, a build step or a packaging list reads" in text

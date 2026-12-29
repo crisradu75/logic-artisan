@@ -66,6 +66,9 @@ def test_no_recipe_stages_or_commits_run_notes() -> None:
     for chain in (_LITE, _PR):
         text = "".join(_read(p) for p in chain.rglob("*.md"))
         assert "<notes-message>" not in text and "run notes for" not in text, chain.name
+    # multi-pr's cleanup pass moved to the shared folder; it is still part of that chain.
+    cleanup = _read(_SKILLS / "_shared" / "references" / "cleanup.md")
+    assert "<notes-message>" not in cleanup and "run notes for" not in cleanup
 
 
 # requirement: run-ledgers / Chain run notes stay local

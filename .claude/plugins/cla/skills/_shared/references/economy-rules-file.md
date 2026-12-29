@@ -14,7 +14,7 @@ Pass an explicit `model:` on every dispatch, and pick it by the task.
 - **An agent that implements** (a task, its tests, a decided fix, review findings or a small fix
   PR) takes its model from the implementer table in `.claude/cla-orchestration.md`, by the same
   risk call as the reviews.
-- **Opus:** inside a skill, the skill's routing table says when. Outside a skill, only where
+- **Opus:** inside a skill that has a routing table, that table says when. Outside a skill, only where
   judgement carries real risk: the independent review of a high-risk batch (the review-sizing table
   in `.claude/cla-orchestration.md` sets each review's model), money logic, writes to files a user
   owns, and score or gate changes, plus one focused re-check when a fix round adds production code
@@ -49,7 +49,8 @@ Never cut these to save tokens.
 
 ## Before you orchestrate
 
-Before you dispatch an agent, open or review a pull request, or run test suites across parallel
-agents, read `.claude/cla-orchestration.md`: the orchestration cost rules, the review-sizing table
-and the implementer table. An agent that only implements or reviews what it was handed does not
-need it.
+Before you dispatch an agent, open a pull request, size or dispatch its review, or run test suites
+across parallel agents, read `.claude/cla-orchestration.md`: the orchestration cost rules, the
+review-sizing table and the implementer table. An agent that implements what it was handed reads
+only rule 7 there, before its final test run, for the debris check above. An agent that only
+reviews what it was handed does not need the file.

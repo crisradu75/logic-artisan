@@ -511,7 +511,7 @@ CLA installs *into* a repo, scoped to that project, not globally. In the repo th
    owns and replaces whole on every run, so they reach an agent outside any skill:
    `.claude/rules/cla-economy.md`, which every session and subagent loads (model by task and the
    quality floor), and `.claude/cla-orchestration.md`, which the first tells an agent to read before
-   it dispatches agents, opens or reviews a pull request, or runs parallel test suites (the cost
+   it dispatches agents, opens a pull request or sizes its review, or runs parallel test suites (the cost
    rules and the review-sizing table). Then it proposes `cla.io/project-facts.md` from the repo's own
    manifests, and writes it on your yes: workspace members, install/dev/build/test commands, ports, the affected-file map,
    test locations, env files. In a repo with `openspec/` it asks whether tests prove each

@@ -25,7 +25,8 @@ a GitHub Action checks the release commit and publishes its tag.
   `/cla:cla-setup` now writes two files. `.claude/rules/cla-economy.md`, which loads into every session
   and subagent, keeps model by task and the quality floor. The orchestration cost rules, the
   review-sizing table and the implementer table moved to `.claude/cla-orchestration.md`, which an agent
-  reads only before it dispatches agents, opens or reviews a pull request, or runs parallel test suites.
+  reads only before it dispatches agents, opens a pull request or sizes its review, or runs parallel test suites
+  (an implementer reads just its debris rule, before its final test run).
   A read-only reviewer no longer pays for rules only an orchestrator uses. To pick it up, run
   `/cla:cla-setup` again: that run replaces the old long file.
 - **A plain "take this change to a PR" starts `lite-pr`.** It is the documented default, but the

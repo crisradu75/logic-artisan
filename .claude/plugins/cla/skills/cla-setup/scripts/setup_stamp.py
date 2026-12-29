@@ -8,7 +8,9 @@
 ``.claude/rules/cla-economy.md`` and ``.claude/cla-orchestration.md`` both hold the running
 plugin's text (``render_economy_rules.FILES``, carriage returns dropped), so a run whose item 7a
 printed ``NOT written`` leaves an old stamp old and the chains keep warning. ``check`` is run by the chains' shared Bootstrap and by spec-to-pr's
-start step, which warn on exit 1 and never stop the run.
+start step, which warn on exit 1 and never stop the run. With a stamp that is current or ahead,
+``check`` also exits 1 (``setup incomplete``) when either rules file is missing: it reads their
+presence only, never their text, so it needs no other script.
 
 THE RUNNING VERSION is the ``version`` of ``.claude-plugin/plugin.json`` in this script's own
 plugin tree, found from the script's path, so it is never typed. It must be dot-separated
@@ -82,6 +84,9 @@ STAMP = Path("cla.io") / "setup-stamp.json"
 LABEL = "cla.io/setup-stamp.json"
 _VERSION = re.compile(r"\d+(\.\d+)*")
 _RERUN = "run /cla:cla-setup"
+# The two files item 7a writes, as `render_economy_rules.py` names them. Spelled here so that
+# `check` needs no import of that script, which a broken install may lack.
+_RULES_FILES = (".claude/rules/cla-economy.md", ".claude/cla-orchestration.md")
 
 
 class Problem(Exception):
@@ -192,6 +197,13 @@ def check(root: Path, manifest: Path | None = None) -> tuple[int, str]:
     order = _cmp(parsed, run)
     if order < 0:
         return 1, f"setup stamp stale: {LABEL} records plugin {text}, older than the running plugin {run_text}; {_RERUN}"
+    # A stamp says setup ran, not that its files are still there: the short rules file points
+    # at the second one, and a clone of a repo that ignores it, or a deleted copy, has a pointer
+    # to nothing. Presence is all this reads; `write` is what compares the text.
+    missing = [label for label in _RULES_FILES if not (root / label).is_file()]
+    if missing:
+        return 1, (f"setup incomplete: {' and '.join(missing)} missing, though {LABEL} records plugin {text} "
+                   f"(if git ignores the file, un-ignore it and commit it); {_RERUN}")
     if order > 0:
         return 0, f"setup stamp ahead: {LABEL} records plugin {text}, newer than the running plugin {run_text}"
     return 0, f"setup stamp current: {LABEL} records plugin {text}"
