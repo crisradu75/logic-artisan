@@ -229,6 +229,21 @@ def test_an_open_pull_request_from_a_deleted_repository_is_not_checked_but_a_clo
         gh.pulls_from("feature/a")
 
 
+def test_the_same_branch_name_in_the_owners_other_repository_is_passed_over(hub, gh):
+    """GitHub's `head` filter names an owner, not a repository."""
+    hub.pulls(pull(7, repo=f"{OWNER}/other"))
+    assert gh.pulls_from("feature/a") is None
+
+
+def test_a_list_that_is_none_or_has_no_end_is_not_checked(hub, gh):
+    hub[f"{hub.base}/pulls"] = {"message": "not a list"}
+    with pytest.raises(_github.NotChecked, match="not a list"):
+        gh.open_pulls_onto("feature/a")
+    hub[f"{hub.base}/pulls"] = {"sequence": [[pull(n, base="feature/a") for n in range(1, 101)] * 11]}
+    with pytest.raises(_github.NotChecked, match="more than 1000"):
+        gh.open_pulls_onto("feature/a")
+
+
 def test_every_page_of_a_list_is_read(hub, gh):
     hub.pulls(*[pull(n, ref=f"b{n}", base="feature/a") for n in range(1, 251)])
     assert len(gh.open_pulls_onto("feature/a")) == 250

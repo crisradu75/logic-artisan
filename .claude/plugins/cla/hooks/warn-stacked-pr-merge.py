@@ -186,7 +186,7 @@ def _merge_target(cmd: str, exported: str | None = None) -> tuple[str | None, st
     if not calls:
         return None, None
     m = calls[-1]
-    before = cmd[:m.start()]
+    before = re.sub(r"\\\r?\n", " ", cmd[:m.start()])  # a continued line is one command
     own = before[max(before.rfind(ch) for ch in ";&|\n") + 1:]
     if re.search(r"\bxargs\b", own):
         raise _Unsure("xargs fills in the pull request")
@@ -336,7 +336,7 @@ def _warn_if_stacked(cwd: str | None, deadline: float, merge: tuple[str, str | N
         url = _PR_URL.fullmatch(target or "")
         if target is None:
             head = _current_branch(cwd, deadline)
-        elif _expands(target):
+        elif _expands(target) or "{" in target:  # `{}` is xargs' own
             raise _Unsure(f"the pull request is written as {target!r}, which only the shell can fill in")
         elif url:
             repo = github.Repo(*url.groups()[:3])
@@ -392,6 +392,9 @@ def main() -> int:
     except _Unsure as exc:
         reasons.append(str(exc))
     for check in checks:
+        if time.monotonic() >= deadline:
+            reasons.append("the time limit for this check ran out")
+            break
         try:
             _warn_if_stacked(cwd, deadline, **check)
         except Exception as exc:  # noqa: BLE001 -- a check that broke did not run, and never blocks

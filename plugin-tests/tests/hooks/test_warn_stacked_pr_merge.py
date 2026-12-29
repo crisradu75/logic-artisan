@@ -234,6 +234,7 @@ def test_target_stops_at_every_shell_operator(op):
     ("gh pr merge 42 -d --repo=ghe.example.com/o/r", "42", "ghe.example.com/o/r"),
     ("GH_REPO=o/r gh pr merge 42 -d", "42", "o/r"),
     ("export GH_REPO='o/r'; gh pr merge 42 -d", "42", "o/r"),
+    ("GH_REPO=o/r \\\n gh pr merge 42 -d", "42", "o/r"),
     ("GH_REPO=a/b gh pr view 1; gh pr merge 42 -d", "42", None),
     ("GH_REPO=a/b gh pr merge 42 -d -R o/r", "42", "o/r"),
     ("gh pr merge -d > 7 2>&1", None, None),
@@ -427,17 +428,19 @@ def test_another_command_says_nothing_and_asks_github_nothing(hub, warned, comma
     'gh pr merge "$PR" -d',
     "gh pr merge $(gh pr view --json number -q .number) -d",
     "gh pr merge 305 -d --repo $REPO",
+    "xargs -I{} sh -c 'echo $x; gh pr merge {} -d'",
     "GH_REPO=$REPO gh pr merge 305 -d",
     "gh pr merge 305 -d --repo $O/$R",
 ])
 def test_a_branch_or_repository_only_the_shell_knows_could_not_be_checked(hub, warned, command: str):
     err = warned(command)
-    assert err.startswith(UNSURE) and err.count(UNSURE) == 1 and "$" in err
+    assert err.startswith(UNSURE) and err.count(UNSURE) == 1 and ("$" in err or "{}" in err)
     assert "is written as" in err and hub.calls == []
 
 
 # requirement: guard-warnings / A stacked pull request check that could not run says so
-@pytest.mark.parametrize("command", ["echo 5 | xargs gh pr merge -d", "xargs -I{} gh pr merge {} -d < prs"])
+@pytest.mark.parametrize("command", ["echo 5 | xargs gh pr merge -d", "xargs -I{} gh pr merge {} -d < prs",
+                                     "echo 5 | xargs \\\n  gh pr merge -d"])
 def test_a_pull_request_xargs_fills_in_could_not_be_checked(hub, warned, command: str):
     assert "xargs fills in the pull request" in warned(command) and hub.calls == []
 
@@ -531,6 +534,20 @@ def test_a_command_too_long_to_read_to_its_end_says_so(hub, warned, monkeypatch)
 def test_one_check_that_fails_does_not_hide_the_other(hub, warned):
     err = warned(f"gh pr merge 999 --delete-branch && gh api -X DELETE {REF}")
     assert UNSURE in err and "#42, #43" in err
+
+
+# requirement: guard-warnings / A stacked pull request check that could not run says so
+def test_no_check_starts_once_the_time_is_up(hub, warned, monkeypatch):
+    asked = []
+
+    def slow(cwd, deadline, **check):
+        asked.append(check)
+        time.sleep(0.3)
+
+    monkeypatch.setattr(hook, "_warn_if_stacked", slow)
+    monkeypatch.setattr(hook, "_TIME_LIMIT_SECONDS", 0.5)
+    err = warned("".join(f"gh pr merge {n} -d;" for n in range(50)))
+    assert len(asked) <= 2 and err.count(UNSURE) == 1 and "time limit" in err
 
 
 # requirement: guard-warnings / A stacked pull request check that could not run says so
