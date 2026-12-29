@@ -353,7 +353,7 @@ The guard hooks SHALL ask the user before a git command they would ask about whe
 
 ### Requirement: A quote inside text does not hide the command after it
 
-The guard hooks SHALL check a command that follows an apostrophe or an escaped quote standing as plain text, in a double-quoted string, an `$'...'` string, a comment, a heredoc, a PowerShell here-string or outside quotes, as they check it without that quote, and SHALL NOT treat text that stays inside quotes as a command because of it.
+The guard hooks SHALL check a command that follows an apostrophe or an escaped quote standing as plain text, in a double-quoted string, an `$'...'` string, a comment, a heredoc, a PowerShell here-string or outside quotes, or a string inside a quoted `$(...)`, as they check it without that quote, and SHALL NOT treat text that stays inside quotes as a command because of it.
 
 #### Scenario: A merge after a comment with an apostrophe
 
@@ -363,6 +363,11 @@ The guard hooks SHALL check a command that follows an apostrophe or an escaped q
 #### Scenario: A force-push after a commit message with an apostrophe
 
 - **WHEN** an agent runs `git commit -m "it's done" && git push --force origin 'x'`
+- **THEN** the user is asked before it runs
+
+#### Scenario: A force-push inside a quoted substitution
+
+- **WHEN** an agent runs `out="$(cd "$HOME" && git push --force origin x)"`
 - **THEN** the user is asked before it runs
 
 #### Scenario: A message that names a force-push

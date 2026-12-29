@@ -34,6 +34,13 @@ _BEFORE = [
     'echo a\\\n#b "it\'s" && ',
     "cat > f <<'EOF'\n\tcat <<EOF\n\tEOF\nEOF \nEOF)\nDon't skip this.\nEOF\n",
     "B=$(cat <<EOF\nit's\nEOF); ",
+    'a="$(cat <<EOF\nit\'s\nEOF )"; ',
+    "(cat <<EOF\nfine\nEOF)\nDon't\nEOF\n); ",
+    "cat <<-EOF\nit's\n\t\tEOF\n",
+    "(true)\\\n# it's\n",
+    'echo a\\\n\\\n#b "it\'s" && ',
+    "echo a\\\r\n# it's\n",
+    "cat <<EOF \\\r\nit's\nEOF\n",
     "cat <<EOF\r\nit's\r\nEOF\r\n",
     'echo 5\\" && echo "a" && ',
     "# don't delete the branch\n",
@@ -70,6 +77,13 @@ def test_a_quote_that_is_text_does_not_hide_the_next_command(before, after, monk
         "echo \"it's\" && bash -c 'git push --force' && echo 'x'",
         "X=push; echo \"it's\"; git $X --force; echo 'x'",
         "echo \"it's\" && gh api -X PUT repos/o/r/pulls/27/merge -f a='x'",
+        'out="$(cd "$HOME" && gh pr merge 5 --squash)"',
+        'echo "$(cd "$HOME" && git push --force origin x 2>&1)"',
+        'echo "a $(echo "b $(cd "$D" && git push -f origin x)")"',
+        'out="$(cat <<E\nsay "hi"\nE\ngh pr merge 5)"',
+        'out="$(cd "$D" # a "b"\ngh pr merge 5)"',
+        'out="$(cd "$D" && git "push" --force origin x)"',
+        'out="$(cd "$D" && bash -c "gh pr merge 5")"',
         # one override covers one merge, not the hidden second
         "ALLOW_PR_MERGE=1 gh pr merge 1 -b \"it's\" && " + _MERGE,
     ],
@@ -90,6 +104,9 @@ def test_a_hidden_command_is_read_wherever_it_runs(command, monkeypatch, capsys)
         # one single-quoted word to the shell, which never runs the push
         "echo don't && git push --force origin main && echo won't",
         "ALLOW_PR_MERGE=1 gh pr merge 1 -b \"it's\" -t 'x'",
+        'out="$(cd "$D" && ALLOW_PR_MERGE=1 gh pr merge 5)"',
+        'echo "$(echo "now git push --force" | tr a "b c")"',
+        'git commit -m "$(printf "%s\\n" "fix: x" "it was git push --force")"',
         "bash -c \"git commit -m 'it is git push --force later'\"",
     ],
 )
@@ -221,3 +238,9 @@ def test_the_second_reading_is_linear(unit):
     except quotes.NotRead:
         pass  # nested too deep, which asks
     assert time.process_time() - started < 5
+
+
+def test_a_string_inside_a_substitution_stays_text_to_the_other_guards():
+    level, scanned = quotes.reread('out="$(cd "$D" && echo "x git push -f" && ls)"')
+    assert "git push" not in level and "git push" not in scanned
+    assert "&& ls)" in level and "&& ls)" in scanned

@@ -4,7 +4,8 @@
 text. An apostrophe the shell reads as plain text (`--body "It's ready"`, a
 comment, a heredoc line, `\\'`, `$'it\\'s'`) then pairs with a quote further on
 and blanks the commands between, so a merge or a force-push there was allowed
-with no prompt. A `\\"` does the same to double quotes.
+with no prompt. A `\\"` does the same to double quotes, and so does a string
+inside a substitution inside a string (`"$(cd "$D" && git push -f)"`).
 
 `reread` walks the text once, left to right, pairing quotes as the shell does,
 and rewrites only the few quote characters that would leave the two passes out
@@ -18,7 +19,9 @@ inside a string (in Bash that backtick opens a substitution), a PowerShell
 `<# ... #>` comment, and a stray quote after a PowerShell string that ends in a
 backslash (a folder path); in Bash, quotes of its own inside a backtick span or a
 `${X:-"..."}` that sits in double quotes, a comment inside backticks, a heredoc
-delimiter with a `$` or a line break in it, a quote after a `case` pattern's `)`
+delimiter with a `$` or a line break in it, a heredoc line that ends in a
+backslash before the closing word, `<<` in arithmetic when a later line holds
+only its right side, a quote after a `case` pattern's `)`
 in a `$(...)`, and the text after an unclosed quote.
 
 Standard library only; imports `_shell_text` alone.
@@ -49,7 +52,6 @@ _OPERATOR = re.compile(
     r"""<<-?[ \t]*((?:'[^'\n]*'|"[^"\n]*"|\\[^\s]|[^\s;&|<>()'"\\`$])+)"""
 )
 _DELIMITER_QUOTING = re.compile(r"""['"\\]""")
-_CONTINUATION = re.compile(r"\\\r?\n")
 _BEFORE_A_WORD = frozenset(" \t\r\n;&|(")
 _IN_WORD = re.compile(r"(?<=\w)'(?=\w)")
 
@@ -60,12 +62,17 @@ class _Reader:
     def __init__(self, text: str) -> None:
         self.text = text
         self.out = list(text)
+        # What stands inside a string's `$(...)`: the `"` of the strings there, which
+        # the plain passes would pair with the outer ones, and their text.
+        self.inner_quotes: list[int] = []
+        self.inner_data: list[int] = []
         self.closing: dict[tuple[bool, bool, str], list[tuple[int, int]]] | None = None
         self.no_here_string: set[str] = set()
 
     def code(self, i: int, end: int, nested: bool, depth: int) -> int:
         """Walk shell code from `i`; return where it stopped: past the `)` that
-        closes a nested `$(...)`, or `end`."""
+        closes a `$(...)` in double quotes (`nested`), or `end`. Code at any
+        `depth` but 0 may stand inside a double-quoted string."""
         if depth > _MAX_DEPTH:
             raise NotRead
         text = self.text
@@ -82,11 +89,11 @@ class _Reader:
             if ch == "\\":
                 if i + 1 < end and text[i + 1] in "'\"":
                     self.out[i + 1] = "_"
-                line_break = _CONTINUATION.match(text, i, end)
-                if line_break and (i == fresh or (i != glued and text[i - 1] in _BEFORE_A_WORD)):
-                    i = fresh = line_break.end()
+                joins = text.startswith("\n", i + 1)  # a line continuation is no character
+                if joins and (i == fresh or (i != glued and text[i - 1] in _BEFORE_A_WORD)):
+                    i = fresh = i + 2
                 else:
-                    i = glued = line_break.end() if line_break else i + 2
+                    i = glued = i + 2
             elif ch == "'":
                 i = text.find("'", i + 1, end) + 1 or end
             elif ch == '"':
@@ -104,7 +111,7 @@ class _Reader:
                 if i == fresh or (i != glued and text[i - 1] in _BEFORE_A_WORD):
                     stop = text.find("\n", i, end)
                     stop = end if stop < 0 else stop
-                    if self.uneven(i, stop):
+                    if self.uneven(i, stop, depth):
                         self.blank(i + 1, stop, live=False)
                     i = stop
                 else:
@@ -112,7 +119,7 @@ class _Reader:
             elif ch == "\n":
                 i += 1
                 if heredocs:
-                    i = self.bodies(heredocs, i, end, depth, nested or bool(openers))
+                    i = self.bodies(heredocs, i, end, depth, nested or any(openers))
                     heredocs = []
             elif ch == "<":
                 if text.startswith("<<<", i):
@@ -123,8 +130,7 @@ class _Reader:
                     heredocs.append(op)
                 i = op.end() if op else i + 1
             elif ch == "(":
-                doubled = openers and openers[-1] and i > 0 and text[i - 1] == "("  # `$((`
-                openers.append(bool(doubled) or not (i == fresh or text[i - 1] in _BEFORE_A_WORD))
+                openers.append(not (i == fresh or text[i - 1] in _BEFORE_A_WORD))
                 i += 1
             else:
                 i += 1
@@ -138,15 +144,25 @@ class _Reader:
     def double(self, start: int, end: int, depth: int) -> int:
         """Walk the double-quoted string that opens at `start`."""
         i = start + 1
+        data: list[int] = []
         while True:
             m = _DOUBLE_STOP.search(self.text, i, end)
             if m is None:
                 return end
+            data += range(i, m.start())
             i = m.end()
             if m.group() == "\\":
+                data += (i - 1, i)
                 i += 1
             elif m.group() == '"':
-                self.level(start, i, start + 1, i - 1)
+                if depth:
+                    self.inner_quotes += (start, i - 1)
+                    self.inner_data += data
+                    for k in (start, i - 1, *data):
+                        if self.text[k] not in "\r\n":
+                            self.out[k] = "_"
+                else:
+                    self.level(start, i, start + 1, i - 1)
                 return i
             else:
                 i = self.code(i, end, True, depth + 1)
@@ -165,7 +181,7 @@ class _Reader:
 
     def bodies(self, heredocs: list[re.Match[str]], i: int, end: int, depth: int, inside: bool) -> int:
         """Walk the bodies of the `heredocs` opened on the line that ends at `i`;
-        `inside` a `(...)`, the closing word may have the `)` right after it."""
+        `inside` a `$(...)`, the closing word may have the `)` after it."""
         line = self.text[self.text.rfind("\n", 0, heredocs[0].start()) + 1 : i]
         runs = _runs_an_interpreter(line)
         for op in heredocs:
@@ -176,7 +192,7 @@ class _Reader:
             stop = close[0]
             if runs:
                 self.code(i, stop, False, depth + 1)  # a script: its quotes are the shell's
-            elif self.uneven(i, stop):
+            elif self.uneven(i, stop, depth):
                 self.blank(i, stop, live=word == op.group(1))
             self.level(i, stop, i, stop)
             i = close[1]
@@ -195,7 +211,7 @@ class _Reader:
             for line in self.text.split("\n"):
                 name = line.lstrip("\t")
                 for stripped, text in ((False, line), (True, name)):
-                    for paren, key in ((False, text.rstrip("\r")), (True, text.partition(")")[0])):
+                    for paren, key in ((False, text.rstrip("\r")), (True, text.partition(")")[0].rstrip(" \t"))):
                         if not paren or ")" in text:
                             stop = at + len(line) - len(text) + len(key)
                             self.closing.setdefault((stripped, paren, key), []).append((at, stop))
@@ -216,10 +232,12 @@ class _Reader:
             if ch == "#" and self.text[k] not in "\r\n":
                 self.out[k] = "_"
 
-    def uneven(self, a: int, b: int) -> bool:
-        """True when quotes in `[a, b)` would pair with one after it."""
+    def uneven(self, a: int, b: int, depth: int) -> bool:
+        """True when quotes in `[a, b)` would pair with one outside it: an odd one,
+        or any `"` where the text may stand inside a double-quoted string."""
         rest = _SINGLES.sub("", "".join(self.out[a:b]))
-        return "'" in rest or rest.count('"') % 2 == 1
+        doubles = rest.count('"')
+        return "'" in rest or doubles % 2 == 1 or (depth > 0 and doubles > 0)
 
     def level(self, a: int, b: int, low: int, high: int) -> None:
         """Make `[a, b)` hold only quotes that pair inside it, by rewriting at
@@ -252,7 +270,13 @@ def reread(text: str) -> tuple[str, str] | None:
     level = "".join(reader.out)
     if level == text:
         return None
-    scanned = strip_quoted_spans(level)
+    stripped = list(strip_quoted_spans(level))
+    for k in reader.inner_data:
+        if text[k] not in "\r\n":
+            stripped[k] = "#"
+    for k in reader.inner_quotes:
+        stripped[k] = '"'
+    scanned = "".join(stripped)
     before = strip_quoted_spans(text)
     if all(a == b or c != d for a, b, c, d in zip(before, scanned, text, level)):
         return None  # the two differ only where a character was rewritten
