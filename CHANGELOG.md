@@ -11,6 +11,17 @@ the pull request that made them. Releases before 2.0.0 are in the git tags;
 Not shipped: `/release` works from a Claude Code cloud session. It reaches GitHub through `gh api`, and
 a GitHub Action checks the release commit and publishes its tag.
 
+### Changed
+
+- **The economy rules every session loads are under a third of their old size** (#687): 12,490 bytes
+  before, 3,593 now, by `wc -c`.
+  `/cla:cla-setup` now writes two files. `.claude/rules/cla-economy.md`, which loads into every session
+  and subagent, keeps model by task and the quality floor. The orchestration cost rules, the
+  review-sizing table and the implementer table moved to `.claude/cla-orchestration.md`, which an agent
+  reads only before it dispatches agents, opens or reviews a pull request, or runs parallel test suites.
+  A read-only reviewer no longer pays for rules only an orchestrator uses. To pick it up, run
+  `/cla:cla-setup` again: that run replaces the old long file.
+
 ## [2.9.0] — 2026-12-29
 
 ### Added

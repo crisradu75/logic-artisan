@@ -12,11 +12,13 @@ Pass an explicit `model:` on every dispatch, and pick it by the task.
   bumps, greps and inventories, and issue comments drafted from text already in hand.
 - **Sonnet:** the default for authoring.
 - **An agent that implements** (a task, its tests, a decided fix, review findings or a small fix
-  PR) takes its model from the implementer table below, by the same risk call as the reviews.
-- **Opus:** only where judgement carries real risk. That means the independent review of a
-  high-risk batch (the review-sizing table below sets each review's model), money logic, writes
-  to files a user owns, and score or gate changes, plus one focused re-check when a fix round adds
-  production code in those areas.
+  PR) takes its model from the implementer table in `.claude/cla-orchestration.md`, by the same
+  risk call as the reviews.
+- **Opus:** inside a skill, the skill's routing table says when. Outside a skill, only where
+  judgement carries real risk: the independent review of a high-risk batch (the review-sizing table
+  in `.claude/cla-orchestration.md` sets each review's model), money logic, writes to files a user
+  owns, and score or gate changes, plus one focused re-check when a fix round adds production code
+  in those areas.
 
 ## Quality floor
 
@@ -33,8 +35,8 @@ Never cut these to save tokens.
   the local mirror, list elements and `X | None` included. Never strip optionality from both sides
   before comparing.
 - Debris check: after the final test run, nothing the tests created remains outside the test
-  framework's temp directory. The debris rule below gives the command. A test that writes there is
-  fixed in the same change.
+  framework's temp directory. Rule 7 in `.claude/cla-orchestration.md` gives the command. A test that
+  writes there is fixed in the same change.
 - A score- or gate-moving change ships only after the owner approves a before/after comparison on
   real inputs.
 - A change that claims not to move a score, ranking or gate proves it: run the old and new code on
@@ -45,6 +47,9 @@ Never cut these to save tokens.
 - When the work lands, remove merged worktrees, scratch copies of real files and temp debris, after
   one yes/no from the owner.
 
-<!-- include: cost-rules -->
+## Before you orchestrate
 
-<!-- include: review-sizing -->
+Before you dispatch an agent, open or review a pull request, or run test suites across parallel
+agents, read `.claude/cla-orchestration.md`: the orchestration cost rules, the review-sizing table
+and the implementer table. An agent that only implements or reviews what it was handed does not
+need it.

@@ -1,6 +1,6 @@
 ---
 name: cla-setup
-description: "Set up or refresh a repo for the cla plugin: create whatever is missing of cla.io/ without overwriting anything there, seed OpenSpec authoring rules, write the economy rules file .claude/rules/cla-economy.md (replaced whole on every run), and populate or reconcile cla.io/project-facts.md from the repo's own manifests. Changes any other existing file only on the user's yes, apart from appending one line to .gitignore and refreshing its stamp of the plugin version, cla.io/setup-stamp.json. Run with /cla:cla-setup."
+description: "Set up or refresh a repo for the cla plugin: create whatever is missing of cla.io/ without overwriting anything there, seed OpenSpec authoring rules, write the economy rules files .claude/rules/cla-economy.md and .claude/cla-orchestration.md (replaced whole on every run), and populate or reconcile cla.io/project-facts.md from the repo's own manifests. Changes any other existing file only on the user's yes, apart from appending one line to .gitignore and refreshing its stamp of the plugin version, cla.io/setup-stamp.json. Run with /cla:cla-setup."
 argument-hint: "(no args — sets up the current repo)"
 allowed-tools: Bash, Read, Write, Edit, Grep, Glob
 # Slash-command only: run deliberately, at onboarding and when facts go stale. Keeps this
@@ -14,8 +14,8 @@ One skill for a repo's own `cla` data, in two parts:
 
 - **Part 1, structure** — create whatever is missing of the `cla.io/` tree, the run ledger, the
   feedback inbox and lessons log, and the OpenSpec authoring rules; report retired ledgers and keep
-  the chains' run notes out of git, and write the economy rules file and the setup stamp. Creates
-  only what is missing, except that rules file and the stamp, which it replaces whole.
+  the chains' run notes out of git, and write the two economy rules files and the setup stamp.
+  Creates only what is missing, except those rules files and the stamp, which it replaces whole.
 - **Part 2, facts** — read the repo's own manifests and write or reconcile `cla.io/project-facts.md`,
   the one home for every command, path, port, install step and env file the other skills read.
   Proposes first, writes only on the user's yes, then runs the staleness checker.
@@ -99,7 +99,7 @@ The repo's existing files are the user's: this skill creates what is missing and
 that exists without the user's yes. The contract applies to every step, including those whose
 detail lives in `references/`.
 
-- **Skip anything that exists.** For every directory and seed file in Part 1 (the rules file of item
+- **Skip anything that exists.** For every directory and seed file in Part 1 (the rules files of item
   7a and the stamp of item 7b are the exceptions, replaced whole), check existence first; if present, leave it untouched
   (no truncate, overwrite, re-seed or merge) and report `exists (skipped)`. A `.jsonl` with history
   or a filled `notes.md` is skipped even though the seed content differs, so a partly set-up repo
@@ -110,18 +110,18 @@ detail lives in `references/`.
   - 0-byte ledger → `if [ -e "$f" ]; then echo "exists (skipped): $f"; else : > "$f"; echo "created: $f"; fi`
   - seed file with content → `if [ -e "$f" ]; then echo "exists (skipped): $f"; else cat > "$f" <<'EOF'` … `EOF`, then `echo "created: $f"; fi`
 - **A change to an existing file needs the user's yes, every time**; each item says where it asks.
-  The unasked writes are item 7's appended `.gitignore` line, and item 7a's rules file and item
+  The unasked writes are item 7's appended `.gitignore` line, and item 7a's rules files and item
   7b's setup stamp, which the plugin owns whole and replaces whenever they differ.
 - **Every write target is repo content.** The installed plugin (`SKILL.md` bodies, agents, hooks)
   is a read-only, version-keyed cache, so a target that resolves inside it is reported as a
   migration recommendation, never written.
 - **Files this skill never changes:** `CLAUDE.md` and `AGENTS.md`, because the repo's rules stay in
-  its instruction files and the rules file of item 7a is the plugin's own; `.claude-plugin/plugin.json`
+  its instruction files and the rules files of item 7a are the plugin's own; `.claude-plugin/plugin.json`
   and `.claude/settings*.json`, which are per-repo manual onboarding steps.
 - **Overlays are optional, and this skill never creates one or writes a fact into one.**
   `cla.io/overlays/<skill>.md` holds a repo's skill-specific rules when it has some; a skill without
   one runs on its generic procedure and `cla.io/project-facts.md`.
-- **Report `created` vs `exists (skipped)` per target**, so a re-run is visibly a no-op. The rules
+- **Report `created` vs `exists (skipped)` per target**, so a re-run is visibly a no-op. Each rules
   file reports `created`, `replaced` or `unchanged` instead, and the stamp the words item 7b lists.
 
 ## Part 1 — Structure
@@ -196,11 +196,16 @@ Appends one ignore line for the chains' run notes to the repo's `.gitignore` una
 listed paths only on the user's explicit yes. Nothing is committed. **Read the same
 `references/ledgers-and-run-notes.md` first** for the blocks, the `un-ignored` case and the ask.
 
-### 7a. The economy rules file — `.claude/rules/cla-economy.md`
+### 7a. The economy rules files — `.claude/rules/cla-economy.md` and `.claude/cla-orchestration.md`
 
-The plugin owns this file whole: it is rendered from `_shared/references` sources and replaced with no
-prompt whenever it differs (report `created`, `replaced` or `unchanged`). A failure prints `NOT written`
-with the reason and stops only this block; carry on with item 7b. **Read
+The first loads into every session and subagent, so it holds only model by task, the quality floor and
+a pointer to the second. The second holds the orchestration cost rules, the review-sizing table and the
+implementer table, and sits outside `.claude/rules/` so that nothing loads it until it is read.
+
+The plugin owns both files whole: they are rendered from `_shared/references` sources and replaced with
+no prompt whenever they differ (report `created`, `replaced` or `unchanged` for each). A check that
+fails for either leaves both as they were. A failure prints `NOT written` with the reason for each file
+not written and stops only this block; carry on with item 7b. **Read
 `references/economy-rules-block.md` first** for the block; the sources and the checks before writing
 are in the header of `scripts/render_economy_rules.py`, which it runs.
 
@@ -208,7 +213,7 @@ are in the header of `scripts/render_economy_rules.py`, which it runs.
 
 Records the version of the plugin this run comes from, so the chains can tell when a repo's copies
 are older than the plugin. The plugin owns this file whole too: it is written with no prompt, and only
-once the rules file of item 7a holds the running plugin's text, so a run whose item 7a printed `NOT
+once both rules files of item 7a hold the running plugin's text, so a run whose item 7a printed `NOT
 written` leaves the stamp as it was. Report the line it prints: `created`, `unchanged`, `refreshed`
 (the stamp was stale or unreadable; it names what it found), `replaced` (newer or hand-edited), or
 `NOT written` with the reason. Whatever it prints, carry on with item 8. **Read the same

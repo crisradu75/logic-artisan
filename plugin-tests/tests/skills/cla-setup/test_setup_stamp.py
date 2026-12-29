@@ -2,7 +2,7 @@
 `cla.io/setup-stamp.json`, and the chains' Bootstrap and spec-to-pr warn from its `check`.
 
 The script reads the running version from `.claude-plugin/plugin.json` three folders above its own
-`scripts/` folder, so each test runs a copy of it, with `render_economy_rules.py` and the three
+`scripts/` folder, so each test runs a copy of it, with `render_economy_rules.py` and the four
 rules sources, inside a scratch plugin tree whose manifest the test sets. Every test writes only
 under `tmp_path`.
 """
@@ -22,9 +22,10 @@ _REPO = Path(__file__).resolve().parents[4]
 _PLUGIN = _REPO / ".claude" / "plugins" / "cla"
 _SCRIPTS = _PLUGIN / "skills" / "cla-setup" / "scripts"
 _REFS = _PLUGIN / "skills" / "_shared" / "references"
-_SOURCES = ("economy-rules-file.md", "orchestration-economy.md", "model-routing.md")
+_SOURCES = ("economy-rules-file.md", "orchestration-rules-file.md", "orchestration-economy.md", "model-routing.md")
 _STAMP = Path("cla.io") / "setup-stamp.json"
 _RULES = Path(".claude") / "rules" / "cla-economy.md"
+_ORCHESTRATION = Path(".claude") / "cla-orchestration.md"
 _CHAIN_MERGE = _REFS / "chain-merge.md"
 _SPEC_TO_PR = _PLUGIN / "skills" / "spec-to-pr" / "SKILL.md"
 _CLA_SETUP = _PLUGIN / "skills" / "cla-setup" / "SKILL.md"
@@ -153,6 +154,26 @@ def test_write_writes_nothing_when_it_cannot_vouch_for_the_copies(tmp_path: Path
     assert out.stdout.startswith("cla.io/setup-stamp.json: NOT written, "), out.stdout
     assert (root / _STAMP).read_bytes() == _stamp_bytes("2.6.0"), "an old stamp must stay old"
     assert sorted(p.name for p in (root / "cla.io").iterdir()) == ["setup-stamp.json"], "no temp file left"
+
+
+# requirement: cla-setup / Setup records the plugin version it ran from
+@pytest.mark.parametrize(("content", "said"), [
+    (None, "is missing or is not a regular file"),
+    (b"an older plugin's text\n", "is not the running plugin's text"),
+], ids=["missing", "stale"])
+@pytest.mark.parametrize("rel", [_RULES, _ORCHESTRATION], ids=["rules", "orchestration"])
+def test_write_names_the_rules_file_that_is_missing_or_stale(tmp_path: Path, rel: Path, content, said) -> None:
+    plugin = _plugin(tmp_path / "plugin")
+    root = _repo(tmp_path, plugin)
+    _set_stamp(root, _stamp_bytes("2.6.0"))
+    if content is None:
+        (root / rel).unlink()
+    else:
+        (root / rel).write_bytes(content)
+    out = _run(plugin, "write", root)
+    assert out.returncode == 1, out.stdout + out.stderr
+    assert out.stdout.startswith(f"cla.io/setup-stamp.json: NOT written, {rel.as_posix()} {said}"), out.stdout
+    assert (root / _STAMP).read_bytes() == _stamp_bytes("2.6.0"), "an old stamp must stay old"
 
 
 # requirement: cla-setup / Setup records the plugin version it ran from
@@ -472,7 +493,7 @@ def test_the_chain_bootstrap_checks_once_and_spec_to_pr_reports_it() -> None:
 # requirement: cla-setup / Setting up a repo's cla.io tree and economy rules file
 def test_the_contract_names_the_stamp_as_an_unasked_write_after_the_rules_file() -> None:
     skill = _flat(_CLA_SETUP)
-    assert "item 7a's rules file and item 7b's setup stamp, which the plugin owns whole" in skill
+    assert "item 7a's rules files and item 7b's setup stamp, which the plugin owns whole" in skill
     assert "carry on with item 7b" in skill and "### 7b. The setup stamp" in skill
     blocks = _BLOCKS.read_text(encoding="utf-8")
     assert blocks.index("render_economy_rules.py") < blocks.index('setup_stamp.py" write --root "$ROOT"')

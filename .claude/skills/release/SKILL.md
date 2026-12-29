@@ -132,10 +132,10 @@ changelog, so this step is the only thing that keeps it current.
 version that last set this repo up, and the chains and `spec-to-pr` warn "stale" whenever it is
 older than the running plugin. Step 3's command block refreshes it from the bumped manifest with the
 repo's own `setup_stamp.py write`, after the five-file edit, so the release does not leave every run
-here warning. It writes only when `.claude/rules/cla-economy.md` already holds the plugin's text. On
+here warning. It writes only when `.claude/rules/cla-economy.md` and `.claude/cla-orchestration.md` already hold the plugin's text. On
 `NOT written` (exit 1) the stamp is left as it was and the release goes on, because a stale stamp
 only warns; Step 5 reports the line. Do not hand-edit the stamp instead: the script writes it only
-once the rules file is current, and a hand edit skips that check.
+once both rules files are current, and a hand edit skips that check.
 
 Then re-run the suite — the version-agreement test, the two manifest tests and the doc-fact
 test are what confirm the five copies agree — and commit the five files plus `CHANGELOG.md` and the

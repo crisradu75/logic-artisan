@@ -2,7 +2,7 @@ Detail for item 5 of `SKILL.md`.
 
 ### 5. OpenSpec authoring rules — `openspec/config.yaml`
 
-The one path outside `cla.io/`, `.gitignore` and the rules file of item 7a this skill writes, and it is still project data. OpenSpec injects a
+The one path outside `cla.io/`, `.gitignore` and the rules files of item 7a this skill writes, and it is still project data. OpenSpec injects a
 config's `rules:` into every artifact's authoring instructions, so the block the script holds is how OpenSpec's
 own stock limits reach every CLA authoring run.
 

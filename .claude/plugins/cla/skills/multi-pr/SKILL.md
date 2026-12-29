@@ -1,6 +1,6 @@
 ---
 name: multi-pr
-description: "Chain several OpenSpec changes to PRs: order them, run /cla:spec-to-pr on each in turn, require every blocking review finding fixed before moving on, merge a PR only when a later change needs it, then clean up the repo. For long unattended runs. Triggers: /cla:multi-pr, 'drive all my openspec changes to PRs', 'work through every open change', 'run spec-to-pr on everything'."
+description: "Chain several OpenSpec changes to PRs: order them, run /cla:spec-to-pr on each in turn, require every blocking review finding fixed before moving on, merge a PR only when a later change needs it, then clean up the repo. For long unattended runs. Started only by typing /cla:multi-pr."
 argument-hint: "[change-name-1 change-name-2 ... | (empty = auto-discover every open change)]"
 # Merges pull requests, so it must never self-trigger on a description match —
 # only an explicit `/cla:multi-pr` starts it. Safe to set: nothing invokes this
@@ -38,7 +38,7 @@ If neither works, say so and stop. Detail: `${CLAUDE_PLUGIN_ROOT}/skills/_shared
 - **A structural failure in one change's run halts the chain; a content finding is fixed and the chain goes on.** Full split: `references/change-loop.md`, "Record the head, then read the Handoff report".
 - **Merge only what the Phase 1 gate authorized, and only a change confirmed done that a later change needs merged; independents stay open.** Merging is hard to reverse and `/cla:spec-to-pr` never does it, so this is the one layer authorized to. **"Needs it merged" is two edges:** `depends_on`, and having moved **shared mutable environment state** (a migration on a shared database, seeded fixture data, a provisioning step), since that state has already moved for every later branch. Phase 1 records both under `## Sequence` (`references/discover-and-gate.md` §1b); read that, not `depends_on` alone. **Every merge passes the pre-merge checks in `${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/chain-merge.md`** (shared with `/cla:multi-lite`), so a head the change's review and full gate did not cover is never merged.
 - **If another live session is working in the primary clone, pivot to a dedicated worktree,** because nothing blocks a contended commit and the contention shows up only as confusing git state. Follow `${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/chain-merge.md`, "Bootstrap", and continue the chain from inside that worktree.
-- **Run thin.** Delegate bulk raw-material handling so only conclusions return; read slices, not whole files; batch independent tool calls (`${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/runtime-rules.md`). Cost rules for dispatch, tests and debris: `${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/orchestration-economy.md`; the same rules reach other agents through the file in `${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/economy-rules-file.md`.
+- **Run thin.** Delegate bulk raw-material handling so only conclusions return; read slices, not whole files; batch independent tool calls (`${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/runtime-rules.md`). Cost rules for dispatch, tests and debris: `${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/orchestration-economy.md`; the same rules reach other agents through the file in `${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/orchestration-rules-file.md`.
 
 ## Mode / argument parsing
 

@@ -21,7 +21,8 @@ One skill's own procedure stays in that skill's `references/`, however long it i
 |---|---|
 | `model-routing.md` | the single routing table — which model each dispatched agent runs at — and the one review-sizing table (reviewers by risk) |
 | `orchestration-economy.md` | the cost rules the chain skills (`multi-lite`, `multi-pr`, `multi-spec`, `autopilot`) follow when they dispatch agents and run tests |
-| `economy-rules-file.md` | the text `cla-setup` writes to a repo's `.claude/rules/cla-economy.md`: model by task and the quality floor, with the cost rules and the review-sizing section inlined from their sources |
+| `economy-rules-file.md` | the text `cla-setup` writes to a repo's `.claude/rules/cla-economy.md`: model by task, the quality floor and a pointer to the file below; every session loads it, so it stays short |
+| `orchestration-rules-file.md` | the frame `cla-setup` writes to a repo's `.claude/cla-orchestration.md`, with the cost rules and the review-sizing section inlined from their sources; read only by an agent that orchestrates |
 | `runtime-rules.md` | the thin-orchestrator disciplines (delegation, I/O hygiene, batching), text other people wrote, and how to ask the user a question |
 | `turn-liveness.md` | how a turn of an unattended chain ends; the chain skills carry a one-line pointer |
 | `bash-discipline.md` | hard rules for emitted bash shape |
@@ -29,6 +30,7 @@ One skill's own procedure stays in that skill's `references/`, however long it i
 | `required-permissions.json` | the bootstrap permission set the ship skills check |
 | `run-log-schema.md` | the per-run spec-to-pr JSONL record Handoff writes; `model-routing.md` points at its `routing` fields |
 | `conflict-resolution.md` | procedure for a mid-flight rebase/cherry-pick/merge — what `git_state.py` exit 2 hands you |
+| `source-affecting.md` | which changed paths send a change to the test gate; the Test phases of `lite-pr` and `spec-to-pr` read it, and the chain skills' merge gate follows it through them |
 | `test-quality.md` | whether a test can fail at all — the rules for any test; read at authoring time |
 | `test-quality-gates.md` | the rest of that doctrine, for a gate: floors, alarm volume, planting; read only when authoring or proving a gate |
 | `plugin-root.md` | the full rule for resolving `${CLAUDE_PLUGIN_ROOT}` in a `references/` file; each skill whose references use the placeholder carries the short form |

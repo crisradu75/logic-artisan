@@ -1,6 +1,6 @@
 ---
 name: spec-to-pr
-description: "The full path, for a change that touches a protected area or behaviour shipped to other repos (otherwise lite-pr is the default): drive one OpenSpec change end-to-end, from idea, change name or /opsx:explore result, to an opened, archived PR with review fixes applied. No merge, no deploy. Triggers: /cla:spec-to-pr, 'take this change to a PR', 'spec-to-pr the X feature'."
+description: "The full path, for a change that touches a protected area or behaviour shipped to other repos (otherwise lite-pr is the default): drive one OpenSpec change end-to-end, from idea, change name or /opsx:explore result, to an opened, archived PR with review fixes applied. No merge, no deploy. Triggers: /cla:spec-to-pr, 'take this OpenSpec change to a PR', 'spec-to-pr the X feature'."
 argument-hint: "[change-name | description | (empty)]"
 ---
 
@@ -180,7 +180,7 @@ Cap: `--test-rounds N` (default `3`).
 
 **Which gates to run.** Take the changed paths (Implement's post-check recipe). **`smoke`** is the lint command (cheap, fails fast); **`full`** is build/typecheck (the primary gate), then tests. Run whichever exist.
 
-**No gates to run means one of two things, and they are not interchangeable.** No changed path is source-affecting → `skip`. Source-affecting is any path with a `src` component, or a suffix the repo builds from — `.ts .tsx .js .jsx .mjs .cjs .py .go .rs .java .rb .php .sh .sql .vue .svelte .json .yaml .yml .toml .css .scss .html` and anything else this repo builds from; **the list is illustrative, so a suffix not on it counts as source-affecting.** **Source changes but no commands named → `warn`, never `skip`**, saying plainly that `project-facts.md` is stale (run `/cla:cla-setup`) or the repo has no gate.
+**No gates to run means one of two things, and they are not interchangeable.** No changed path is source-affecting → `skip`. Source-affecting is as `${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/source-affecting.md` defines it (read it before deciding a skip): any path not clearly docs, whatever its suffix, and a Markdown or other docs file the gate checks. **Source changes but no commands named → `warn`, never `skip`**, saying plainly that `project-facts.md` is stale (run `/cla:cla-setup`) or the repo has no gate.
 
 Each round, smoke first: a smoke failure → diagnose and fix, decrement, re-run from smoke next round (a smoke pass never skips `full`, unless the paragraph below applies). Smoke clean → every `full` command, build first (not under **`Full gate: final-commit-only`**, below). All exit 0 → `ok`. A `full` failure → diagnose and fix, decrement. Budget exhausted → `warn` with the failing checks and the first error.
 

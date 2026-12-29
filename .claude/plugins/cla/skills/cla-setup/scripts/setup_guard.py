@@ -35,7 +35,8 @@ PROTECTED PATHS (repo-relative) and what may happen to each during a run:
                      protected: Claude Code itself writes it whenever the user answers a permission
                      prompt with "don't ask again", which is routine during a setup run.
   rules files        every ``*.md`` under ``.claude/rules/`` except ``cla-economy.md``, which the
-                     skill owns and replaces. Same as instruction files: the skill writes repo
+                     skill owns and replaces, as it does ``.claude/cla-orchestration.md`` (outside
+                     that folder, so not protected). Same as instruction files: the skill writes repo
                      content only under ``cla.io/`` and the spec map path.
   feedback notes     ``cla.io/feedback/notes.md``. Created when absent (item 3's seed); an existing
                      one is never changed or deleted, approved or not.

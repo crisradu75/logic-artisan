@@ -1,6 +1,6 @@
 ---
 name: diagnose
-description: "Find a failure's root cause instead of guessing: a deterministic repro loop, ranked falsifiable hypotheses, one-variable instrumentation, the regression test before the fix. Also reached when a Test phase stalls on one cause. Triggers: /cla:diagnose, 'why is this failing', 'find the root cause', 'bug', 'regression', 'flaky', 'test keeps failing'."
+description: "Find a failure's root cause instead of guessing: a deterministic repro loop, ranked falsifiable hypotheses, one-variable instrumentation, the regression test before the fix. Also reached when a Test phase stalls on one cause. Triggers: /cla:diagnose, 'why is this failing', 'find the root cause', 'this test is flaky', 'test keeps failing'."
 argument-hint: "[what is failing | (empty — infer from the conversation)]"
 allowed-tools: Read, Grep, Glob, Edit, Write, Bash, Agent
 ---

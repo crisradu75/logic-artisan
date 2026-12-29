@@ -76,7 +76,7 @@ and invoked bare as `/release`.
 
 | Phase | Skill | Invoked by | What it does |
 |---|---|---|---|
-| **0. Bootstrap** (per repo; re-run when facts go stale) | `cla-setup` | **you only** | Create whatever is missing of `cla.io/`, seed OpenSpec authoring rules, write `.claude/rules/cla-economy.md` (the plugin owns it and replaces it on every run) and the `cla.io/setup-stamp.json` stamp of the plugin version that ran (the chains and `spec-to-pr` warn when it is missing or older than the plugin), and populate or reconcile `cla.io/project-facts.md` — the repo's facts (members, commands, ports, file maps) |
+| **0. Bootstrap** (per repo; re-run when facts go stale) | `cla-setup` | **you only** | Create whatever is missing of `cla.io/`, seed OpenSpec authoring rules, write `.claude/rules/cla-economy.md`, which every session loads, and `.claude/cla-orchestration.md`, which an agent reads before it orchestrates (the plugin owns both and replaces them on every run), and the `cla.io/setup-stamp.json` stamp of the plugin version that ran (the chains and `spec-to-pr` warn when it is missing or older than the plugin), and populate or reconcile `cla.io/project-facts.md` — the repo's facts (members, commands, ports, file maps) |
 | | `save-permissions` | **you only** | Persist tool permissions granted this session to `.claude/settings.local.json`, in the rule forms Claude Code matches |
 | **1. Discover & shape** | `feedback` | you or Claude | Capture rough notes one at a time → a dated, grounded triage doc under `cla.io/feedback/` |
 | | `shape-decision` | you or Claude | Walk a decision option-by-option with pros/cons + a recommended pick |
@@ -306,8 +306,8 @@ such an edit). A fix that belongs in the harness goes back via
 approve the draft it shows. A fact that
 belongs to your repo goes in `cla.io/`.
 
-**Onboarding a fresh repo:** install (above) → `/cla:cla-setup` (scaffold `cla.io/`, write the economy rules file
-`.claude/rules/cla-economy.md` and populate the facts) → install the `pre-push` hook (see *Guardrails*).
+**Onboarding a fresh repo:** install (above) → `/cla:cla-setup` (scaffold `cla.io/`, write the economy rules files
+`.claude/rules/cla-economy.md` and `.claude/cla-orchestration.md`, and populate the facts) → install the `pre-push` hook (see *Guardrails*).
 
 ### The CLA output style (opt-in)
 

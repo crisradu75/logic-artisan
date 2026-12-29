@@ -112,10 +112,15 @@ def test_a_resume_merges_only_through_step_8b_and_its_no_source_arm():
     assert "holds no source-affecting path → nothing to gate." in step_3
 
 
-def test_multi_lite_triggers_name_the_decisions_doc():
-    skill = (_SKILLS / "multi-lite" / "SKILL.md").read_text(encoding="utf-8")
-    assert "'work through these small fixes from my decisions doc'" in skill
-    assert "'work through these small fixes'" not in skill
+def test_a_command_only_chain_skill_lists_no_spoken_trigger():
+    """`disable-model-invocation` keeps the description from the model, so a quoted
+    phrase there can never start the skill and only misleads the reader."""
+    for name in ("multi-lite", "multi-pr"):
+        skill = (_SKILLS / name / "SKILL.md").read_text(encoding="utf-8")
+        description = next(line for line in skill.splitlines() if line.startswith("description:"))
+        assert "disable-model-invocation: true" in skill
+        assert "Triggers:" not in description and "'" not in description, name
+        assert f"Started only by typing /cla:{name}." in description
 
 
 def test_right_model_does_not_deny_the_dispatches_multi_pr_makes():

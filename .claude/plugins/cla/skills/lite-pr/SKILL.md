@@ -1,6 +1,6 @@
 ---
 name: lite-pr
-description: "The default path for a change; use spec-to-pr for a protected area or behaviour shipped to other repos. Plans, implements with docs and tests, tests once, opens the PR and reviews it, with no OpenSpec artifacts: one review round with a single fix round (a second, on the fix diff, for a protected-area fix). Stops on an unresolved test failure, and asks or waits only for a known-failing test or a likely duplicate. Triggers: /cla:lite-pr, 'quick PR for X', 'small change, just ship it'."
+description: "The default path for a change; use spec-to-pr for a protected area or behaviour shipped to other repos. Plans, implements with docs and tests, tests once, opens the PR and reviews it, with no OpenSpec artifacts: one review round with a single fix round (a second, on the fix diff, for a protected-area fix). Stops on an unresolved test failure, and asks or waits only for a known-failing test or a likely duplicate. Triggers: /cla:lite-pr, 'take this change to a PR', 'quick PR for X', 'small change, just ship it'."
 argument-hint: "[description | (empty)]"
 ---
 
@@ -101,7 +101,7 @@ Edit with `Edit`/`Write`; the plan's list is the task list (there is no `tasks.m
 
 ### Test
 
-Nothing is committed yet, so take the changed paths from the working tree with `git status --porcelain`, which also lists untracked files (`??`); strip the two-character status prefix. If every changed path is clearly docs, there is nothing to gate: skip to Ship. Treat any path not clearly docs as source-affecting, whatever its suffix, because a closed list of source suffixes would skip the gate in any language it omits. **A docs file, Markdown included, is not clearly docs when the gate checks it**, because a change to a file the gate reads can fail that gate and would then merge untested. Run the gate when either holds: a grep of the gate commands in `cla.io/project-facts.md`, the config files they load (a linter's or test runner's config) and the test tree shows a line naming the file, or a pattern or path argument that selects it (a mention in prose or a comment does not count); or a gate command is a tool that checks that file type (prettier, markdownlint, a spell, prose or link checker, or a pre-commit hook that runs one), including one you can see is reached through a wrapper. Otherwise that file is clearly docs.
+Nothing is committed yet, so take the changed paths from the working tree with `git status --porcelain`, which also lists untracked files (`??`); strip the two-character status prefix. **Read `${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/source-affecting.md` now**: it is the one definition of a source-affecting path, and a docs file the gate checks is one. If no changed path is source-affecting, there is nothing to gate: skip to Ship.
 
 **Rename tier.** A change that only renames things gets a lighter gate (it sizes the checks, not the workflow):
 
