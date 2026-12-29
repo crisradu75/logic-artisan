@@ -703,6 +703,22 @@ _POWERSHELL_SWITCHES = (
 _POWERSHELL_PATH_PARAMS = ("path", "literalpath", "filepath")
 
 
+def _opens_list(word: _Word, names_paths: bool) -> bool:
+    """Whether the comma that ends `word` continues a list into the next word.
+
+    A word does not record where its quotes end, so `"a",` (a list) and `"a,"` (text)
+    look alike. For a path they are read as a list, the common case. For any other
+    parameter's value they are read as text, so `-Value "hello," ../x` still names
+    `../x` as a path; the price is an ask on `-Exclude "a", "../b"`.
+    """
+    return word.value.endswith(",") and (names_paths or not word.quoted)
+
+
+def _continues_list(word: _Word) -> bool:
+    """Whether `word` starts with an unquoted comma, and so belongs to the list before it."""
+    return word.value.startswith(",") and (word.plain_prefix is None or word.plain_prefix > 0)
+
+
 def _powershell_targets(how: str, args: list[_Word]) -> list[str]:
     """The paths a PowerShell write cmdlet names.
 
@@ -728,20 +744,20 @@ def _powershell_targets(how: str, args: list[_Word]) -> list[str]:
                 name.startswith(param) for name in _POWERSHELL_SWITCHES
             ):
                 continue
-            open_list = False
+            names_paths = is_destination or is_path
             if colon:
                 value = v[len(param) + 2 :]
+                open_list = _opens_list(args[i - 1], names_paths)
             elif i < n:
                 value = args[i].value
-                open_list = value.endswith(",") and not args[i].quoted
+                open_list = _opens_list(args[i], names_paths)
                 i += 1
             else:
                 break
-            # `-Path a, b` and `-Path a ,b` are one list, as for an operand. A comma
-            # inside quotes is text: `-Value "hello," ../x` names `../x` separately.
-            while i < n and (open_list or (args[i].value.startswith(",") and not args[i].quoted)):
+            # `-Path a, b` and `-Path a ,b` are one list, as for an operand.
+            while i < n and (open_list or _continues_list(args[i])):
                 value += args[i].value
-                open_list = value.endswith(",") and not args[i].quoted
+                open_list = _opens_list(args[i], names_paths)
                 i += 1
             if is_destination:
                 destination.append(value)
@@ -749,11 +765,11 @@ def _powershell_targets(how: str, args: list[_Word]) -> list[str]:
                 paths.extend(part for part in value.split(",") if part)
             continue
         parts = [part for part in v.split(",") if part]
-        if (joins_next or (v.startswith(",") and not args[i - 1].quoted)) and operands:
+        if (joins_next or _continues_list(args[i - 1])) and operands:
             operands[-1].extend(parts)
         elif parts:
             operands.append(parts)
-        joins_next = v.endswith(",") and not args[i - 1].quoted
+        joins_next = _opens_list(args[i - 1], True)
     if how == "dest":
         # With the source named by `-Path`, the first operand is the destination.
         return destination or [part for group in operands[(0 if paths else 1):][:1] for part in group]

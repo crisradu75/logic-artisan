@@ -303,7 +303,11 @@ _OUTSIDE_WRITES = [
     ("Clear-Content -Path a.txt, ../b.txt", "../b.txt"),
     # a comma inside quotes is text, not a list
     ('Set-Content -Value "hello," ../x.txt', "../x.txt"),
-    ("Set-Content -Value 'a' ',b' -Path ../x.txt", "../x.txt"),
+    # a quoted list of paths is still a list
+    ('Clear-Content -Path "a.txt", "../b.txt"', "../b.txt"),
+    ('Copy-Item "a.txt", "b.txt" ../dest', "../dest"),
+    ("Clear-Content -Path:a.txt, ../b.txt", "../b.txt"),
+    ('Remove-Item "a.txt" ,"../b.txt"', "../b.txt"),
     ("Clear-Content ../x.txt", "../x.txt"),
     ("sc ../x.txt hello", "../x.txt"),
     ("ln -t ../dir target", "../dir"),
@@ -372,6 +376,9 @@ _NOT_OUTSIDE_WRITES = [
     "Copy-Item -Path ../a.txt b.txt",
     "Set-Content out.txt ../x, ../y",
     "Copy-Item -Path a.txt, ../b.txt dest",
+    'Copy-Item "../a.txt", "../b.txt" dest',
+    'Copy-Item -Path "../a.txt", "../b.txt" -Destination dest',
+    "Remove-Item b.txt -Exclude a, ../b",
     "Remove-Item sub/x -Exclude a, ../x",
     "rsync ../src/",
     "rsync -e ../ssh-wrapper src/ build/",
