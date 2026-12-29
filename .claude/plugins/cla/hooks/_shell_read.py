@@ -51,6 +51,7 @@ if _HOOKS_DIR not in sys.path:
 
 from _shell_text import GitInvocation  # noqa: E402
 from _shell_text import GIT_SEP as _GIT_SEP  # noqa: E402
+from _shell_quotes import NotRead as _QuotesNotRead
 from _shell_quotes import reread as _reread_quotes  # noqa: E402
 from _shell_text import strip_quoted_spans as _strip_quoted_spans  # noqa: E402
 
@@ -294,10 +295,14 @@ _REREAD_MAX = 250_000
 
 def _with_second_readings(parts: list[str]) -> list[str]:
     """`parts`, then a `_Reread` of each whose quotes the plain reading pairs
-    wrongly. The room to walk each one is added to the work cap."""
+    wrongly. The room to walk each one is added to the work cap. One it cannot
+    read in full counts as past that cap, so the command asks."""
     found = list(parts)
     for part in parts:
-        read = _reread_quotes(part)
+        try:
+            read = _reread_quotes(part)
+        except _QuotesNotRead:
+            raise _OverBudget from None
         if read is not None:
             again = _Reread(part)
             again.level, again.scanned = read

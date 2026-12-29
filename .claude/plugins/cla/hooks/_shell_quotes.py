@@ -13,23 +13,32 @@ the command, never instead of it: a shell this walk does not follow (cmd, or
 PowerShell where a backslash escapes nothing) is still read as before, so a
 prompt the first reading gives is never lost.
 
-Known misses: a PowerShell `` `" `` inside a string (in Bash that backtick opens
-a substitution), a quote after a `case` pattern's `)` in a `$(...)`, and the
-text after an unclosed quote.
+Known misses, each needing a later quote to pair with: a PowerShell `` `" ``
+inside a string (in Bash that backtick opens a substitution), a PowerShell
+`<# ... #>` comment, and a stray quote after a PowerShell string that ends in a
+backslash (a folder path); in Bash, quotes of its own inside a backtick span or a
+`${X:-"..."}` that sits in double quotes, a quote after a `case` pattern's `)` in
+a `$(...)`, and the text after an unclosed quote.
 
 Standard library only; imports `_shell_text` alone.
 """
 
 from __future__ import annotations
 
+import functools
 import re
 
 from _shell_text import _blank_keeping_substitutions, _runs_an_interpreter, strip_quoted_spans
 
-# Nested `$(...)` inside double quotes read this deep; a deeper one is text.
+
+class NotRead(Exception):
+    """The walk reached one of the caps below, so its reading is not complete."""
+
+
+# How deep `$(...)` inside double quotes, and scripts in heredocs, are read.
 _MAX_DEPTH = 24
 # Each heredoc operator costs a compiled pattern, and a search to the end when its
-# closing line is missing, so past this many no operator is looked up.
+# closing line is missing, so no more than this many are looked up.
 _MAX_HEREDOCS = 200
 _CODE_STOP = re.compile(r"[\\'\"#()<\n@$]")
 _DOUBLE_STOP = re.compile(r"\\|\"|\$\(")
@@ -37,8 +46,9 @@ _ANSI = re.compile(r"\$'(?:[^'\\]|\\.)*'", re.S)
 _SINGLES = re.compile(r"'[^']*'")
 _HERE_STRING = re.compile(r"@(['\"])[ \t]*\r?\n")
 _OPERATOR = re.compile(
-    r"""<<-?[ \t]*(?:'([^'\n]+)'|"([^"\n]+)"|\\([\w.-]+)|([A-Za-z_][\w.-]*))"""
+    r"""<<-?[ \t]*((?:'[^'\n]*'|"[^"\n]*"|\\[^\s]|[^\s;&|<>()'"\\`$])+)"""
 )
+_DELIMITER_QUOTING = re.compile(r"""['"\\]""")
 _IN_WORD = re.compile(r"(?<=\w)'(?=\w)")
 
 
@@ -54,6 +64,8 @@ class _Reader:
     def code(self, i: int, end: int, nested: bool, depth: int) -> int:
         """Walk shell code from `i`; return where it stopped: past the `)` that
         closes a nested `$(...)`, or `end`."""
+        if depth > _MAX_DEPTH:
+            raise NotRead
         text = self.text
         first = i
         escaped_to = -1  # the end of the last backslash escape
@@ -87,7 +99,7 @@ class _Reader:
                     stop = text.find("\n", i, end)
                     stop = end if stop < 0 else stop
                     if self.uneven(i, stop):
-                        self.blank(i + 1, stop, None)
+                        self.blank(i + 1, stop, live=False)
                     i = stop
                 else:
                     i += 1
@@ -127,7 +139,7 @@ class _Reader:
             elif m.group() == '"':
                 self.level(start, i, start + 1, i - 1)
                 return i
-            elif depth < _MAX_DEPTH:
+            else:
                 i = self.code(i, end, True, depth + 1)
 
     def here_string(self, i: int, end: int) -> int:
@@ -149,23 +161,23 @@ class _Reader:
         for op in heredocs:
             self.heredocs += 1
             if self.heredocs > _MAX_HEREDOCS:
-                break
-            word = next(g for g in op.groups() if g is not None)
+                raise NotRead
+            word = _DELIMITER_QUOTING.sub("", op.group(1))
             close = re.compile(r"^\t*" + re.escape(word) + r"(?=[ \t]*\r?$|\))", re.M).search(
                 self.text, i, end
             )
             if close is None:
                 continue
             stop = close.start()
-            if runs and depth < _MAX_DEPTH:
+            if runs:
                 self.code(i, stop, False, depth + 1)  # a script: its quotes are the shell's
             elif self.uneven(i, stop):
-                self.blank(i, stop, op.group(4))
+                self.blank(i, stop, live=word == op.group(1))
             self.level(i, stop, i, stop)
             i = close.end()
         return i
 
-    def blank(self, a: int, b: int, live: str | None) -> None:
+    def blank(self, a: int, b: int, live: bool) -> None:
         """Blank text the shell does not run, keeping line breaks, and, with
         `live` (an unquoted heredoc), the substitutions it does run."""
         kept = _blank_keeping_substitutions(self.text[a:b]) if live else "#" * (b - a)
@@ -197,10 +209,11 @@ class _Reader:
                 self.out[a + k] = "_"
 
 
+@functools.lru_cache(maxsize=8)
 def reread(text: str) -> tuple[str, str] | None:
     """`text` with the quotes that mislead `strip_quoted_spans` rewritten, and
     that text quote-stripped, both the length of `text`; None when it would show
-    a guard nothing the plain reading does not."""
+    a guard nothing the plain reading does not. Raises `NotRead` past a cap."""
     if "'" not in text and '"' not in text:
         return None
     reader = _Reader(text)

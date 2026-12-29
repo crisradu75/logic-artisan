@@ -31,6 +31,9 @@ _BEFORE = [
     "cat > f <<EOF\nIt's ready\nEOF\n",
     "cat > f <<'E-1' 2>&1\nIt's ready\nE-1\n",
     "cat <<A <<-B\nit's\nA\nfine\n\tB\n",
+    "cat <<1\nit's\n1\n",
+    "cat <<''\nit's\n\n",
+    "cat <<E\"O\"F\nit's\nEOF\n",
     "bash <<'EOF'\necho \"it's\" # don't\nEOF\n",
     "BODY=\"$(cat <<'EOF'\nIt's ready (x\nEOF\n)\"; ",
     'echo "$(gh x --jq ".a | \\"it\'s\\"")" ; ',
@@ -131,17 +134,60 @@ def test_a_command_too_long_to_read_twice_asks(monkeypatch, capsys):
     assert json.loads(out)["hookSpecificOutput"]["permissionDecision"] == "ask"
 
 
-def test_many_bodies_with_an_apostrophe_stay_within_the_caps():
-    """A second reading brings its own room: it must not use up the plain one's."""
-    script = "echo 'it'\\''s'; git status; " * 300
-    command = 'echo "it\'s"; bash -c "' + script + "\"; echo 'x'"
-    assert shell.expand(command)[1] is None
-    assert shell.guard_parts(command)[1] is True
+@pytest.mark.parametrize("before", ["cat <<A\nx\nA\n" * quotes._MAX_HEREDOCS + "cat <<A\nit's\nA\n",
+                                    'echo "' + '$(echo "' * 25 + "it's" + '")' * 25 + '"; '])
+def test_a_command_past_a_cap_of_the_second_reading_asks(before, monkeypatch, capsys):
+    command = before + _MERGE
+    assert _run(command, monkeypatch, capsys) is not None
+    assert shell.guard_parts(command)[1] is False
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "cd /tmp && echo 'x'",
+        "git commit -m 'done' && cd sub && echo 'x'",
+        "cd() { :; }; echo 'x'",
+    ],
+)
+def test_a_cd_after_an_apostrophe_is_blocked(command, monkeypatch, capsys):
+    for before in ("", 'echo "it\'s"; ', "# it's\n"):
+        code, _out, err = _dispatch(before + command, monkeypatch, capsys)
+        assert code == 2 and "block-cd-in-bash" in err, before
+    assert _dispatch("git commit -m \"don't cd /tmp\" && echo 'x'", monkeypatch, capsys)[0] == 0
+
+
+def test_a_wrapper_body_gets_its_own_second_reading():
+    command = "bash -c \"echo \\\"it's\\\" && git status 'x'\""
+    assert shell.guard_parts(command)[0][1:] == (  # after the second reading of the command itself
+        "echo \"it's\" && git status 'x'",
+        "echo \"it_s\" && git status 'x'",
+    )
+
+
+def test_a_second_reading_does_not_use_up_the_caps():
+    """It brings its own room, and a body both readings find counts once."""
+    plain = 'bash -c "' + "git status; " * 700 + "\"; echo \"it's\"; echo 'x'"
+    own = 'bash -c "' + "echo \\\"it's\\\"; git log 'x'; " * 301 + "\"; echo \"it's\"; echo 'x'"
+    for command in (plain, own):
+        assert quotes.reread(command) is not None
+        assert shell.expand(command)[1] is None
+        assert shell.guard_parts(command)[1] is True
+
+
+def test_a_long_chain_of_checkouts_with_an_apostrophe_is_read_in_time():
+    command = "git checkout -- f ; " * 4000 + "echo \"it's\" ; echo 'a'"
+    started = time.process_time()
+    hook._reasons(command, ".")
+    assert time.process_time() - started < 8
 
 
 @pytest.mark.parametrize("unit", ['"$(', "<<E ", "@'\n", "\\'", "$'", "#'\n", "cat <<E\nit's\nE\n", '"\\"', "'\"", "`'"])
 def test_the_second_reading_is_linear(unit):
     command = "echo \"it's\"; " + unit * (200_000 // len(unit)) + " git 'x'"
     started = time.process_time()
-    quotes.reread(command)
+    try:
+        quotes.reread(command)
+    except quotes.NotRead:
+        pass  # past a cap, which asks
     assert time.process_time() - started < 5

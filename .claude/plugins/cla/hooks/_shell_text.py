@@ -318,7 +318,7 @@ def strip_quoted_spans(cmd: str) -> str:
       read, so an apostrophe in a double-quoted string, a comment or a heredoc,
       or a `\\'` or `\\"`, can pair with a later quote and blank the commands
       between. `_shell_quotes.py` gives a second reading that pairs quotes as the
-      shell does, and `_shell_read.py` hands it to every guard beside this one.
+      shell does, and `_shell_read.py` hands it to the guards beside this one.
     - NOT handled — `<(...)` / `>(...)` process substitution inside double
       quotes, which the shell does not execute there; unquoted ones were never
       blanked.
