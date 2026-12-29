@@ -140,7 +140,7 @@ them in one Python process each; `warn-wholesale-rewrite` runs on its own after 
 | | `ask-secret-in-checkpoint` | an Edit or Write of a secret-shaped string into a committed `cla.io/` briefing (details below the table) |
 | | `ask-staged-debug-tag` | a `git commit` that would add a line holding a `/cla:diagnose` debug tag (best-effort: reads `git diff --cached`); names up to ten |
 | | `ask-broad-git-add` | a `git add` of the current directory, the repo root or a bare `openspec/` (`-A`, `--all`, `.`, `:/`, `*`) that would stage untracked files; it names up to ten and suggests staging named paths. Silent for `-u`, for named paths (`-A <path>` included), when only tracked files changed, and whenever it cannot check; skipped, like a warning, when the hook time budget is spent |
-| **Warn**: a caution, and the call runs | `warn-stacked-pr-merge` | `gh pr merge --delete-branch` on a PR whose branch open child PRs are based on (states the retarget-first rule and the squash hazard) |
+| **Warn**: a caution, and the call runs | `warn-stacked-pr-merge` | `gh pr merge --delete-branch`, or a `gh api` deletion of a branch, when open child PRs are based on that branch (states the retarget-first rule and the squash hazard); also says when it could not check |
 | | `warn-comment-dates` | a bare `YYYY-MM-DD` date added to a code comment in a `.py` or `.sh` file |
 | | `warn-stray-scratch-artifact` | a `git add` or `git commit` while an untracked root file named like a mangled temp path (`AppData`, `LocalTemp`, `scratchpad`) is present |
 | | `warn-heredoc-escape-mangling` | a heredoc body whose backslash escape the shell layers eat |
