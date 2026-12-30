@@ -206,6 +206,8 @@ them in one Python process each; `warn-wholesale-rewrite` runs on its own after 
     exists as written is checked there, not where Git Bash points.
   - A path quoted partway (`git checkout -- dir/"f.txt"`) matches nothing, and paths listed in a
     `--pathspec-from-file` are not read.
+  - On Windows, a cmd loop variable in a `git -C` path with a letter, digit or `_` right after it
+    (`%i_x`) is taken as written.
   - A here-string outside a wrapper (`bash -c "git clean -fd" <<< y`) leaves its text as an operand
     of the command inside, so that `clean` is checked against that path only.
   - Some expansions are not read: a flag from a variable the command does not assign, or from a

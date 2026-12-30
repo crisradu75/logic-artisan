@@ -15,7 +15,8 @@ the pull request that made them. Releases before 2.0.0 are in the git tags;
   it (`bash -c "git clean -fd" 2>&1`), whose target was read as the only path to check. The other guards
   no longer read such a target as part of the wrapped command either. On Windows, a file under a Git Bash
   mount other than a drive (`git checkout -- /tmp/repo/f.txt`) asks when it does not exist as written, and
-  so does a `git -C` directory that holds a cmd loop variable (`%i/..`).
+  so does a `git -C` directory that holds a cmd loop variable (`%i/..`). `git push > $LOG` no longer asks:
+  the log's name was read as a flag the guard could not resolve.
 - **`/cla:cla-setup` seeds the current `manual:` form for scenario-level proof** (#688). The seeded rule
   asked for `manual: <heading>: <reason>`, which `check_spec_proof.py` answers with a note. It now asks for
   `manual: <spec> / <heading>: <reason>`. Run `/cla:cla-setup` again to be offered the new wording.

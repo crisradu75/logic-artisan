@@ -501,24 +501,39 @@ def _command_words(text: str, i: int, limit: int | None = None, word_end=_word_e
     return spans
 
 
-def _without_redirections(text: str, spans: list[tuple[int, int]], start: int) -> list[tuple[int, int]]:
+# A redirection's file descriptor: `2>`, or a name bash fills in, `{fd}>`.
+_DESCRIPTOR = re.compile(r"\d+|\{\w+\}")
+
+
+def _without_redirections(
+    text: str, spans: list[tuple[int, int]], start: int
+) -> tuple[list[tuple[int, int]], list[tuple[int, int]]]:
     """`spans`, the words `_command_words` read from `start`, less each redirection's
-    file descriptor (the `2` of `2>&1`) and target. The outer shell takes those, so they
-    are no part of what a wrapper runs: `bash -c "git clean -fd" > out.log` cleans the
+    file descriptor and target; and those targets. The outer shell takes them, so they
+    are no part of what a command runs: `bash -c "git clean -fd" > out.log` cleans the
     whole tree, not `out.log`. A here-string's text stays, because `bash <<< "..."` runs
     it."""
     kept: list[tuple[int, int]] = []
+    targets: list[tuple[int, int]] = []
     before = start
     for a, b in spans:
         # Between two words stand only blanks, line continuations and redirections.
         gap = text[before:a]
         before = b
         if ("<" in gap or ">" in gap) and "<<<" not in gap:
-            continue
-        if text[a:b].isdigit() and text[b:b + 1] in ("<", ">"):
-            continue
-        kept.append((a, b))
-    return kept
+            targets.append((a, b))
+        elif text[b:b + 1] not in ("<", ">") or not _DESCRIPTOR.fullmatch(text, a, b):
+            kept.append((a, b))
+    return kept, targets
+
+
+def _wrappers_in_targets(text: str, targets: list[tuple[int, int]]) -> list[str]:
+    """Each redirection target that may run a wrapper of its own
+    (`> "$(bash -c '...')"`), as typed: the quotes inside belong to the substitution. The
+    readers below skip every wrapper among the words of the one before it, expecting it in
+    that one's body, and a target is not there: so it is read as a body too."""
+    raw = [text[a:b] for a, b in targets]
+    return [t for t in raw if ("$(" in t or "`" in t) and _WRAPPER.search(t)]
 
 
 def _expansions(word: str) -> tuple[int, list[tuple[int, int, str]] | None]:
@@ -673,8 +688,10 @@ def _wrapper_bodies(part: str) -> list[str]:
             continue
         spans = _command_words(part, m.end())
         read_to = spans[-1][1] if spans else m.end()
-        words = [_unquote(part[a:b]) for a, b in _without_redirections(part, spans, m.end())]
+        kept, targets = _without_redirections(part, spans, m.end())
+        words = [_unquote(part[a:b]) for a, b in kept]
         bodies.append(" ".join(words))
+        bodies += _wrappers_in_targets(part, targets)
         for flag, value in zip(words, words[1:]):
             if _PS_ENCODED.fullmatch(flag):
                 try:
@@ -749,7 +766,8 @@ def _rewrites(part: str, names: dict[str, list[str | None]]) -> tuple[list[str],
             operand = False
             close = _span_close(scanned, m.start())
             limit = m.end(1) if close is None else min(m.end(1), close)
-            for a, b in _command_words(part, m.start(1), limit):
+            words = _command_words(part, m.start(1), limit)
+            for a, b in _without_redirections(part, words, m.start(1))[0]:
                 raw = part[a:b]
                 first, _ = _expansions(raw)
                 if first < 0:
@@ -1094,8 +1112,10 @@ def _guard_bodies(part: str) -> list[str]:
             known.pop(name, None)
             known[name] = value
             next_assign += 1
-        unquoted = [_unquote(part[a:b]) for a, b in _without_redirections(part, wrapper_words, w.end())]
+        kept, targets = _without_redirections(part, wrapper_words, w.end())
+        unquoted = [_unquote(part[a:b]) for a, b in kept]
         texts = [" ".join(_body_words(w.group().split(".")[0], unquoted))]
+        texts += _wrappers_in_targets(part, targets)
         for flag, value in zip(unquoted, unquoted[1:]):
             if _PS_ENCODED.fullmatch(flag):
                 try:

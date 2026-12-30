@@ -117,6 +117,13 @@ def test_a_redirection_of_the_wrapper_is_no_part_of_the_body(command, body):
     assert shell.guard_parts(command) == ((body,), True)
 
 
+def test_a_wrapper_inside_a_redirection_target_is_read():
+    parts, complete = shell.guard_parts("bash x.sh < $(bash -c 'echo hi > ../x')")
+    assert complete and "echo hi > ../x" in parts, parts
+    # a target that runs no wrapper is no body
+    assert shell.guard_parts('bash x.sh > "$(date).log"') == (("x.sh",), True)
+
+
 def test_a_command_with_no_wrapper_has_no_parts():
     assert shell.guard_parts("cp a ../b") == ((), True)
 

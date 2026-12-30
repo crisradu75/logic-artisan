@@ -115,7 +115,8 @@ _QUOTED_SPAN = re.compile(r"""\"[^"]*\"|'[^']*'""")
 _GLOB = re.compile(r"[*?\[]")
 # cmd's `%NAME%`, with its `%NAME:a=b%` and `%NAME(x86)%` forms. A name that
 # starts with a digit is left out: `a%20b%20c` is percent-encoded text. Also a `for`
-# loop's variable, one letter: `%i`, `%%i` in a batch file, `%~dpi` with modifiers.
+# loop's variable, one letter: `%i`, `%%i` in a batch file, `%~dpi` with modifiers. One with
+# a letter, digit or `_` right after it (`%i_x`) is a named miss: it reads like `%aF`.
 _CMD_VARIABLE = re.compile(r"%[A-Za-z_][^%]*%|%(?:~[A-Za-z]*)?[A-Za-z](?![A-Za-z0-9_])")
 
 
