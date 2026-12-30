@@ -14,7 +14,7 @@ One phase entry each for Plan, Implement, Test, Ship and Review:
 
 | Phase | `warn` when | `skip` when |
 |---|---|---|
-| Implement | only in a repo with an `openspec/` folder: a live spec this change edited was not validated, or the spec proof check found a problem or did not run | |
+| Implement | only in a repo with an `openspec/` folder: a live spec this change edited did not pass validation or was not validated, or the spec proof check found a problem or did not run | |
 | Test | the pull request ships a known failing test, or the change touches source and no commands are named | no changed path is source-affecting |
 | Review | a blocking finding is still open or deferred, a fix has a surviving mutant, or a reviewer did not review or did not return | |
 
