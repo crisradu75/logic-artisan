@@ -78,22 +78,21 @@ Detection scope
   directory a `git -C` names (on Windows a Git Bash `/c/x` is read as `C:/x`),
   and a `-C` path that is not there, or that only the shell can work out (it
   holds a `$`, a backtick, an unquoted `*`, `?` or `[` or, on Windows, a cmd
-  `%NAME%`, or starts with `~`), asks as one that could not run. That
+  `%NAME%` or loop variable, or starts with `~`), asks as one that could not run. That
   holds for `git clone <url> d && git -C d checkout main` too: `d` is not there
   when this hook runs. On Windows a file named by a drive path (`git checkout --
   /c/x`) is read as `C:/x` too when it does not exist as written, and asks when
   that does not exist either, so restoring a file already deleted, named that
-  way, asks too. Known misses for such a file: one that exists as written as
-  well is checked there, not on the drive the shell means; and a path under any
-  other Git Bash mount (`git checkout -- /tmp/repo/f.txt`) is not translated, and
-  git refusing it reads as nothing at stake. Known misses, where the hook's own
+  way, asks too. So does a file under any other Git Bash mount (`git checkout --
+  /tmp/repo/f.txt`) that does not exist as written. Known miss for such a file:
+  one that exists as written as well is checked there, not where the shell
+  means. Known misses, where the hook's own
   directory is probed instead: a repository named by `--git-dir` or `--work-tree`; every
   discard and clean in a command with a `GIT_DIR=` or `GIT_WORK_TREE=` anywhere
   in it, `-C` or not; and one after a `cd` in the same command (`cd ../other &&
-  git checkout -- f`), which every check here ignores. A redirection
-  outside a wrapper (`bash -c "git clean -fd" > out.log`) leaves its target as an
-  operand of the command inside. A short force flag with a redirection glued on
-  (`git push -f>log`, `git branch -D>log`) is not seen. A redirection whose target holds a `$(...)`, a
+  git checkout -- f`), which every check here ignores. A here-string
+  outside a wrapper (`bash -c "git clean -fd" <<< y`) leaves its text as an
+  operand of the command inside. A redirection whose target holds a `$(...)`, a
   backtick or a process substitution (`> >(tee log)`) asks, as a check that could
   not run.
 

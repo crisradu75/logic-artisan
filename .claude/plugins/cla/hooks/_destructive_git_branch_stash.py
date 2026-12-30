@@ -22,7 +22,7 @@ if _HOOKS_DIR not in sys.path:
     sys.path.insert(0, _HOOKS_DIR)
 
 from _shell_text import GitInvocation  # noqa: E402
-from _destructive_git_common import _invocation_dir  # noqa: E402
+from _destructive_git_common import _END, _SHORT_END, _invocation_dir  # noqa: E402
 from _shell_read import _TAIL  # noqa: E402
 
 # Force-deleting a branch is the same hazard class as `reset --hard`: on a branch
@@ -53,8 +53,9 @@ from _shell_read import _TAIL  # noqa: E402
 # The terminator admits a backslash as well as whitespace: the shell strips
 # `\`+newline before word-splitting, so `git branch -D\`+newline+`  feat` is an
 # ordinary force-delete, and a bare `(?=\s|$)` rejected it because the `\` sits
-# directly against the `D`.
-_SHORT_CLUSTER = re.compile(r"(?<!\S)-([A-Za-z]+)(?=[\s\\)`]|$)")
+# directly against the `D`. `_SHORT_END` holds the full set, a redirection
+# (`git branch -D>log feat`) included.
+_SHORT_CLUSTER = re.compile(r"(?<!\S)-([A-Za-z]+)(?=" + _SHORT_END + ")")
 
 # `git branch`'s complete short-option alphabet, from `git branch -h`:
 # -a -c -C -d -D -f -i -l -m -M -q -r -t -u -v. A dash-prefixed token whose
@@ -75,8 +76,8 @@ _BRANCH_SHORT_OPTS = frozenset("acCdDfilmMqrtuv")
 # backslash continuation abutting the flag is an ordinary multi-line command,
 # not a malformed one. All three patterns carry it; fixing only the short-flag
 # one left `--delete\`+newline+`--force` silently unmatched.
-_DELETE_LONG = re.compile(r"(?:^|\s)--d(?:e(?:l(?:e(?:t(?:e)?)?)?)?)?(?:[\s\\)`]|=|$)")
-_FORCE_LONG = re.compile(r"(?:^|\s)--forc(?:e)?(?:[\s\\)`]|=|$)")
+_DELETE_LONG = re.compile(r"(?:^|\s)--d(?:e(?:l(?:e(?:t(?:e)?)?)?)?)?" + _END)
+_FORCE_LONG = re.compile(r"(?:^|\s)--forc(?:e)?" + _END)
 
 
 def _force_deletes_a_branch(tail: str) -> bool:

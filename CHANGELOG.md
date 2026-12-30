@@ -8,6 +8,20 @@ the pull request that made them. Releases before 2.0.0 are in the git tags;
 
 ## [Unreleased]
 
+### Fixed
+
+- **`ask-destructive-git` sees four spellings it missed** (#684). A force flag with a redirection glued on
+  (`git push -f>log`, `git branch -D>log`) now asks. So does a wrapped command with a redirection after
+  it (`bash -c "git clean -fd" 2>&1`), whose target was read as the only path to check. The other guards
+  no longer read such a target as part of the wrapped command either. On Windows, a file under a Git Bash
+  mount other than a drive (`git checkout -- /tmp/repo/f.txt`) asks when it does not exist as written, and
+  so does a `git -C` directory that holds a cmd loop variable (`%i/..`).
+- **`/cla:cla-setup` seeds the current `manual:` form for scenario-level proof** (#688). The seeded rule
+  asked for `manual: <heading>: <reason>`, which `check_spec_proof.py` answers with a note. It now asks for
+  `manual: <spec> / <heading>: <reason>`. Run `/cla:cla-setup` again to be offered the new wording.
+- **The ship step writes a commit message with trailers to a file** (#691). It passed them in a multi-line
+  `-m`, which `guard-bash-text` warns about and the permission allowlist does not match.
+
 ## [2.10.0] — 2026-12-30
 
 Not shipped: `/release` works from a Claude Code cloud session. It reaches GitHub through `gh api`, and

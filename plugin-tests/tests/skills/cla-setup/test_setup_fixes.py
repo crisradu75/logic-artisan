@@ -196,6 +196,16 @@ def test_a_requirement_repo_holding_the_scenario_rule_is_told_to_swap_it(tmp_pat
 
 
 # requirement: cla-setup / OpenSpec authoring rules on setup
+@pytest.mark.parametrize("granularity, current", [("scenario", _scenario_task), ("requirement", _requirement_task)])
+def test_a_repo_holding_the_heading_only_scenario_rule_is_told_to_swap_it(tmp_path: Path, granularity, current):
+    new = "`manual: <spec> / <heading>: <reason>`"
+    assert new in _scenario_task()
+    old = _scenario_task().replace(new, "`manual: <heading>: <reason>`")
+    repo = _repo(tmp_path, granularity, _config_with(old))
+    assert _seed(repo).splitlines() == [_HEADER, "+ tasks: " + current().strip(), "- tasks: " + old.strip()]
+
+
+# requirement: cla-setup / OpenSpec authoring rules on setup
 def test_no_facts_line_means_requirement(tmp_path: Path):
     repo = _repo(tmp_path, None, _config_with(_requirement_task()))
     assert "rules current" in _seed(repo)

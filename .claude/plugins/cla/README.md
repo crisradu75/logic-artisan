@@ -202,14 +202,12 @@ them in one Python process each; `warn-wholesale-rewrite` runs on its own after 
     `switch -f` and `clean` checks look at the current directory.
   - A `cd` earlier in the same command is ignored: `cd ../other && git checkout -- f` is checked in
     the current directory.
-  - On Windows, a file under another Git Bash mount (`git checkout -- /tmp/repo/f.txt`) stays
-    silent, and a drive path that also exists as written is checked there.
+  - On Windows, a file named by a Git Bash path (`/c/repo/f.txt`, `/tmp/repo/f.txt`) that also
+    exists as written is checked there, not where Git Bash points.
   - A path quoted partway (`git checkout -- dir/"f.txt"`) matches nothing, and paths listed in a
     `--pathspec-from-file` are not read.
-  - A redirection outside a wrapper (`bash -c "git clean -fd" > out.log`) leaves its target as an
-    operand of the command inside, so that `clean` is checked against that path only.
-  - A short force flag with a redirection glued on (`git push -f>log`, `git branch -D>log`) is not
-    seen.
+  - A here-string outside a wrapper (`bash -c "git clean -fd" <<< y`) leaves its text as an operand
+    of the command inside, so that `clean` is checked against that path only.
   - Some expansions are not read: a flag from a variable the command does not assign, or from a
     computed one, after a plain argument or in double quotes; a refspec or a command name that is
     a variable; a `git` typed in quotes, or a subcommand that starts with a backslash; a variable

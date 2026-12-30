@@ -106,6 +106,17 @@ def test_without_dash_c_the_script_and_its_arguments_are_the_body():
     assert _parts("bash -- script.sh ../a") == ("script.sh ../a",)
 
 
+@pytest.mark.parametrize("command, body", [
+    ("eval 'rm -rf build' > ../log", "rm -rf build"),
+    ("eval rm -rf build 2>&1", "rm -rf build"),
+    ("cmd /c del x 2>nul", "del x"),
+    ("eval rm -rf 2 'a>b'", "rm -rf 2 a>b"),
+    ("bash <<< 'rm ../x'", "rm ../x"),
+])
+def test_a_redirection_of_the_wrapper_is_no_part_of_the_body(command, body):
+    assert shell.guard_parts(command) == ((body,), True)
+
+
 def test_a_command_with_no_wrapper_has_no_parts():
     assert shell.guard_parts("cp a ../b") == ((), True)
 

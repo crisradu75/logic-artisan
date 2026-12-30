@@ -18,7 +18,7 @@ _HOOKS_DIR = str(Path(__file__).resolve().parent)
 if _HOOKS_DIR not in sys.path:
     sys.path.insert(0, _HOOKS_DIR)
 
-from _destructive_git_common import _END  # noqa: E402
+from _destructive_git_common import _END, _SHORT_END  # noqa: E402
 from _shell_read import _abbrev  # noqa: E402
 
 # Two shapes force a push. The long flag, where the terminator is what spares
@@ -32,7 +32,7 @@ from _shell_read import _abbrev  # noqa: E402
 # `--force-if-includes`, so `--f`, `--fo`, `--for` and `--forc` are all
 # ambiguous and git refuses them. There is no shorter spelling to miss.
 _FORCE_FLAG = re.compile(
-    r"(?:^|\s)(?:--force" + _END + r"|-[A-Za-z]*f[A-Za-z]*(?:[\s\\)`]|$))"
+    r"(?:^|\s)(?:--force" + _END + r"|-[A-Za-z]*f[A-Za-z]*" + _SHORT_END + ")"
 )
 # `git push origin +feat:feat` — force expressed in the refspec, no flag at all.
 _FORCE_REFSPEC = re.compile(r"(?:^|\s)\+\S+")

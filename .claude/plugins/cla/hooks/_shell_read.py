@@ -476,8 +476,8 @@ def _nested_word_end(text: str, i: int, limit: int | None = None) -> int:
 
 def _command_words(text: str, i: int, limit: int | None = None, word_end=_word_end) -> list[tuple[int, int]]:
     """The `(start, end)` of each word from `i` to the end of its simple
-    command, or to `limit`. A redirection operator is skipped (its target stays
-    a word); a line continuation is not an end."""
+    command, or to `limit`. A redirection operator, `&>` included, is skipped (its
+    target stays a word); a line continuation is not an end."""
     spans: list[tuple[int, int]] = []
     n = len(text) if limit is None else limit
     while i < n:
@@ -488,7 +488,7 @@ def _command_words(text: str, i: int, limit: int | None = None, word_end=_word_e
             i += 2
         elif ch == "\\" and text.startswith("\r\n", i + 1, n):
             i += 3
-        elif ch in "<>":
+        elif ch in "<>" or text.startswith("&>", i, n):
             i += 1
             while i < n and text[i] in "<>&|":
                 i += 1
@@ -499,6 +499,26 @@ def _command_words(text: str, i: int, limit: int | None = None, word_end=_word_e
             spans.append((i, end))
             i = end
     return spans
+
+
+def _without_redirections(text: str, spans: list[tuple[int, int]], start: int) -> list[tuple[int, int]]:
+    """`spans`, the words `_command_words` read from `start`, less each redirection's
+    file descriptor (the `2` of `2>&1`) and target. The outer shell takes those, so they
+    are no part of what a wrapper runs: `bash -c "git clean -fd" > out.log` cleans the
+    whole tree, not `out.log`. A here-string's text stays, because `bash <<< "..."` runs
+    it."""
+    kept: list[tuple[int, int]] = []
+    before = start
+    for a, b in spans:
+        # Between two words stand only blanks, line continuations and redirections.
+        gap = text[before:a]
+        before = b
+        if ("<" in gap or ">" in gap) and "<<<" not in gap:
+            continue
+        if text[a:b].isdigit() and text[b:b + 1] in ("<", ">"):
+            continue
+        kept.append((a, b))
+    return kept
 
 
 def _expansions(word: str) -> tuple[int, list[tuple[int, int, str]] | None]:
@@ -641,7 +661,8 @@ def _assignments(parts: list[str]) -> dict[str, list[str | None]]:
 
 def _wrapper_bodies(part: str) -> list[str]:
     """The text each shell wrapper in `part` hands to a shell: its words after
-    the wrapper, unquoted and joined, plus a decoded `-EncodedCommand`."""
+    the wrapper, redirections left out, unquoted and joined, plus a decoded
+    `-EncodedCommand`."""
     bodies: list[str] = []
     read_to = -1
     for m in _WRAPPER.finditer(_stripped(part)):
@@ -652,7 +673,7 @@ def _wrapper_bodies(part: str) -> list[str]:
             continue
         spans = _command_words(part, m.end())
         read_to = spans[-1][1] if spans else m.end()
-        words = [_unquote(part[a:b]) for a, b in spans]
+        words = [_unquote(part[a:b]) for a, b in _without_redirections(part, spans, m.end())]
         bodies.append(" ".join(words))
         for flag, value in zip(words, words[1:]):
             if _PS_ENCODED.fullmatch(flag):
@@ -1073,7 +1094,7 @@ def _guard_bodies(part: str) -> list[str]:
             known.pop(name, None)
             known[name] = value
             next_assign += 1
-        unquoted = [_unquote(part[a:b]) for a, b in wrapper_words]
+        unquoted = [_unquote(part[a:b]) for a, b in _without_redirections(part, wrapper_words, w.end())]
         texts = [" ".join(_body_words(w.group().split(".")[0], unquoted))]
         for flag, value in zip(unquoted, unquoted[1:]):
             if _PS_ENCODED.fullmatch(flag):
