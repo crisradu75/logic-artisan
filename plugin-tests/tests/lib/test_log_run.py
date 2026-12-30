@@ -3,7 +3,7 @@
 Ported from the two per-skill copies this replaced (spec-to-pr's and
 codify-learnings's `tests/test_log_run.py`, which were themselves near-identical),
 plus the cases the `<ledger>` argument introduces, plus the record-shape check
-for the one ledger it accepts. The plumbing tests write the smallest spec-to-pr
+for the ledgers it accepts. The plumbing tests write the smallest spec-to-pr
 record the writer takes, so they test the writer and not the shape. The ledger dir is
 redirected to a tmp dir via CLAUDE_RETRO_DIR; the tests that must exercise the
 NO-override path instead run inside a throwaway git repo (`scratch_repo`), so
@@ -163,7 +163,7 @@ def test_extra_arguments_are_refused(tmp_path: Path) -> None:
     assert not (tmp_path / "retro").exists()
 
 
-# requirement: run-ledgers / Only checked spec-to-pr run records are written
+# requirement: run-ledgers / Only checked run records are written
 @pytest.mark.parametrize("bad", [
     "../escape.jsonl",
     "../spec-to-pr-runs.jsonl",
@@ -172,22 +172,22 @@ def test_extra_arguments_are_refused(tmp_path: Path) -> None:
     "runs.txt",
     ".hidden.jsonl",
     "",
-    # Retired ledgers, and near misses of the live one: a typo would start a file
+    # Retired ledgers, and near misses of the live ones: a typo would start a file
     # nothing reads.
     "codify-runs.jsonl",
-    "lite-pr-runs.jsonl",
+    "lite-pr-run.jsonl",
     "feedback-runs.jsonl",
     "spec-to-pr-runs-old.jsonl",
     "Spec-to-pr-runs.jsonl",
 ])
-def test_a_ledger_name_that_is_not_the_one_is_refused(tmp_path: Path, bad: str) -> None:
+def test_a_ledger_name_that_is_not_a_live_one_is_refused(tmp_path: Path, bad: str) -> None:
     # The caller is a model assembling a command line, so a path-shaped argument
     # writing outside the ledger dir is a real shape, not a hypothetical one.
     retro = tmp_path / "retro"
     r = _run(_rec(), retro, ledger=bad)
     assert r.returncode == 1, f"{bad!r} was accepted"
-    assert r.stderr.strip() == (f"log_run: {bad!r} is not a ledger; the only ledger is "
-                                "spec-to-pr-runs.jsonl")
+    assert r.stderr.strip() == (f"log_run: {bad!r} is not a ledger; the ledgers are "
+                                "lite-pr-runs.jsonl, spec-to-pr-runs.jsonl")
     assert not retro.exists() and not (tmp_path / "escape.jsonl").exists()
 
 
@@ -243,7 +243,7 @@ def test_relative_override_is_rejected_loudly(tmp_path: Path) -> None:
 # --------------------------------------------------------------------------- #
 # Record shapes
 # --------------------------------------------------------------------------- #
-# One ledger has a shape the writer checks. Each refusal case below is one
+# Each ledger has a shape the writer checks. Each refusal case below is one
 # edit to a conforming record, and must be refused with one line naming the
 # field, leaving the ledger absent. The fleet's real drift is in the list:
 # `phases` as an object (the motivating defect), `date` for `ts`, `phase` for
@@ -427,7 +427,7 @@ def test_a_later_round_may_name_what_started_it(tmp_path: Path, trigger: str) ->
     assert r.returncode == 0, r.stderr
 
 
-# requirement: run-ledgers / Only checked spec-to-pr run records are written
+# requirement: run-ledgers / Only checked run records are written
 def test_a_later_round_without_a_trigger_is_refused(tmp_path: Path) -> None:
     record = _spec_record()
     del _phase(record, "Revise")["findings_by_round"][1]["trigger"]
@@ -435,7 +435,7 @@ def test_a_later_round_without_a_trigger_is_refused(tmp_path: Path) -> None:
                     "`trigger` is required on a round after the first (round 2)", tmp_path)
 
 
-# requirement: run-ledgers / Only checked spec-to-pr run records are written
+# requirement: run-ledgers / Only checked run records are written
 @pytest.mark.parametrize(
     ("round_no", "trigger", "fragment"),
     [
@@ -451,7 +451,7 @@ def test_a_wrong_trigger_is_refused(tmp_path: Path, round_no: int, trigger, frag
     _assert_refused(_run(json.dumps(_with_trigger(round_no, trigger)), tmp_path), LEDGER, fragment, tmp_path)
 
 
-# requirement: run-ledgers / Only checked spec-to-pr run records are written
+# requirement: run-ledgers / Only checked run records are written
 def test_a_conforming_record_is_appended_unchanged(tmp_path: Path) -> None:
     retro = tmp_path / "retro"
     r = _run(json.dumps(_spec_record()), retro, ledger=SPEC)
@@ -459,7 +459,7 @@ def test_a_conforming_record_is_appended_unchanged(tmp_path: Path) -> None:
     assert json.loads((retro / SPEC).read_text(encoding="utf-8")) == _spec_record()
 
 
-# requirement: run-ledgers / Only checked spec-to-pr run records are written
+# requirement: run-ledgers / Only checked run records are written
 @pytest.mark.parametrize("case, edit, fragment", SPEC_REFUSALS, ids=[c[0] for c in SPEC_REFUSALS])
 def test_an_off_shape_spec_to_pr_record_is_refused(tmp_path: Path, case: str, edit, fragment: str) -> None:
     record = _spec_record()
@@ -508,7 +508,7 @@ def test_fields_an_older_record_carries_are_kept_unchecked(tmp_path: Path) -> No
     assert json.loads((tmp_path / "retro" / SPEC).read_text(encoding="utf-8")) == record
 
 
-# requirement: run-ledgers / Only checked spec-to-pr run records are written
+# requirement: run-ledgers / Only checked run records are written
 def test_every_problem_is_named_on_the_one_refusal_line(tmp_path: Path) -> None:
     # The caller has ONE retry. A refusal naming only the first problem spends it
     # on a record still wrong in a field nobody mentioned.
@@ -539,3 +539,133 @@ def test_a_phase_with_an_unknown_status_gets_no_rule_clauses_about_it() -> None:
     del test["rounds_used"], test["rounds_cap"]
     assert log_run_shapes.shape_problems(record, log_run_shapes.SHAPES[SPEC]) == [
         '`phases[3].status` must be one of "ok", "warn", "skip", "fail", got "running"']
+
+
+# --------------------------------------------------------------------------- #
+# The lite-pr ledger, and time and tokens in both
+# --------------------------------------------------------------------------- #
+
+LITE = "lite-pr-runs.jsonl"
+
+
+def _lite_record() -> dict:
+    return {
+        "ts": "2026-10-08T14:30:00Z", "change": "feature/fix-header",
+        "phases": [
+            {"name": "Plan", "status": "ok"}, {"name": "Implement", "status": "ok"},
+            {"name": "Test", "status": "skip"}, {"name": "Ship", "status": "ok"},
+            {"name": "Review", "status": "warn", "reason": "blocking finding deferred",
+             "findings_by_round": [{"round": 1, "found": 2},
+                                   {"round": 2, "found": 0, "trigger": "protected"}]},
+        ],
+    }
+
+
+_BY_LEDGER = pytest.mark.parametrize("ledger, make", [(SPEC, _spec_record), (LITE, _lite_record)],
+                                     ids=["spec-to-pr", "lite-pr"])
+
+
+def _written(retro: Path, ledger: str) -> dict:
+    return json.loads((retro / ledger).read_text(encoding="utf-8"))
+
+
+# requirement: run-ledgers / The lite-pr run record
+def test_a_lite_record_goes_to_its_own_ledger_unchanged(tmp_path: Path) -> None:
+    r = _run(json.dumps(_lite_record()), tmp_path / "retro", ledger=LITE)
+    assert r.returncode == 0, r.stderr
+    assert _written(tmp_path / "retro", LITE) == _lite_record()
+    assert [p.name for p in (tmp_path / "retro").iterdir()] == [LITE]
+
+
+# requirement: run-ledgers / Only checked run records are written
+@pytest.mark.parametrize("edit, fragment", [
+    (_drop("change"), "`change` is required"),
+    (_phases_as_object, "`phases` must be a list"),
+    (_set("phases.Review.name", "Revise"), "`phases[4].name` must be one of"),
+    (_drop("phases.Review.reason"), "`reason` is required on a warn phase (Review)"),
+    (_set("phases.Review.findings_by_round", [{"round": 2, "found": 1}]),
+     "`trigger` is required on a round after the first (round 2)"),
+], ids=["no-change", "phases-object", "a-spec-to-pr-phase", "warn-without-reason", "round-without-trigger"])
+def test_an_off_shape_lite_record_is_refused(tmp_path: Path, edit, fragment: str) -> None:
+    record = _lite_record()
+    edit(record)
+    _assert_refused(_run(json.dumps(record), tmp_path / "retro", ledger=LITE), LITE, fragment,
+                    tmp_path / "retro")
+
+
+# requirement: run-ledgers / Only checked run records are written
+def test_a_record_from_before_the_lite_ledger_was_retired_is_refused(tmp_path: Path) -> None:
+    old = {"ts": "2026-08-20T10:00:00Z", "mode": "description",
+           "phases": {"implement": "ok", "test": "ok", "ship": "ok", "review": "ok"},
+           "test_halted": False, "findings": {"critical": 0}, "pr_opened": True}
+    _assert_refused(_run(json.dumps(old), tmp_path / "retro", ledger=LITE), LITE,
+                    "`phases` must be a list", tmp_path / "retro")
+
+
+# requirement: run-ledgers / A run record's duration comes from the clock
+@_BY_LEDGER
+@pytest.mark.parametrize("started, ended, minutes", [
+    ("2026-10-08T13:00:00Z", "2026-10-08T14:30:00Z", 90),
+    ("2026-10-08T14:30:00Z", "2026-10-08T14:30:00Z", 0),
+    ("2026-10-08T14:28:31Z", "2026-10-08T14:30:00Z", 1),
+    ("2026-10-08T14:28:30Z", "2026-10-08T14:30:00Z", 2),
+    # Zones differ and midnight passes: the case a model's own arithmetic gets wrong.
+    ("2026-10-09T01:50:00+03:00", "2026-10-09T00:20:00+00:00", 90),
+], ids=["whole", "none", "rounds-down", "rounds-up", "zones"])
+def test_the_writer_works_out_the_wall_minutes(tmp_path: Path, ledger, make, started, ended, minutes) -> None:
+    record = {**make(), "started": started, "ts": ended}
+    r = _run(json.dumps(record), tmp_path, ledger=ledger)
+    assert r.returncode == 0, r.stderr
+    assert _written(tmp_path, ledger) == {**record, "wall_minutes": minutes}
+
+
+# requirement: run-ledgers / A run record's duration comes from the clock
+@_BY_LEDGER
+def test_a_start_after_the_end_is_refused(tmp_path: Path, ledger, make) -> None:
+    # Later as an instant, earlier as text, so a string comparison would pass it.
+    record = {**make(), "started": "2026-10-08T12:31:00-03:00", "ts": "2026-10-08T14:30:00Z"}
+    _assert_refused(_run(json.dumps(record), tmp_path / "r", ledger=ledger), ledger,
+                    "`started` (2026-10-08T12:31:00-03:00) must not be later than `ts`", tmp_path / "r")
+
+
+# requirement: run-ledgers / A run record's duration comes from the clock
+@_BY_LEDGER
+def test_a_record_with_no_start_gets_no_duration(tmp_path: Path, ledger, make) -> None:
+    assert _run(json.dumps(make()), tmp_path, ledger=ledger).returncode == 0
+    assert "wall_minutes" not in _written(tmp_path, ledger)
+
+
+# requirement: run-ledgers / A run record's duration comes from the clock
+@_BY_LEDGER
+@pytest.mark.parametrize("times, minutes", [
+    ({"started": "2026-10-08T13:00:00Z", "ts": "2026-10-08T14:30:00Z"}, 90), ({}, 7),
+], ids=["replaced-beside-a-start", "kept-without-one"])
+def test_a_duration_the_caller_wrote_survives_only_without_a_start(tmp_path: Path, ledger, make, times, minutes) -> None:
+    record = {**make(), **times, "wall_minutes": 7}
+    assert _run(json.dumps(record), tmp_path, ledger=ledger).returncode == 0
+    assert _written(tmp_path, ledger)["wall_minutes"] == minutes
+
+
+# requirement: run-ledgers / Token counts are recorded, never estimated
+@_BY_LEDGER
+@pytest.mark.parametrize("tokens", [{"subagents": 0}, {"subagents": 412000, "session": 90000}, {"session": 5}])
+def test_token_counts_by_source_are_kept(tmp_path: Path, ledger, make, tokens) -> None:
+    r = _run(json.dumps({**make(), "tokens": tokens}), tmp_path, ledger=ledger)
+    assert r.returncode == 0, r.stderr
+    assert _written(tmp_path, ledger)["tokens"] == tokens
+
+
+# requirement: run-ledgers / Token counts are recorded, never estimated
+@_BY_LEDGER
+@pytest.mark.parametrize("field, value, fragment", [
+    ("tokens", {}, "`tokens` must name at least one source"),
+    ("tokens", 412000, "`tokens` must be an object"),
+    ("tokens", {"subagents": "about 400k"}, "`tokens.subagents` must be a non-negative integer"),
+    ("tokens", {"subagents": -1}, "`tokens.subagents` must be a non-negative integer"),
+    ("tokens", {"sub_agents": 5}, "`tokens` key 'sub_agents' must be one of subagents, session"),
+    ("started", "2026-10-08", "`started` must be an ISO-8601 date-time"),
+    ("wall_minutes", 12.5, "`wall_minutes` must be a non-negative integer"),
+], ids=["empty", "bare-number", "estimate", "negative", "misspelled", "start-date-only", "fraction"])
+def test_an_off_shape_time_or_token_field_is_refused(tmp_path: Path, ledger, make, field, value, fragment) -> None:
+    _assert_refused(_run(json.dumps({**make(), field: value}), tmp_path / "r", ledger=ledger), ledger,
+                    fragment, tmp_path / "r")

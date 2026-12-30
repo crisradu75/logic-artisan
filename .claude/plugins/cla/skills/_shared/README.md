@@ -28,13 +28,14 @@ One skill's own procedure stays in that skill's `references/`, however long it i
 | `bash-discipline.md` | hard rules for emitted bash shape |
 | `base-branch-resolution.md` | how to resolve this repo's default branch, never assume it |
 | `required-permissions.json` | the bootstrap permission set the ship skills check |
-| `run-log-schema.md` | the per-run spec-to-pr JSONL record Handoff writes; `model-routing.md` points at its `routing` fields |
+| `run-log-schema.md` | the per-run JSONL records `spec-to-pr`'s Handoff and `lite-pr`'s Record phase write; `model-routing.md` points at its `routing` fields |
 | `conflict-resolution.md` | procedure for a mid-flight rebase/cherry-pick/merge — what `git_state.py` exit 2 hands you |
 | `source-affecting.md` | which changed paths send a change to the test gate; the Test phases of `lite-pr` and `spec-to-pr` read it, and the chain skills' merge gate follows it through them |
 | `test-quality.md` | whether a test can fail at all — the rules for any test; read at authoring time |
 | `test-quality-gates.md` | the rest of that doctrine, for a gate: floors, alarm volume, planting; read only when authoring or proving a gate |
 | `plugin-root.md` | the full rule for resolving `${CLAUDE_PLUGIN_ROOT}` in a `references/` file; each skill whose references use the placeholder carries the short form |
 | `chain-merge.md` | the bootstrap and merge procedure `multi-lite`, `multi-pr` and `autopilot` share: record the head, pre-merge checks, merge of that head only, branch deletion, a refused merge |
+| `single-merge.md` | the `--merge` step of `lite-pr` and `spec-to-pr`: when a single run may merge its own pull request, and what differs from `chain-merge.md`, which holds the checks and the merge call |
 | `github-rest.md` | the `gh api` form of every other GitHub step (resolve the repository; find, read, open, edit, retarget and search pull requests; issues and comments), and what a failed lookup or a lost answer means |
 | `instruction-files.md` | which instruction files a repo has (`CLAUDE.md`, `AGENTS.md`), the rule to read all of them, and which one a new rule is written to |
 | `ship.md` | the Ship procedure (branch preflight, hygiene scans, `Measured-by:` trailers, staging, PR); `spec-to-pr` runs it and `diagnose` cites its §2a |

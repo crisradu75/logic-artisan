@@ -1,18 +1,19 @@
-# spec-to-pr — per-run JSONL record
+# The per-run JSONL records of spec-to-pr and lite-pr
 
-Handoff pipes one JSON object per run to `lib/log_run.py`, which appends it to
-`cla.io/retro/spec-to-pr-runs.jsonl`; `/cla:spec-to-pr-retro` reads it through
-`spec_to_pr_aggregate.py`. Build the record from the example below. `log_run.py` checks it against
+`/cla:spec-to-pr`'s Handoff and `/cla:lite-pr`'s Record phase each pipe one JSON object per run to `lib/log_run.py`, which appends it to
+`cla.io/retro/spec-to-pr-runs.jsonl` or `cla.io/retro/lite-pr-runs.jsonl`; `/cla:spec-to-pr-retro` reads both through
+`spec_to_pr_aggregate.py`. Build the record from the skill's own example below. `log_run.py` checks it against
 `SHAPES` in that file and refuses an off-shape record, naming every field that is off; the retry
-rule is in `spec-to-pr` Handoff, step 5 (append the per-run record). This file says what
+rule is in `spec-to-pr` Handoff, step 5 (append the per-run record), and in `lite-pr`'s `run-record.md`. This file says what
 each field MEANS; where the two disagree, the code is right.
 
-## Invocation
+## The spec-to-pr record
 
 ```bash
 python3 ${CLAUDE_PLUGIN_ROOT}/lib/log_run.py spec-to-pr-runs.jsonl <<'JSON'
 {
   "ts": "2026-05-28T14:32:11Z",
+  "started": "2026-05-28T13:04:40Z",
   "change": "<change-name>",
   "mode": "description",
   "flags": ["--inherits", "--pr-rounds"],
@@ -28,6 +29,7 @@ python3 ${CLAUDE_PLUGIN_ROOT}/lib/log_run.py spec-to-pr-runs.jsonl <<'JSON'
     {"name": "Archive",   "status": "ok"},
     {"name": "Handoff",   "status": "ok"}
   ],
+  "tokens": {"subagents": 412000},
   "escalated_to_diagnose": 0,
   "asks": [{"header": "<header>", "choice": "<chosen-option-label>"}],
   "routing": {
@@ -46,9 +48,43 @@ a bare date and never a `date` key; `phases` is a LIST of objects in run order, 
 strings or booleans; `flags` and `asks` are lists. Counts only — no prose, and under 4 KiB, so the
 append stays atomic against a concurrent run.
 
+## The lite-pr record
+
+```bash
+python3 ${CLAUDE_PLUGIN_ROOT}/lib/log_run.py lite-pr-runs.jsonl <<'JSON'
+{
+  "ts": "2026-05-28T14:32:11+00:00",
+  "started": "2026-05-28T14:01:05+00:00",
+  "change": "<branch-name>",
+  "phases": [
+    {"name": "Plan",      "status": "ok"},
+    {"name": "Implement", "status": "ok"},
+    {"name": "Test",      "status": "ok"},
+    {"name": "Ship",      "status": "ok"},
+    {"name": "Review",    "status": "warn", "reason": "<why it warned>",
+     "findings_by_round": [{"round": 1, "found": 2}, {"round": 2, "found": 0, "trigger": "protected"}]}
+  ],
+  "tokens": {"subagents": 96000}
+}
+JSON
+```
+
+`change` is the run's branch. The phases are these five, in this order, with no
+rounds pair; `findings_by_round` belongs to Review and holds one entry per review pass. The fields it
+shares with the spec-to-pr record mean what the list below says; the rest of that list is spec-to-pr's alone.
+
 ## What each field means
 
-- `ts` — when the run ended, UTC. `change`, `mode` — the change and how it was entered
+- `started`, `ts` — when the run began and ended, each read from a clock with a command, never from memory:
+  `python3 -c "from datetime import datetime, timezone; print(datetime.now(timezone.utc).isoformat(timespec='seconds'))"`.
+  **Do not write `wall_minutes`: the writer works it out from the two,** replacing any value given beside `started`, and refuses a `started` later than
+  `ts`. It is wall-clock time, so it includes any wait for the user, and on a resumed run it covers the
+  last session only. The start time was lost → leave `started` out.
+- `tokens` — an object of whole numbers by source. `subagents` is the sum of the token usage the
+  results of this run's dispatched agents reported (`0` when it dispatched none); `session` is the main session's own, only where
+  the harness shows it. **A source with no count for every part of it is left out, never estimated,** because the retro compares these across runs;
+  with no source left, leave `tokens` out.
+- `change`, `mode` — the change and how it was entered
   (`description`, `explore-result` or `existing-change`).
 - `flags` — every flag the run was invoked with, by name as typed and without its value
   (`"--pr-rounds"`, not `"--pr-rounds 1"`); `[]` when there were none. The retro counts how often

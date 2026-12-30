@@ -14,6 +14,8 @@ last test keeps each pair equal too.
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import log_run
 import migrate_run_records as mig
 import spec_to_pr_aggregate as agg
@@ -22,6 +24,14 @@ import spec_to_pr_aggregate as agg
 def test_every_phase_the_aggregator_reads_is_one_the_writer_accepts() -> None:
     named = {*agg.CAPPED_PHASES, *agg.NUDGE_PHASES, *agg.RESIDUE_PHASES, agg.FINDINGS_PHASE}
     assert named <= set(log_run.SPEC_TO_PR_PHASES), named - set(log_run.SPEC_TO_PR_PHASES)
+
+
+def test_every_lite_phase_is_a_phase_lite_pr_runs() -> None:
+    # The skill names its phases as `### <Name>` headings; the record names the same ones.
+    skill = (Path(__file__).resolve().parents[3] / ".claude" / "plugins" / "cla" / "skills"
+             / "lite-pr" / "SKILL.md").read_text(encoding="utf-8")
+    for phase in log_run.LITE_PR_PHASES:
+        assert f"\n### {phase}\n" in skill, phase
 
 
 def test_the_phases_that_must_carry_a_rounds_pair_are_all_counted() -> None:

@@ -1,6 +1,6 @@
 ---
 name: spec-to-pr
-description: "The full path, for a change that touches a protected area or behaviour shipped to other repos (otherwise lite-pr is the default): drive one OpenSpec change end-to-end, from idea, change name or /opsx:explore result, to an opened, archived PR with review fixes applied. No merge, no deploy. Triggers: /cla:spec-to-pr, 'take this OpenSpec change to a PR', 'spec-to-pr the X feature'."
+description: "The full path, for a change that touches a protected area or behaviour shipped to other repos (otherwise lite-pr is the default): drive one OpenSpec change end-to-end, from idea, change name or /opsx:explore result, to an opened, archived PR with review fixes applied. No merge unless asked with --merge, no deploy. Triggers: /cla:spec-to-pr, 'take this OpenSpec change to a PR', 'spec-to-pr the X feature'."
 argument-hint: "[change-name | description | (empty)]"
 ---
 
@@ -43,7 +43,7 @@ These rules apply across every phase.
 - **Bash:** no compound commands (`cd && cmd`), no heredoc subshells, no inline PR body, no long `git add` lists; use `-F body=@<file>`, single-line `-m`, absolute paths (`bash-discipline.md`).
 - **Continue on everything except the halts named in "Autonomy gate".** A failed sub-step becomes a `warn` phase and a Handoff Issue, not a halt: the report is the safety net.
 - **GitHub goes through `gh api`,** as `${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/github-rest.md` gives each step, because a cloud session refuses the other commands. A lookup that failed is "could not check", never "no pull request", because acting on that would open a second one.
-- **Development only: do not run `gh pr merge`, a merge through `gh api` (a `PUT` to `pulls/<n>/merge`, `pulls/<n>/merge-async` or `pulls/<n>/ccr/auto_merge`, or a GraphQL merge), `git push origin <base-branch>`, `npm publish`, `pip upload`, `docker push` or `gh release create`, because merging and publishing are the user's call, outside this skill** (where this plugin's `pre-push` git hook is installed, it also refuses a direct push to the default branch). `openspec archive` is in scope: Archive commits it to the same PR, so it merges with the change.
+- **Development only: do not run `gh pr merge`, a merge through `gh api` (a `PUT` to `pulls/<n>/merge`, `pulls/<n>/merge-async` or `pulls/<n>/ccr/auto_merge`, or a GraphQL merge), `git push origin <base-branch>`, `npm publish`, `pip upload`, `docker push` or `gh release create`, because merging and publishing are the user's call, outside this skill** (the one exception is `--merge`: after Handoff's last push, the merge call `${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/single-merge.md` gives, and no other; where this plugin's `pre-push` git hook is installed, it also refuses a direct push to the default branch). `openspec archive` is in scope: Archive commits it to the same PR, so it merges with the change.
 
 ## Flags
 
@@ -59,6 +59,7 @@ These rules apply across every phase.
 | `--narrow`, `--check-permissions` | See "Bootstrap permissions". |
 | `--no-tree-check` | Skips the working-tree precheck. |
 | `--unattended` | Nobody is there to answer: no question is asked and the run never waits ("Interface"). Without it the run is attended. |
+| `--merge` | After Handoff's last push, and only when every phase ended clean: run the full gate on the final commit, squash-merge the PR once the user confirms the merge prompt, and delete its branch on GitHub (Handoff, last bullet). A skipped Revise or a `--pr-base` child is left open. Without it the run ends with an open PR. |
 | `--dry-run` | See "Resume / dry-run". |
 
 **The two review flags read backwards from their names, so state the phase, not the flag.** `--review-rounds 0` skips reviewing the change *before* it is built; `--pr-rounds 0` skips reviewing the code *after*. A cap exhausted with findings unresolved marks the phase `warn`, carries them to the Handoff Issues section and continues to the next phase.
@@ -79,7 +80,8 @@ below; this skill names no caller's internals either.
     non-zero `git_state.py` exit (`git state`), the working-tree precheck ask (`working tree`), an
     investigation-first change (`investigation-first`), either of Archive's two halts (`archive`,
     naming the `✗ spec/<cap>` line or the stray path), and `--gate-on-push` or `--interactive`
-    given with `--unattended` (`flags`, before Propose).
+    given with `--unattended` (`flags`, before Propose). `--merge` with it stops the same way,
+    before any phase, because nobody is there to answer the merge prompt and a chain does its own merging.
   - **The scope-split ask:** a change that can still be built as written runs at full scope, and
     each finding the ask would have raised becomes one `Scope finding: <finding>` line in the
     report's Issues; a change that cannot be built as written ends before Implement with
@@ -89,12 +91,15 @@ below; this skill names no caller's internals either.
   caller matches it): the PR URL and branch; the Test row's `full gate: green|red on <sha>` or
   `full gate: skipped (<reason>)`; the "Deferred Known Issues" and "Rejected remedies, still open"
   sections; one `HONOURED / VIOLATED / NOT ADDRESSED` line per `--inherits` entry; `revise fan-out
-  shortfall` for a reviewer that did not report; and, unattended only, the `Stopped:` and
+  shortfall` for a reviewer that did not report; with `--merge`, the closing `Merge:` line; and,
+  unattended only, the `Stopped:` and
   `Scope finding:` lines.
 
 ## Mode detection
 
 Announce the mode in the **first line** of output before any other action. When `<arg>` keeps a flag-shaped token as description text (a `--` word inside the description, such as `--gate-on-push` mid-sentence), that line also names each one: `Kept as text, not flags: <tokens>`, so a flag the user meant does not go silently unused. This is an announcement only, attended or under `--unattended`: the run neither asks nor stops for it.
+
+**Right after that line, read the clock once and keep what it prints as `started`** for Handoff's run record; if it is lost later, the record leaves it out, because a value from memory is a guess: `python3 -c "from datetime import datetime, timezone; print(datetime.now(timezone.utc).isoformat(timespec='seconds'))"`.
 
 - **explore-result** — `<arg>` is empty: infer the description from the conversation (typically a just-finished `/opsx:explore`). `Mode: explore-result`.
 - **existing-change** — `<arg>` names a directory `openspec/changes/{name}/` with a `proposal.md`: skip Propose and resume from the next not-done phase. `Mode: existing-change ({name})`.
@@ -209,6 +214,7 @@ The exceptions:
 - **Archive's two halts** — `openspec validate --specs` prints `✗ spec/<cap>` (the live spec set is broken), or a staged path falls outside the archive's set: halt before the archive commit and ask in plain text (`references/archive.md`); under `--unattended`, `Stopped: archive` ("Interface").
 - **`--gate-on-push` / `--interactive`** — pause immediately before push and PR open. Decline → halt cleanly, Ship and Revise `skip` ("user declined gate", shown ✗ aborted, so no merge line), then the terminal report.
 - **Mid-flow scope-split ask** — Review finds the artifacts materially stale or the scope separable into several PRs: one plain-text question with 3–4 paths (tight / medium / full scope / halt) before Implement. Content-based: a large, coherent change needs no ask. Under `--unattended`, a `Scope finding:` line or `Stopped: scope` ("Interface"). Detail: `references/scope-asks.md`.
+- **`--merge`** — the merge prompt after Handoff, which is the user's to answer.
 - A user interrupt ("stop", "wait", Ctrl-C) halts.
 
 **Under `--unattended` none of these asks is put to anyone, because nobody is there to answer and a
@@ -237,17 +243,18 @@ Cap: `--pr-rounds N` (default `2`): round 2 runs only after round 1 applied a fi
 - **Under `Full gate: final-commit-only`, run the one full gate first,** after Archive's push post-check and before the report, on every run whichever skill or prompt invoked it, whenever a source-affecting path changed. The Test row names the commit it ran on and whether it passed. A red result changes Test from `ok` to `warn` with the failing check and the first error: no fix loop, and the report says the PR carries a red full gate, so the user decides.
 - **The merge line follows `references/handoff.md` §4:** no merge command while any phase is ✗ or "Rejected remedies, still open" is non-empty, because either means the PR is not ready to land: a live defect, or a step that never ran (a declined push gate is ✗ aborted).
 - With `<inherits>` non-empty, print one verdict line per supplied entry, `HONOURED` ones included, ahead of the phase table — on a resumed run too.
-- Build the run record from the example in `${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/run-log-schema.md`, with `flags` (every flag invoked), `escalated_to_diagnose`, `spec_mismatches` as Revise set it, and Revise's `findings_by_round` as built when each round closed, and pipe it to `${CLAUDE_PLUGIN_ROOT}/lib/log_run.py`. On a refusal, rebuild it from the example, fixing every field named, and retry **once**; a second refusal or any other failure goes in Issues; a bookkeeping failure does not `warn` the run.
+- Build the run record from the example in `${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/run-log-schema.md`, with `started` (from "Mode detection"), `tokens`, `flags` (every flag invoked), `escalated_to_diagnose`, `spec_mismatches` as Revise set it, and Revise's `findings_by_round` as built when each round closed, and pipe it to `${CLAUDE_PLUGIN_ROOT}/lib/log_run.py`. On a refusal, rebuild it from the example, fixing every field named, and retry **once**; a second refusal or any other failure goes in Issues; a bookkeeping failure does not `warn` the run.
 - Then print what `python3 ${CLAUDE_PLUGIN_ROOT}/skills/spec-to-pr-retro/scripts/spec_to_pr_aggregate.py --nudge` prints, verbatim. It never blocks.
 - Commit the record on `<branch>` only, as the run's last commit; skipped when Ship was `skip` or `CLAUDE_RETRO_DIR` is outside the repo. A record not appended or not committed is said in the report.
+- **With `--merge`, and only then,** follow `${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/single-merge.md` after that commit is pushed (`references/handoff.md` §7). It refuses unless every phase is ✓ and the full gate passes on the PR's final head, and the merge prompt stays the user's.
 
 ## Resume / dry-run
 
 - **Implicit resume:** re-invoked on the same change, run `python3 ${CLAUDE_PLUGIN_ROOT}/skills/spec-to-pr/scripts/probe_state.py <change-name>` and skip to the first not-done phase in its JSON (`{propose, implement, branch, pr, fix_rounds_applied, archived, base_branch, tools_missing?, environment_errors?}`). **Any non-zero exit stops the run:** print the reason it gave on stderr and start no phase, because exit 2 means the repository or GitHub could not be checked, and reading that as "no pull request" redoes finished work or opens a second one. Under `--unattended` the line is `Stopped: resume check — <the reason>`. Each phase is idempotent. Check `base_branch` before trusting a `false`/`0` in `branch`/`fix_rounds_applied`: a wrongly resolved base makes both read as legitimate negatives. `environment_errors` (unusable working directory, a timed-out child) is not `tools_missing` (not on PATH); neither is about GitHub, which has no field of its own.
 - **A non-empty `<inherits>` survives the probe — always run the checklist's Step 2b, whatever the probe says.** The JSON has **no `review` field**, so a change resumed with `implement` true skips Review and every inherited obligation goes unanswered. So run **Step 2b alone** — one `grep -rl` per token, one verdict line each — *before* the first phase the probe selects, and apply any non-`HONOURED` entry to the artifacts as a Critical before continuing. It needs no dispatch, size gate or context brief, which is why it is unconditional. Print the verdict lines even when all are `HONOURED`; Handoff mirrors them.
 - **A resume that reaches Handoff under `Full gate: final-commit-only`** with no run-log commit on the branch (`git log --format=%s origin/<pr-base>..HEAD` shows no `chore: spec-to-pr run log`) runs the full gate first, or Handoff's Test row says it did not run and why.
-- **`--dry-run`:** every probe and check runs; every write (commit, push, PR open, apply, file edit) is suppressed.
+- **`--dry-run`:** every probe and check runs; every write (commit, push, PR open, merge, apply, file edit) is suppressed.
 
 ## References
 
-Read first by their phase: `revise.md`, `archive.md`, `handoff.md` and the shared `precheck.md` and `ship.md`. Read when their trigger fires: `branch-and-pr-base.md`, `scope-asks.md`, `implement-checks.md`, `implement-delegate.md`, `test-notes.md`, `concurrent-runs.md`, `required-permissions-narrow.json`, and the shared `review-sweeps.md`, `subagent-brief.md`, `subagent-brief-read-only.md`, `subagent-brief-fix.md`, `subagent-brief-returns.md`, `blocking-findings.md`, `test-quality.md` and `orchestration-economy.md`. Orientation: `workflow-diagram.md`. Only when revising the skill: `design-tradeoffs.md`. The shared ones sit under `${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/`.
+Read first by their phase: `revise.md`, `archive.md`, `handoff.md` and the shared `precheck.md` and `ship.md`, and with `--merge` the shared `single-merge.md`. Read when their trigger fires: `branch-and-pr-base.md`, `scope-asks.md`, `implement-checks.md`, `implement-delegate.md`, `test-notes.md`, `concurrent-runs.md`, `required-permissions-narrow.json`, and the shared `review-sweeps.md`, `subagent-brief.md`, `subagent-brief-read-only.md`, `subagent-brief-fix.md`, `subagent-brief-returns.md`, `blocking-findings.md`, `test-quality.md` and `orchestration-economy.md`. Orientation: `workflow-diagram.md`. Only when revising the skill: `design-tradeoffs.md`. The shared ones sit under `${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/`.

@@ -65,8 +65,10 @@ Stage + commit as `docs: TODO.md` and push to the feature branch. Skip only when
 
 ## 4. Next-steps gating
 
+**With `--merge`:** on the "All ✓" arm print neither the question nor the command: say the merge step runs next (§7), or, when "Deferred Known Issues" holds any entry, that §7 will leave the PR open for it. On every other arm print what it says and no merge command.
+
 Gated on the phase tally **and on "Rejected remedies, still open" being empty.** A non-empty one takes the **✗ branch** below even when every glyph is ✓, listing each open rejected finding with the delegate's reason in place of the failing phases, because its Revise glyph is only ⚠ and that branch would name a merge command over a live Critical.
-- **All ✓ (a `–` counts as ✓ only for a phase with genuinely nothing to do, such as Test with no source-affecting paths; any other skip, such as Revise skipped by `--skip-review`, is shown as ⚠ and never gets a bare merge line; a declined push gate is ✗ aborted):** print `gh pr merge <#> --squash --delete-branch` and, on the next line, the PR's link, with no other preamble. Put the line "Merge <PR title> into <base branch>?" just above them. The command is for the user's own terminal; the link is there because a cloud session refuses that command, and it opens the page with the merge button. Never run it yourself, because merging is the user's call. **Stacked child (`--pr-base` passed):** never a bare merge command — print "lands after its parent — retarget it to the base branch first, then merge parents first with merge commits" (steps: `branch-and-pr-base.md`, "Landing a stack").
+- **All ✓ (a `–` counts as ✓ only for a phase with genuinely nothing to do, such as Test with no source-affecting paths; any other skip, such as Revise skipped by `--skip-review`, is shown as ⚠ and never gets a bare merge line; a declined push gate is ✗ aborted):** print `gh pr merge <#> --squash --delete-branch` and, on the next line, the PR's link, with no other preamble. Put the line "Merge <PR title> into <base branch>?" just above them. The command is for the user's own terminal; the link is there because a cloud session refuses that command, and it opens the page with the merge button. Never run it yourself, because merging is the user's call (with `--merge` they made it, and §7 is the only route). **Stacked child (`--pr-base` passed):** never a bare merge command — print "lands after its parent — retarget it to the base branch first, then merge parents first with merge commits" (steps: `branch-and-pr-base.md`, "Landing a stack").
 - **Any ⚠:** print "**Review warnings before merging.**" FIRST, then each ⚠ phase's one-line summary indented, and only then, on new lines, the same merge command and the PR's link as the eventual step (a stacked child gets its landing note instead).
 - **Any ✗:** print "**This PR is NOT ready to merge.**", list the failing phases, and do NOT name a merge command.
 
@@ -74,7 +76,7 @@ Leave out `openspec archive`: Archive already ran it.
 
 ## 5. Append the per-run record to the JSONL log
 
-After the report, serialize the run as one JSON object and pipe it to `${CLAUDE_PLUGIN_ROOT}/lib/log_run.py` with `spec-to-pr-runs.jsonl` as its argument. **Build it from the example in `${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/run-log-schema.md`, re-read now — not from memory.** `flags` comes from the invocation, `escalated_to_diagnose` from the count Test kept, `spec_mismatches` from the count Revise round 1 set (left out when Revise set none), `routing.revise_findings_by_tier` from each Revise agent's triage outcome, and Revise's `findings_by_round` from the entries written as each round closed — never reconstructed here.
+After the report, serialize the run as one JSON object and pipe it to `${CLAUDE_PLUGIN_ROOT}/lib/log_run.py` with `spec-to-pr-runs.jsonl` as its argument. **Build it from the example in `${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/run-log-schema.md`, re-read now — not from memory.** `started` is the value "Mode detection" kept and `tokens.subagents` the sum of the token counts this run's agents reported (either is left out when it is not known, never estimated), `flags` comes from the invocation, `escalated_to_diagnose` from the count Test kept, `spec_mismatches` from the count Revise round 1 set (left out when Revise set none), `routing.revise_findings_by_tier` from each Revise agent's triage outcome, and Revise's `findings_by_round` from the entries written as each round closed — never reconstructed here.
 
 **`log_run.py` refuses a record off the shape**, printing one line naming every field that is off. **Rebuild it from the example, fixing every field named, and pipe it again — once.** A refusal naming a round's `trigger` gets `"trigger": "unknown"` on that round: never guess `protected`, and never drop the round. Refused again, or any other failure (disk, permissions, the 4 KiB ceiling) → the stderr line goes in Issues and the run finishes, and its status stays as it was.
 
@@ -91,6 +93,12 @@ The append leaves `cla.io/retro/spec-to-pr-runs.jsonl` modified. Commit it onto 
   git add -- cla.io/retro/spec-to-pr-runs.jsonl
   git commit -m "chore: spec-to-pr run log"
   git push
+  git rev-parse HEAD
   ```
+- With `--merge`, keep the full commit id the last command prints for §7. When this step was skipped or committed nothing, run that one command all the same: the last push is then the one before.
 - It is the LAST commit of the run, after the archive and optional `docs: TODO.md` commits, and is not re-reviewed.
 - **After the report, print one more line naming every commit or push of this phase that was skipped or failed:** §3's `docs: TODO.md` commit or push, §5's append, or this step's commit or push. The report has already printed, and a loose end left uncommitted is one the user should see now. Print nothing when all of them ran.
+
+## 7. Merge, only with `--merge`
+
+With the commit id §6 kept, follow `${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/single-merge.md` from start to end. Its test of a clean run is "All ✓" in §4 and no blocking finding open or deferred: any entry under "Deferred Known Issues" leaves the PR open, even when Revise ended `ok`. Its `Merge:` line comes after everything else this phase prints. Without the flag, skip this section, because the user did not ask for a merge.

@@ -24,13 +24,17 @@ _SKILLS = Path(__file__).resolve().parents[3] / ".claude" / "plugins" / "cla" / 
 EXAMPLES = [
     ("spec-to-pr-runs.jsonl", _SKILLS / "_shared" / "references" / "run-log-schema.md",
      re.compile(r"spec-to-pr-runs\.jsonl <<'JSON'\n(.*?)\nJSON\n", re.S)),
+    ("lite-pr-runs.jsonl", _SKILLS / "_shared" / "references" / "run-log-schema.md",
+     re.compile(r"lite-pr-runs\.jsonl <<'JSON'\n(.*?)\nJSON\n", re.S)),
 ]
 
-# Optional fields whose absence carries meaning, so the example leaves them out.
-_ABSENCE_MEANS_SOMETHING = {"spec_mismatches"}
+# Optional fields the example leaves out: absence of the first carries meaning, and the
+# writer works the second out, so a model must not copy a value for it.
+_ABSENCE_MEANS_SOMETHING = {"spec_mismatches", "wall_minutes"}
 
 
 # requirement: run-ledgers / The spec-to-pr run record
+# requirement: run-ledgers / The lite-pr run record
 @pytest.mark.parametrize("ledger, path, fence", EXAMPLES, ids=[e[0] for e in EXAMPLES])
 def test_the_example_is_a_record_the_writer_accepts(ledger: str, path: Path, fence) -> None:
     found = fence.findall(path.read_text(encoding="utf-8"))

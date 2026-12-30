@@ -169,7 +169,7 @@ def test_the_scan_tells_a_git_spawn_from_another(source, expected):
     assert _names_git(call) is expected
 
 
-# requirement: change-workflow / The resume probe never guesses the repository
+# requirement: change-workflow / A resume that cannot find the repository reports nothing about the change
 def test_the_resume_probe_outside_a_repository_stops_with_gits_reason(tmp_path):
     probe = _PLUGIN / "skills" / "spec-to-pr" / "scripts" / "probe_state.py"
     outside = tmp_path / "not-a-repo"

@@ -672,3 +672,144 @@ def test_handoff_prints_the_nudge_after_appending_the_record() -> None:
         assert command in text, f"{prose.name} no longer runs the nudge"
         # After the append, which is what makes this run one of the last five.
         assert text.index("lib/log_run.py") < text.index(command), prose.name
+
+
+# --- time, tokens and the lite ledger -----------------------------------------
+
+_FIXTURES = Path(__file__).resolve().parent / "fixtures"
+
+
+# requirement: run-ledgers / Summarising run time and tokens
+def test_a_ledger_from_before_the_fields_gives_the_output_it_gave_before(tmp_path: Path) -> None:
+    # The expected file is what the script printed for this ledger before it read either field.
+    old = _FIXTURES / "before-time-and-tokens.jsonl"
+    r = _call("--log", old.name, "--limit", "0", cwd=_FIXTURES)
+    assert r.returncode == 0, r.stderr
+    assert r.stdout == (_FIXTURES / "before-time-and-tokens.expected.json").read_text(encoding="utf-8")
+    assert r.stderr == f"aggregate: {old.name} line 2 skipped: `ts`\n"
+
+    retro = tmp_path / "cla.io" / "retro"
+    retro.mkdir(parents=True)
+    (retro / "spec-to-pr-runs.jsonl").write_bytes(old.read_bytes())
+    nudged = _call("--nudge", env=_env(retro))
+    assert (nudged.returncode, nudged.stderr) == (0, "")
+    assert nudged.stdout == (
+        'Retro nudge: Test hit its round cap in 3 of the last 3 runs; warn reason "suite red on the base" '
+        "recurred in 2 of the last 3 runs - consider /cla:spec-to-pr-retro.\n")
+
+
+# requirement: run-ledgers / Summarising run time and tokens
+def test_the_empty_lite_ledger_setup_creates_changes_nothing(tmp_path: Path) -> None:
+    retro = _fleet_repo(tmp_path, None)
+    before = _call(env=_env(retro))
+    (retro / "lite-pr-runs.jsonl").write_bytes(b"")
+    after = _call(env=_env(retro))
+    assert (after.returncode, after.stdout, after.stderr) == (0, before.stdout, before.stderr)
+
+
+# requirement: run-ledgers / Summarising run time and tokens
+def test_time_and_tokens_cover_the_runs_that_recorded_them(tmp_path: Path) -> None:
+    out, _ = _log(_write(tmp_path / "l.jsonl", [
+        _rec(wall_minutes=30, tokens={"subagents": 100, "session": 7}),
+        _rec(),
+        _rec(wall_minutes=91, tokens={"subagents": 300}),
+    ]))
+    assert out["wall_minutes"] == {"recorded": 2, "unrecorded": 1, "median": 60.5}
+    assert out["tokens"] == {"recorded": 2, "unrecorded": 1, "by_source": {
+        "session": {"runs": 1, "total": 7, "median": 7},
+        "subagents": {"runs": 2, "total": 400, "median": 200}}}
+    assert "lite_pr" not in out
+
+
+# requirement: run-ledgers / Summarising run time and tokens
+def test_a_zero_is_a_recorded_value(tmp_path: Path) -> None:
+    out, _ = _log(_write(tmp_path / "l.jsonl", [_rec(wall_minutes=0, tokens={"subagents": 0})]))
+    assert out["wall_minutes"] == {"recorded": 1, "unrecorded": 0, "median": 0}
+    assert out["tokens"]["by_source"] == {"subagents": {"runs": 1, "total": 0, "median": 0}}
+
+
+# requirement: run-ledgers / Summarising run time and tokens
+@pytest.mark.parametrize("field, value", [
+    ("wall_minutes", -1), ("wall_minutes", "90"), ("wall_minutes", True), ("wall_minutes", None),
+    ("tokens", 5), ("tokens", {"subagents": -1}), ("tokens", {"subagents": "many"}), ("tokens", {"total": 9}),
+])
+def test_an_older_record_with_an_off_shape_field_is_kept_and_the_field_is_unrecorded(tmp_path: Path, field, value) -> None:
+    # The writer once kept any field it did not know, so such a record can be in a ledger.
+    good = {"wall_minutes": 5, "tokens": {"subagents": 5}}
+    out, err = _log(_write(tmp_path / "l.jsonl", [_rec(**{**good, field: value}), _rec(**good)]))
+    assert (out["runs_analyzed"], out["skipped_records"], err) == (2, 0, "")
+    counts = {key: (out[key]["recorded"], out[key]["unrecorded"]) for key in good}
+    assert counts == {**dict.fromkeys(good, (2, 0)), field: (1, 1)}
+    assert out["wall_minutes"]["median"] == 5
+    assert list(out["tokens"]["by_source"]) == ["subagents"]
+
+
+# requirement: run-ledgers / Summarising lite-pr runs
+def test_a_line_nested_too_deeply_to_parse_is_one_skipped_line(tmp_path: Path) -> None:
+    deep = "[" * 200_000
+    spec = _write(tmp_path / "spec-to-pr-runs.jsonl", [_rec()], [deep])
+    lite = _write(tmp_path / "lite-pr-runs.jsonl", [_lite()], [deep])
+    out, err = _log(spec, lite)
+    assert (out["runs_analyzed"], out["skipped_records"]) == (1, 1)
+    assert (out["lite_pr"]["runs_analyzed"], out["lite_pr"]["ledgers"][0]["skipped"]) == (1, 1)
+    assert "skipped: nested too deeply" in err
+
+
+def _lite(change: str = "fix-a", review: str = "ok", found: int = 0, **extra) -> dict:
+    last = _phase("Review", review, findings_by_round=[{"round": 1, "found": found}])
+    if review != "ok":
+        last["reason"] = "a finding is deferred"
+    return {"ts": "2026-12-29T10:00:00+00:00", "change": change,
+            "phases": [*(_phase(n) for n in ("Plan", "Implement", "Test", "Ship")), last], **extra}
+
+
+# requirement: run-ledgers / Summarising lite-pr runs
+def test_the_default_run_summarises_the_lite_ledger_beside_each_one(tmp_path: Path) -> None:
+    retro = _fleet_repo(tmp_path, None)
+    older = {"ts": "2026-08-01T10:00:00Z", "description": "x", "phases": {"plan": "ok"}}
+    _write(retro / "lite-pr-runs.jsonl", [
+        older, _lite(wall_minutes=20, tokens={"subagents": 50}), _lite("fix-b", "warn", 3, wall_minutes=40)],
+        ["not json"])
+    out, err = _run(env=_env(retro))
+    lite = out["lite_pr"]
+    assert [(Path(e["path"]).name, e["records"], e["skipped"]) for e in lite.pop("ledgers")] == [
+        ("lite-pr-runs.jsonl", 2, 2)]
+    assert lite == {
+        "runs_analyzed": 2, "ended_with_warn": 1,
+        "warn_reasons": [{"reason": "a finding is deferred", "count": 1}], "review_findings": 3,
+        "wall_minutes": {"recorded": 2, "unrecorded": 0, "median": 30},
+        "tokens": {"recorded": 1, "unrecorded": 1,
+                   "by_source": {"subagents": {"runs": 1, "total": 50, "median": 50}}},
+    }
+    # The lite runs stay out of the spec-to-pr metrics, and the older lines get one line, not one each.
+    assert out["runs_analyzed"] == 1 and out["skipped_records"] == 0 and out["warn_reasons"] == []
+    assert err.count("lite-pr-runs.jsonl") == 1 and "2 line(s) skipped" in err
+
+
+# requirement: run-ledgers / Summarising lite-pr runs
+def test_the_fleet_run_reads_every_roots_lite_ledger(tmp_path: Path) -> None:
+    other = tmp_path / "other" / "cla.io" / "retro"
+    _write(other / "lite-pr-runs.jsonl", [_lite(f"o{i}") for i in range(4)])
+    retro = _fleet_repo(tmp_path, [str(tmp_path / "home"), str(tmp_path / "other")])
+    _write(retro / "lite-pr-runs.jsonl", [_lite("h")])
+    out, _ = _run("--limit", "3", env=_env(retro))
+    assert [e["records"] for e in out["lite_pr"]["ledgers"]] == [1, 4]
+    assert out["lite_pr"]["runs_analyzed"] == 1 + 3, "the window is per ledger here too"
+
+
+# requirement: run-ledgers / Summarising lite-pr runs
+def test_log_reads_a_lite_ledger_by_its_name_and_no_other(tmp_path: Path) -> None:
+    lite = _write(tmp_path / "lite-pr-runs.jsonl", [_lite(), _lite("b")])
+    spec = _write(tmp_path / "spec-to-pr-runs.jsonl", [_rec()])
+    out, _ = _log(lite)
+    assert out["lite_pr"]["runs_analyzed"] == 2 and out["ledgers"] == [] and out["runs_analyzed"] == 0
+    out, _ = _log(spec)
+    assert "lite_pr" not in out, "--log read a ledger it was not given"
+    out, _ = _log(spec, lite, lite)
+    assert out["runs_analyzed"] == 1 and out["lite_pr"]["runs_analyzed"] == 2
+
+
+def test_the_nudge_does_not_read_the_lite_ledger(tmp_path: Path) -> None:
+    _write(tmp_path / "cla.io" / "retro" / "lite-pr-runs.jsonl", [_lite(review="warn") for _ in range(5)])
+    r = _nudge_call(tmp_path, [_rec()])
+    assert (r.stdout, r.stderr) == ("", "")
