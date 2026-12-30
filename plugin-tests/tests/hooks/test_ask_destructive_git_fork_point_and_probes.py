@@ -10,17 +10,19 @@ import time
 import types
 from pathlib import Path
 import pytest
-# The hook is four files, and `ask-destructive-git.py` imports only the names
+# The hook is several files, and `ask-destructive-git.py` imports only the names
 # its decision uses. A test reads every other name in the module that defines
-# it: the shell reading and its caps in `_shell_read`, the rule tables and
-# reasons in `_destructive_git_rules`, the git probes in
+# it: the shell reading and its caps in `_shell_read`, the rule tables in one
+# `_destructive_git_*` module per verb family, the reasons in
+# `_destructive_git_reasons`, the git probes in
 # `_destructive_git_probes`. The probes look `_run_git`, `time` and their
 # helpers up in their own module, so a test that REPLACES one patches it there:
 # patching the hook's copy of a name would change nothing they call. All are on
 # `sys.path` once the hook has loaded, and are the same module objects the hook
 # imported.
+import _destructive_git_history as history_rules  # noqa: E402
 import _destructive_git_probes as gitprobes  # noqa: E402
-import _destructive_git_rules as rules  # noqa: E402
+import _destructive_git_reasons as reasons  # noqa: E402
 import _shell_read as shell  # noqa: E402
 
 
@@ -55,7 +57,7 @@ def test_a_fork_point_rebase_that_drops_a_pushed_commit_asks(
 ):
     payload = _run(command, monkeypatch, capsys, cwd=str(rewound))
     assert payload is not None, command
-    assert rules.REBASE_REASON in _reason(payload)
+    assert reasons.REBASE_REASON in _reason(payload)
 
 
 @pytest.mark.parametrize(
@@ -109,7 +111,7 @@ def test_an_unmeasured_option_turns_the_up_to_date_shortcut_off(
     f1 is pushed. Anything outside the measured set is treated the same."""
     payload = _run(command, monkeypatch, capsys, cwd=str(history))
     assert payload is not None, command
-    assert rules.REBASE_REASON in _reason(payload)
+    assert reasons.REBASE_REASON in _reason(payload)
 
 
 @pytest.mark.parametrize(
@@ -159,7 +161,7 @@ def test_a_measured_no_replay_option_keeps_the_shortcut(
 def test_a_dash_c_setting_makes_a_pull_rebase(command, history, monkeypatch, capsys):
     payload = _run(command, monkeypatch, capsys, cwd=str(history))
     assert payload is not None, command
-    assert rules.REBASE_REASON in _reason(payload)
+    assert reasons.REBASE_REASON in _reason(payload)
 
 
 def test_a_dash_c_setting_outranks_the_repository(history, monkeypatch, capsys):
@@ -173,9 +175,9 @@ def test_a_dash_c_setting_outranks_the_repository(history, monkeypatch, capsys):
 
 
 def test_config_keys_compare_as_git_does():
-    assert rules._config_key("Pull.Rebase") == "pull.rebase"
-    assert rules._config_key("BRANCH.Feat.REBASE") == "branch.Feat.rebase"
-    assert rules._config_overrides("-c a.b=1 -c 'x.y=two words' -c z.w ") == {
+    assert history_rules._config_key("Pull.Rebase") == "pull.rebase"
+    assert history_rules._config_key("BRANCH.Feat.REBASE") == "branch.Feat.rebase"
+    assert history_rules._config_overrides("-c a.b=1 -c 'x.y=two words' -c z.w ") == {
         "a.b": "1", "x.y": "two words", "z.w": "true",
     }
 
@@ -224,7 +226,7 @@ def test_a_quoted_or_searched_upstream_still_asks(command, history, monkeypatch,
     repository, so `pull --rebase . main` is `git rebase main`."""
     payload = _run(command, monkeypatch, capsys, cwd=str(history))
     assert payload is not None, command
-    assert rules.REBASE_REASON in _reason(payload)
+    assert reasons.REBASE_REASON in _reason(payload)
 
 
 @pytest.mark.parametrize(
@@ -389,7 +391,7 @@ def test_a_fail_closed_probe_past_the_shared_deadline_asks(command, reason, repo
     assert _run(command, monkeypatch, capsys, cwd=str(repo)) is None, "non-vacuity"
     _clock_past_the_deadline(monkeypatch)
     prompt = _reason(_run(command, monkeypatch, capsys, cwd=str(repo)))
-    assert getattr(rules, reason) in prompt
+    assert getattr(reasons, reason) in prompt
     assert gitprobes._BUDGET_SPENT in prompt
 
 
@@ -402,5 +404,5 @@ def test_a_refused_working_tree_probe_is_not_reported_as_a_history_one(repo, mon
     )))
     assert hook.main() == 0
     reason = _reason(json.loads(capsys.readouterr().out))
-    assert rules.UNCHECKED_REASON in reason
-    assert rules.HISTORY_UNCHECKED_REASON not in reason
+    assert reasons.UNCHECKED_REASON in reason
+    assert reasons.HISTORY_UNCHECKED_REASON not in reason

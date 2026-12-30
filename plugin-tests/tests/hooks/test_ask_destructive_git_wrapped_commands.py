@@ -11,17 +11,18 @@ import time
 from pathlib import Path
 import pytest
 from time_budget import budget
-# The hook is four files, and `ask-destructive-git.py` imports only the names
+# The hook is several files, and `ask-destructive-git.py` imports only the names
 # its decision uses. A test reads every other name in the module that defines
-# it: the shell reading and its caps in `_shell_read`, the rule tables and
-# reasons in `_destructive_git_rules`, the git probes in
+# it: the shell reading and its caps in `_shell_read`, the rule tables in one
+# `_destructive_git_*` module per verb family, the reasons in
+# `_destructive_git_reasons`, the git probes in
 # `_destructive_git_probes`. The probes look `_run_git`, `time` and their
 # helpers up in their own module, so a test that REPLACES one patches it there:
 # patching the hook's copy of a name would change nothing they call. All are on
 # `sys.path` once the hook has loaded, and are the same module objects the hook
 # imported.
 import _destructive_git_probes as gitprobes  # noqa: E402
-import _destructive_git_rules as rules  # noqa: E402
+import _destructive_git_reasons as reasons  # noqa: E402
 import _shell_read as shell  # noqa: E402
 import _shell_text as shell_text  # noqa: E402
 
@@ -352,7 +353,7 @@ def test_the_history_probes_stop_at_a_measured_handler_deadline(history, monkeyp
     monkeypatch.setenv("CLA_HOOK_T0", f"{time.time() - 14.0:.6f}")
     calls = _history_probe(monkeypatch)
     reason = _reason(_run("git rebase main", monkeypatch, capsys, cwd=str(history)))
-    assert rules.HISTORY_UNCHECKED_REASON in reason and gitprobes._BUDGET_SPENT in reason
+    assert reasons.HISTORY_UNCHECKED_REASON in reason and gitprobes._BUDGET_SPENT in reason
     assert calls == []
     monkeypatch.setenv("CLA_HOOK_T0", f"{time.time() - 0.5:.6f}")
     _run("git rebase main", monkeypatch, capsys, cwd=str(history))

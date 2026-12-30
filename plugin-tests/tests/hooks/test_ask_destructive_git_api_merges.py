@@ -10,7 +10,7 @@ import pytest
 from time_budget import budget
 
 from ask_destructive_git_harness import _run, hook
-import _destructive_git_rules as rules
+import _destructive_git_merges as merges
 
 _PR = "repos/o/r/pulls/27/"
 _GRAPHQL = "gh api graphql -f query='mutation($i:ID!){%s(input:{pullRequestId:$i}){clientMutationId}}' -f i=x"
@@ -396,8 +396,8 @@ def test_a_merge_after_a_long_run_of_gh_words_still_asks(monkeypatch, capsys):
 def test_past_the_work_cap_the_call_is_taken_for_a_merge(monkeypatch, capsys):
     command = "gh api repos/o/r/branches/merge-x"
     assert _run(command, monkeypatch, capsys) is None
-    monkeypatch.setattr(rules, "_API_READ_LIMIT", -1)
-    monkeypatch.setattr(rules, "_API_READ_FLOOR", -1)
+    monkeypatch.setattr(merges, "_API_READ_LIMIT", -1)
+    monkeypatch.setattr(merges, "_API_READ_FLOOR", -1)
     _asks_merge(command, monkeypatch, capsys)
     # A prefix on the call that ran past the cap says nothing for what was not read.
     _asks_merge(f"ALLOW_PR_MERGE=1 {command}\n{_EVERY_FORM[0]}", monkeypatch, capsys)

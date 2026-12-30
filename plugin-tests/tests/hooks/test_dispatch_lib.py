@@ -575,12 +575,14 @@ def test_ensure_hooks_dir_importable_is_idempotent_and_adds_the_hooks_dir():
 
 # The files that DEFINE git matchers. `ask-destructive-git.py` defines none of
 # its own any more: its matchers live in `_shell_read.py` (the ones the shell
-# reading rewrites) and `_destructive_git_rules.py` (the rest), and it imports
-# them.
+# reading rewrites) and the `_destructive_git_*.py` rule modules (the rest), and
+# it imports them.
 _GIT_HOOK_FILES = [
     "warn-stray-scratch-artifact.py",
     "_shell_read.py",
-    "_destructive_git_rules.py",
+    "_destructive_git_discards.py",
+    "_destructive_git_branch_stash.py",
+    "_destructive_git_history.py",
     "block-dishonest-commit.py",
     "ask-staged-debug-tag.py",
     "warn-lossy-merge-resolution.py",
@@ -589,11 +591,21 @@ _GIT_HOOK_FILES = [
 # A matcher table that strips nothing itself, mapped to the file that strips
 # every text before the table's matchers read it. `ask-destructive-git.py`'s
 # `_scan` hands its checks only `_shell_read._stripped` text, part by part.
-_STRIPPED_BY = {"_destructive_git_rules.py": "ask-destructive-git.py"}
+_STRIPPED_BY = {
+    "_destructive_git_discards.py": "ask-destructive-git.py",
+    "_destructive_git_branch_stash.py": "ask-destructive-git.py",
+    "_destructive_git_history.py": "ask-destructive-git.py",
+}
 
 # Every file that imports `_dispatch_lib` or `_shell_text` (or a sibling that
 # does) at module level, and so must put the hooks dir on `sys.path` first.
-_BOOTSTRAPPED_FILES = _GIT_HOOK_FILES + ["ask-destructive-git.py", "_destructive_git_probes.py"]
+_BOOTSTRAPPED_FILES = _GIT_HOOK_FILES + [
+    "ask-destructive-git.py",
+    "_destructive_git_probes.py",
+    "_destructive_git_common.py",
+    "_destructive_git_push.py",
+    "_destructive_git_merges.py",
+]
 
 
 @pytest.mark.parametrize("filename", _GIT_HOOK_FILES)

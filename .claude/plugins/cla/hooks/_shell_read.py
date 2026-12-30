@@ -57,8 +57,8 @@ from _shell_text import strip_quoted_spans as _strip_quoted_spans  # noqa: E402
 
 # Horizontal whitespace, or a backslash line continuation. A continuation is a
 # JOINED line, not a new command, so it separates tokens; a bare newline ends
-# the command and must not. The matchers here and in `_destructive_git_rules.py`
-# (`_GH_PR_MERGE` among them) share this —
+# the command and must not. The matchers here and in the `_destructive_git_*.py`
+# rule modules (`_GH_PR_MERGE` among them) share this —
 # four review rounds each found the same bug one construct over, every time
 # because one position used a plain `\s` or excluded the newline outright.
 # Imported rather than defined here: `GIT_GLOBAL_OPTS` needs the same thing, and

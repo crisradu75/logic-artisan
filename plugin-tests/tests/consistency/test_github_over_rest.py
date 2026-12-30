@@ -72,7 +72,7 @@ _ALLOWED_TEXT: dict[str, dict[str, int]] = {
 
 # The hooks that recognise these commands, and the script that says which it avoids, by command.
 _ALLOWED_CODE_MENTIONS: dict[str, dict[str, int]] = {
-    "hooks/_destructive_git_rules.py": {"gh pr merge": 7, "gh pr": 1, "gh pr merge-queue": 1},
+    "hooks/_destructive_git_merges.py": {"gh pr merge": 7, "gh pr": 1, "gh pr merge-queue": 1},
     "hooks/_shell_text.py": {"gh pr": 1, "gh pr create": 1, "gh issue create": 1},
     "hooks/ask-destructive-git.py": {"gh pr merge": 6},
     "hooks/guard-bash-text.py": {"gh pr": 1},

@@ -21,7 +21,7 @@ Detection: the Bash command runs `gh pr merge ... --delete-branch` (or `-d`), wh
 branch is the merged PR's head (named by number, address or branch, in the checkout's
 repository or the one `--repo` or `GH_REPO=` names), or a `gh api` DELETE of a branch, in the spellings
 of the method, the route and the program that the merge guard reads
-(`_destructive_git_rules._api_merges`). The open PRs based on that branch are then
+(`_destructive_git_merges._api_merges`). The open PRs based on that branch are then
 read through the scripts' shared reader, `_shared/scripts/_github.py`.
 
 This hook only WARNS (exit 0). Stacked PRs are a legitimate flow and the fix is
@@ -58,7 +58,7 @@ _HOOKS_DIR = str(Path(__file__).resolve().parent)
 if _HOOKS_DIR not in sys.path:
     sys.path.insert(0, _HOOKS_DIR)
 
-from _destructive_git_rules import (  # noqa: E402
+from _destructive_git_merges import (  # noqa: E402
     _ALL_EXPANSION, _API_READ_FLOOR, _API_READ_LIMIT, _GH_API, _HARD_QUOTING, _PS_CONTINUATION,
     _PS_ESCAPED_QUOTE, _PS_HERE_STRING, _QUOTING, _TICK, _api_call, _expands,
 )

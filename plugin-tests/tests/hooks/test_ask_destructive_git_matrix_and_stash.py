@@ -8,17 +8,18 @@ import subprocess
 import sys
 from pathlib import Path
 import pytest
-# The hook is four files, and `ask-destructive-git.py` imports only the names
+# The hook is several files, and `ask-destructive-git.py` imports only the names
 # its decision uses. A test reads every other name in the module that defines
-# it: the shell reading and its caps in `_shell_read`, the rule tables and
-# reasons in `_destructive_git_rules`, the git probes in
+# it: the shell reading and its caps in `_shell_read`, the rule tables in one
+# `_destructive_git_*` module per verb family, the reasons in
+# `_destructive_git_reasons`, the git probes in
 # `_destructive_git_probes`. The probes look `_run_git`, `time` and their
 # helpers up in their own module, so a test that REPLACES one patches it there:
 # patching the hook's copy of a name would change nothing they call. All are on
 # `sys.path` once the hook has loaded, and are the same module objects the hook
 # imported.
 import _destructive_git_probes as gitprobes  # noqa: E402
-import _destructive_git_rules as rules  # noqa: E402
+import _destructive_git_reasons as reasons  # noqa: E402
 
 
 # =========================================================================== #
@@ -481,7 +482,7 @@ def test_stashes_in_two_directories_ask_without_probing_each(
     payload = _run(f"git stash && git -C {other} stash", monkeypatch, capsys, cwd=str(repo))
     assert payload is not None
     reason = _reason(payload)
-    assert rules.STASH_MULTI_DIR_REASON in reason
+    assert reasons.STASH_MULTI_DIR_REASON in reason
     # Issue #438: the skip is deliberate, so the prompt must not report a fault.
     assert "COULD NOT BE RUN" not in reason
     assert calls == []
@@ -510,9 +511,9 @@ def test_a_raising_stash_check_still_runs_the_discard_and_clean_checks(
     assert hook.main() == 0
     captured = capsys.readouterr()
     reason = _reason(json.loads(captured.out))
-    assert reason.count(rules.STASH_UNCHECKED_REASON) == 1
-    assert rules.DISCARD_REASON in reason
-    assert rules.CLEAN_REASON in reason
+    assert reason.count(reasons.STASH_UNCHECKED_REASON) == 1
+    assert reasons.DISCARD_REASON in reason
+    assert reasons.CLEAN_REASON in reason
     assert "the check raised ValueError" in reason
     assert "the stash check raised ValueError: embedded null byte" in captured.err
     assert "discard check raised" not in captured.err
@@ -535,8 +536,8 @@ def test_a_nul_in_a_stash_dash_c_path_asks_and_keeps_the_discard_check(
     assert hook.main() == 0
     captured = capsys.readouterr()
     reason = _reason(json.loads(captured.out))
-    assert reason.count(rules.STASH_UNCHECKED_REASON) == 1
-    assert rules.DISCARD_REASON in reason
+    assert reason.count(reasons.STASH_UNCHECKED_REASON) == 1
+    assert reasons.DISCARD_REASON in reason
     assert "the stash check raised ValueError" in captured.err
 
 
