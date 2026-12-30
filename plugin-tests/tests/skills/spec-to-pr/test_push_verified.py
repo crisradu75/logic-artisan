@@ -49,3 +49,15 @@ def test_revise_pushes_in_background_and_compares_the_remote_head():
     assert _PUSHED in text
     assert "the check exiting anything but 0" in text
     assert "Do not retry the push blindly" in text
+
+
+def test_no_skill_shows_a_commit_message_that_spans_lines():
+    """`guard-bash-text` warns on a multi-line `-m`, so no skill may tell the agent to write one."""
+    skills = _REFS.parents[1]
+    shown = [
+        f"{path.relative_to(skills)}: {line}"
+        for path in sorted(skills.rglob("*.md"))
+        for line in path.read_text(encoding="utf-8").splitlines()
+        if line.lstrip().startswith("git commit") and line.count('"') % 2
+    ]
+    assert shown == []

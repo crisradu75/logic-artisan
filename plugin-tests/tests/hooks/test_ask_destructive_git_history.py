@@ -248,6 +248,7 @@ def test_a_glob_in_a_dash_c_asks(target, history, monkeypatch, capsys):
         "git -C %REPO:a=b%/.. clean -fd",
         'cmd /c "git -C %REPO%/.. clean -fd"',
         "git -C %ProgramFiles(x86)%/.. clean -fd",
+        'for /d %i in (*) do git -C "%i/.." clean -fd',
     ],
 )
 def test_a_cmd_variable_in_a_dash_c_asks_on_windows(command, history, monkeypatch, capsys):
@@ -269,7 +270,9 @@ def test_a_cmd_variable_in_a_dash_c_asks_on_windows(command, history, monkeypatc
         ('"app/[id]"', True, False), ("'a*'", True, False), ("a~b", True, False),
         ("%REPO%/..", True, True), ('"%REPO%/.."', True, True), ("%REPO%/..", False, False),
         # Not a variable: a lone percent sign, and percent-encoded text.
-        ("50%", True, False), ("feature%2Ffoo%2Fbar", True, False), ("a%20b%20c", True, False),
+        # A cmd loop variable.
+        ("%i/..", True, True), ("%%i", True, True), ('"%~dpi"', True, True), ("%i/..", False, False),
+        ("50%", True, False), ("a%2Fb", True, False), ("100%ab/..", True, False), ("feature%2Ffoo%2Fbar", True, False), ("a%20b%20c", True, False),
     ],
 )
 def test_which_dash_c_words_only_the_shell_can_work_out(word, windows, expected, monkeypatch):
@@ -373,18 +376,32 @@ def test_drive_path_translates_only_to_a_path_that_is_there(
         (["f.txt", "/c/x"], True, (["f.txt", "C:/x"], [])),
         (["f.txt", "/c/gone", "/cygdrive/z/g"], True, (["f.txt"], ["/c/gone", "/cygdrive/z/g"])),
         (["/d/as-given"], True, (["/d/as-given"], [])),
-        (["gone.txt", "../gone", "C:/gone", "/tmp/gone"], True, (["gone.txt", "../gone", "C:/gone", "/tmp/gone"], [])),
+        (["gone.txt", "../gone", "C:/gone"], True, (["gone.txt", "../gone", "C:/gone"], [])),
+        # Another Git Bash mount: the hook does not know where it points.
+        (["f.txt", "/tmp/gone", "/tmp/there"], True, (["f.txt", "/tmp/there"], ["/tmp/gone"])),
+        (["/tmp/gone"], False, (["/tmp/gone"], [])),
         (["/c/x", "/c/gone"], False, (["/c/x", "/c/gone"], [])),
         ([], True, ([], [])),
     ],
 )
 def test_operands_are_translated_or_reported_as_not_found(operands, windows, expected, monkeypatch):
-    present = {"C:/x", "/d/as-given"}
+    present = {"C:/x", "/d/as-given", "/tmp/there"}
     monkeypatch.setattr(common, "_WINDOWS", windows)
     monkeypatch.setattr(common, "os", types.SimpleNamespace(path=types.SimpleNamespace(
         lexists=present.__contains__, join=lambda base, p: p,
     )))
     assert common._probe_paths("base", operands) == expected
+
+
+# requirement: git-guards / A file under another Git Bash mount asks first
+@pytest.mark.parametrize("rest", ["checkout --", "restore", "clean -fd"])
+def test_a_file_under_another_git_bash_mount_asks_on_windows(rest, history, monkeypatch, capsys):
+    calls = _history_probe(monkeypatch)
+    monkeypatch.setattr(common, "_WINDOWS", True)
+    lost = "/no-such-mount/repo/f.txt"
+    reason = _reason(_run(f"git {rest} {lost}", monkeypatch, capsys, cwd=str(history)))
+    assert reasons.UNCHECKED_REASON + " (why: " + gitprobes._NO_PATH + lost in reason
+    assert calls == [], calls
 
 
 def test_a_rebase_outside_a_repository_stays_silent(tmp_path, monkeypatch, capsys):

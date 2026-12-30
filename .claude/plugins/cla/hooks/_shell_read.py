@@ -476,8 +476,8 @@ def _nested_word_end(text: str, i: int, limit: int | None = None) -> int:
 
 def _command_words(text: str, i: int, limit: int | None = None, word_end=_word_end) -> list[tuple[int, int]]:
     """The `(start, end)` of each word from `i` to the end of its simple
-    command, or to `limit`. A redirection operator is skipped (its target stays
-    a word); a line continuation is not an end."""
+    command, or to `limit`. A redirection operator, `&>` included, is skipped (its
+    target stays a word); a line continuation is not an end."""
     spans: list[tuple[int, int]] = []
     n = len(text) if limit is None else limit
     while i < n:
@@ -488,7 +488,7 @@ def _command_words(text: str, i: int, limit: int | None = None, word_end=_word_e
             i += 2
         elif ch == "\\" and text.startswith("\r\n", i + 1, n):
             i += 3
-        elif ch in "<>":
+        elif ch in "<>" or text.startswith("&>", i, n):
             i += 1
             while i < n and text[i] in "<>&|":
                 i += 1
@@ -499,6 +499,43 @@ def _command_words(text: str, i: int, limit: int | None = None, word_end=_word_e
             spans.append((i, end))
             i = end
     return spans
+
+
+# A redirection's file descriptor: `2>`, or a name bash fills in, `{fd}>`.
+_DESCRIPTOR = re.compile(r"\d+|\{\w+\}")
+
+
+def _without_redirections(
+    text: str, spans: list[tuple[int, int]], start: int
+) -> tuple[list[tuple[int, int]], list[tuple[int, int]]]:
+    """`spans`, the words `_command_words` read from `start`, less each redirection's
+    file descriptor and target; and those targets. The outer shell takes them, so they
+    are no part of what a command runs: `bash -c "git clean -fd" > out.log` cleans the
+    whole tree, not `out.log`. A here-string's text stays, because `bash <<< "..."` runs
+    it."""
+    kept: list[tuple[int, int]] = []
+    targets: list[tuple[int, int]] = []
+    before = start
+    for a, b in spans:
+        # Between two words stand only blanks, line continuations and redirections.
+        gap = text[before:a]
+        before = b
+        if ("<" in gap or ">" in gap) and "<<<" not in gap:
+            targets.append((a, b))
+        elif text[b:b + 1] not in ("<", ">") or not _DESCRIPTOR.fullmatch(text, a, b):
+            kept.append((a, b))
+    return kept, targets
+
+
+def _wrappers_in_targets(text: str, targets: list[tuple[int, int]], limit: int | None) -> list[str]:
+    """Each redirection target that may run a wrapper of its own
+    (`> "$(bash -c '...')"`), as typed: the quotes inside belong to the substitution. The
+    readers below skip every wrapper among the words of the one before it, expecting it in
+    that one's body, and a target is not there: so it is read as a body too. Its end is
+    `_nested_word_end`'s, since `_word_end` cuts `"$(bash -c "...")"` at the first inner
+    quote, and never past `limit`, where a backtick span around the wrapper closes."""
+    raw = [text[a:max(b, _nested_word_end(text, a, limit))] for a, b in targets]
+    return [t for t in raw if ("$(" in t or "`" in t) and _WRAPPER.search(t)]
 
 
 def _expansions(word: str) -> tuple[int, list[tuple[int, int, str]] | None]:
@@ -567,7 +604,8 @@ def _span_close(scanned: str, at: int) -> int | None:
     A named miss: a backtick span that opens on an earlier line (or across a
     `\\`-newline) and closes on git's line. Its closing backtick counts as an
     opening one there, so a substituted flag later on that line is not read,
-    and a git word glued to that closing backtick asks."""
+    and a git word glued to that closing backtick asks. A wrapper later on that line
+    with a backtick in its own words is read only up to that backtick."""
     ticks, starts = _live_ticks(scanned)
     line = starts[bisect.bisect_right(starts, at) - 1]
     k = bisect.bisect_left(ticks, at)
@@ -641,19 +679,25 @@ def _assignments(parts: list[str]) -> dict[str, list[str | None]]:
 
 def _wrapper_bodies(part: str) -> list[str]:
     """The text each shell wrapper in `part` hands to a shell: its words after
-    the wrapper, unquoted and joined, plus a decoded `-EncodedCommand`."""
+    the wrapper, redirections left out, unquoted and joined, plus a decoded
+    `-EncodedCommand`."""
     bodies: list[str] = []
     read_to = -1
-    for m in _WRAPPER.finditer(_stripped(part)):
+    scanned = _stripped(part)
+    for m in _WRAPPER.finditer(scanned):
         if m.start() < read_to:
             # Among the words of the wrapper before it, so in that body, where
             # the next depth finds it. Reading it here too walked the rest of
             # the command once per wrapper.
             continue
-        spans = _command_words(part, m.end())
+        # Inside a backtick span, the wrapper's words end where the span closes.
+        close = _span_close(scanned, m.start())
+        spans = _command_words(part, m.end(), close)
         read_to = spans[-1][1] if spans else m.end()
-        words = [_unquote(part[a:b]) for a, b in spans]
+        kept, targets = _without_redirections(part, spans, m.end())
+        words = [_unquote(part[a:b]) for a, b in kept]
         bodies.append(" ".join(words))
+        bodies += _wrappers_in_targets(part, targets, close)
         for flag, value in zip(words, words[1:]):
             if _PS_ENCODED.fullmatch(flag):
                 try:
@@ -728,7 +772,8 @@ def _rewrites(part: str, names: dict[str, list[str | None]]) -> tuple[list[str],
             operand = False
             close = _span_close(scanned, m.start())
             limit = m.end(1) if close is None else min(m.end(1), close)
-            for a, b in _command_words(part, m.start(1), limit):
+            words = _command_words(part, m.start(1), limit)
+            for a, b in _without_redirections(part, words, m.start(1))[0]:
                 raw = part[a:b]
                 first, _ = _expansions(raw)
                 if first < 0:
@@ -1064,17 +1109,23 @@ def _guard_bodies(part: str) -> list[str]:
         if h >= 0 and w.start() < data[h][1]:
             continue  # heredoc data, not a command
         # Inside a backtick span, the wrapper's words end where the span closes.
-        wrapper_words = _command_words(part, w.end(), _span_close(scanned, w.start()))
+        close = _span_close(scanned, w.start())
+        wrapper_words = _command_words(part, w.end(), close)
         words_end = wrapper_words[-1][1] if wrapper_words else w.end()
+        kept, targets = _without_redirections(part, wrapper_words, w.end())
+        # This machine's shell runs a target's substitution, also for a remote runner.
+        in_targets = _wrappers_in_targets(part, targets, close)
         if _remote(scanned, w.start()):
+            bodies += in_targets
             continue
         while next_assign < len(assigned) and assigned[next_assign][0] < w.start():
             _, name, value = assigned[next_assign]
             known.pop(name, None)
             known[name] = value
             next_assign += 1
-        unquoted = [_unquote(part[a:b]) for a, b in wrapper_words]
+        unquoted = [_unquote(part[a:b]) for a, b in kept]
         texts = [" ".join(_body_words(w.group().split(".")[0], unquoted))]
+        texts += in_targets
         for flag, value in zip(unquoted, unquoted[1:]):
             if _PS_ENCODED.fullmatch(flag):
                 try:

@@ -84,6 +84,20 @@ def _wrapped_ps(command: str) -> str:
         ("powershell.exe -ec " + _wrapped_ps("git reset --hard"), _HARD),
         ('bash -c "gh pr merge 27 --squash"', "PR merge"),
         ('bash -c "git push --no-verify origin main"', "pre-push"),
+        # the outer shell takes a redirection, wherever it stands; a here-string is the command
+        ('bash &>log -c "git push -f origin x"', _FORCE),
+        ('bash 2>/dev/null -c "git push -f origin x"', _FORCE),
+        ("bash <<< 'git push -f origin x'", _FORCE),
+        # a wrapper the outer shell runs to name a redirection's target
+        ("bash -c 'echo hi' > $(bash -c 'git push -f origin x')", _FORCE),
+        ("bash -c 'echo hi' 2> \"$(eval 'git reset --hard')\"", _HARD),
+        ("bash x.sh < `bash -c 'git branch -D topic'`", _DELETE),
+        ("bash -c 'echo hi' > \"$(bash -c \"git push -f\")\"", _FORCE),
+        ('bash x.sh > "$(eval "git reset --hard")"', _HARD),
+        # a wrapper in a backtick span ends with the span, so the next one is read
+        ('x="`bash a.sh 2>/dev/null`" && bash -c "git reset --hard"', _HARD),
+        ('x="`bash a.sh`" && bash -c "git push -f origin x"', _FORCE),
+        ('bash x.sh > "$(echo a; bash -c "git branch -D topic")"', _DELETE),
     ],
 )
 def test_a_wrapped_destructive_command_asks_like_the_bare_one(command, expected, monkeypatch, capsys):
@@ -98,10 +112,29 @@ def test_a_wrapped_destructive_command_asks_like_the_bare_one(command, expected,
 
 
 # requirement: git-guards / A destructive git command run through a shell wrapper asks first
+@pytest.mark.parametrize("tail", [
+    " > out.log", ">out.log", " 2>out.log", " 2>&1", " 2>&1 | tail", " > out.log 2>&1", " < out.log",
+    " &> out.log", " >| out.log", " {fd}> out.log", ' > "out.log"', " 2> >(tee log)", " <<EOF\ny\nEOF",
+])
+@pytest.mark.parametrize("wrapped", ['bash -c "git clean -fd"', "eval 'git clean -fd'", 'cmd /c "git clean -fd"'])
+def test_a_redirection_after_a_wrapper_is_not_an_operand_inside(wrapped, tail, repo, monkeypatch, capsys):
+    """The log is there and clean: read as a path of the clean, it was all git was asked about."""
+    (repo / "out.log").write_text("log\n", encoding="utf-8")
+    _git(repo, "add", "out.log")
+    _git(repo, "commit", "-qm", "log")
+    assert _run(wrapped + tail, monkeypatch, capsys, cwd=str(repo)) is None, "nothing to lose yet"
+    (repo / "new.txt").write_text("untracked\n", encoding="utf-8")
+    payload = _run(wrapped + tail, monkeypatch, capsys, cwd=str(repo))
+    assert payload is not None and reasons.CLEAN_REASON in _reason(payload), wrapped + tail
+
+
+# requirement: git-guards / A destructive git command run through a shell wrapper asks first
 @pytest.mark.parametrize(
     "command",
     [
         'bash -c "git status"',
+        'bash -c "git status" > -f',
+        "git push > $LOG", "git push 2>&1 >> $LOG", "git push &> $LOG", "git branch -a &> $LOG",
         "bash -c 'git log --oneline -3'",
         "sh -c 'git push origin feature/x'",
         'eval "$(ssh-agent)"',

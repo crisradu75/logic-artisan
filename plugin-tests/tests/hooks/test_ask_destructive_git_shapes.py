@@ -46,6 +46,11 @@ import _destructive_git_reasons as reasons  # noqa: E402
         "git \\\npush origin +feat:feat",
         "git push \\\r\n  --force origin feature/x",
         "git push --force>log origin feature/x",
+        "git push --force&>log",
+        "git push -f>log",
+        "git push origin feature/x -uf>>log",
+        "git push -f</dev/null",
+        "git push origin feature/x -f&>log",
     ],
 )
 def test_force_push_shapes_prompt(command, monkeypatch, capsys):
@@ -60,6 +65,7 @@ def test_force_push_shapes_prompt(command, monkeypatch, capsys):
     [
         "git reset --hard",
         "git reset --hard>log",
+        "git reset --hard&>log",
         "git reset --hard HEAD~3",
         "git -C /some/path reset --hard origin/main",
         "git reset \\\n  --hard",
@@ -78,6 +84,10 @@ def test_reset_hard_shapes_prompt(command, monkeypatch, capsys):
     [
         "git branch -D feature/x",
         "git branch -D feature/x feature/y",
+        "git branch -D>log feature/x",
+        "git branch feature/x -D&>log",
+        "git branch -d -f>log feature/x",
+        "git branch --delete>log --force>log feature/x",
         # Bundled clusters, the same shape the force-push arm exists for.
         "git branch -aD feature/x",
         "git branch -Dr origin/feature/x",

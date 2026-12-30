@@ -85,6 +85,7 @@ RETIRED = r"""rules:
     - "Give each ADDED or MODIFIED scenario a test task, or a `manual: <reason>` note."
     - "Give each scenario this change adds, or whose text it changes, a test task or a `manual: <reason>` note. A scenario carried forward unchanged in a MODIFIED block needs neither."
     - "Give each scenario this change adds, or whose text it changes, a test task whose test carries a `scenario: <spec> / <heading>` comment line above it, or a line `manual: <heading>: <reason>`. A pure heading rename, or a scenario carried forward unchanged in a MODIFIED block, needs neither."
+    - "Give each scenario this change adds, or whose text it changes, a test task whose test carries a `scenario: <spec> / <heading>` comment line above it, or a line `manual: <spec> / <heading>: <reason>`. A pure heading rename, or a scenario carried forward unchanged in a MODIFIED block, needs neither."
     - "Give each requirement this change adds or modifies a test task whose test carries a `requirement: <spec> / <heading>` comment line above it, or a line `manual: <heading>: <reason>`. Scenarios are examples, not one test each."
 """.rstrip("\n")
 
@@ -92,7 +93,7 @@ RETIRED = r"""rules:
 # (the default); a repo whose facts file says `- Test proof granularity: scenario` gets this one in
 # its place, and the requirement rule becomes an earlier wording (`-`) for it. The same text sits in
 # `RETIRED` for a requirement-level repo, where it is an earlier wording.
-SCENARIO_TASK = r'''    - "Give each scenario this change adds, or whose text it changes, a test task whose test carries a `scenario: <spec> / <heading>` comment line above it, or a line `manual: <heading>: <reason>`. A pure heading rename, or a scenario carried forward unchanged in a MODIFIED block, needs neither."'''
+SCENARIO_TASK = r'''    - "Give each scenario this change adds, or whose text it changes, a test task whose test carries a `scenario: <spec> / <heading>` comment line above it, or a line `manual: <spec> / <heading>: <reason>`. A pure heading rename, or a scenario carried forward unchanged in a MODIFIED block, needs neither."'''
 
 # The change budget for a repo with no protected area. `RULES` carries the `protected` one.
 LEAN_BUDGET = (

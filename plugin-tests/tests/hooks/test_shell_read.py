@@ -106,6 +106,36 @@ def test_without_dash_c_the_script_and_its_arguments_are_the_body():
     assert _parts("bash -- script.sh ../a") == ("script.sh ../a",)
 
 
+@pytest.mark.parametrize("command, body", [
+    ("eval 'rm -rf build' > ../log", "rm -rf build"),
+    ("eval rm -rf build 2>&1", "rm -rf build"),
+    ("cmd /c del x 2>nul", "del x"),
+    ("eval rm -rf 2 'a>b'", "rm -rf 2 a>b"),
+    ("bash <<< 'rm ../x'", "rm ../x"),
+])
+def test_a_redirection_of_the_wrapper_is_no_part_of_the_body(command, body):
+    assert shell.guard_parts(command) == ((body,), True)
+
+
+@pytest.mark.parametrize("command", [
+    "bash x.sh < $(bash -c 'echo hi > ../x')",
+    'bash x.sh > "$(bash -c "echo hi > ../x")"',
+    "ssh host bash -c 'ls' > $(bash -c 'echo hi > ../x')",
+])
+def test_a_wrapper_inside_a_redirection_target_is_read(command):
+    parts, complete = shell.guard_parts(command)
+    assert complete and "echo hi > ../x" in parts, parts
+
+
+def test_a_target_in_a_backtick_span_ends_with_the_span():
+    parts, _ = shell.guard_parts("x=`bash a.sh > $(bash y)` && echo 'never rm ../x `a b` c'")
+    assert not any("rm ../x" in p for p in parts), parts
+
+
+def test_a_redirection_target_with_no_wrapper_is_no_body():
+    assert shell.guard_parts('bash x.sh > "$(date).log"') == (("x.sh",), True)
+
+
 def test_a_command_with_no_wrapper_has_no_parts():
     assert shell.guard_parts("cp a ../b") == ((), True)
 

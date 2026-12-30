@@ -118,7 +118,7 @@ MUTANTS.append((
 # (`-f`, `-uf`, `-fu` -- how a hand-typed push most often looks) is cut.
 _def2 = _line('_FORCE_FLAG = re.compile(')
 _l2 = _LINES[_LINES.index(_def2) + 1]
-# The marker text -- `r"|-[A-Za-z]*f[A-Za-z]*(?:[...]|$))"` -- recurs verbatim
+# The marker text -- `r"|-[A-Za-z]*f[A-Za-z]*` -- recurs verbatim
 # in `_FORCE_DISCARD` and `_CLEAN_FORCE` further down the file, so it is not by
 # itself a safe file-wide anchor (`old` must be unique across the WHOLE file,
 # per `mutate.py`'s preflight). The whole LINE is unique, so that is `old`; the
@@ -126,7 +126,7 @@ _l2 = _LINES[_LINES.index(_def2) + 1]
 # -- right after `+ _END + `, so `_END` (the boundary shared with `--force`)
 # is left untouched and only the short-cluster alternative is removed, closing
 # the group with a bare `)` in its place.
-_m2 = 'r"|-[A-Za-z]*f[A-Za-z]*(?:['
+_m2 = 'r"|-[A-Za-z]*f[A-Za-z]*" + _SHORT_END'
 _i2 = _cut(_l2, _m2)
 MUTANTS.append((
     "a bundled short force-push flag (-f / -uf / -fu) stops being recognised; "
@@ -1031,7 +1031,7 @@ for _what, _args in (
     ("an unquoted backslash does not escape the next character",
      ("    start = i", "i += 2", "i += 1", 5, 4)),
     ("a wrapper's words run on past its command",
-     ('        elif ch in "<>":', "break", "i += 1", 6, 5)),
+     ('        elif ch in "<>" or', "break", "i += 1", 6, 5)),
     ("a backtick is not an expansion",
      ("            double = not double", "return (i if first < 0 else first), None", "pass", 3, 2)),
     ("only ${ and $( are expansions",
@@ -1049,7 +1049,7 @@ for _what, _args in (
     ("a value followed by ( is a literal", ('not part.startswith("(", end)', 'not part.startswith("(", end)', "True")),
     ("a non-literal value is kept", ("                    if not _LITERAL_VALUE.fullmatch(value):", "if not", "if False and not")),
     ("a wrapper inside the words of the one before is read again",
-     ("    for m in _WRAPPER.finditer(_stripped(part)):", "if m.start() < read_to:", "if False:", 2, 1)),
+     ("    for m in _WRAPPER.finditer(scanned):", "if m.start() < read_to:", "if False:", 2, 1)),
     ("a wrapper's first word is dropped", ('        bodies.append(" ".join(words))', "join(words)", "join(words[1:])")),
     ("the encoded command is read from the flag itself", ("for flag, value in zip(words, words[1:]):", "words[1:]", "words")),
     ("the encoded command is decoded as UTF-8", ('.decode("utf-16-le")', '"utf-16-le"', '"utf-8"')),

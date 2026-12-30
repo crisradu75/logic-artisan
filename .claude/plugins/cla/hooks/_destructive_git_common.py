@@ -48,8 +48,11 @@ def _names_a_git_env_repo(scanned: str) -> bool:
 # oldest and most-cited rules of this guard bypassable by a line continuation
 # long after the same bug was closed one rule over. `)` and a backtick end a flag
 # too: `echo "$(git reset --hard)"` closes the substitution right against it. So
-# does a redirection: `git reset --hard>log`.
-_END = r"(?:[\s\\)`<>]|=|$)"
+# does a redirection: `git reset --hard>log`, `--hard&>log`. An `&` here is always part of
+# one, because `_TAIL` ends at any other.
+_END = r"(?:[\s\\)`<>&]|=|$)"
+# The same after a cluster of short flags, which takes no `=`: `git push -f>log`.
+_SHORT_END = r"(?:[\s\\)`<>&]|$)"
 
 
 _WINDOWS = os.name == "nt"  # a test replaces this, not `os.name`, which pathlib reads
@@ -84,14 +87,16 @@ def _probe_paths(base: str, operands: list[str]) -> tuple[list[str], list[str]]:
     refused path as nothing at stake, while Git Bash hands the real command
     `C:/x`. So a drive path is translated as `_drive_path` says, and one that
     exists neither way is not probed at all but returned second: this hook
-    cannot tell what it names. Every other path stays as it is.
+    cannot tell what it names. The same for any other path from `/` that is not
+    there, such as `/tmp/x`, which Git Bash maps to a folder this hook does not
+    know. Every other path stays as it is.
     """
     paths: list[str] = []
     lost: list[str] = []
     for operand in operands:
         path = _drive_path(base, operand, file=True)
         if (
-            _WINDOWS and path == operand and _DRIVE_PATH.fullmatch(path)
+            _WINDOWS and path == operand and path.startswith("/")
             and not os.path.lexists(os.path.join(base, path))
         ):
             lost.append(operand)
@@ -109,17 +114,19 @@ class _Unresolved(str):
 _QUOTED_SPAN = re.compile(r"""\"[^"]*\"|'[^']*'""")
 _GLOB = re.compile(r"[*?\[]")
 # cmd's `%NAME%`, with its `%NAME:a=b%` and `%NAME(x86)%` forms. A name that
-# starts with a digit is left out: `a%20b%20c` is percent-encoded text.
-_CMD_VARIABLE = re.compile(r"%[A-Za-z_][^%]*%")
+# starts with a digit is left out: `a%20b%20c` is percent-encoded text. Also a `for`
+# loop's variable, one letter: `%i`, `%%i` in a batch file, `%~dpi` with modifiers. One with
+# a letter, digit or `_` right after it (`%i_x`) is a named miss: it reads like `%aF`.
+_CMD_VARIABLE = re.compile(r"%[A-Za-z_][^%]*%|%(?:~[A-Za-z]*)?[A-Za-z](?![A-Za-z0-9_])")
 
 
 def _shell_only(word: str) -> bool:
     """True when only the shell can work out the directory `word`, one raw `-C`
     value, names: it holds a `$` or a backtick, starts with `~`, holds a glob
-    character outside quotes or, on Windows, a cmd `%NAME%`.
+    character outside quotes or, on Windows, a cmd `%NAME%` or loop variable (`%i`).
 
     Quotes exempt only a glob. A single-quoted `$` inside a double-quoted
-    wrapper body is still expanded, and cmd expands `%NAME%` inside quotes.
+    wrapper body is still expanded, and cmd expands both inside quotes.
     """
     return (
         "$" in word or "`" in word or word.lstrip("'\"").startswith("~")

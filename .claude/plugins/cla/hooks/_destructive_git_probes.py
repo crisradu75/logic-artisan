@@ -90,7 +90,7 @@ _NO_DIRECTORY = (
     "earlier in the same command: "
 )
 _NO_TARGET = "this hook cannot tell where the target of a redirection ends"
-_NO_PATH = "this hook cannot find the drive path the command names: "
+_NO_PATH = "this hook cannot find the path the command names: "
 
 
 class _Probes:

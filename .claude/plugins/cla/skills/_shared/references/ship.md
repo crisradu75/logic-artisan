@@ -55,16 +55,18 @@ git push -u origin <branch>
 ```
 Add any other legitimately touched file by name on the same line — a stylesheet, a smoke script, a config file, root `TODO.md`, or for a `.claude/`-meta change the harness files it edited **inside this repo** (never a path in the installed plugin tree, a version-keyed cache an update replaces).
 
-**Trailers go in a single second `-m`**, newline-separated, which makes them the message's last paragraph; the session-attribution lines go directly under the last `Measured-by:` line, with no blank line:
+**A message with trailers goes in a file** outside the working tree (the session scratchpad), committed with `git commit -F <file>` in place of the `-m` line above, because a multi-line `-m` does not match the permission allowlist and `guard-bash-text` warns about it. The trailers are the message's last paragraph, and the session-attribution lines go directly under the last `Measured-by:` line, with no blank line:
 
 ```
-git commit -m "feat: <change-name>" -m "Measured-by: <command> — <claim>
+feat: <change-name>
+
+Measured-by: <command> — <claim>
 Measured-by: <command> — <claim>
 Co-Authored-By: <name> <<email>>
-Claude-Session: <session URL>"
+Claude-Session: <session URL>
 ```
 
-One `-m` per trailer would split them into separate paragraphs. Omit the second `-m` when the change asserts no measurement. **Git parses trailers from the last paragraph only, and every line in it must be `key: value`.** One line without that shape, or a blank line, drops every trailer — the usual offender is a bare `Closes #199`: write `Closes: #199`, or put it (and any body) in its own paragraph above the trailers.
+When the change asserts no measurement, the `-m` line above is enough. **Git parses trailers from the last paragraph only, and every line in it must be `key: value`.** One line without that shape, or a blank line, drops every trailer — the usual offender is a bare `Closes #199`: write `Closes: #199`, or put it (and any body) in its own paragraph above the trailers.
 
 **Check that it parsed, before you push.** The `Measured-by:` lines you wrote and the trailers git's parser sees must agree:
 

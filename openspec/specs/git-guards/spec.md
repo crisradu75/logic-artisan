@@ -231,7 +231,7 @@ The guard hooks SHALL ask the user, saying that the check could not run and why,
 
 ### Requirement: A directory only the shell can work out asks first
 
-The guard hooks SHALL ask the user, saying that the check could not run, before a git command they need to check whose `git -C` directory holds a shell variable, a command substitution, a leading `~`, an unquoted glob or, on Windows, a cmd `%NAME%`.
+The guard hooks SHALL ask the user, saying that the check could not run, before a git command they need to check whose `git -C` directory holds a shell variable, a command substitution, a leading `~`, an unquoted glob or, on Windows, a cmd `%NAME%` or loop variable such as `%i`.
 
 #### Scenario: A directory only the shell can work out
 
@@ -255,6 +255,15 @@ On Windows, the guard hooks SHALL check a file that a checkout, restore or clean
 #### Scenario: A file by drive path that maps nowhere
 
 - **WHEN** an agent on Windows runs `git restore /c/repo/gone.txt` and there is no `C:/repo/gone.txt`
+- **THEN** the user is asked, and is told the path could not be found
+
+### Requirement: A file under another Git Bash mount asks first
+
+On Windows, the guard hooks SHALL ask the user, saying that the check could not run and why, before a checkout, restore or clean of a file named by any other path that starts with `/` and does not exist as written.
+
+#### Scenario: A file under /tmp
+
+- **WHEN** an agent on Windows runs `git checkout -- /tmp/repo/f.txt` and that path does not exist as written
 - **THEN** the user is asked, and is told the path could not be found
 
 ### Requirement: A Git Bash drive path is checked where it points
@@ -339,11 +348,16 @@ The guard hooks SHALL ask before a `git commit` that would add a line holding a 
 
 ### Requirement: A destructive git command run through a shell wrapper asks first
 
-The guard hooks SHALL ask the user before a git command they would ask about when that command is handed to another shell as text, by `bash -c`, `sh -c`, `zsh -c`, `eval`, `pwsh -Command`, `Invoke-Expression` or `cmd /c`, and SHALL stay silent when the wrapped command is one they would not ask about.
+The guard hooks SHALL ask the user before a git command they would ask about when that command is handed to another shell as text, by `bash -c`, `sh -c`, `zsh -c`, `eval`, `pwsh -Command`, `Invoke-Expression` or `cmd /c`, and SHALL stay silent when the wrapped command is one they would not ask about. A redirection that follows the wrapped command SHALL NOT count as part of it.
 
 #### Scenario: A force-push inside bash -c
 
 - **WHEN** an agent runs `bash -c "git push -f origin x"`
+- **THEN** the user is asked before it runs
+
+#### Scenario: A wrapped clean with a redirection after it
+
+- **WHEN** an agent runs `bash -c "git clean -fd" > out.log` in a repository that holds untracked files
 - **THEN** the user is asked before it runs
 
 #### Scenario: A harmless wrapped command
