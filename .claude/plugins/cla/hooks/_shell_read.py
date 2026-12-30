@@ -527,14 +527,14 @@ def _without_redirections(
     return kept, targets
 
 
-def _wrappers_in_targets(text: str, targets: list[tuple[int, int]]) -> list[str]:
+def _wrappers_in_targets(text: str, targets: list[tuple[int, int]], limit: int | None) -> list[str]:
     """Each redirection target that may run a wrapper of its own
     (`> "$(bash -c '...')"`), as typed: the quotes inside belong to the substitution. The
     readers below skip every wrapper among the words of the one before it, expecting it in
     that one's body, and a target is not there: so it is read as a body too. Its end is
     `_nested_word_end`'s, since `_word_end` cuts `"$(bash -c "...")"` at the first inner
-    quote."""
-    raw = [text[a:max(b, _nested_word_end(text, a))] for a, b in targets]
+    quote, and never past `limit`, where a backtick span around the wrapper closes."""
+    raw = [text[a:max(b, _nested_word_end(text, a, limit))] for a, b in targets]
     return [t for t in raw if ("$(" in t or "`" in t) and _WRAPPER.search(t)]
 
 
@@ -682,18 +682,21 @@ def _wrapper_bodies(part: str) -> list[str]:
     `-EncodedCommand`."""
     bodies: list[str] = []
     read_to = -1
-    for m in _WRAPPER.finditer(_stripped(part)):
+    scanned = _stripped(part)
+    for m in _WRAPPER.finditer(scanned):
         if m.start() < read_to:
             # Among the words of the wrapper before it, so in that body, where
             # the next depth finds it. Reading it here too walked the rest of
             # the command once per wrapper.
             continue
-        spans = _command_words(part, m.end())
+        # Inside a backtick span, the wrapper's words end where the span closes.
+        close = _span_close(scanned, m.start())
+        spans = _command_words(part, m.end(), close)
         read_to = spans[-1][1] if spans else m.end()
         kept, targets = _without_redirections(part, spans, m.end())
         words = [_unquote(part[a:b]) for a, b in kept]
         bodies.append(" ".join(words))
-        bodies += _wrappers_in_targets(part, targets)
+        bodies += _wrappers_in_targets(part, targets, close)
         for flag, value in zip(words, words[1:]):
             if _PS_ENCODED.fullmatch(flag):
                 try:
@@ -1105,11 +1108,12 @@ def _guard_bodies(part: str) -> list[str]:
         if h >= 0 and w.start() < data[h][1]:
             continue  # heredoc data, not a command
         # Inside a backtick span, the wrapper's words end where the span closes.
-        wrapper_words = _command_words(part, w.end(), _span_close(scanned, w.start()))
+        close = _span_close(scanned, w.start())
+        wrapper_words = _command_words(part, w.end(), close)
         words_end = wrapper_words[-1][1] if wrapper_words else w.end()
         kept, targets = _without_redirections(part, wrapper_words, w.end())
         # This machine's shell runs a target's substitution, also for a remote runner.
-        in_targets = _wrappers_in_targets(part, targets)
+        in_targets = _wrappers_in_targets(part, targets, close)
         if _remote(scanned, w.start()):
             bodies += in_targets
             continue

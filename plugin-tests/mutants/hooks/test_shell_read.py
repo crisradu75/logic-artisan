@@ -42,7 +42,7 @@ MUTANTS = [
      'return words[1:] if words and "-command".startswith(words[0].lower()) and len(words[0]) > 1 else words',
      "return words", T),
     ("a wrapper's words run past its backtick span",
-     SHELL, "wrapper_words = _command_words(part, w.end(), _span_close(scanned, w.start()))",
+     SHELL, "wrapper_words = _command_words(part, w.end(), close)",
      "wrapper_words = _command_words(part, w.end())", T),
     # --- heredoc data -------------------------------------------------------
     ("a quoted heredoc's body is read as unquoted",

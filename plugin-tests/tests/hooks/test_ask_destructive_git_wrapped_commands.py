@@ -94,6 +94,9 @@ def _wrapped_ps(command: str) -> str:
         ("bash x.sh < `bash -c 'git branch -D topic'`", _DELETE),
         ("bash -c 'echo hi' > \"$(bash -c \"git push -f\")\"", _FORCE),
         ('bash x.sh > "$(eval "git reset --hard")"', _HARD),
+        # a wrapper in a backtick span ends with the span, so the next one is read
+        ('x="`bash a.sh 2>/dev/null`" && bash -c "git reset --hard"', _HARD),
+        ('x="`bash a.sh`" && bash -c "git push -f origin x"', _FORCE),
         ('bash x.sh > "$(echo a; bash -c "git branch -D topic")"', _DELETE),
     ],
 )

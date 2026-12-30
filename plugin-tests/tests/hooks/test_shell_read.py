@@ -127,6 +127,11 @@ def test_a_wrapper_inside_a_redirection_target_is_read(command):
     assert complete and "echo hi > ../x" in parts, parts
 
 
+def test_a_target_in_a_backtick_span_ends_with_the_span():
+    parts, _ = shell.guard_parts("x=`bash a.sh > $(bash y)` && echo 'never rm ../x `a b` c'")
+    assert not any("rm ../x" in p for p in parts), parts
+
+
 def test_a_redirection_target_with_no_wrapper_is_no_body():
     assert shell.guard_parts('bash x.sh > "$(date).log"') == (("x.sh",), True)
 
