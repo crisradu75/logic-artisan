@@ -45,7 +45,7 @@ def _names_a_git_env_repo(scanned: str) -> bool:
 # is an ordinary hard reset — and a terminator of `(?:\s|=|$)` rejected it,
 # because the `\` sits directly against the `d`. That was fixed for
 # `git branch -D` and NOT carried to `--force`/`--hard`, which left the two
-# oldest and most-cited rules in this file bypassable by a line continuation
+# oldest and most-cited rules of this guard bypassable by a line continuation
 # long after the same bug was closed one rule over. `)` and a backtick end a flag
 # too: `echo "$(git reset --hard)"` closes the substitution right against it. So
 # does a redirection: `git reset --hard>log`.
