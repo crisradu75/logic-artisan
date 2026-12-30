@@ -42,3 +42,6 @@ Leftover review suggestions. The inbox is emptied by regular sweep PRs.
 - `single-merge.md`: a blank exported `ALLOW_PR_MERGE` reads as set and refuses, though the guard would still prompt.
 - `openspec/specs/cla-setup`: still says setup seeds "the empty ledger"; it now seeds two.
 - `openspec/specs/change-workflow`: "A large change's build is never left half-done by one helper running out of context" and `git-guards` "A long command is read within the guard's time" still read as internal steps or measurements.
+- `_destructive_git_probes.py`: the mutant "an unnamed repository reaches the branch probes" survives, before and after the split; no test covers that branch.
+- `_destructive_git_merges.py`: two comments still say a pattern is defined "above", which was true in the old single file.
+- Old-against-new comparison of the split: the command corpus never reached the drive-path translation, the unreadable redirect target, the read cap and the two-directory stash reason; their own tests cover them.
