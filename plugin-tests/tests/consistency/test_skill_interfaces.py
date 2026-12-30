@@ -195,7 +195,7 @@ def test_spec_to_pr_states_every_option_and_refuses_unattended_with_a_pause():
     text = _flat(_SKILLS / "spec-to-pr" / "SKILL.md")
     flags = text.split("## Flags ", 1)[1].split(" ## ", 1)[0]
     for flag in ("--review-rounds N", "--test-rounds N", "--pr-rounds N", "--skip-review", "--gate-on-push",
-                 "--interactive", "--pr-base <branch>", "--narrow", "--dry-run", "--unattended"):
+                 "--interactive", "--pr-base <branch>", "--narrow", "--dry-run", "--merge", "--unattended"):
         assert f"`{flag}`" in flags, flag
     assert ("and `--gate-on-push` or `--interactive` given with `--unattended` (`flags`, before Propose)"
             in _interface("spec-to-pr"))
@@ -256,7 +256,7 @@ def test_the_mutation_gate_backup_route_is_open_to_an_attended_run_too():
     assert "unattended route" not in _flat(_SKILLS / "lite-pr" / "SKILL.md")
 
 
-# requirement: change-workflow / A labelled failure ships only by a person's choice
+# requirement: lite-change-workflow / A labelled failure ships only by a person's choice
 def test_a_labelled_failure_halts_an_unattended_lite_pr_run():
     red = _flat(_SKILLS / "lite-pr" / "references" / "red-gate.md")
     assert "- **Attended:** ask whether to open the pull request with `Known failing before this change: <test>, not fixed here`" in red
@@ -264,7 +264,7 @@ def test_a_labelled_failure_halts_an_unattended_lite_pr_run():
     assert "Run by `/cla:multi-lite`" not in red
 
 
-# requirement: change-workflow / A search for duplicate work before building
+# requirement: lite-change-workflow / A search for duplicate work before building
 def test_an_unattended_lite_pr_run_names_a_likely_duplicate_and_goes_on():
     text = _flat(_SKILLS / "lite-pr" / "SKILL.md")
     assert "A likely match with the user present: show it and wait for their reply to confirm it." in text

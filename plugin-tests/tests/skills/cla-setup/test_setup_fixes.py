@@ -78,14 +78,14 @@ def test_every_part_1_seed_idiom_reports_created_then_exists(tmp_path: Path):
 
     first = run()
     targets = ["decisions", "feedback", "retro", "lessons-learned"]
-    assert [l for l in first if l.startswith("created: ")] == first and len(first) == 7
+    assert [l for l in first if l.startswith("created: ")] == first and len(first) == 8
     assert (tmp_path / "cla.io" / "retro" / "spec-to-pr-runs.jsonl").read_bytes() == b""
     notes = tmp_path / "cla.io" / "feedback" / "notes.md"
     notes.write_text("mine\n", encoding="utf-8")
     ledger = tmp_path / "cla.io" / "retro" / "spec-to-pr-runs.jsonl"
     ledger.write_text("{}\n", encoding="utf-8")
     second = run()
-    assert len(second) == 7 and all(l.startswith("exists (skipped): ") for l in second)
+    assert len(second) == 8 and all(l.startswith("exists (skipped): ") for l in second)
     assert notes.read_text(encoding="utf-8") == "mine\n" and ledger.read_text(encoding="utf-8") == "{}\n"
     assert all((tmp_path / "cla.io" / t).is_dir() for t in targets)
 

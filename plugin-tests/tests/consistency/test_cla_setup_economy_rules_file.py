@@ -197,6 +197,7 @@ def test_a_full_part_1_run_changes_no_existing_file_but_the_gitignore_and_the_ru
         "openspec/config.yaml": "schema: spec-driven\n",
         "cla.io/feedback/notes.md": "filled notes\n",
         "cla.io/retro/spec-to-pr-runs.jsonl": '{"a": 1}\n',
+        "cla.io/retro/lite-pr-runs.jsonl": '{"b": 1}\n',
     }
     for name, body in existing.items():
         (root / name).parent.mkdir(parents=True, exist_ok=True)
@@ -364,7 +365,7 @@ def test_a_full_part_1_run_on_an_empty_repo_builds_the_tree_and_creates_no_overl
         assert out.returncode == 0, out.stderr
     files = {p.relative_to(root).as_posix() for p in root.rglob("*") if p.is_file() and ".git" not in p.relative_to(root).parts}
     assert files == {
-        "cla.io/retro/spec-to-pr-runs.jsonl", "cla.io/feedback/notes.md",
+        "cla.io/retro/spec-to-pr-runs.jsonl", "cla.io/retro/lite-pr-runs.jsonl", "cla.io/feedback/notes.md",
         "cla.io/lessons-learned/lessons-learned.md", ".gitignore", ".claude/rules/cla-economy.md",
         ".claude/cla-orchestration.md", "cla.io/setup-stamp.json",
     }, files

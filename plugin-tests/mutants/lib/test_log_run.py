@@ -2,7 +2,7 @@
 
 DEVELOPER-GUIDE §11's script table justifies `log_run.py` as "the one ledger writer:
 validates the record against its shape, enforces the 4 KiB atomic-append ceiling, refuses every
-ledger name but `spec-to-pr-runs.jsonl`". Those are three separable claims and this batch
+ledger name but the two live ones". Those are three separable claims and this batch
 breaks each of them, because each fails silently in a different way: an
 off-shape record is one the retro skips, an oversize record interleaves bytes
 inside one line under concurrency, and any other name starts a file nothing
@@ -26,8 +26,9 @@ message mutant (mutant 4) pins the same test without writing anything.
     two comparisons agree on every input. Mutant 1 changes the MAGNITUDE instead,
     which the ~5 KB record does discriminate.
   * `timeout=10` in `_git_toplevel` -> any other value. No test makes git hang.
-  * `_runs_dir() / ledger` -> `_runs_dir() / "spec-to-pr-runs.jsonl"`. With one
-    accepted name the two are the same path; it was a mutant while there were two.
+  * `_runs_dir() / ledger` -> `_runs_dir() / "spec-to-pr-runs.jsonl"`. A lite
+    record would land in the other ledger, which `test_log_run.py`'s lite tests now
+    catch; not added as a mutant, since the batch is opt-in and was not run for it.
   * `_pin_streams_utf8`'s body -> `pass`. Every message the tests read back is
     ASCII, and the ledger write goes through `sys.stdin.buffer` and an explicit
     `encode("utf-8")`, never the reconfigured streams.
@@ -168,7 +169,7 @@ MUTANTS = [
     (
         "the pattern alone decides a `ts`, so month 13 day 40 is a valid time",
         SCRIPT,
-        '        datetime.fromisoformat(value.replace("Z", "+00:00"))',
+        "        _instant(value)",
         "        pass",
         TARGETS,
     ),

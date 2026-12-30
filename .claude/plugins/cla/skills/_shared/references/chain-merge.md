@@ -3,7 +3,9 @@
 `/cla:multi-lite`, `/cla:multi-pr` and `/cla:autopilot` merge pull requests during an unattended
 run. This file holds the steps they share: the bootstrap before the chain starts, what the autonomy override may
 not do to merging, recording the head, the pre-merge checks, the merge command, confirming the
-merge, deleting the merged branch, a refused merge, and a fix needed after a merge.
+merge, deleting the merged branch, a refused merge, and a fix needed after a merge. A single
+`/cla:lite-pr` or `/cla:spec-to-pr` run given `--merge` reuses four of its sections by heading, through
+`${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/single-merge.md`.
 
 **What a skill does when a check fails stays in the skill.** Here a failed check gives a
 **reason**, written beside the item's status in the run notes. `multi-lite` then leaves the PR open

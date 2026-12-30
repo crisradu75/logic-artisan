@@ -33,3 +33,12 @@ Leftover review suggestions. The inbox is emptied by regular sweep PRs.
 - `plugin-tests/sweep/docs/test_guard_tables_agree.py`: the docstring calls the guide the one full reference; for `ask-destructive-git` the plugin README now is.
 - `openspec/specs/plugin-distribution`, "Publishing a release": does not state the two-platform gate-line precondition `/release` now has.
 - Root README: "Install OpenSpec" still has no command; the repo names none.
+- `--merge` (`single-merge.md`): never exercised on a real pull request, and no live `lite-pr` run has written its record yet; the first real use should be watched.
+- `lite-pr-runs.jsonl`: two lite pull requests open at once conflict on the ledger's last line, and a chain cannot clear that by itself; allowing a keep-both-lines resolution of that one file, followed by a new gate, would remove the dead end.
+- `multi-lite/references/phase4-and-log.md`: "once its upstream has merged" should say "at the head this run checked", and "left as `conflicts` again" is not the wording for a plain open pull request under `merge-dependencies-only`.
+- `spec_to_pr_aggregate.py`: on Python 3.11 only, a `tokens` value nested about 990 deep still ends the report, because the off-shape check runs outside the recursion catch; the full-path report can also fail to print a warn reason holding a lone surrogate.
+- `log_run.py`: a lone surrogate or a 5,000-digit integer in a record gives a traceback instead of the one-line refusal (nothing is written); a one-digit fraction of a second in `started` is refused on Python 3.8.
+- `migrate_run_records.py`: a date-only `ts` with a real `started` later that day cannot be mapped.
+- `single-merge.md`: a blank exported `ALLOW_PR_MERGE` reads as set and refuses, though the guard would still prompt.
+- `openspec/specs/cla-setup`: still says setup seeds "the empty ledger"; it now seeds two.
+- `openspec/specs/change-workflow`: "A large change's build is never left half-done by one helper running out of context" and `git-guards` "A long command is read within the guard's time" still read as internal steps or measurements.

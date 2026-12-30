@@ -35,11 +35,13 @@ is linked from no workflow step here, or a link points at a spec that does not e
 1. Capture feedback, shape a decision and checkpoint a session: [session-records](specs/session-records/spec.md)
 2. Start in an isolated worktree that is set up and kept inside: [worktree-setup](specs/worktree-setup/spec.md)
 3. Write the specs under the repo's authoring rules and review the plan before building: [change-workflow](specs/change-workflow/spec.md)
-4. Prove each requirement with a test or a manual note: [spec-proof](specs/spec-proof/spec.md)
-5. Find a failure's root cause from a reproduce loop, with the regression test before the fix: [failure-diagnosis](specs/failure-diagnosis/spec.md)
-6. Keep the repo's docs current: [docs-currency](specs/docs-currency/spec.md)
-7. Review the pull request with reviewers dispatched under a diff file and a no-git-commands brief: [review-agents](specs/review-agents/spec.md)
-8. Record the run: [run-ledgers](specs/run-ledgers/spec.md)
+4. Or take a small change to a pull request with no OpenSpec artifacts: [lite-change-workflow](specs/lite-change-workflow/spec.md)
+5. Prove each requirement with a test or a manual note: [spec-proof](specs/spec-proof/spec.md)
+6. Find a failure's root cause from a reproduce loop, with the regression test before the fix: [failure-diagnosis](specs/failure-diagnosis/spec.md)
+7. Keep the repo's docs current: [docs-currency](specs/docs-currency/spec.md)
+8. Review the pull request with reviewers dispatched under a diff file and a no-git-commands brief: [review-agents](specs/review-agents/spec.md)
+9. Record the run: [run-ledgers](specs/run-ledgers/spec.md)
+10. With `--merge`, merge the clean, re-tested pull request after a confirmation: [change-workflow](specs/change-workflow/spec.md)
 
 ### Run a batch of changes
 
@@ -88,7 +90,7 @@ Each shipped skill and the specs that cover it.
 | `/cla:codify-learnings` | [session-learnings](specs/session-learnings/spec.md), [instruction-files](specs/instruction-files/spec.md), [run-ledgers](specs/run-ledgers/spec.md) |
 | `/cla:diagnose` | [failure-diagnosis](specs/failure-diagnosis/spec.md), [run-ledgers](specs/run-ledgers/spec.md), [skill-interfaces](specs/skill-interfaces/spec.md) |
 | `/cla:feedback` | [session-records](specs/session-records/spec.md) |
-| `/cla:lite-pr` | [change-workflow](specs/change-workflow/spec.md), [review-agents](specs/review-agents/spec.md), [docs-currency](specs/docs-currency/spec.md), [skill-interfaces](specs/skill-interfaces/spec.md) |
+| `/cla:lite-pr` | [lite-change-workflow](specs/lite-change-workflow/spec.md), [change-workflow](specs/change-workflow/spec.md), [review-agents](specs/review-agents/spec.md), [docs-currency](specs/docs-currency/spec.md), [run-ledgers](specs/run-ledgers/spec.md), [skill-interfaces](specs/skill-interfaces/spec.md) |
 | `/cla:multi-lite` | [small-change-chains](specs/small-change-chains/spec.md), [run-ledgers](specs/run-ledgers/spec.md), [skill-interfaces](specs/skill-interfaces/spec.md) |
 | `/cla:multi-pr` | [change-chains](specs/change-chains/spec.md), [run-ledgers](specs/run-ledgers/spec.md), [skill-interfaces](specs/skill-interfaces/spec.md) |
 | `/cla:multi-spec` | [change-chains](specs/change-chains/spec.md) |

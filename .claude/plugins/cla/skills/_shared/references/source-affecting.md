@@ -14,4 +14,8 @@ gate in any language it omits.
 
 Otherwise that file is clearly docs.
 
+**A run ledger this plugin appends to (`cla.io/retro/spec-to-pr-runs.jsonl`, `cla.io/retro/lite-pr-runs.jsonl`) counts as a docs file here**, and
+both tests above still apply to it. Every run commits a line there, so without this a docs-only change would always look
+like source.
+
 When no changed path is source-affecting, there is nothing to gate.

@@ -60,7 +60,8 @@ full list of subcommands the CLI actually ships.
 - **Is:** portable across repos and tech stacks — project specifics live in your repo's `cla.io/`,
   never baked into the synced core (see *Architecture*).
 - **Isn't:** product/app code, a CI system, or a deploy tool. The single-change ship skills
-  (`lite-pr`, `spec-to-pr`) stop at an **opened PR**; the `multi-*` chainers may merge a dependency
+  (`lite-pr`, `spec-to-pr`) stop at an **opened PR**, unless you pass `--merge`: a clean run then
+  re-tests the final commit and merges its own PR once you confirm the prompt. The `multi-*` chainers may merge a dependency
   PR to unblock its dependents during an unattended run, and `autopilot` merges every PR that passes
   — but nothing here deploys, and no PR is merged without you having chosen to run one of them.
 - **Isn't:** a store of project facts. Those live in `cla.io/project-facts.md`, in the repo rather
@@ -84,8 +85,8 @@ and invoked bare as `/release`.
 | **2. Specify & plan** | `multi-spec` | you or Claude | Turn a shaped decisions doc into a batch of full OpenSpec proposals for the protected or shipped changes (stops at proposals) |
 | | `review-change` | you or Claude | Pre-implementation review of an OpenSpec change: verify claims, symbols, file/reference reality, size it |
 | **3. Build & ship** | `new-worktree` | you or Claude | Start an isolated git worktree (deps installed, env carried over) for parallel/safe work |
-| | `lite-pr` | you or Claude | The default path, lightweight and end to end: implement + docs + tests + PR + one review round |
-| | `spec-to-pr` | you or Claude | Drive one OpenSpec change end-to-end to an opened, archived PR with review fixes applied |
+| | `lite-pr` | you or Claude | The default path, lightweight and end to end: implement + docs + tests + PR + one review round (`--merge` also merges it, once you confirm) |
+| | `spec-to-pr` | you or Claude | Drive one OpenSpec change end-to-end to an opened, archived PR with review fixes applied (`--merge` also merges it, once you confirm) |
 | | `multi-lite` | **you only** | Chain several `lite-pr` runs extracted from one decisions doc, dependency-first |
 | | `multi-pr` | **you only** | Chain several OpenSpec changes → PRs, merging each before its dependents |
 | | `autopilot` | **you only** | Take a whole scope to done: ask up front, route each item to `spec-to-pr`, `lite-pr` or a direct edit, merge every PR that passes, report what is left |
@@ -93,7 +94,7 @@ and invoked bare as `/release`.
 | | `annotate` | you or Claude | Render a doc as a page, open it chrome-less, and collect the user's own comments against selected passages — read back and worked through here |
 | | (agents) | n/a — dispatched | `doc-sweeper` + `fact-gatherer` do the mechanical grep/verify legwork the ship + review skills delegate to. The PR reviewers (`code-reviewer`, `silent-failure-hunter`, `comment-analyzer`, `pr-test-analyzer`, `type-design-analyzer`) read the change from a diff file and review changes that touch no protected area (the others go to `pr-review-toolkit`); `repo-reviewer` runs `project-review`'s five dimensions. CLA's agents can only read and search |
 | **5. Learn & improve** | `codify-learnings` | **you only** | Turn the current session's failures into up to three fixes — tools and hooks before docs — escalating any rule that failed again; log them `[loop]` |
-| | `spec-to-pr-retro` | **you only** | Meta-review recent `spec-to-pr` runs and improve the orchestrator `[loop]` |
+| | `spec-to-pr-retro` | **you only** | Meta-review recent `spec-to-pr` runs and improve the orchestrator, with a short summary of `lite-pr` runs `[loop]` |
 | | `report-upstream` | you or Claude | File a defect in CLA's own portable core as an issue against the canonical source, after you approve the exact draft |
 | | `checkpoint` | you or Claude | Compact a session into a resumable briefing (`cla.io/checkpoints/`) |
 | **Any phase** (utility) | `right-model` | **you only** | Recommend the cheapest model + effort combo that can plausibly do a described task well, then optionally start it |
@@ -296,8 +297,8 @@ CLA is portable because it separates *procedure* (generic, synced everywhere) fr
   A skill reads its overlay only if it is there; no skill needs one. Facts go in `project-facts.md`, where skills read them.
   They live in YOUR repo, not in the plugin: the installed plugin tree is a read-only, version-keyed
   cache, so anything stored there would be unwritable and would vanish on the next update.
-- **`cla.io/`** (repo root) — all per-repo state: `decisions/`, `feedback/`, the run ledger
-  `retro/spec-to-pr-runs.jsonl`,
+- **`cla.io/`** (repo root) — all per-repo state: `decisions/`, `feedback/`, the run ledgers
+  `retro/spec-to-pr-runs.jsonl` and `retro/lite-pr-runs.jsonl`,
   `lessons-learned/`, and **`project-facts.md`** — the one home for every command, path, port,
   install step and env file a skill reads. A **staleness guard**
   (`skills/cla-setup/scripts/check_fact_paths.py`, also a program) fails
@@ -412,7 +413,7 @@ it once: it reports what your `cla.io/` is missing, proposes moving facts out of
 state stays in the overlay), and proposes deleting overlays left with no rule. The same run:
 
 - lists the retired ledgers it finds (`codify-runs.jsonl` among them; only `spec-to-pr-runs.jsonl`
-  is still written) and deletes them on your yes;
+  and `lite-pr-runs.jsonl` are written now) and deletes them on your yes;
 - adds a `.gitignore` line for the `multi-lite`/`multi-pr` run notes, which are now local working
   state, and offers to untrack any notes files git already tracks. Both chainers refuse to start
   until git ignores their notes.
@@ -481,7 +482,7 @@ hint naming where.
   hooks/                       guard hooks + hooks.json wiring; copilot-pretooluse.py and
                                copilot-posttooluse.py (Copilot CLI adapters over the same dispatchers);
                                probe-python.sh and probe-python.ps1 (interpreter probes); git/pre-push
-  lib/                         log_run.py — writes the one run ledger, spec-to-pr-runs.jsonl
+  lib/                         log_run.py — writes the two run ledgers, spec-to-pr-runs.jsonl and lite-pr-runs.jsonl
   output-styles/               CLA.md, the Claude Code output style (opt-in)
   skills/<name>/               (references/ scripts/ present as each skill needs)
     SKILL.md                   the skill (portable procedure)

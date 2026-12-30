@@ -125,7 +125,8 @@ def test_round_2_reviews_at_round_1s_final_level_not_the_literal_line() -> None:
 def test_the_spec_states_the_round_2_trigger() -> None:
     spec = _read(_ROOT / "openspec" / "specs" / "change-workflow" / "spec.md")
     assert "a second review only after a fix that touches a protected area" in spec
-    assert "one review round with a single fix round (two for a fix touching a protected area)" in spec, (
+    lite = _read(_ROOT / "openspec" / "specs" / "lite-change-workflow" / "spec.md")
+    assert "one review round with a single fix round (two for a fix touching a protected area)" in lite, (
         "the lite-pr requirement no longer says when it spends a second fix round"
     )
     assert "- **WHEN** the first review round applies fixes and none of them touches a protected area" in spec

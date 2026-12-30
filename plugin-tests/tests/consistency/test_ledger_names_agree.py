@@ -7,7 +7,7 @@ own aggregator script.
 
 So the two halves of a single contract now live in different languages, in
 different files, with nothing comparing them. `log_run.py` now refuses any name
-but the one in its `SHAPES`, so a typo on the writer side fails at write time —
+but those in its `SHAPES`, so a typo on the writer side fails at write time —
 but only at write time, at the end of a long run, where a refused write is
 non-fatal and easy to miss. The reader of a misspelled name finds nothing and
 reports a cold start: `runs_analyzed: 0`. So this checks the prose names before
@@ -30,12 +30,20 @@ import log_run
 
 _PLUGIN_ROOT = Path(__file__).resolve().parents[3] / ".claude" / "plugins" / "cla"
 
-# (skill that writes, the prose file carrying the invocation, the reader's aggregator)
+# (skill that writes, the prose file carrying the invocation, the reader's aggregator, the
+# function or constant there that holds the name)
 _LEDGER_CONTRACTS = [
     (
         "spec-to-pr",
         _PLUGIN_ROOT / "skills" / "_shared" / "references" / "run-log-schema.md",
         _PLUGIN_ROOT / "skills" / "spec-to-pr-retro" / "scripts" / "spec_to_pr_aggregate.py",
+        "_default_log_path",
+    ),
+    (
+        "lite-pr",
+        _PLUGIN_ROOT / "skills" / "lite-pr" / "references" / "run-record.md",
+        _PLUGIN_ROOT / "skills" / "spec-to-pr-retro" / "scripts" / "spec_to_pr_aggregate.py",
+        "LITE_LEDGER",
     ),
 ]
 
@@ -43,15 +51,17 @@ _LEDGER_CONTRACTS = [
 _WRITER_RE = re.compile(r"log_run\.py\s+([A-Za-z0-9][A-Za-z0-9._-]*\.jsonl)")
 
 
-def _reader_ledger_name(aggregate_py: Path) -> str:
-    """The `.jsonl` literal inside the reader's `_default_log_path`.
+def _reader_ledger_name(aggregate_py: Path, holder: str) -> str:
+    """The `.jsonl` literal inside the reader's `holder`, a function or a constant.
 
     Parsed rather than regexed over the whole file so an unrelated mention in a
     docstring or comment cannot answer for the real constant.
     """
     tree = ast.parse(aggregate_py.read_text(encoding="utf-8"), filename=str(aggregate_py))
     for node in tree.body:
-        if isinstance(node, ast.FunctionDef) and node.name == "_default_log_path":
+        held = (isinstance(node, ast.FunctionDef) and node.name == holder) or (
+            isinstance(node, ast.Assign) and any(getattr(t, "id", None) == holder for t in node.targets))
+        if held:
             names = [
                 n.value for n in ast.walk(node)
                 if isinstance(n, ast.Constant)
@@ -60,20 +70,23 @@ def _reader_ledger_name(aggregate_py: Path) -> str:
             ]
             assert len(names) == 1, (
                 f"{aggregate_py.name}: expected exactly one .jsonl literal in "
-                f"_default_log_path, found {names}"
+                f"{holder}, found {names}"
             )
             return names[0]
-    raise AssertionError(f"{aggregate_py} has no _default_log_path")
+    raise AssertionError(f"{aggregate_py} has no {holder}")
 
 
 @pytest.mark.parametrize(
-    "skill, prose, aggregate_py",
+    "skill, prose, aggregate_py, holder",
     _LEDGER_CONTRACTS,
     ids=[c[0] for c in _LEDGER_CONTRACTS],
 )
-def test_the_writer_and_reader_name_the_same_ledger(skill, prose, aggregate_py):
+def test_the_writer_and_reader_name_the_same_ledger(skill, prose, aggregate_py, holder):
     text = prose.read_text(encoding="utf-8")
     written = set(_WRITER_RE.findall(text))
+    if prose.name == "run-log-schema.md":  # it holds both ledgers' examples
+        assert "lite-pr-runs.jsonl" in written
+        written.discard("lite-pr-runs.jsonl")
     assert written, (
         f"{prose.relative_to(_PLUGIN_ROOT)} no longer shows a `log_run.py "
         f"<ledger>.jsonl` invocation — either the writer moved (update this "
@@ -82,8 +95,8 @@ def test_the_writer_and_reader_name_the_same_ledger(skill, prose, aggregate_py):
     assert len(written) == 1, (
         f"{prose.relative_to(_PLUGIN_ROOT)} names more than one ledger: {written}"
     )
-    read = _reader_ledger_name(aggregate_py)
-    assert written.pop() == read, (
+    read = _reader_ledger_name(aggregate_py, holder)
+    assert written == {read}, (
         f"{skill} WRITES a different ledger than its retro READS: prose says "
         f"{written} in {prose.name}, {aggregate_py.name} opens {read!r}. The "
         f"write succeeds, the read finds nothing, and the retro reports a cold "

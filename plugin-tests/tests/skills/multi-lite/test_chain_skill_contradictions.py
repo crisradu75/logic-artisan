@@ -57,6 +57,12 @@ def test_a_conflicting_pr_is_left_open_neither_rebased_nor_merged_into():
     assert "A `depends_on` edge → quarantine its downstream subtree (`blocked-by-upstream-failure`)." in step_8
     # The shared merge checks give a conflicting PR the `conflicts` reason.
     assert "`dirty` → the reason is `conflicts`." in _flat("_shared/references/chain-merge.md")
+    # Every PR adds a line to the run ledger, so a sibling's merge can cause it, and no re-run clears it.
+    steps = _flat("multi-lite/references/phase4-and-log.md")
+    assert "a re-run does not clear it (it is left as `conflicts` again), and that the user resolves it by keeping both lines" in steps
+    assert "a refusal in an earlier session) on a PR with no conflict" in steps
+    assert ("A resume does not clear it: the PR stays open with the conflict until the user resolves it by keeping "
+            "both lines") in _flat("autopilot/SKILL.md")
 
 
 # requirement: small-change-chains / A failed small change skips its dependents

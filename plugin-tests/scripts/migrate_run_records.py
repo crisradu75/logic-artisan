@@ -23,6 +23,8 @@ ledger; each is mapped mechanically, never guessed:
     as `ts_unmapped`. With no date in the record at all, the author time of the
     commit that appended the line (`git log -L`) — the run's Handoff commits it, so
     that is when the run ended.
+  * a `started` that is not a date-time with a zone -> `started_unmapped`: the writer
+    now reads `started` as a clock time, and an older record used it for a date.
   * `change_name` -> `change`.
   * `asks` as `{"count": n, "choices": [...]}` or a bare count -> a list of
     `{header, choice}`, with "(not recorded)" for what the record did not keep.
@@ -272,6 +274,9 @@ def migrate(rec: dict, first_seen=None) -> tuple[dict, list[str]]:
                 notes.append("unreadable ts moved aside")
         elif key == "date" and ts_from == "date":
             out["ts"] = ts
+        elif key == "started" and not log_run._iso(value, date_ok=False):
+            out["started_unmapped"] = value
+            notes.append("date-only started moved aside")
         elif key == "change_name" and "change" not in rec:
             out["change"] = value
             notes.append("change_name -> change")

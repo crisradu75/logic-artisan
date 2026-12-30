@@ -270,7 +270,8 @@ def test_every_other_field_is_kept(form: str) -> None:
     new, _ = _migrate(old)
     for key, value in old.items():
         if key not in _REPLACED and not (key == "ts" and form in ("date-only-ts", "junk-ts")):
-            assert new[key] == value, key
+            # A `started` that is no date-time moves to a key of its own, with its value unchanged.
+            assert new.get(key, new.get(f"{key}_unmapped")) == value, key
     if "routing" in old:
         for key, value in old["routing"].items():
             if key != "revise_findings_by_tier":
@@ -405,7 +406,8 @@ def test_an_unreadable_ts_gives_way_to_the_records_own_date_and_is_kept() -> Non
 
 def test_dates_come_from_the_record_before_git() -> None:
     new, _ = _migrate(STARTED_ONLY)
-    assert new["ts"] == "2026-08-30T00:00:00Z" and new["started"] == "2026-08-30"
+    assert new["ts"] == "2026-08-30T00:00:00Z" and new["started_unmapped"] == "2026-08-30"
+    assert "started" not in new, "the writer reads `started` as a clock time"
     new, _ = _migrate(DATE_ONLY_TS)
     assert new["ts"] == "2026-09-28T00:00:00Z"
 

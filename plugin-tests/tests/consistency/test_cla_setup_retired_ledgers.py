@@ -29,7 +29,7 @@ _BASH = shutil.which("bash")
 _BASH_TIMEOUT = 120
 
 RETIRED = ("codify-runs", "commit-provenance", "right-model-runs", "multi-pr-runs", "multi-spec-runs",
-           "multi-lite-runs", "project-review-runs", "lite-pr-runs", "shape-decision-runs",
+           "multi-lite-runs", "project-review-runs", "shape-decision-runs",
            "feedback-runs")
 
 
@@ -64,6 +64,7 @@ _needs_bash = pytest.mark.skipif(_BASH is None, reason="bash is not installed")
 def test_the_list_is_the_retired_ledgers_and_no_live_one() -> None:
     live = {name.removesuffix(".jsonl") for name in log_run.SHAPES}
     assert not live & set(_listed()), "cla-setup offers to delete a ledger log_run.py still writes"
+    assert "lite-pr-runs" in live, "the lite ledger was retired once and is live again"
     assert _listed() == RETIRED
 
 
@@ -79,8 +80,7 @@ def test_only_the_retired_ledgers_present_are_listed_and_none_is_deleted(tmp_pat
         (retro / name).write_text('{"a": 1}\n', encoding="utf-8")
     # In the list's order, not the directory's.
     assert _run(tmp_path) == ["retired ledger: cla.io/retro/codify-runs.jsonl",
-                              "retired ledger: cla.io/retro/commit-provenance.jsonl",
-                              "retired ledger: cla.io/retro/lite-pr-runs.jsonl"]
+                              "retired ledger: cla.io/retro/commit-provenance.jsonl"]
     assert sorted(p.name for p in retro.iterdir()) == sorted(present)
 
 

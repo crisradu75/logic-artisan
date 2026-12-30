@@ -33,6 +33,8 @@ _READERS = {
 
 
 # A record the writer accepts, for each ledger a reader here reads.
+_LITE_RECORD = {"ts": "2026-10-08T00:00:00Z", "change": "feature/probe",
+                "phases": [{"name": "Plan", "status": "ok"}]}
 _RECORDS = {
     "spec-to-pr-runs.jsonl": {
         "ts": "2026-10-08T00:00:00Z", "change": "probe", "mode": "description",
@@ -75,3 +77,9 @@ def test_the_reader_finds_what_the_writer_wrote(tmp_path, monkeypatch, override,
         f"{script.name} looked at {result.get('log_paths') or result.get('ledgers')} "
         f"and found no record; the writer appended to {written}"
     )
+
+    # The lite ledger sits beside it, and the same reader finds it there.
+    assert "lite_pr" not in result
+    lite = Path(_run(_WRITER, sub, env, "lite-pr-runs.jsonl", stdin=json.dumps(_LITE_RECORD)).strip())
+    assert lite.parent == written.parent
+    assert json.loads(_run(script, sub, env, *args))["lite_pr"]["runs_analyzed"] == 1

@@ -17,8 +17,26 @@ one such line from Linux and one from Windows for the commit being released. Tim
 tests scale on a slow machine. The mutation batches for consistency tests and the old `cla.io/audits/`
 are deleted. The `ask-destructive-git` known-miss list now lives once, in the plugin README.
 
+Not shipped: the lite path's requirements have their own spec, `lite-change-workflow`, moved word for
+word out of `change-workflow`.
+
 ### Added
 
+- **`lite-pr` leaves a run record, and runs record their time and tokens** (#689). Each `/cla:lite-pr` run
+  that opens a pull request adds one counts-only line to `cla.io/retro/lite-pr-runs.jsonl`, committed
+  on that pull request's branch. Records of `lite-pr` and `spec-to-pr` can now carry a start time, from
+  which the writer works out the wall minutes, and token counts by source; a count that is not
+  available is left out, never estimated. `/cla:spec-to-pr-retro` reports both, with a short summary of
+  the lite runs. Older records stay valid. Run `/cla:cla-setup` again to create the new ledger. Two
+  lite pull requests open at once can conflict on the ledger's last line: keep both lines.
+- **`--merge` merges a single run's pull request.** With it, `/cla:lite-pr` and `/cla:spec-to-pr`
+  squash-merge the pull request they opened and delete its branch on GitHub, but only after a clean
+  run, a full test gate on the final commit and the head checks a chain makes. You still answer the
+  merge prompt, and the step refuses when `ALLOW_PR_MERGE` or `ALLOW_DESTRUCTIVE_GIT` is set in the
+  session. Anything that fails, or cannot be checked, leaves the pull request open with the
+  reason. It is refused together with `--unattended`, and without it neither skill merges. `lite-pr`
+  now also reads its flags after the description, not only before it. Not yet exercised on a real
+  merge.
 - **A push from a clone with no `pre-push` hook says so.** The plugin's `pre-push` hook is the only
   thing that refuses a push to the default branch or a tag rewrite, and a plugin cannot install it.
   `ask-destructive-git` now tells the agent on each push from a clone that has no `pre-push` hook git

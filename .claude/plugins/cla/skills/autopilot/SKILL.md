@@ -208,7 +208,10 @@ failed or missing reviewer) is never merged either, because nobody reviewed it:*
 same way. **A PR that conflicts with `<base-branch>` (the `conflicts` reason in the merge checks)
 is left open too, neither rebased nor resolved with a merge commit, because either changes the code
 that was reviewed and tested:**
-the reason goes in its row, and its dependents are skipped.
+the reason goes in its row, and its dependents are skipped. The run ledger alone can cause this: each `lite-pr` or
+`spec-to-pr` PR adds a line at the end of that skill's file in `cla.io/retro/`, so one left open can conflict there once
+a sibling's line merges. A resume does not clear it: the PR stays open with the conflict until the user resolves it by
+keeping both lines, and it is then theirs to merge, because its head has moved.
 
 **Before marking any PR not merged**, whatever the reason, check what it really changes, as "Should this candidate merge?"
 in `candidate-loop.md` does (`gh pr diff <pr> --name-only`), and record what the answer rests on. A
@@ -223,6 +226,7 @@ section says how each of its asks settles:
 - `lite-pr`: pass a description concrete enough to plan without shaping. A likely duplicate is
   named in the PR body and the work goes on. A known-failing test ends the run with its `Stopped:`
   line. A diagnose escalation is invoked without asking.
+- Either one: never with `--merge`, because this run does the merging, after its own checks.
 - `spec-to-pr`: never with `--gate-on-push` or `--interactive`. Its investigation-first ask is
   settled at the opening gate (an investigation the scope needs first becomes its own earlier
   item). Its scope-split ask settles inside the run: each `Scope finding:` line its report carries goes under

@@ -347,6 +347,8 @@ def test_the_report_gives_the_merge_command_with_the_link_and_only_when_ready() 
     assert "Never run it yourself" in arm["All ✓"]
     assert "the same merge command and the PR's link" in arm["Any ⚠"]
     assert "do NOT name a merge command" in arm["Any ✗"]
+    assert '**With `--merge`:** on the "All ✓" arm print neither the question nor the command' in steps
+    assert "On every other arm print what it says and no merge command." in steps
 
 
 def test_the_development_only_rule_forbids_every_api_merge() -> None:

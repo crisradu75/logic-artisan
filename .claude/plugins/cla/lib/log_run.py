@@ -4,6 +4,7 @@
 ONE writer, invoked with the ledger filename as an argument:
 
     python ${CLAUDE_PLUGIN_ROOT}/lib/log_run.py spec-to-pr-runs.jsonl < record.json
+    python ${CLAUDE_PLUGIN_ROOT}/lib/log_run.py lite-pr-runs.jsonl < record.json
 
 There used to be five near-identical copies of this file (one per skill), kept
 in step by a dedicated drift check. The copies existed because a skill cannot
@@ -14,10 +15,12 @@ program, and the one importer is its reader, `spec_to_pr_aggregate.py`, which
 takes the ledger directory and the round-trigger list from here rather than
 keeping copies. git runs through `skills/_shared/scripts/_proc.py`.
 
-One ledger remains, and this writer refuses any other name: `spec-to-pr-runs`,
-read by `/cla:spec-to-pr-retro`. Every other ledger a skill once wrote, the
-codify one included, was retired because nothing read it; `/cla:cla-setup` lists
-the retired files a repo still holds and offers to delete them. No record count is quoted
+Two ledgers are live, and this writer refuses any other name: `spec-to-pr-runs`
+and `lite-pr-runs`, both read by `/cla:spec-to-pr-retro`. Every other ledger a
+skill once wrote, the codify one included, was retired because nothing read it;
+`/cla:cla-setup` lists the retired files a repo still holds and offers to delete
+them. `lite-pr-runs` was itself retired once, so a repo may hold lines there in
+an older shape: the reader skips and counts them. No record count is quoted
 here on purpose: it goes stale on the next append, and a stale number in a
 docstring reads as fact.
 
@@ -46,7 +49,7 @@ one append is lost).
 The record is COUNTS-ONLY (no prose) — prose lives in the skill's own report.
 The 4 KiB ceiling below is what enforces that in practice.
 
-SHAPES. `SHAPES` below is the one definition of what a `spec-to-pr-runs` record
+SHAPES. `SHAPES` below is the one definition of what a record in each ledger
 looks like — required keys AND value shapes, because the
 defect that motivated it (`phases` written as an object instead of a list) keeps
 the key present and only a value check sees it. Producers are prose a model
@@ -57,6 +60,12 @@ caller has one retry and a check that named only the first would spend it on a
 record still wrong in a field it had not been told about. A ledger name not in
 `SHAPES` is refused: a ledger with no shape is one nothing reads, and a typo'd
 name would otherwise start a new file the reader never opens.
+
+TIME. A record may carry `started`, read from a clock when the run began. The
+writer then works out `wall_minutes`, whole minutes to the nearest one, from
+`started` and `ts`, because the caller is a model and date arithmetic is what it
+gets wrong; a `wall_minutes` the record carries beside `started` is replaced. A
+record without `started` stays valid, gets no duration and keeps one it carries.
 
 A caller MUST NOT halt if this script fails — a missing log line is infinitely
 preferable to a halted workflow at the end of a successful run. On a shape
@@ -98,6 +107,12 @@ _DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 _DATETIME_RE = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$")
 
 
+def _instant(value: str) -> datetime:
+    """The moment a conforming ISO-8601 text names. `Z` is spelled out because
+    `fromisoformat` did not read it before Python 3.11."""
+    return datetime.fromisoformat(value.replace("Z", "+00:00"))
+
+
 def _iso(value: object, *, date_ok: bool) -> bool:
     """An ISO-8601 date-time with a zone (or, when `date_ok`, a bare date) that
     also names a real instant — the pattern alone accepts month 13."""
@@ -106,7 +121,7 @@ def _iso(value: object, *, date_ok: bool) -> bool:
     if not (_DATETIME_RE.match(value) or (date_ok and _DATE_RE.match(value))):
         return False
     try:
-        datetime.fromisoformat(value.replace("Z", "+00:00"))
+        _instant(value)
     except ValueError:
         return False
     return True
@@ -134,7 +149,11 @@ FLAG = _leaf(lambda v: isinstance(v, str) and len(v) > 2 and v.startswith("--")
 
 SPEC_TO_PR_PHASES = ("Precheck", "Propose", "Review", "Implement", "Test", "Ship",
                      "Revise", "Archive", "Handoff")
+LITE_PR_PHASES = ("Plan", "Implement", "Test", "Ship", "Review")
 STATUSES = ("ok", "warn", "skip", "fail")
+# Where a token count came from: the agents the run dispatched, summed, and the main
+# session. One spelling per source, so the retro's totals never split one across two keys.
+TOKEN_SOURCES = ("subagents", "session")
 # The keys of `revise_findings_by_tier`: the bare id for the five reviewer roles
 # — not the prefixed form passed to `Agent` — and the prefixed one
 # for the skill reviewer, which has no bare form. One spelling per agent, so the
@@ -154,14 +173,21 @@ ROUNDS_REQUIRED_ON = ("Test", "Revise")
 ROUND_TRIGGERS = ("protected", "reentry", "unknown")
 
 
+def _reason_rule(phase: dict) -> list[str]:
+    """A phase that warned or failed says why, in either ledger."""
+    name, status = phase["name"], phase["status"]
+    problems = []
+    if status in ("warn", "fail") and "reason" not in phase:
+        problems.append(f"`reason` is required on a {status} phase ({name})")
+    return problems
+
+
 def _phase_rule(phase: dict) -> list[str]:
     """Cross-field checks on one phase. Runs only once `name` and `status`
     conform, so both are known values here; every optional field is read
     defensively, because its own shape problem is reported separately."""
     name, status = phase["name"], phase["status"]
-    problems = []
-    if status in ("warn", "fail") and "reason" not in phase:
-        problems.append(f"`reason` is required on a {status} phase ({name})")
+    problems = _reason_rule(phase)
     if ("rounds_used" in phase) != ("rounds_cap" in phase):
         problems.append(f"`rounds_used` and `rounds_cap` go together ({name})")
     elif "rounds_used" not in phase and name in ROUNDS_REQUIRED_ON and status != "skip":
@@ -194,14 +220,54 @@ def _findings_rule(by_agent: dict) -> list[str]:
     return [f"`routing.revise_findings_by_tier` keys {shown} must each be one of {allowed}"]
 
 
+def _tokens_rule(by_source: dict) -> list[str]:
+    """Known sources only, and at least one: a count nobody has is left out with
+    its whole field, never written as an empty object or a guess."""
+    bad = [source for source in by_source if source not in TOKEN_SOURCES]
+    if bad:
+        return [f"`tokens` key {', '.join(repr(b) for b in bad)} must be one of {', '.join(TOKEN_SOURCES)}"]
+    if not by_source:
+        return ["`tokens` must name at least one source; leave the field out when no count is available"]
+    return []
+
+
+def _time_rule(record: dict) -> list[str]:
+    """`started` is not after `ts`. A `started` of the wrong shape is reported by
+    its own check, so it is skipped here."""
+    started = record.get("started")
+    if _iso(started, date_ok=False) and _instant(started) > _instant(record["ts"]):
+        return [f"`started` ({started}) must not be later than `ts` ({record['ts']})"]
+    return []
+
+
+def _with_wall_minutes(record: dict) -> dict:
+    """The record, with `wall_minutes` worked out when it carries `started`, in place of
+    any value the caller wrote. Call it on a conforming record only."""
+    if "started" not in record:
+        return record
+    seconds = (_instant(record["ts"]) - _instant(record["started"])).total_seconds()
+    return {**record, "wall_minutes": int(seconds / 60 + 0.5)}
+
+
+# Time and cost, optional in both ledgers: a record from before them stays valid.
+_TIME_AND_TOKENS = {"started": TS, "wall_minutes": COUNT, "tokens": ("map", COUNT, _tokens_rule)}
+
 # Only the fields `spec_to_pr_aggregate.py` reads, plus `mode`, which identifies the
 # run. Fields an older record carries beyond these are kept and never read.
+_FINDINGS_BY_ROUND = ("list", _obj({"round": COUNT, "found": COUNT},
+                                   {"trigger": _one_of(*ROUND_TRIGGERS)}, _round_rule))
 _PHASE = _obj(
     {"name": _one_of(*SPEC_TO_PR_PHASES), "status": _one_of(*STATUSES)},
     {"reason": TEXT, "rounds_used": COUNT, "rounds_cap": COUNT,
-     "findings_by_round": ("list", _obj({"round": COUNT, "found": COUNT},
-                                        {"trigger": _one_of(*ROUND_TRIGGERS)}, _round_rule))},
+     "findings_by_round": _FINDINGS_BY_ROUND},
     _phase_rule,
+)
+# No rounds pair: lite-pr's rounds have no cap to tune, and the length of
+# `findings_by_round` is how many ran.
+_LITE_PHASE = _obj(
+    {"name": _one_of(*LITE_PR_PHASES), "status": _one_of(*STATUSES)},
+    {"reason": TEXT, "findings_by_round": _FINDINGS_BY_ROUND},
+    _reason_rule,
 )
 
 SHAPES: dict[str, tuple] = {
@@ -215,7 +281,14 @@ SHAPES: dict[str, tuple] = {
          "asks": ("list", _obj({"header": TEXT, "choice": TEXT})),
          "routing": _obj(optional={
              "revise_findings_by_tier": ("map", _obj({"found": COUNT, "phantom": COUNT}),
-                                         _findings_rule)})},
+                                         _findings_rule)}),
+         **_TIME_AND_TOKENS},
+        _time_rule,
+    ),
+    "lite-pr-runs.jsonl": _obj(
+        {"ts": TS, "change": TEXT, "phases": ("list", _LITE_PHASE)},
+        _TIME_AND_TOKENS,
+        _time_rule,
     ),
 }
 
@@ -310,7 +383,7 @@ def main(argv: list[str] | None = None) -> int:
     # Only a named ledger, so never a path: `../../etc/thing.jsonl` would write
     # outside the ledger dir, and the caller is a model assembling a command line.
     if ledger not in SHAPES:
-        print(f"log_run: {ledger!r} is not a ledger; the only ledger is "
+        print(f"log_run: {ledger!r} is not a ledger; the ledgers are "
               + ", ".join(sorted(SHAPES)), file=sys.stderr)
         return 1
 
@@ -345,7 +418,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"log_run: cannot create {log_path.parent}: {e}", file=sys.stderr)
         return 1
 
-    line = json.dumps(record, separators=(",", ":"), ensure_ascii=False) + "\n"
+    line = json.dumps(_with_wall_minutes(record), separators=(",", ":"), ensure_ascii=False) + "\n"
     encoded = line.encode("utf-8")
     if len(encoded) >= 4096:
         # Above PIPE_BUF; concurrent appends could interleave. A counts-only

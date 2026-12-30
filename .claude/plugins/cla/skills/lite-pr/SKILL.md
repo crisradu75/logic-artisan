@@ -1,7 +1,7 @@
 ---
 name: lite-pr
 description: "The default path for a change; use spec-to-pr for a protected area, behaviour shipped to other repos, or a change that already has an OpenSpec folder. Plans, implements with docs and tests, tests once, opens the PR and reviews it, with no OpenSpec artifacts: one review round with a single fix round (a second, on the fix diff, for a protected-area fix). Stops on an unresolved test failure, and asks or waits only for a known-failing test or a likely duplicate. Triggers: /cla:lite-pr, 'take this change to a PR', 'quick PR for X', 'small change, just ship it'."
-argument-hint: "[description | (empty)]"
+argument-hint: "[description | (empty)] [--merge]"
 ---
 
 # lite-pr — lightweight plan-to-PR workflow
@@ -21,11 +21,21 @@ If neither works, say so and stop. Detail: `${CLAUDE_PLUGIN_ROOT}/skills/_shared
 
 ## Mode detection
 
-Parse `$ARGUMENTS`:
+**Before anything else, read the clock once and keep what it prints as `started`** for the Record phase. A
+value from memory would make every duration a guess, so if it is lost later, the record leaves it out:
+
+```
+python3 -c "from datetime import datetime, timezone; print(datetime.now(timezone.utc).isoformat(timespec='seconds'))"
+```
+
+Parse `$ARGUMENTS`. Flags ("Interface") are read only from its start and its end, and taken off. A flag
+name inside the description stays part of it and turns nothing on; the mode line then names it: `Kept as text, not flags: <tokens>`.
+**`--merge` together with `--unattended` ends the run here** with `Stopped: flags — --merge needs someone to answer its
+prompt`, because a chain does its own merging. With what is left:
 
 - **Empty, with a clear ask already in the conversation** (e.g. just finished a `shape-decision` pass, or the user's last message states a concrete change) → infer the description from context. Announce: `Mode: inferred-from-conversation`.
 - **Empty, with no usable context** → ask the user once for a one-line description before continuing; under `--unattended`, `Stopped: no description` ("Interface").
-- **Non-empty** → treat as the free-form description, once any flag ("Interface") is taken off the front. Announce: `Mode: description`.
+- **Non-empty** → treat as the free-form description. Announce: `Mode: description`.
 
 ## Interface
 
@@ -33,10 +43,13 @@ What a calling skill passes and reads. A caller relies on this section only, nev
 below; this skill names no caller either.
 
 - **Arguments:** a one-line description of the change, or nothing ("Mode detection").
-- **Flags:** `--unattended` — nobody is there to answer. Without it the run is **attended**,
-  whoever called it.
+- **Flags,** before or after the description, never inside it: `--unattended` — nobody is there to
+  answer. Without it the run is **attended**, whoever called it. `--merge` — after the last phase of a clean run, squash-merge
+  the pull request once the user confirms the merge prompt, and delete its branch on GitHub ("Merge"). Without it the
+  run ends with an open pull request.
 - **Mode:** attended unless `--unattended` is passed. With it, each point where this skill would
   ask or wait settles as follows, and the run never waits:
+  - `--merge` given as well → ends before any phase with `Stopped: flags — <why>`;
   - an empty description with no usable context → ends with `Stopped: no description`;
   - Explore is skipped, and a description too open to plan without shaping it ends the run with
     `Stopped: needs shaping` instead of entering `shape-decision`;
@@ -53,12 +66,13 @@ below; this skill names no caller either.
   request number Ship opened; each blocking finding the review agents reported, with its severity,
   file:line, the fix and any surviving mutant; `no diff reviewed` for a reviewer that did not
   review, and the name of each reviewer that did not return; the line saying how big the last fix commit is and
-  whether anyone reviewed it (Review "Say how big the last fix commit is"); and, unattended only,
+  whether anyone reviewed it (Review "Say how big the last fix commit is"); any part of the run record not
+  written, committed or pushed; with `--merge`, the closing `Merge:` line; and, unattended only,
   the `Stopped:` line at the top of the report (a caller matches any line starting with `Stopped:`).
 
 ## Workflow phases
 
-Order: Explore (optional) → Plan → Implement → Test → Ship → Review.
+Order: Explore (optional) → Plan → Implement → Test → Ship → Review → Record → Merge (only with `--merge`).
 
 ### Explore (optional)
 
@@ -166,20 +180,34 @@ One pass, and a second only for a protected-area fix (step 4). Then:
 
 Suggestion-level and non-blocking findings, suspected and pre-existing ones included: append them to the repo-root `TODO.md` (create it if absent), one line each with its severity and tags ("Grounded, suspected and pre-existing" in `blocking-findings.md`), in the fix commit or a `docs: TODO.md` commit, and give the count in the final report; no fix applied automatically.
 
+### Record
+
+Once Review is done and its commits are pushed, **read `${CLAUDE_PLUGIN_ROOT}/skills/lite-pr/references/run-record.md`**:
+it builds one record of this run, appends it with `log_run.py` and commits it on the run's branch as the
+last commit. It never fails the run. Then print the final report, which says so when the record was not written, committed or pushed.
+
+### Merge (only with `--merge`)
+
+**lite-pr merges nothing unless the user passed `--merge`, because merging is the user's call.** With it, after the report, follow
+`${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/single-merge.md` from start to end. It refuses unless every phase
+ended clean and the full test gate passes on the commit this run last pushed, and the merge prompt
+stays the user's to answer. The run's last lines start with `Merge:`.
+
 ## Autonomy
 
-Continuous: no confirmation prompts between phases and no pre-push gate; every phase runs straight through from the posted plan. The run stops only at the points below; under `--unattended` each stop ends with the `Stopped:` line "Interface" names, except the duplicate wait, which leaves a note and goes on, and a failed push or pull request. "Interface" also adds the `no description` and `needs shaping` stops:
+Continuous: no confirmation prompts between phases and no pre-push gate; every phase runs straight through from the posted plan. The run stops only at the points below; under `--unattended` each stop ends with the `Stopped:` line "Interface" names, except the duplicate wait, which leaves a note and goes on, and a failed push or pull request. "Interface" also adds the `no description`, `needs shaping` and `flags` stops:
 
 - the Test-phase HALT on an unresolved failure (Test, "Halt on an unresolved failure");
 - the ask, or under `--unattended` the halt, for a labelled known-failing test (`red-gate.md`);
 - the wait for a likely duplicate in Plan (a note in the PR body under `--unattended`);
 - the plain-text question halt when `git_state.py` exits non-zero in Ship;
-- a push that did not reach the remote, or a pull request that could not be opened (Ship): the report says which and why, with no `Stopped:` line, and the run ends with no pull request.
+- a push that did not reach the remote, or a pull request that could not be opened (Ship): the report says which and why, with no `Stopped:` line, and the run ends with no pull request;
+- the merge prompt, only with `--merge`.
 
 A user interrupt (Ctrl-C, "stop", "wait") still halts.
 
 ## References
 
 - `${CLAUDE_PLUGIN_ROOT}/skills/_shared/scripts/git_state.py` — reused directly for the pre-commit safety check.
-- `${CLAUDE_PLUGIN_ROOT}/skills/lite-pr/references/` — read on a trigger named above: `red-gate.md`, `diagnose-escalation.md`, `state-the-cause.md`, `regression-test-first.md`, `measured-by.md`, `review-dispatch.md`, `mutation-gate.md`.
+- `${CLAUDE_PLUGIN_ROOT}/skills/lite-pr/references/` — read on a trigger named above: `red-gate.md`, `diagnose-escalation.md`, `state-the-cause.md`, `regression-test-first.md`, `measured-by.md`, `review-dispatch.md`, `mutation-gate.md`, `run-record.md`.
 - `${CLAUDE_PLUGIN_ROOT}/skills/spec-to-pr/SKILL.md` — the full-weight sibling workflow; see its "Workflow phases" for what a graduated change looks like.
