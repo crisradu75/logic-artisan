@@ -6,16 +6,17 @@ import io
 import json
 import sys
 import pytest
-# The hook is four files, and `ask-destructive-git.py` imports only the names
+# The hook is several files, and `ask-destructive-git.py` imports only the names
 # its decision uses. A test reads every other name in the module that defines
-# it: the shell reading and its caps in `_shell_read`, the rule tables and
-# reasons in `_destructive_git_rules`, the git probes in
+# it: the shell reading and its caps in `_shell_read`, the rule tables in one
+# `_destructive_git_*` module per verb family, the reasons in
+# `_destructive_git_reasons`, the git probes in
 # `_destructive_git_probes`. The probes look `_run_git`, `time` and their
 # helpers up in their own module, so a test that REPLACES one patches it there:
 # patching the hook's copy of a name would change nothing they call. All are on
 # `sys.path` once the hook has loaded, and are the same module objects the hook
 # imported.
-import _destructive_git_rules as rules  # noqa: E402
+import _destructive_git_reasons as reasons  # noqa: E402
 
 
 # --------------------------------------------------------------------------- #
@@ -906,7 +907,7 @@ def test_a_mirror_push_asks(command, monkeypatch, capsys):
     """A mirror push deletes every remote branch and tag the clone lacks, the
     default branch included, and git never asks the pre-push guard about them."""
     reason = _reason(_run(command, monkeypatch, capsys))
-    assert rules.MIRROR_REASON in reason, command
+    assert reasons.MIRROR_REASON in reason, command
     assert "force-push" not in reason, command
 
 
@@ -924,7 +925,7 @@ def test_a_mirror_clone_or_an_ordinary_push_does_not_ask_about_a_mirror(command,
     """Non-vacuity partner: `--mirror` on a clone, prose naming it, and a word
     that only starts like it."""
     payload = _run(command, monkeypatch, capsys)
-    assert payload is None or rules.MIRROR_REASON not in _reason(payload), command
+    assert payload is None or reasons.MIRROR_REASON not in _reason(payload), command
 
 
 # requirement: git-guards / One override silences every git prompt

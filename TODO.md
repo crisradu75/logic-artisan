@@ -6,9 +6,9 @@ Leftover review suggestions. The inbox is emptied by regular sweep PRs.
   that fails, exits non-zero and so reads as a refusal, which is silence. Unproven.
 - `_destructive_git_probes.py`, `_Probes.git`: `missed` is set only when a call is first made, not
   when its remembered `None` is read again. Latent: it matters only if two checks share a call.
-- `_destructive_git_rules.py`, `_drive_path`: `os.path.isdir` runs outside the git deadline and may block on a disconnected network drive. Unproven.
+- `_destructive_git_common.py`, `_drive_path`: `os.path.isdir` runs outside the git deadline and may block on a disconnected network drive. Unproven.
 - `_destructive_git_probes.py`, `_Probes.missed`: when several directories are missing, the prompt names only the first.
-- `_destructive_git_rules.py`, `_CMD_VARIABLE`: a percent-encoded `-C` value such as `caf%C3%A9` asks on Windows, because `%C3%` reads as a variable.
+- `_destructive_git_common.py`, `_CMD_VARIABLE`: a percent-encoded `-C` value such as `caf%C3%A9` asks on Windows, because `%C3%` reads as a variable.
 - `_firing_log.py`: two hooks rolling the log over at once can lose one line, and a `firings.log.1` that is a directory or a link is not handled. The log is advisory.
 - `_firing_log.py`, `_is_link`: any Windows reparse point counts as a link, so a cloud-synced folder may stop the log silently. Unproven.
 - `guard-bash-text.py`, `_powershell_targets`: unseen targets: `New-Item -Name ../x`, `-LiteralPath` shortened below two letters and its `-PSPath` alias, a path on the line after a backtick, a blank after `-Destination:`, and `pwsh -Command '... ..\x'` from the Bash tool (the backslash reading depends on the tool).
@@ -42,3 +42,6 @@ Leftover review suggestions. The inbox is emptied by regular sweep PRs.
 - `single-merge.md`: a blank exported `ALLOW_PR_MERGE` reads as set and refuses, though the guard would still prompt.
 - `openspec/specs/cla-setup`: still says setup seeds "the empty ledger"; it now seeds two.
 - `openspec/specs/change-workflow`: "A large change's build is never left half-done by one helper running out of context" and `git-guards` "A long command is read within the guard's time" still read as internal steps or measurements.
+- `_destructive_git_probes.py`: the mutant "an unnamed repository reaches the branch probes" survives, before and after the split; no test covers that branch.
+- `_destructive_git_merges.py`: two comments still say a pattern is defined "above", which was true in the old single file.
+- Old-against-new comparison of the split: the command corpus never reached the drive-path translation, the unreadable redirect target, the read cap and the two-directory stash reason; their own tests cover them.

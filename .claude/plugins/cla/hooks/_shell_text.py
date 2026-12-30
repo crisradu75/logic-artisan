@@ -8,7 +8,8 @@ by whitelist some heredoc bodies) while keeping every offset, and
 time. `GIT_CMD`, `GIT_SEP` and `GIT_GLOBAL_OPTS` are the shared pieces of the
 grammar. Every leaf hook that matches a git command line imports from here
 (`plugin-tests/tests/hooks/test_dispatch_lib.py`'s `_GIT_HOOK_FILES` holds the
-list), and so do `_shell_read.py` and `_destructive_git_rules.py`. The two
+list), and so do `_shell_read.py` and the `_destructive_git_*.py` modules that
+hold a git matcher. The two
 commit-honesty guards hand each `GitInvocation` match to `_git_commit_args.py`,
 which reads the arguments; `ask-broad-git-add.py` imports `strip_quoted_spans`
 and `GIT_CMD` and walks tokens itself. Both ways are linear on hostile input;
@@ -50,7 +51,7 @@ import re
 # Reachable by ordinary use rather than by evasion -- PowerShell is a primary
 # shell for this harness and its tab-completion emits `git.exe`.
 #
-# `_destructive_git_rules._GH_PR_MERGE` already spelled the sibling tool as
+# `_destructive_git_merges._GH_PR_MERGE` already spelled the sibling tool as
 # `\bgh(?:\.(?i:exe|cmd|bat|com|ps1))?`, with a comment saying it exists
 # "because Windows is the primary platform". The identical reasoning was never
 # applied to `git`. This constant exists so the fix lands once instead of in six
@@ -304,7 +305,7 @@ def strip_quoted_spans(cmd: str) -> str:
       (bare `cat <<'EOF'`, `tee`, `git commit -F -`, `--body-file -`, unquoted
       or odd delimiters, `<<-`, a missing terminator, `<<<`) is visible. Past
       200 operators or a 4096-char operator line nothing is blanked.
-    - Accepted: a flag now ends at `)` or a backtick (`_destructive_git_rules.py`'s
+    - Accepted: a flag now ends at `)` or a backtick (`_destructive_git_common.py`'s
       `_END`), so prose such as `# undo with (git reset --hard)` in a comment, or
       a PowerShell backtick escape, can ask; comments were always scanned.
     - NOT handled HERE — `bash -c '…'` / `sh -c` / `eval '…'` bodies are

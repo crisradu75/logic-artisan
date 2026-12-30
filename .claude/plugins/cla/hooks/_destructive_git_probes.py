@@ -44,28 +44,29 @@ if _HOOKS_DIR not in sys.path:
 from _dispatch_lib import Deadline  # noqa: E402
 from _dispatch_lib import GIT_TIMEOUT_SECONDS  # noqa: E402
 from _dispatch_lib import run_git as _run_git  # noqa: E402
-from _destructive_git_rules import (  # noqa: E402
+from _destructive_git_common import _invocation_dir, _Unresolved  # noqa: E402
+from _destructive_git_branch_stash import _OPERATION_MARKERS  # noqa: E402
+from _destructive_git_discards import _line_kind  # noqa: E402
+from _destructive_git_history import (  # noqa: E402
     _BRANCH_CHANGE,
     _NOT_REBASE,
-    _OPERATION_MARKERS,
     _PULL,
     _REBASE,
-    _Unresolved,
-    BRANCH_RESET_REASON,
-    HISTORY_UNCHECKED_REASON,
-    MERGE_SWITCH_REASON,
-    REBASE_REASON,
     _config_key,
     _config_overrides,
-    _invocation_dir,
-    _line_kind,
     _merges_on_switch,
     _pull_rebase,
     _pull_upstream,
     _rebase_range,
     _reset_target,
-    _unchecked,
     _words,
+)
+from _destructive_git_reasons import (  # noqa: E402
+    BRANCH_RESET_REASON,
+    HISTORY_UNCHECKED_REASON,
+    MERGE_SWITCH_REASON,
+    REBASE_REASON,
+    _unchecked,
 )
 
 # Every git call this hook makes shares one deadline this long, counted from

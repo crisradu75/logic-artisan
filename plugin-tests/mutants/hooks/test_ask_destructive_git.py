@@ -15,10 +15,11 @@ re-breaks exactly that path.
 WHY THE MUTATIONS TARGET THE HOOK, NOT THE GUARD. Mutating the test file's own
 assertions would prove the guard's prose reacts to a change in its own prose --
 circular. Every mutant here edits the hook: `ask-destructive-git.py` and the
-three files it was split into (`_destructive_git_rules.py`,
-`_destructive_git_probes.py`, `_shell_read.py`). `_line` searches all four,
-and each mutant is planted in the one file that holds its anchor (`_home`,
-at the end), so an anchor that moves between them follows on its own.
+files it was split into (the `_destructive_git_*.py` rule modules, one per verb
+family, `_destructive_git_probes.py` and `_shell_read.py`: `_FILES` below).
+`_line` searches all of them, and each mutant is planted in the one file that
+holds its anchor (`_home`, at the end), so an anchor that moves between them
+follows on its own.
 
 ANCHORS ARE LOCATED, NOT HAND-COPIED. This hook's source is dense with regex
 literals (`\\s`, `\\\\`, character classes), and retyping one by hand is exactly
@@ -40,7 +41,13 @@ PLUGIN = DEV.parent / ".claude" / "plugins" / "cla"
 HOOK = PLUGIN / "hooks" / "ask-destructive-git.py"
 _FILES = [
     HOOK,
-    PLUGIN / "hooks" / "_destructive_git_rules.py",
+    PLUGIN / "hooks" / "_destructive_git_common.py",
+    PLUGIN / "hooks" / "_destructive_git_push.py",
+    PLUGIN / "hooks" / "_destructive_git_discards.py",
+    PLUGIN / "hooks" / "_destructive_git_branch_stash.py",
+    PLUGIN / "hooks" / "_destructive_git_history.py",
+    PLUGIN / "hooks" / "_destructive_git_merges.py",
+    PLUGIN / "hooks" / "_destructive_git_reasons.py",
     PLUGIN / "hooks" / "_destructive_git_probes.py",
     PLUGIN / "hooks" / "_shell_read.py",
 ]
@@ -67,7 +74,7 @@ for _f in _FILES:
 
 
 def _line(needle: str) -> str:
-    """The one line in the hook's four files containing `needle`.
+    """The one line in the hook's files (`_FILES`) containing `needle`.
 
     Asserted unique HERE, at batch-load time, so a future edit that duplicates
     the needle fails loudly on import rather than silently building a mutant
@@ -1132,7 +1139,7 @@ for _what, _args in (
 
 
 def _home(old: str) -> Path:
-    """The one file of the four that holds `old`. An anchor found in two would
+    """The one file of `_FILES` that holds `old`. An anchor found in two would
     be planted in the wrong one as readily as the right one, so it is refused
     here, at batch-load time, the way `_line` refuses a duplicate needle."""
     homes = [f for f in _FILES if old in _TEXTS[f]]

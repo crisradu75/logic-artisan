@@ -10,17 +10,19 @@ import sys
 import types
 from pathlib import Path
 import pytest
-# The hook is four files, and `ask-destructive-git.py` imports only the names
+# The hook is several files, and `ask-destructive-git.py` imports only the names
 # its decision uses. A test reads every other name in the module that defines
-# it: the shell reading and its caps in `_shell_read`, the rule tables and
-# reasons in `_destructive_git_rules`, the git probes in
+# it: the shell reading and its caps in `_shell_read`, the rule tables in one
+# `_destructive_git_*` module per verb family, the reasons in
+# `_destructive_git_reasons`, the git probes in
 # `_destructive_git_probes`. The probes look `_run_git`, `time` and their
 # helpers up in their own module, so a test that REPLACES one patches it there:
 # patching the hook's copy of a name would change nothing they call. All are on
 # `sys.path` once the hook has loaded, and are the same module objects the hook
 # imported.
+import _destructive_git_common as common  # noqa: E402
 import _destructive_git_probes as gitprobes  # noqa: E402
-import _destructive_git_rules as rules  # noqa: E402
+import _destructive_git_reasons as reasons  # noqa: E402
 
 
 # --- git rebase ----------------------------------------------------------------
@@ -80,7 +82,7 @@ def test_a_rebase_asks_from_another_directory_through_dash_c(
     elsewhere.mkdir()
     payload = _run(f"git -C {history} rebase main", monkeypatch, capsys, cwd=str(elsewhere))
     assert payload is not None
-    assert rules.REBASE_REASON in _reason(payload)
+    assert reasons.REBASE_REASON in _reason(payload)
 
 
 def test_a_rebase_of_a_branch_pushed_without_an_upstream_asks(
@@ -91,7 +93,7 @@ def test_a_rebase_of_a_branch_pushed_without_an_upstream_asks(
     _git(history, "branch", "-q", "--unset-upstream", "feat")
     payload = _run("git rebase main", monkeypatch, capsys, cwd=str(history))
     assert payload is not None
-    assert rules.REBASE_REASON in _reason(payload)
+    assert reasons.REBASE_REASON in _reason(payload)
 
 
 # requirement: git-guards / A rebase of pushed commits asks first
@@ -189,7 +191,7 @@ def test_a_history_check_in_a_directory_that_is_not_there_asks(
     payload = _run(f"git -C {directory} {rest}", monkeypatch, capsys, cwd=str(history))
     assert payload is not None, rest
     reason = _reason(payload)
-    assert rules.HISTORY_UNCHECKED_REASON in reason
+    assert reasons.HISTORY_UNCHECKED_REASON in reason
     assert gitprobes._NO_DIRECTORY in reason and Path(directory.strip('"')).name in reason
 
 
@@ -219,7 +221,7 @@ def test_a_dash_c_only_the_shell_can_work_out_asks(
     payload = _run(f"git {target} {rest}", monkeypatch, capsys, cwd=str(history))
     assert payload is not None, (target, rest)
     reason = _reason(payload)
-    assert getattr(rules, unchecked) in reason and gitprobes._NO_DIRECTORY in reason
+    assert getattr(reasons, unchecked) in reason and gitprobes._NO_DIRECTORY in reason
     assert calls == [], calls
 
 
@@ -233,7 +235,7 @@ def test_a_glob_in_a_dash_c_asks(target, history, monkeypatch, capsys):
     calls = _history_probe(monkeypatch)
     payload = _run(f"git {target} clean -fd", monkeypatch, capsys, cwd=str(history))
     assert payload is not None, target
-    assert rules.UNCHECKED_REASON in _reason(payload) and gitprobes._NO_DIRECTORY in _reason(payload)
+    assert reasons.UNCHECKED_REASON in _reason(payload) and gitprobes._NO_DIRECTORY in _reason(payload)
     assert calls == [], calls
 
 
@@ -251,10 +253,10 @@ def test_a_glob_in_a_dash_c_asks(target, history, monkeypatch, capsys):
 def test_a_cmd_variable_in_a_dash_c_asks_on_windows(command, history, monkeypatch, capsys):
     """cmd expands `%NAME%`, inside quotes too; no other platform has cmd."""
     calls = _history_probe(monkeypatch)
-    monkeypatch.setattr(rules, "_WINDOWS", True)
+    monkeypatch.setattr(common, "_WINDOWS", True)
     payload = _run(command, monkeypatch, capsys, cwd=str(history))
     assert payload is not None, command
-    assert rules.UNCHECKED_REASON in _reason(payload) and gitprobes._NO_DIRECTORY in _reason(payload)
+    assert reasons.UNCHECKED_REASON in _reason(payload) and gitprobes._NO_DIRECTORY in _reason(payload)
     assert calls == [], calls
 
 
@@ -271,8 +273,8 @@ def test_a_cmd_variable_in_a_dash_c_asks_on_windows(command, history, monkeypatc
     ],
 )
 def test_which_dash_c_words_only_the_shell_can_work_out(word, windows, expected, monkeypatch):
-    monkeypatch.setattr(rules, "_WINDOWS", windows)
-    assert rules._shell_only(word) is expected
+    monkeypatch.setattr(common, "_WINDOWS", windows)
+    assert common._shell_only(word) is expected
 
 
 @pytest.mark.parametrize(
@@ -319,7 +321,7 @@ def test_a_git_bash_drive_path_is_probed_where_it_points(
         assert payload is None, command
     else:
         reason = _reason(payload)
-        assert getattr(rules, expected) in reason and "COULD NOT BE RUN" not in reason
+        assert getattr(reasons, expected) in reason and "COULD NOT BE RUN" not in reason
 
 
 # requirement: git-guards / A Git Bash drive path is checked where it points
@@ -329,7 +331,7 @@ def test_a_drive_path_that_maps_nowhere_still_asks(history, monkeypatch, capsys)
     reason = _reason(_run(
         f"git -C /{unused}/no/such/repo rebase main", monkeypatch, capsys, cwd=str(history)
     ))
-    assert rules.HISTORY_UNCHECKED_REASON in reason and gitprobes._NO_DIRECTORY in reason
+    assert reasons.HISTORY_UNCHECKED_REASON in reason and gitprobes._NO_DIRECTORY in reason
     assert "may be created earlier in the same command" in reason
 
 
@@ -357,12 +359,12 @@ def test_drive_path_translates_only_to_a_path_that_is_there(
 ):
     """The helper on any platform: `present` is every path that exists, all of
     them directories for a `-C` value and files for an operand."""
-    monkeypatch.setattr(rules, "_WINDOWS", windows)
-    monkeypatch.setattr(rules, "os", types.SimpleNamespace(path=types.SimpleNamespace(
+    monkeypatch.setattr(common, "_WINDOWS", windows)
+    monkeypatch.setattr(common, "os", types.SimpleNamespace(path=types.SimpleNamespace(
         isdir=lambda p: not file and p in present, lexists=lambda p: file and p in present,
         join=lambda base, p: p,
     )))
-    assert rules._drive_path("base", path, file=file) == expected
+    assert common._drive_path("base", path, file=file) == expected
 
 
 @pytest.mark.parametrize(
@@ -378,11 +380,11 @@ def test_drive_path_translates_only_to_a_path_that_is_there(
 )
 def test_operands_are_translated_or_reported_as_not_found(operands, windows, expected, monkeypatch):
     present = {"C:/x", "/d/as-given"}
-    monkeypatch.setattr(rules, "_WINDOWS", windows)
-    monkeypatch.setattr(rules, "os", types.SimpleNamespace(path=types.SimpleNamespace(
+    monkeypatch.setattr(common, "_WINDOWS", windows)
+    monkeypatch.setattr(common, "os", types.SimpleNamespace(path=types.SimpleNamespace(
         lexists=present.__contains__, join=lambda base, p: p,
     )))
-    assert rules._probe_paths("base", operands) == expected
+    assert common._probe_paths("base", operands) == expected
 
 
 def test_a_rebase_outside_a_repository_stays_silent(tmp_path, monkeypatch, capsys):
@@ -590,7 +592,7 @@ def test_all_three_reasons_are_reported_together(staged, monkeypatch, capsys):
         "git rebase main && git switch -C uniq && git switch -m main",
         monkeypatch, capsys, cwd=str(staged),
     ))
-    for expected in (rules.REBASE_REASON, rules.BRANCH_RESET_REASON, rules.MERGE_SWITCH_REASON):
+    for expected in (reasons.REBASE_REASON, reasons.BRANCH_RESET_REASON, reasons.MERGE_SWITCH_REASON):
         assert reason.count(expected) == 1, expected
 
 
@@ -600,7 +602,7 @@ def test_each_history_reason_is_reported_once(staged, monkeypatch, capsys):
         " && git checkout -B uniq && git switch -m main && git checkout -m main",
         monkeypatch, capsys, cwd=str(staged),
     ))
-    for expected in (rules.REBASE_REASON, rules.BRANCH_RESET_REASON, rules.MERGE_SWITCH_REASON):
+    for expected in (reasons.REBASE_REASON, reasons.BRANCH_RESET_REASON, reasons.MERGE_SWITCH_REASON):
         assert reason.count(expected) == 1, expected
 
 
@@ -608,7 +610,7 @@ def test_a_history_reason_adds_to_the_earlier_ones(history, monkeypatch, capsys)
     reason = _reason(_run(
         "git push --force origin x && git rebase main", monkeypatch, capsys, cwd=str(history)
     ))
-    assert "force-push" in reason and rules.REBASE_REASON in reason
+    assert "force-push" in reason and reasons.REBASE_REASON in reason
 
 
 @pytest.mark.parametrize(
@@ -625,7 +627,7 @@ def test_an_unnamed_repository_skips_only_its_own_invocation(
 ):
     payload = _run(command, monkeypatch, capsys, cwd=str(history))
     assert payload is not None, command
-    assert getattr(rules, expected) in _reason(payload)
+    assert getattr(reasons, expected) in _reason(payload)
 
 
 def test_run_git_passes_a_shorter_timeout_through(monkeypatch):
@@ -645,7 +647,7 @@ def test_run_git_passes_a_shorter_timeout_through(monkeypatch):
 def test_a_history_reason_keeps_the_merge_prompt_last(history, monkeypatch, capsys):
     """`main()` relies on the merge reason being appended last."""
     found = hook._reasons("gh pr merge 3 && git rebase main", str(history))
-    assert found == [rules.REBASE_REASON, rules.MERGE_REASON]
+    assert found == [reasons.REBASE_REASON, reasons.MERGE_REASON]
 
 
 # requirement: git-guards / A git check that could not run asks first
@@ -688,9 +690,9 @@ def test_a_history_probe_that_cannot_run_asks(command, error, history, monkeypat
     payload = _run(command, monkeypatch, capsys, cwd=str(history))
     assert payload is not None, f"expected an ask for: {command!r}"
     reason = _reason(payload)
-    assert rules.HISTORY_UNCHECKED_REASON in reason
+    assert reasons.HISTORY_UNCHECKED_REASON in reason
     assert gitprobes._NO_ANSWER in reason
-    for finding in (rules.REBASE_REASON, rules.BRANCH_RESET_REASON, rules.MERGE_SWITCH_REASON):
+    for finding in (reasons.REBASE_REASON, reasons.BRANCH_RESET_REASON, reasons.MERGE_SWITCH_REASON):
         assert finding not in reason
 
 
@@ -726,7 +728,7 @@ def test_whichever_history_probe_cannot_run_the_guard_asks(
         monkeypatch.setattr(gitprobes, "_run_git", run)
         payload = _run(command, monkeypatch, capsys, cwd=directory)
         assert payload is not None, (command, seen[failing])
-        assert rules.HISTORY_UNCHECKED_REASON in _reason(payload), (command, seen[failing])
+        assert reasons.HISTORY_UNCHECKED_REASON in _reason(payload), (command, seen[failing])
 
 
 # requirement: git-guards / A git check that could not run asks first
@@ -779,8 +781,8 @@ def test_a_raise_in_the_history_check_keeps_the_other_guards_and_says_so(
     captured = capsys.readouterr()
     reason = _reason(json.loads(captured.out))
     assert "force-push" in reason
-    assert rules.REBASE_REASON not in reason
-    assert rules.HISTORY_UNCHECKED_REASON in reason
+    assert reasons.REBASE_REASON not in reason
+    assert reasons.HISTORY_UNCHECKED_REASON in reason
     assert "the check raised RuntimeError" in reason
     assert "the rebase and branch-change check raised RuntimeError" in captured.err
 
@@ -791,8 +793,8 @@ def test_a_raise_after_a_history_reason_keeps_that_reason(history, monkeypatch, 
     reason = _reason(_run(
         "git rebase main && git -C a\u0000b switch -m main", monkeypatch, capsys, cwd=str(history)
     ))
-    assert rules.REBASE_REASON in reason
-    assert rules.HISTORY_UNCHECKED_REASON in reason and "the check raised ValueError" in reason
+    assert reasons.REBASE_REASON in reason
+    assert reasons.HISTORY_UNCHECKED_REASON in reason and "the check raised ValueError" in reason
 
 
 def test_the_history_probes_share_the_hook_budget(history, monkeypatch, capsys):
@@ -821,9 +823,9 @@ def test_the_history_probes_share_the_hook_budget(history, monkeypatch, capsys):
     # The library's constant, not the hook's own name for it.
     assert [t for _, t in calls] == [_dispatch_lib.GIT_TIMEOUT_SECONDS, 2.5, 2.0, 1.0], calls
     # The second count never started, so whether f1 is pushed is not known.
-    assert rules.HISTORY_UNCHECKED_REASON in reason
+    assert reasons.HISTORY_UNCHECKED_REASON in reason
     assert gitprobes._BUDGET_SPENT in reason
-    assert rules.REBASE_REASON not in reason
+    assert reasons.REBASE_REASON not in reason
 
 
 def test_no_history_probe_starts_once_the_budget_is_spent(history, monkeypatch, capsys):
@@ -834,7 +836,7 @@ def test_no_history_probe_starts_once_the_budget_is_spent(history, monkeypatch, 
     ))
     assert calls == []
     # One reason for both commands, not one each.
-    assert reason.count(rules.HISTORY_UNCHECKED_REASON) == 1
+    assert reason.count(reasons.HISTORY_UNCHECKED_REASON) == 1
     assert gitprobes._BUDGET_SPENT in reason
 
 
@@ -1003,7 +1005,7 @@ def test_an_option_that_replays_an_up_to_date_branch_asks(
     todo list, a command or a new base the chance to)."""
     payload = _run(command, monkeypatch, capsys, cwd=str(history))
     assert payload is not None, command
-    assert rules.REBASE_REASON in _reason(payload)
+    assert reasons.REBASE_REASON in _reason(payload)
 
 
 # --- git pull with rebase ------------------------------------------------------
@@ -1037,7 +1039,7 @@ def test_an_option_that_replays_an_up_to_date_branch_asks(
 def test_a_rebasing_pull_of_a_pushed_commit_asks(command, history, monkeypatch, capsys):
     payload = _run(command, monkeypatch, capsys, cwd=str(history))
     assert payload is not None, f"expected an ask for: {command!r}"
-    assert rules.REBASE_REASON in _reason(payload)
+    assert reasons.REBASE_REASON in _reason(payload)
 
 
 # requirement: git-guards / A rebasing pull of pushed commits asks first
@@ -1073,7 +1075,7 @@ def test_a_pull_rebased_by_the_pull_setting_asks(history, monkeypatch, capsys):
     _git(history, "config", "pull.rebase", "true")
     payload = _run("git pull origin main", monkeypatch, capsys, cwd=str(history))
     assert payload is not None
-    assert rules.REBASE_REASON in _reason(payload)
+    assert reasons.REBASE_REASON in _reason(payload)
 
 
 def test_the_branch_setting_overrides_the_pull_setting(history, monkeypatch, capsys):
@@ -1091,7 +1093,7 @@ def test_a_rebasing_pull_ignores_up_to_date(history, monkeypatch, capsys):
     _git(history, "update-ref", "refs/remotes/origin/base", "main~1")
     payload = _run("git pull --rebase origin base", monkeypatch, capsys, cwd=str(history))
     assert payload is not None
-    assert rules.REBASE_REASON in _reason(payload)
+    assert reasons.REBASE_REASON in _reason(payload)
 
 
 # --- branch reset: what counts as reachable elsewhere ---------------------------
@@ -1134,8 +1136,8 @@ def test_the_unchecked_history_reason_keeps_the_merge_prompt_last(history, monke
     """`main()` relies on the merge reason being appended last."""
     monkeypatch.setattr(gitprobes, "_run_git", lambda cwd, args, timeout=None: None)
     found = hook._reasons("gh pr merge 3 && git rebase main", str(history))
-    assert len(found) == 2 and found[0].startswith(rules.HISTORY_UNCHECKED_REASON)
-    assert found[1] == rules.MERGE_REASON
+    assert len(found) == 2 and found[0].startswith(reasons.HISTORY_UNCHECKED_REASON)
+    assert found[1] == reasons.MERGE_REASON
 
 
 def test_a_revision_starting_with_a_dash_is_never_probed(history, monkeypatch):
@@ -1207,5 +1209,5 @@ def test_a_pull_whose_setting_probes_cannot_run_asks_without_an_error(
     )))
     assert hook.main() == 0
     captured = capsys.readouterr()
-    assert rules.HISTORY_UNCHECKED_REASON in _reason(json.loads(captured.out))
+    assert reasons.HISTORY_UNCHECKED_REASON in _reason(json.loads(captured.out))
     assert "raised" not in captured.err

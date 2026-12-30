@@ -317,9 +317,12 @@ _HOOKS_DIR = str(Path(__file__).resolve().parent)
 if _HOOKS_DIR not in sys.path:
     sys.path.insert(0, _HOOKS_DIR)
 
-# This hook is four files. Here: the decision (`_reasons`) and `main`. The
+# This hook is several files. Here: the decision (`_reasons`) and `main`. The
 # shared shell reading every Bash guard uses is `_shell_read.py`; the rule
-# tables and text classifiers are `_destructive_git_rules.py`; the git probes
+# tables and text classifiers are one `_destructive_git_*.py` module per verb
+# family (push, discards, branch_stash, history, merges), with what they share in
+# `_destructive_git_common.py` and every reason string in
+# `_destructive_git_reasons.py`; the git probes
 # and the one deadline they share are `_destructive_git_probes.py`. Only the
 # names the decision uses are imported here; a test or a mutant batch reaches
 # every other name in the module that defines it. A test that REPLACES one
@@ -336,9 +339,16 @@ from _shell_read import (  # noqa: E402
     _stripped,
     expand,
 )
-from _destructive_git_rules import (  # noqa: E402
-    _arguments,
+from _destructive_git_common import _invocation_dir, _probe_paths  # noqa: E402
+from _destructive_git_push import (  # noqa: E402
     _ALLOW_PUSH_TO_MAIN,
+    _FORCE_FLAG,
+    _FORCE_REFSPEC,
+    _HOOKS_PATH,
+    _MIRROR_FLAG,
+    _NO_VERIFY,
+)
+from _destructive_git_discards import (  # noqa: E402
     _CHECKOUT,
     _CLEAN,
     _CLEAN_ALSO_IGNORED,
@@ -346,17 +356,22 @@ from _destructive_git_rules import (  # noqa: E402
     _CLEAN_FORCE,
     _CLEAN_IGNORED_ONLY,
     _FORCE_DISCARD,
-    _FORCE_FLAG,
-    _FORCE_REFSPEC,
-    _GH_PR_MERGE,
     _HARD_FLAG,
-    _HOOKS_PATH,
-    _MIRROR_FLAG,
-    _NO_VERIFY,
     _RESTORE,
     _RESTORE_STAGED,
     _RESTORE_WORKTREE,
     _SWITCH,
+    _arguments,
+    _names_a_tree_ish,
+    _operands,
+)
+from _destructive_git_branch_stash import _force_deletes_a_branch, _stash_dirs  # noqa: E402
+from _destructive_git_merges import (  # noqa: E402
+    _GH_PR_MERGE,
+    _api_merges,
+    _every_merge_is_authorized,
+)
+from _destructive_git_reasons import (  # noqa: E402
     CLEAN_REASON,
     DISCARD_REASON,
     HISTORY_UNCHECKED_REASON,
@@ -368,14 +383,6 @@ from _destructive_git_rules import (  # noqa: E402
     STASH_UNCHECKED_REASON,
     UNCHECKED_REASON,
     WHOLE_TREE_REASON,
-    _api_merges,
-    _every_merge_is_authorized,
-    _force_deletes_a_branch,
-    _invocation_dir,
-    _names_a_tree_ish,
-    _operands,
-    _probe_paths,
-    _stash_dirs,
     _unchecked,
 )
 from _destructive_git_probes import (  # noqa: E402

@@ -21,7 +21,7 @@ from time_budget import budget
 
 from ask_destructive_git_harness import _reason, _run, hook  # noqa: F401
 
-import _destructive_git_rules as rules  # noqa: E402
+import _destructive_git_reasons as reasons  # noqa: E402
 import _shell_text as shell_text  # noqa: E402
 
 
@@ -89,7 +89,7 @@ def test_in_bash_the_next_line_cannot_turn_a_clean_into_a_dry_run(command, tmp_p
     """Joined, the next line's `-n` read as this clean's dry run and the prompt was lost."""
     payload = _run_tool("Bash", command, monkeypatch, capsys, cwd=_untracked(tmp_path))
     assert payload is not None, command
-    assert rules.CLEAN_REASON in _reason(payload)
+    assert reasons.CLEAN_REASON in _reason(payload)
 
 
 # requirement: git-guards / Discarding uncommitted work asks first
@@ -104,7 +104,7 @@ def test_in_powershell_a_backtick_that_continues_nothing_loses_no_prompt(command
     """Joined blindly, the other line's `-n` read as this clean's dry run."""
     payload = _run_tool("PowerShell", command, monkeypatch, capsys, cwd=_untracked(tmp_path))
     assert payload is not None, command
-    assert rules.CLEAN_REASON in _reason(payload)
+    assert reasons.CLEAN_REASON in _reason(payload)
 
 
 @pytest.mark.parametrize("command", [
@@ -140,7 +140,7 @@ def test_a_powershell_command_is_read_joined_and_as_written(tmp_path, monkeypatc
     command = "git clean -fd `\n --force; git push `\n --force origin feat"
     payload = _run_tool("PowerShell", command, monkeypatch, capsys, cwd=_untracked(tmp_path))
     reason = _reason(payload)
-    assert reason.count(rules.CLEAN_REASON) == 1 and "force" in reason
+    assert reason.count(reasons.CLEAN_REASON) == 1 and "force" in reason
 
 
 def test_joining_keeps_every_offset():
@@ -197,7 +197,7 @@ def test_a_discard_whose_paths_follow_a_redirection_asks(tmp_path, monkeypatch, 
     for command in ("git checkout &>log -- f.txt", "git checkout >& log -- f.txt"):
         payload = _run(command, monkeypatch, capsys, cwd=str(tmp_path))
         assert payload is not None, command
-        assert rules.DISCARD_REASON in _reason(payload)
+        assert reasons.DISCARD_REASON in _reason(payload)
 
 
 # requirement: git-guards / Discarding uncommitted work asks first
@@ -210,4 +210,4 @@ def test_a_discard_whose_paths_follow_a_redirection_asks(tmp_path, monkeypatch, 
 def test_a_clean_whose_flags_follow_a_redirection_or_line_break_asks(tool, command, tmp_path, monkeypatch, capsys):
     payload = _run_tool(tool, command, monkeypatch, capsys, cwd=_untracked(tmp_path))
     assert payload is not None, command
-    assert rules.CLEAN_REASON in _reason(payload)
+    assert reasons.CLEAN_REASON in _reason(payload)

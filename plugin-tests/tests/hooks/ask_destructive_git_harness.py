@@ -26,10 +26,11 @@ import subprocess
 import sys
 from pathlib import Path
 import pytest
-# The hook is four files, and `ask-destructive-git.py` imports only the names
+# The hook is several files, and `ask-destructive-git.py` imports only the names
 # its decision uses. A test reads every other name in the module that defines
-# it: the shell reading and its caps in `_shell_read`, the rule tables and
-# reasons in `_destructive_git_rules`, the git probes in
+# it: the shell reading and its caps in `_shell_read`, the rule tables in one
+# `_destructive_git_*` module per verb family, the reasons in
+# `_destructive_git_reasons`, the git probes in
 # `_destructive_git_probes`. The probes look `_run_git`, `time` and their
 # helpers up in their own module, so a test that REPLACES one patches it there:
 # patching the hook's copy of a name would change nothing they call. All are on

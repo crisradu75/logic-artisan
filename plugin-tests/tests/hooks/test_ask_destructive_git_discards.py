@@ -8,17 +8,19 @@ import subprocess
 import sys
 from pathlib import Path
 import pytest
-# The hook is four files, and `ask-destructive-git.py` imports only the names
+# The hook is several files, and `ask-destructive-git.py` imports only the names
 # its decision uses. A test reads every other name in the module that defines
-# it: the shell reading and its caps in `_shell_read`, the rule tables and
-# reasons in `_destructive_git_rules`, the git probes in
+# it: the shell reading and its caps in `_shell_read`, the rule tables in one
+# `_destructive_git_*` module per verb family, the reasons in
+# `_destructive_git_reasons`, the git probes in
 # `_destructive_git_probes`. The probes look `_run_git`, `time` and their
 # helpers up in their own module, so a test that REPLACES one patches it there:
 # patching the hook's copy of a name would change nothing they call. All are on
 # `sys.path` once the hook has loaded, and are the same module objects the hook
 # imported.
+import _destructive_git_discards as discards  # noqa: E402
 import _destructive_git_probes as gitprobes  # noqa: E402
-import _destructive_git_rules as rules  # noqa: E402
+import _destructive_git_reasons as reasons  # noqa: E402
 import _shell_read as shell  # noqa: E402
 
 
@@ -152,7 +154,7 @@ def test_a_wedged_git_prompts_rather_than_going_silent(dirty, monkeypatch, capsy
         reason = _reason(payload)
         assert "COULD NOT BE RUN" in reason and gitprobes._NO_ANSWER in reason, command
         # Nothing was measured, so nothing may be claimed.
-        for finding in (rules.DISCARD_REASON, rules.WHOLE_TREE_REASON, rules.CLEAN_REASON):
+        for finding in (reasons.DISCARD_REASON, reasons.WHOLE_TREE_REASON, reasons.CLEAN_REASON):
             assert finding not in reason, command
 
 
@@ -191,7 +193,7 @@ def test_a_discard_is_probed_where_dash_c_points(
     payload = _run(command, monkeypatch, capsys, cwd=str(repo))
     assert payload is not None, command
     reason = _reason(payload)
-    assert reason.count(getattr(rules, expected)) == 1
+    assert reason.count(getattr(reasons, expected)) == 1
     assert "COULD NOT BE RUN" not in reason
 
 
@@ -214,7 +216,7 @@ def test_work_in_the_hooks_own_directory_is_not_at_stake_in_another(
 )
 def test_a_discard_in_a_directory_that_is_not_there_is_unchecked(command, repo, monkeypatch, capsys):
     reason = _reason(_run(command, monkeypatch, capsys, cwd=str(repo)))
-    assert rules.UNCHECKED_REASON in reason and gitprobes._NO_DIRECTORY in reason
+    assert reasons.UNCHECKED_REASON in reason and gitprobes._NO_DIRECTORY in reason
 
 
 # requirement: git-guards / A file named by a drive path is checked where it points
@@ -253,7 +255,7 @@ def test_a_drive_path_operand_is_probed_where_it_points(
         assert payload is None, command
     else:
         reason = _reason(payload)
-        assert getattr(rules, expected) in reason and "COULD NOT BE RUN" not in reason
+        assert getattr(reasons, expected) in reason and "COULD NOT BE RUN" not in reason
 
 
 # requirement: git-guards / Discarding uncommitted work asks first
@@ -281,7 +283,7 @@ def test_a_redirection_or_comment_is_not_an_operand(
     (dirty / "new.txt").write_text("untracked\n", encoding="utf-8")
     payload = _run(command + tail, monkeypatch, capsys, cwd=str(dirty))
     assert payload is not None, command + tail
-    assert getattr(rules, expected) in _reason(payload)
+    assert getattr(reasons, expected) in _reason(payload)
 
 
 # requirement: git-guards / Discarding uncommitted work asks first
@@ -296,7 +298,7 @@ def test_a_drive_path_redirect_target_is_not_probed(operator, repo, monkeypatch,
     (repo / "new.txt").write_text("untracked\n", encoding="utf-8")
     command = f"git clean -fd {operator}{_shell_path(repo, '')}/clean.log"
     payload = _run(command, monkeypatch, capsys, cwd=str(repo))
-    assert payload is not None and rules.CLEAN_REASON in _reason(payload), command
+    assert payload is not None and reasons.CLEAN_REASON in _reason(payload), command
 
 
 @pytest.mark.parametrize("command", [
@@ -312,10 +314,10 @@ def test_a_comment_or_redirect_target_is_never_the_work_at_stake(command, dirty,
 def test_a_hash_inside_a_word_or_quotes_is_not_a_comment(name, typed, repo, monkeypatch, capsys):
     (repo / name).write_text("untracked\n", encoding="utf-8")
     payload = _run(f"git clean -f {typed}", monkeypatch, capsys, cwd=str(repo))
-    assert payload is not None and rules.CLEAN_REASON in _reason(payload)
+    assert payload is not None and reasons.CLEAN_REASON in _reason(payload)
     # Beside another path, a word dropped as a comment would leave only that one.
     payload = _run(f"git clean -f tracked.txt {typed}", monkeypatch, capsys, cwd=str(repo))
-    assert payload is not None and rules.CLEAN_REASON in _reason(payload)
+    assert payload is not None and reasons.CLEAN_REASON in _reason(payload)
 
 
 @pytest.mark.parametrize("scanned,expected", [
@@ -325,7 +327,7 @@ def test_a_hash_inside_a_word_or_quotes_is_not_a_comment(name, typed, repo, monk
     ("a > x\\ y b", "a b"), ("a > log) b", "a b"), ("a 2>/dev/null`", "a `"), ("<path>", ""),
 ])
 def test_what_is_left_of_a_tail_without_redirections(scanned, expected):
-    left, raw = rules._arguments(scanned, scanned.upper())
+    left, raw = discards._arguments(scanned, scanned.upper())
     assert left.split() == expected.split() and raw.split() == expected.upper().split()
     assert len(left) == len(raw) == len(scanned), "the two texts keep their offsets"
 
@@ -349,7 +351,7 @@ def test_a_redirect_target_with_a_space_is_one_word(target, repo, monkeypatch, c
     assert _run(f"git clean -fd > {target}", monkeypatch, capsys, cwd=str(repo)) is None
     (repo / "new.txt").write_text("untracked\n", encoding="utf-8")
     payload = _run(f"git clean -fd > {target}", monkeypatch, capsys, cwd=str(repo))
-    assert payload is not None and rules.CLEAN_REASON in _reason(payload), target
+    assert payload is not None and reasons.CLEAN_REASON in _reason(payload), target
 
 
 # requirement: git-guards / Discarding uncommitted work asks first
@@ -359,7 +361,7 @@ def test_a_redirect_target_with_a_space_is_one_word(target, repo, monkeypatch, c
 @pytest.mark.parametrize("rest", ["clean -fd", "checkout -- tracked.txt", "restore .", "switch -f main"])
 def test_a_redirect_target_that_cannot_be_read_asks(rest, target, repo, monkeypatch, capsys):
     reason = _reason(_run(f"git {rest} > {target}", monkeypatch, capsys, cwd=str(repo)))
-    assert rules.UNCHECKED_REASON + " (why: " + gitprobes._NO_TARGET in reason
+    assert reasons.UNCHECKED_REASON + " (why: " + gitprobes._NO_TARGET in reason
 
 
 # requirement: git-guards / Discarding uncommitted work asks first
@@ -369,13 +371,13 @@ def test_a_redirect_target_that_cannot_be_read_asks(rest, target, repo, monkeypa
 def test_a_partly_quoted_dash_c_is_read_whole(typed, repo, other, monkeypatch, capsys):
     typed = typed.format(parent=repo.parent.as_posix())
     payload = _run(f"git -C {typed} checkout -- tracked.txt", monkeypatch, capsys, cwd=str(repo))
-    assert payload is not None and rules.DISCARD_REASON in _reason(payload), typed
+    assert payload is not None and reasons.DISCARD_REASON in _reason(payload), typed
 
 
 def test_a_dash_c_whose_quotes_hold_a_space_mid_word_is_read_whole(repo, other, monkeypatch, capsys):
     other.rename(repo.parent / "my other")
     payload = _run('git -C ../"my oth"er checkout -- tracked.txt', monkeypatch, capsys, cwd=str(repo))
-    assert payload is not None and rules.DISCARD_REASON in _reason(payload)
+    assert payload is not None and reasons.DISCARD_REASON in _reason(payload)
 
 
 # requirement: git-guards / A file named by a drive path is checked where it points
@@ -385,8 +387,8 @@ def test_a_drive_path_operand_that_maps_nowhere_asks(rest, repo, monkeypatch, ca
     lost = _shell_path(repo, "") + "/no/such.txt"
     calls = _counting_probe(monkeypatch)
     reason = _reason(_run(f"git {rest} {lost}", monkeypatch, capsys, cwd=str(repo)))
-    assert rules.UNCHECKED_REASON + " (why: " + gitprobes._NO_PATH + lost in reason
-    assert rules.DISCARD_REASON not in reason and rules.CLEAN_REASON not in reason
+    assert reasons.UNCHECKED_REASON + " (why: " + gitprobes._NO_PATH + lost in reason
+    assert reasons.DISCARD_REASON not in reason and reasons.CLEAN_REASON not in reason
     assert calls == [], "no path to probe is not the whole tree"
 
 
@@ -397,7 +399,7 @@ def test_a_lost_drive_path_does_not_hide_the_path_beside_it(dirty, monkeypatch, 
     reason = _reason(_run(
         f"git checkout -- tracked.txt {lost}", monkeypatch, capsys, cwd=str(dirty)
     ))
-    assert rules.DISCARD_REASON in reason and rules.UNCHECKED_REASON in reason
+    assert reasons.DISCARD_REASON in reason and reasons.UNCHECKED_REASON in reason
 
 
 @windows_only
@@ -424,8 +426,8 @@ def test_a_discard_is_not_given_the_stash_checks_cause(repo, monkeypatch, capsys
     reason = _reason(_run(
         "git -C gone stash && git checkout -- tracked.txt", monkeypatch, capsys, cwd=str(repo)
     ))
-    assert rules.STASH_UNCHECKED_REASON + " (why: " + gitprobes._NO_DIRECTORY in reason
-    assert rules.UNCHECKED_REASON + " (why: " + gitprobes._NO_ANSWER in reason
+    assert reasons.STASH_UNCHECKED_REASON + " (why: " + gitprobes._NO_DIRECTORY in reason
+    assert reasons.UNCHECKED_REASON + " (why: " + gitprobes._NO_ANSWER in reason
 
 
 def test_two_working_tree_probes_that_cannot_run_give_one_reason(dirty, monkeypatch, capsys):
@@ -433,7 +435,7 @@ def test_two_working_tree_probes_that_cannot_run_give_one_reason(dirty, monkeypa
     reason = _reason(_run(
         "git checkout tracked.txt && git clean -fd", monkeypatch, capsys, cwd=str(dirty)
     ))
-    assert reason.count(rules.UNCHECKED_REASON) == 1
+    assert reason.count(reasons.UNCHECKED_REASON) == 1
 
 
 def test_an_unchecked_discard_does_not_hide_what_the_clean_probe_found(
@@ -449,7 +451,7 @@ def test_an_unchecked_discard_does_not_hide_what_the_clean_probe_found(
     reason = _reason(_run(
         "git checkout tracked.txt && git clean -fd", monkeypatch, capsys, cwd=str(dirty)
     ))
-    assert rules.UNCHECKED_REASON in reason and rules.CLEAN_REASON in reason
+    assert reasons.UNCHECKED_REASON in reason and reasons.CLEAN_REASON in reason
 
 
 def test_a_pathspec_git_itself_rejects_stays_silent(repo, monkeypatch, capsys):
@@ -1047,7 +1049,7 @@ def test_the_porcelain_classification(porcelain, expected):
     """The table, so a change to one state cannot silently move another. `MD`
     is the one worth reading twice: deleted in the worktree (so a pathed
     checkout restores it) but STAGED-modified, so a forced one loses that."""
-    assert rules._line_kind(porcelain) == expected
+    assert discards._line_kind(porcelain) == expected
 
 
 # --- git switch is matched only in its forced form --------------------------- #

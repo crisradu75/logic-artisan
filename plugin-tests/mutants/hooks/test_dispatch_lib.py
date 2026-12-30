@@ -22,8 +22,10 @@ LIB = PLUGIN / "hooks" / "_dispatch_lib.py"
 TEXT = PLUGIN / "hooks" / "_shell_text.py"
 DISPATCH = PLUGIN / "hooks" / "dispatch-bash-pretooluse.py"
 SHELL = PLUGIN / "hooks" / "_shell_read.py"
-# The flag tables moved out of `ask-destructive-git.py` into this file.
-ASK = PLUGIN / "hooks" / "_destructive_git_rules.py"
+# The flag terminator and the push flags moved out of `ask-destructive-git.py`
+# into these files.
+FLAG_END = PLUGIN / "hooks" / "_destructive_git_common.py"
+PUSH = PLUGIN / "hooks" / "_destructive_git_push.py"
 TARGETS = [
     DEV / "tests" / "hooks" / "test_dispatch_lib.py",
     DEV / "tests" / "hooks" / "test_dispatch_routing.py",
@@ -280,7 +282,7 @@ MUTANTS = [
     (
         # Killed by the no-trailing-operand ask-cases (`$(git reset --hard)`).
         "the flag terminator no longer accepts `)` or a backtick",
-        ASK,
+        FLAG_END,
         '_END = r"(?:[\\s\\\\)`<>]|=|$)"',
         '_END = r"(?:[\\s\\\\<>]|=|$)"',
         TARGETS,
@@ -288,7 +290,7 @@ MUTANTS = [
     (
         # Killed by the `$(git push -f)` ask-case.
         "the bundled short-flag force terminator no longer accepts `)`",
-        ASK,
+        PUSH,
         '+ _END + r"|-[A-Za-z]*f[A-Za-z]*(?:[\\s\\\\)`]|$))"',
         '+ _END + r"|-[A-Za-z]*f[A-Za-z]*(?:[\\s\\\\]|$))"',
         TARGETS,

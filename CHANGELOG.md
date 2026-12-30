@@ -17,6 +17,9 @@ one such line from Linux and one from Windows for the commit being released. Tim
 tests scale on a slow machine. The mutation batches for consistency tests and the old `cla.io/audits/`
 are deleted. The `ask-destructive-git` known-miss list now lives once, in the plugin README.
 
+No prompt changes: the rules of `ask-destructive-git` are now one module per verb family instead of one
+1,400-line file.
+
 Not shipped: the lite path's requirements have their own spec, `lite-change-workflow`, moved word for
 word out of `change-workflow`.
 
