@@ -277,7 +277,8 @@ dependency-first, unattended:
 /cla:multi-pr change-a change-b        # or no args = auto-discover every open change
 ```
 
-**Where CLA merges.** The single-change skills stop at an opened PR. A chainer must land a
+**Where CLA merges.** The single-change skills stop at an opened PR, unless you pass `--merge`: a
+clean run then merges its own PR once you answer the merge prompt. A chainer must land a
 dependency before the changes that build on it. Both chainers, and `autopilot` below (which tests
 less before a merge), merge from one shared reference (`skills/_shared/references/chain-merge.md`), through the `ask-destructive-git` guard:
 
@@ -296,7 +297,8 @@ may merge: no conflict, no failing or unfinished check, no branch rule holding i
 paths `git diff --name-only --no-renames origin/<base>...<head>` prints after
 `git fetch origin <base>`, never the working tree; a failed fetch, a failed diff or an empty list
 counts as changing source. A re-run after an interruption never merges commits pushed after
-review; those PRs stay open for you. Nothing merges unless you chose to run a chainer or `autopilot`.
+review; those PRs stay open for you. Nothing merges unless you chose to run a chainer or `autopilot`, or
+passed `--merge` to a single-change skill.
 
 `multi-lite` asks for its merge policy at the plan gate:
 

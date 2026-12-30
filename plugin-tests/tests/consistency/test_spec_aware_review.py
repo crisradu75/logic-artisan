@@ -87,6 +87,9 @@ def test_spec_to_pr_runs_the_checker_with_root_and_after_each_fix_commit() -> No
     revise = _flat(_SKILLS / "spec-to-pr" / "references" / "revise.md")
     assert "**Re-run the spec proof check** after each fix commit" in revise
     assert "It reports only and does not `warn` Revise." in revise
+    # The one merge a problem holds back is the run's own.
+    single = _flat(_SKILLS / "_shared" / "references" / "single-merge.md")
+    assert "Any exit but 0 → `spec proof: <its first PROBLEM line, or the last stderr line>`" in single
 
 
 def test_autopilot_names_lite_pr_review_dispatch() -> None:

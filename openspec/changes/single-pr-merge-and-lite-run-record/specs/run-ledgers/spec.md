@@ -52,7 +52,7 @@ Each `/cla:lite-pr` run that opened a pull request SHALL append one record to `c
 
 ### Requirement: A run record's duration comes from the clock
 
-A run record MAY carry the start time read when the run began, and for one that does the writer SHALL add the whole wall minutes between start and end itself, SHALL refuse a start later than the end, and SHALL accept a record with neither.
+A run record MAY carry the start time read when the run began, and for one that does the writer SHALL add the whole wall minutes between start and end itself, SHALL refuse a start later than the end, and SHALL accept a record with no start time.
 
 #### Scenario: A run of an hour and a half
 

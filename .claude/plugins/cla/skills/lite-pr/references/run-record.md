@@ -14,11 +14,12 @@ One phase entry each for Plan, Implement, Test, Ship and Review:
 
 | Phase | `warn` when | `skip` when |
 |---|---|---|
-| Implement | spec validation checked nothing, or the spec proof check found a problem or did not run | |
+| Implement | only in a repo with an `openspec/` folder: a live spec this change edited was not validated, or the spec proof check found a problem or did not run | |
 | Test | the pull request ships a known failing test, or the change touches source and no commands are named | no changed path is source-affecting |
 | Review | a blocking finding is still open or deferred, a fix has a surviving mutant, or a reviewer did not review or did not return | |
 
-Anything else is `ok`. A `warn` carries a short `reason`, worded alike from run to run, because the
+Anything else is `ok`. A check Implement does not call for never makes a `warn`, because nothing was missed: both spec
+checks in a repo with no `openspec/` folder, and spec validation when the change edits no live spec. A `warn` carries a short `reason`, worded alike from run to run, because the
 retro counts equal ones. Review's `findings_by_round` has one entry per review pass: `found` is the
 blocking findings after triage, and a second pass carries `"trigger": "protected"`.
 
@@ -38,7 +39,12 @@ git add -- cla.io/retro/lite-pr-runs.jsonl
 git commit -m "chore: lite-pr run log"
 git push
 python3 "${CLAUDE_PLUGIN_ROOT}/skills/_shared/scripts/ship_check.py" pushed --branch <branch>
+git rev-parse HEAD
 ```
+
+**With `--merge`, keep the full commit id the last command prints,** because the merge step accepts only the commit this
+run last pushed. When this section was skipped or committed nothing, run that one command here all the same: the last
+push is then the one before.
 
 A non-zero `git_state.py` exit → stage and commit nothing. Run the push in the background as Ship does.
 This is the run's last commit, after any `docs: TODO.md` one, and it is not reviewed.

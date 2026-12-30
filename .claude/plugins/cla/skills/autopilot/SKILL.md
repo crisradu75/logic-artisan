@@ -208,7 +208,10 @@ failed or missing reviewer) is never merged either, because nobody reviewed it:*
 same way. **A PR that conflicts with `<base-branch>` (the `conflicts` reason in the merge checks)
 is left open too, neither rebased nor resolved with a merge commit, because either changes the code
 that was reviewed and tested:**
-the reason goes in its row, and its dependents are skipped.
+the reason goes in its row, and its dependents are skipped. The run ledger alone can cause this: each `lite-pr` or
+`spec-to-pr` PR adds a line at the end of that skill's file in `cla.io/retro/`, so one left open can conflict there once
+a sibling's line merges. A resume does not clear it: the PR stays open with the conflict until the user resolves it by
+keeping both lines, and it is then theirs to merge, because its head has moved.
 
 **Before marking any PR not merged**, whatever the reason, check what it really changes, as "Should this candidate merge?"
 in `candidate-loop.md` does (`gh pr diff <pr> --name-only`), and record what the answer rests on. A

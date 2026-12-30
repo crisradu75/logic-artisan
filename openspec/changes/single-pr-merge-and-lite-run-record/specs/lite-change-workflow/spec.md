@@ -13,3 +13,14 @@
 
 - **WHEN** a user runs `/cla:lite-pr document the --merge flag in the readme`
 - **THEN** the run merges nothing and its first line names `--merge` as kept as text
+
+## MODIFIED Requirements
+
+### Requirement: A small change without OpenSpec
+
+`/cla:lite-pr` SHALL take a change that touches no protected area or shipped behaviour from a description to an opened pull request with its docs and tests, one test pass (and another before a `--merge`) and one review round with a single fix round (two for a fix touching a protected area), writing no OpenSpec change and editing a live spec only when an outcome or interface changes.
+
+#### Scenario: A small fix
+
+- **WHEN** a user runs `/cla:lite-pr` with a one-line description of a small fix
+- **THEN** a reviewed pull request with the fix and its test is opened, with no OpenSpec change directory

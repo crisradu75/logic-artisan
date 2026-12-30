@@ -63,11 +63,13 @@ skipped line.
 
 Records are checked when written (`lib/log_run.py`), so this reader keeps no
 drift buckets. A line it cannot read is skipped, named on stderr, and counted.
+An older record whose `wall_minutes` or `tokens` is off the writer's shape is kept,
+and that field counts as unrecorded.
 A lite ledger is the exception: it was retired once, so it may hold many lines in
 an older shape, and one stderr line gives their count.
 Stdlib-only. From the plugin it imports only the ledger's writer, `lib/log_run.py`,
-for the ledger directory, the round-trigger list and the lite record's shape, so the
-two cannot drift.
+for the ledger directory, the round-trigger list, the lite record's shape and that of
+`wall_minutes` and `tokens`, so the two cannot drift.
 """
 
 from __future__ import annotations
@@ -172,10 +174,6 @@ def _is_int(value: object) -> bool:
     return type(value) is int  # bool is an int subclass and is not a count
 
 
-def _is_count(value: object) -> bool:
-    return _is_int(value) and value >= 0
-
-
 def _unreadable(rec: object) -> str | None:
     """The first field this reader uses that has the wrong shape, or None.
 
@@ -219,11 +217,6 @@ def _unreadable(rec: object) -> str | None:
     for key in ("escalated_to_diagnose", "spec_mismatches"):  # counts, so a negative one is damage
         if rec.get(key, 0) < 0:
             return f"`{key}`"
-    if "wall_minutes" in rec and not _is_count(rec["wall_minutes"]):
-        return "`wall_minutes`"
-    tokens = rec.get("tokens", {})
-    if not (isinstance(tokens, dict) and all(_is_count(v) for v in tokens.values())):
-        return "`tokens`"
     routing = rec.get("routing", {})
     if not isinstance(routing, dict):
         return "`routing`"
@@ -235,11 +228,22 @@ def _unreadable(rec: object) -> str | None:
     return None
 
 
+def _without_off_shape_time(rec: dict) -> dict:
+    """The record without a `wall_minutes` or `tokens` the writer would refuse. The
+    writer once kept any field it did not know, so an old record may carry either in a
+    shape of its own; the rest of that record is good, and the field counts as unrecorded."""
+    optional = log_run.SHAPES["spec-to-pr-runs.jsonl"][2]
+    bad = [key for key in ("wall_minutes", "tokens")
+           if key in rec and log_run.shape_problems(rec[key], optional[key], key)]
+    return {key: value for key, value in rec.items() if key not in bad}
+
+
 def _load(path: Path, quiet: bool = False) -> tuple[list[dict], int]:
     """Every readable record in one ledger, in file order, and the skip count.
 
     Each skipped line is named on stderr unless `quiet`. Read as bytes, so one
-    line that is not UTF-8 is skipped like any other rather than ending the run.
+    line that is not UTF-8, or is nested too deeply to parse, is skipped like any
+    other rather than ending the run.
     """
     records: list[dict] = []
     skipped = 0
@@ -257,6 +261,8 @@ def _load(path: Path, quiet: bool = False) -> tuple[list[dict], int]:
                     rec = json.loads(line)
                 except json.JSONDecodeError as e:
                     problem = f"not JSON ({e.msg})"
+                except RecursionError:
+                    problem = "nested too deeply"
                 else:
                     problem = _unreadable(rec)
             if problem:
@@ -264,7 +270,7 @@ def _load(path: Path, quiet: bool = False) -> tuple[list[dict], int]:
                     print(f"aggregate: {path} line {lineno} skipped: {problem}", file=sys.stderr)
                 skipped += 1
                 continue
-            records.append(rec)
+            records.append(_without_off_shape_time(rec))
     return records, skipped
 
 
@@ -280,7 +286,7 @@ def _load_lite(path: Path) -> tuple[list[dict], int]:
                 continue
             try:
                 rec = json.loads(raw.decode("utf-8"))
-            except ValueError:  # not UTF-8, or not JSON
+            except (ValueError, RecursionError):  # not UTF-8, not JSON, or nested too deeply
                 dropped += 1
                 continue
             if log_run.shape_problems(rec, shape):

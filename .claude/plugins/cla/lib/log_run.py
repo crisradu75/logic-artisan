@@ -64,7 +64,8 @@ name would otherwise start a new file the reader never opens.
 TIME. A record may carry `started`, read from a clock when the run began. The
 writer then works out `wall_minutes`, whole minutes to the nearest one, from
 `started` and `ts`, because the caller is a model and date arithmetic is what it
-gets wrong. A record without `started` stays valid and gets no duration.
+gets wrong; a `wall_minutes` the record carries beside `started` is replaced. A
+record without `started` stays valid, gets no duration and keeps one it carries.
 
 A caller MUST NOT halt if this script fails — a missing log line is infinitely
 preferable to a halted workflow at the end of a successful run. On a shape
@@ -240,9 +241,9 @@ def _time_rule(record: dict) -> list[str]:
 
 
 def _with_wall_minutes(record: dict) -> dict:
-    """The record, with `wall_minutes` worked out when it carries `started` and no
-    duration of its own. Call it on a conforming record only."""
-    if "started" not in record or "wall_minutes" in record:
+    """The record, with `wall_minutes` worked out when it carries `started`, in place of
+    any value the caller wrote. Call it on a conforming record only."""
+    if "started" not in record:
         return record
     seconds = (_instant(record["ts"]) - _instant(record["started"])).total_seconds()
     return {**record, "wall_minutes": int(seconds / 60 + 0.5)}

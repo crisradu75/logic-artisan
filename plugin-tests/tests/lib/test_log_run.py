@@ -635,11 +635,15 @@ def test_a_record_with_no_start_gets_no_duration(tmp_path: Path, ledger, make) -
     assert "wall_minutes" not in _written(tmp_path, ledger)
 
 
+# requirement: run-ledgers / A run record's duration comes from the clock
 @_BY_LEDGER
-def test_a_duration_a_record_already_carries_is_kept(tmp_path: Path, ledger, make) -> None:
-    record = {**make(), "started": "2026-10-08T00:00:00Z", "wall_minutes": 7}
+@pytest.mark.parametrize("times, minutes", [
+    ({"started": "2026-10-08T13:00:00Z", "ts": "2026-10-08T14:30:00Z"}, 90), ({}, 7),
+], ids=["replaced-beside-a-start", "kept-without-one"])
+def test_a_duration_the_caller_wrote_survives_only_without_a_start(tmp_path: Path, ledger, make, times, minutes) -> None:
+    record = {**make(), **times, "wall_minutes": 7}
     assert _run(json.dumps(record), tmp_path, ledger=ledger).returncode == 0
-    assert _written(tmp_path, ledger)["wall_minutes"] == 7
+    assert _written(tmp_path, ledger)["wall_minutes"] == minutes
 
 
 # requirement: run-ledgers / Token counts are recorded, never estimated

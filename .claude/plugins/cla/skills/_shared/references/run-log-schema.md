@@ -77,7 +77,7 @@ shares with the spec-to-pr record mean what the list below says; the rest of tha
 
 - `started`, `ts` — when the run began and ended, each read from a clock with a command, never from memory:
   `python3 -c "from datetime import datetime, timezone; print(datetime.now(timezone.utc).isoformat(timespec='seconds'))"`.
-  **Do not write `wall_minutes`: the writer works it out from the two,** and refuses a `started` later than
+  **Do not write `wall_minutes`: the writer works it out from the two,** replacing any value given beside `started`, and refuses a `started` later than
   `ts`. It is wall-clock time, so it includes any wait for the user, and on a resumed run it covers the
   last session only. The start time was lost → leave `started` out.
 - `tokens` — an object of whole numbers by source. `subagents` is the sum of the token usage the

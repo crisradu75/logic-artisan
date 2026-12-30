@@ -24,6 +24,10 @@ def test_only_a_run_with_an_open_pull_request_writes_a_record() -> None:
     assert "**Only a run whose pull request is open writes one.** A run that stopped before that writes none" in text
     assert "One phase entry each for Plan, Implement, Test, Ship and Review" in text
     assert "| Review | a blocking finding is still open or deferred," in text
+    # A `warn` stops `--merge`, so a check the skill never calls for must not make one.
+    assert ("| Implement | only in a repo with an `openspec/` folder: a live spec this change edited was not validated, "
+            "or the spec proof check found a problem or did not run | |") in text
+    assert "both spec checks in a repo with no `openspec/` folder, and spec validation when the change edits no live spec" in text
     order = _flat(_SKILL).split("## Workflow phases ", 1)[1].split("### Explore", 1)[0]
     assert "→ Ship → Review → Record → Merge" in order
 

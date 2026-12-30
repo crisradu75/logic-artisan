@@ -728,14 +728,31 @@ def test_a_zero_is_a_recorded_value(tmp_path: Path) -> None:
     assert out["tokens"]["by_source"] == {"subagents": {"runs": 1, "total": 0, "median": 0}}
 
 
+# requirement: run-ledgers / Summarising run time and tokens
 @pytest.mark.parametrize("field, value", [
     ("wall_minutes", -1), ("wall_minutes", "90"), ("wall_minutes", True), ("wall_minutes", None),
-    ("tokens", 5), ("tokens", {"subagents": -1}), ("tokens", {"subagents": "many"}),
+    ("tokens", 5), ("tokens", {"subagents": -1}), ("tokens", {"subagents": "many"}), ("tokens", {"total": 9}),
 ])
-def test_a_damaged_time_or_token_field_is_skipped_not_summed(tmp_path: Path, field, value) -> None:
-    out, err = _log(_write(tmp_path / "l.jsonl", [_rec(**{field: value}), _rec(wall_minutes=5)]))
-    assert out["skipped_records"] == 1 and out["wall_minutes"]["median"] == 5
-    assert f"line 1 skipped: `{field}`" in err
+def test_an_older_record_with_an_off_shape_field_is_kept_and_the_field_is_unrecorded(tmp_path: Path, field, value) -> None:
+    # The writer once kept any field it did not know, so such a record can be in a ledger.
+    good = {"wall_minutes": 5, "tokens": {"subagents": 5}}
+    out, err = _log(_write(tmp_path / "l.jsonl", [_rec(**{**good, field: value}), _rec(**good)]))
+    assert (out["runs_analyzed"], out["skipped_records"], err) == (2, 0, "")
+    counts = {key: (out[key]["recorded"], out[key]["unrecorded"]) for key in good}
+    assert counts == {**dict.fromkeys(good, (2, 0)), field: (1, 1)}
+    assert out["wall_minutes"]["median"] == 5
+    assert list(out["tokens"]["by_source"]) == ["subagents"]
+
+
+# requirement: run-ledgers / Summarising lite-pr runs
+def test_a_line_nested_too_deeply_to_parse_is_one_skipped_line(tmp_path: Path) -> None:
+    deep = "[" * 200_000
+    spec = _write(tmp_path / "spec-to-pr-runs.jsonl", [_rec()], [deep])
+    lite = _write(tmp_path / "lite-pr-runs.jsonl", [_lite()], [deep])
+    out, err = _log(spec, lite)
+    assert (out["runs_analyzed"], out["skipped_records"]) == (1, 1)
+    assert (out["lite_pr"]["runs_analyzed"], out["lite_pr"]["ledgers"][0]["skipped"]) == (1, 1)
+    assert "skipped: nested too deeply" in err
 
 
 def _lite(change: str = "fix-a", review: str = "ok", found: int = 0, **extra) -> dict:

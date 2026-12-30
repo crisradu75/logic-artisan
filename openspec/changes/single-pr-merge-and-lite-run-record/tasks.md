@@ -26,6 +26,12 @@
 - [x] 4.3 Read lite-pr's flags at both ends of the description; test marked `requirement: lite-change-workflow / A lite run reads its flags only around the description`.
 - [x] 4.4 Tell the three chain skills never to pass `--merge`; test marked `requirement: skill-interfaces / A chain does its own merging`.
 
-## 5. Docs
+## 5. Live requirements `--merge` changes
 
-- [x] 5.1 docs and spec map: `README.md`, `.claude/plugins/cla/README.md`, `DEVELOPER-GUIDE.md`, `docs/rule-ledger.md`, `openspec/spec-map.md`
+- [x] 5.1 List `--merge` among spec-to-pr's options and print no merge command with it; tests marked `requirement: change-workflow / Options for one change's run` and `requirement: change-workflow / The run's report`.
+- [x] 5.2 Leave the pull request open without the flag, and let a proof problem hold back only the run's own merge; tests marked `requirement: change-workflow / A change becomes a risk-reviewed pull request` and `requirement: change-workflow / Unproven requirements are reported without blocking the run`.
+- [x] 5.3 Run lite-pr's full gate again before its own merge; test marked `requirement: lite-change-workflow / A small change without OpenSpec`.
+
+## 6. Docs
+
+- [x] 6.1 docs and spec map: `README.md`, `.claude/plugins/cla/README.md`, `DEVELOPER-GUIDE.md`, `docs/rule-ledger.md`, `openspec/spec-map.md`

@@ -66,6 +66,7 @@ def test_every_refusal_leaves_the_pull_request_open_with_its_reason() -> None:
                    "`stacked child: lands after its parent`", "`wrong base (<base>)`"):
         assert reason in clean, reason
     assert "A review that was skipped counts as `warn`" in clean
+    assert "Fix nothing here, and try nothing again beyond the retries the borrowed sections themselves give" in text
     checks = _section(_SINGLE, "3. ")
     assert "always runs on `head_sha`, whatever the pull request changes" in checks
     assert "`full gate unavailable`" in checks
@@ -73,7 +74,35 @@ def test_every_refusal_leaves_the_pull_request_open_with_its_reason() -> None:
 
 
 # requirement: change-workflow / A single merge needs a clean and checked run
+def test_a_deferred_blocking_finding_leaves_the_pull_request_open() -> None:
+    # Revise counts a deferred finding as closed and can end `ok`, so no phase status catches it.
+    clean = _section(_SINGLE, "1. ")
+    assert "**A blocking finding was deferred** → `deferred finding: <finding>`" in clean
+    assert 'Any entry under the report\'s "Deferred Known Issues" counts' in clean
+    assert "even when every phase ended `ok`" in clean
+    handoff = _SKILLS / "spec-to-pr" / "references" / "handoff.md"
+    assert 'any entry under "Deferred Known Issues" leaves the PR open, even when Revise ended `ok`' in _section(handoff, "7. ")
+    assert 'when "Deferred Known Issues" holds any entry, that §7 will leave the PR open' in _section(handoff, "4. ")
+
+
+# requirement: lite-change-workflow / A small change without OpenSpec
+def test_a_lite_run_opens_its_pull_request_and_is_tested_again_only_before_a_merge() -> None:
+    lite = _flat(_SKILLS / "lite-pr" / "SKILL.md")
+    assert "lite-pr writes no delta file and nothing under `openspec/changes/`" in lite
+    assert "only to change an outcome or interface they state" in lite
+    assert "Run steps 1–3 on what they find, then stop: there is no third pass" in lite
+    merge = lite.split("### Merge (only with `--merge`)", 1)[1].split("## Autonomy", 1)[0]
+    assert "the full test gate passes on the commit this run last pushed" in merge
+
+
+# requirement: change-workflow / A single merge needs a clean and checked run
 def test_the_head_is_the_one_this_run_pushed() -> None:
+    # The merge step opens after the report, so each skill keeps the id where it makes its last push.
+    for path, start in ((_SKILLS / "lite-pr" / "references" / "run-record.md", "3. "),
+                        (_SKILLS / "spec-to-pr" / "references" / "handoff.md", "6. ")):
+        push = _section(path, start)
+        assert push.index("git push ") < push.index("git rev-parse HEAD ```"), path.name
+        assert "keep the full commit id the last command prints" in push, path.name
     head = _section(_SINGLE, "2. ")
     assert "the full commit id `git rev-parse HEAD` printed right after this run's own last push" in head
     assert ("Never take it from GitHub or read it later, because a commit someone else pushed meanwhile would "
@@ -101,12 +130,18 @@ def test_nothing_answers_the_merge_prompt_for_the_user() -> None:
     assert ("Never set `ALLOW_PR_MERGE` for this merge, inline or exported, and never respell the call to avoid the "
             "prompt, because in a single run nobody has confirmed the merge before it") in call
     assert "`declined at the merge prompt`" in call
+    # Set in the environment, the variable makes the guard hook skip the prompt with no prefix at all.
+    # The wider override silences the merge prompt too, so it refuses the same way.
+    assert "**`printenv ALLOW_DESTRUCTIVE_GIT` prints a value** → `ALLOW_DESTRUCTIVE_GIT is set in this session`" in _section(_SINGLE, "1. ")
+    assert ("**`printenv ALLOW_PR_MERGE` prints a value** → `ALLOW_PR_MERGE is set in this session`"
+            in _section(_SINGLE, "1. "))
     # A second copy of the command would drift from the chain's, and the prefix would skip the prompt.
     raw = _SINGLE.read_text(encoding="utf-8")
     assert not re.search(r"ALLOW_PR_MERGE=1 gh|gh pr merge|gh api|pulls/\S+/merge", raw)
 
 
 # requirement: change-workflow / A single run merges only when asked
+# requirement: change-workflow / A change becomes a risk-reviewed pull request
 def test_both_skills_reach_the_merge_only_through_the_flag() -> None:
     lite = _flat(_SKILLS / "lite-pr" / "SKILL.md")
     spec = _flat(_SKILLS / "spec-to-pr" / "SKILL.md")
@@ -137,6 +172,10 @@ def test_merged_is_said_only_after_the_after_merge_check() -> None:
     after = _section(_SINGLE, "5. ")
     assert "`Merge: merged as <merge_commit>`, only when `after-merge` exited 0" in after
     assert "`Merge: not confirmed — <reason>`, with the link, and never \"merged\"" in after
+    other = after.split("`Merge: merged, but not as this run checked it — <reason>`", 1)[1].split(" - Which branch", 1)[0]
+    for reason in ("merged at a head this run did not check", "wrong base (<base>)", "not open (state MERGED)"):
+        assert f"`{reason}`" in other, reason
+    assert 'Never report such a pull request as "not merged"' in other
     for skill in ("lite-pr", "spec-to-pr"):
         assert "with `--merge`, the closing `Merge:` line" in _section(_SKILLS / skill / "SKILL.md", "Interface"), skill
 

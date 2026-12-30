@@ -195,7 +195,7 @@ def test_spec_to_pr_states_every_option_and_refuses_unattended_with_a_pause():
     text = _flat(_SKILLS / "spec-to-pr" / "SKILL.md")
     flags = text.split("## Flags ", 1)[1].split(" ## ", 1)[0]
     for flag in ("--review-rounds N", "--test-rounds N", "--pr-rounds N", "--skip-review", "--gate-on-push",
-                 "--interactive", "--pr-base <branch>", "--narrow", "--dry-run", "--unattended"):
+                 "--interactive", "--pr-base <branch>", "--narrow", "--dry-run", "--merge", "--unattended"):
         assert f"`{flag}`" in flags, flag
     assert ("and `--gate-on-push` or `--interactive` given with `--unattended` (`flags`, before Propose)"
             in _interface("spec-to-pr"))
