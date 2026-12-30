@@ -604,7 +604,8 @@ def _span_close(scanned: str, at: int) -> int | None:
     A named miss: a backtick span that opens on an earlier line (or across a
     `\\`-newline) and closes on git's line. Its closing backtick counts as an
     opening one there, so a substituted flag later on that line is not read,
-    and a git word glued to that closing backtick asks."""
+    and a git word glued to that closing backtick asks. A wrapper later on that line
+    with a backtick in its own words is read only up to that backtick."""
     ticks, starts = _live_ticks(scanned)
     line = starts[bisect.bisect_right(starts, at) - 1]
     k = bisect.bisect_left(ticks, at)
