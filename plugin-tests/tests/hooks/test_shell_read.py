@@ -117,10 +117,17 @@ def test_a_redirection_of_the_wrapper_is_no_part_of_the_body(command, body):
     assert shell.guard_parts(command) == ((body,), True)
 
 
-def test_a_wrapper_inside_a_redirection_target_is_read():
-    parts, complete = shell.guard_parts("bash x.sh < $(bash -c 'echo hi > ../x')")
+@pytest.mark.parametrize("command", [
+    "bash x.sh < $(bash -c 'echo hi > ../x')",
+    'bash x.sh > "$(bash -c "echo hi > ../x")"',
+    "ssh host bash -c 'ls' > $(bash -c 'echo hi > ../x')",
+])
+def test_a_wrapper_inside_a_redirection_target_is_read(command):
+    parts, complete = shell.guard_parts(command)
     assert complete and "echo hi > ../x" in parts, parts
-    # a target that runs no wrapper is no body
+
+
+def test_a_redirection_target_with_no_wrapper_is_no_body():
     assert shell.guard_parts('bash x.sh > "$(date).log"') == (("x.sh",), True)
 
 

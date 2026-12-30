@@ -92,6 +92,9 @@ def _wrapped_ps(command: str) -> str:
         ("bash -c 'echo hi' > $(bash -c 'git push -f origin x')", _FORCE),
         ("bash -c 'echo hi' 2> \"$(eval 'git reset --hard')\"", _HARD),
         ("bash x.sh < `bash -c 'git branch -D topic'`", _DELETE),
+        ("bash -c 'echo hi' > \"$(bash -c \"git push -f\")\"", _FORCE),
+        ('bash x.sh > "$(eval "git reset --hard")"', _HARD),
+        ('bash x.sh > "$(echo a; bash -c "git branch -D topic")"', _DELETE),
     ],
 )
 def test_a_wrapped_destructive_command_asks_like_the_bare_one(command, expected, monkeypatch, capsys):

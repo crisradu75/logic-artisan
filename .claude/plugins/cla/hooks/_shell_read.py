@@ -531,8 +531,10 @@ def _wrappers_in_targets(text: str, targets: list[tuple[int, int]]) -> list[str]
     """Each redirection target that may run a wrapper of its own
     (`> "$(bash -c '...')"`), as typed: the quotes inside belong to the substitution. The
     readers below skip every wrapper among the words of the one before it, expecting it in
-    that one's body, and a target is not there: so it is read as a body too."""
-    raw = [text[a:b] for a, b in targets]
+    that one's body, and a target is not there: so it is read as a body too. Its end is
+    `_nested_word_end`'s, since `_word_end` cuts `"$(bash -c "...")"` at the first inner
+    quote."""
+    raw = [text[a:max(b, _nested_word_end(text, a))] for a, b in targets]
     return [t for t in raw if ("$(" in t or "`" in t) and _WRAPPER.search(t)]
 
 
@@ -1105,17 +1107,20 @@ def _guard_bodies(part: str) -> list[str]:
         # Inside a backtick span, the wrapper's words end where the span closes.
         wrapper_words = _command_words(part, w.end(), _span_close(scanned, w.start()))
         words_end = wrapper_words[-1][1] if wrapper_words else w.end()
+        kept, targets = _without_redirections(part, wrapper_words, w.end())
+        # This machine's shell runs a target's substitution, also for a remote runner.
+        in_targets = _wrappers_in_targets(part, targets)
         if _remote(scanned, w.start()):
+            bodies += in_targets
             continue
         while next_assign < len(assigned) and assigned[next_assign][0] < w.start():
             _, name, value = assigned[next_assign]
             known.pop(name, None)
             known[name] = value
             next_assign += 1
-        kept, targets = _without_redirections(part, wrapper_words, w.end())
         unquoted = [_unquote(part[a:b]) for a, b in kept]
         texts = [" ".join(_body_words(w.group().split(".")[0], unquoted))]
-        texts += _wrappers_in_targets(part, targets)
+        texts += in_targets
         for flag, value in zip(unquoted, unquoted[1:]):
             if _PS_ENCODED.fullmatch(flag):
                 try:
