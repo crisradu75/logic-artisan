@@ -100,6 +100,30 @@ def test_multi_pr_merges_only_the_checked_head() -> None:
     assert "`head moved since review`" in step_1
 
 
+# requirement: change-chains / A chain warns about a missing spec proof and still merges
+def test_a_spec_proof_problem_warns_and_the_merge_goes_on() -> None:
+    checks = _between(_read(_SHARED), "## Pre-merge checks (every merge)", "## Merge, then confirm it landed")
+    # Outside the numbered steps: autopilot swaps step 3 for its own gate, which must not drop this.
+    warn = " ".join(_between(checks, "**Spec proof, warn only.**", "1. **The PR is this chain's").split())
+    assert "Each time step 3, or the gate that replaces it, lets the merge go on, and before step 4" in warn
+    assert 'skills/_shared/scripts/check_spec_proof.py" --root "$(git rev-parse --show-toplevel)"`' in warn
+    assert (_SKILLS / "_shared" / "scripts" / "check_spec_proof.py").is_file()
+    assert "No `openspec/` folder → skip it and say nothing" in warn
+    assert "Exit 1 with a `PROBLEM` line → print those lines, record `spec proof: <n> problems`" in warn
+    assert "Any other exit, or exit 1 with no `PROBLEM` line (a crash) → print and record `spec proof: not checked:" in warn
+    assert "Never call the specs clean, because nothing was read" in warn
+    assert "Whatever the exit, go on to step 4" in warn
+    assert "do not merge" not in warn
+
+
+# requirement: change-chains / A chain warns about a missing spec proof and still merges
+def test_every_chain_report_lists_the_spec_proof_note() -> None:
+    for path in (_CLEANUP, _LITE / "references" / "phase4-and-log.md", _SKILLS / "autopilot" / "SKILL.md"):
+        lines = [line for line in _read(path).splitlines() if "`spec proof:" in line]
+        assert lines, f"{path.name} does not report the spec proof note"
+        assert "`PROBLEM` lines" in _read(path), path.name
+
+
 # requirement: change-chains / A change chain merges only a prerequisite another change needs, at the head its review and gate covered
 def test_multi_pr_step_4_checks_its_commit_and_records_the_head() -> None:
     """A fix multi-pr commits, and a spec-to-pr re-run, both move the head. Step 4
