@@ -70,7 +70,10 @@ def test_every_refusal_leaves_the_pull_request_open_with_its_reason() -> None:
     checks = _section(_SINGLE, "3. ")
     assert "always runs on `head_sha`, whatever the pull request changes" in checks
     assert "`full gate unavailable`" in checks
-    assert "check_spec_proof.py\" --root <work tree>`. Any exit but 0 → `spec proof:" in checks
+    assert "check_spec_proof.py\" --root <work tree> --base origin/<base branch>`. Any exit but 0 → `spec proof:" in checks
+    # The borrowed section only warns about this in a chain; a single run must not pick that up.
+    assert 'This replaces that section\'s "Spec proof, warn only"' in checks
+    assert "a single run leaves the pull request open" in checks
 
 
 # requirement: change-workflow / A single merge needs a clean and checked run

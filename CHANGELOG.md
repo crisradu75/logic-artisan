@@ -8,6 +8,14 @@ the pull request that made them. Releases before 2.0.0 are in the git tags;
 
 ## [Unreleased]
 
+### Added
+
+- **A chain warns about a missing spec proof before each merge** (#662). In a repo with an `openspec/`
+  folder, `multi-lite`, `multi-pr` and `autopilot` run `check_spec_proof.py` after the test gate. A
+  problem, or a check that could not run, goes in the last report and the merge goes on. A single run's
+  `--merge` still leaves the pull request open, and now compares with the pull request's own base branch,
+  so a default branch the checker cannot find no longer passes unchecked.
+
 ### Fixed
 
 - **`ask-destructive-git` sees four spellings it missed** (#684). A force flag with a redirection glued on

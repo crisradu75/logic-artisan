@@ -23,3 +23,4 @@
    - **Closed without merging** — every change whose reason is `PR closed without merging`: its PR was closed, not merged, so its work is not on `<base-branch>`. Name the PR so the user can reopen it or drop the change.
    - **Merged outside this run's checks** — every change whose reason is `merged at a head this run did not check`: GitHub shows it merged, but not at the head this run reviewed and tested. It does not count as merged here; the user reviews what merged.
    - **Notes beside a merged status** — `gate skipped: no source-affecting paths`, `base not updated`, `branch not deleted: <first line of the error>`, `branch kept: <why>`, `conflicts resolved, not re-reviewed`. A `queued: merges later outside this run` change is not merged yet: say it will merge on its own.
+   - **Spec proof** — every entry under `## Spec proof` in the running notes, with its lines, merged or not. Leave this out when there is none.

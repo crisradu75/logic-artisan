@@ -15,10 +15,14 @@ deleted.
 from __future__ import annotations
 
 import re
+import sys
 from pathlib import Path
 
 _ROOT = Path(__file__).resolve().parents[3]
 _SKILLS = _ROOT / ".claude" / "plugins" / "cla" / "skills"
+sys.path.insert(0, str(_SKILLS / "_shared" / "scripts"))
+import chain_check  # noqa: E402
+
 _README = _ROOT / ".claude" / "plugins" / "cla" / "README.md"
 _GUIDE = _ROOT / "DEVELOPER-GUIDE.md"
 _SHARED = _SKILLS / "_shared" / "references" / "chain-merge.md"
@@ -98,6 +102,46 @@ def test_multi_pr_merges_only_the_checked_head() -> None:
     assert "neither is one with no recorded `head_sha`" in step_1
     # A resumed, not-yet-archived change compares its head before spec-to-pr runs again.
     assert "`head moved since review`" in step_1
+
+
+# requirement: change-chains / A chain warns about a missing spec proof and still merges
+def test_a_spec_proof_problem_warns_and_the_merge_goes_on() -> None:
+    checks = _between(_read(_SHARED), "## Pre-merge checks (every merge)", "## Merge, then confirm it landed")
+    # Outside the numbered steps: autopilot swaps step 3 for its own gate, which must not drop this.
+    warn = " ".join(_between(checks, "**Spec proof, warn only.**", "1. **The PR is this chain's").split())
+    assert "Each time step 3, or the gate that replaces it, lets the merge go on, and before step 4" in warn
+    # With no --base, a default branch the script cannot find turns the main rule off and still exits 0.
+    assert 'check_spec_proof.py" --root <the checkout step 1 checked> --base origin/<base-branch>`' in warn
+    assert (_SKILLS / "_shared" / "scripts" / "check_spec_proof.py").is_file()
+    assert "No `openspec/` folder → skip it and say nothing" in warn
+    assert "Never put it in the item's table row, because a `|` in it would split the row" in warn
+    assert "Exit 0 → remove the item's heading and what is under it" in warn
+    assert "Exit 1 with a `PROBLEM` line → print and write `spec proof: <n> problems` and those lines" in warn
+    assert "Any other exit, or exit 1 with no `PROBLEM` line → print and write `spec proof: not checked:" in warn
+    assert "Never call the specs clean, because nobody knows whether they are" in warn
+    assert "Whatever the exit, go on to step 4" in warn
+    assert "do not merge" not in warn
+
+
+# requirement: change-chains / A chain warns about a missing spec proof and still merges
+def test_every_chain_report_lists_the_spec_proof_entries() -> None:
+    # multi-pr has two last reports: Phase 4 (cleanup.md), and the enumeration a halt prints instead.
+    halt = _between(_read(_PR_LOOP), "**A halt still owes a full status enumeration,**", "**Tier B")
+    phase4 = _read(_LITE / "references" / "phase4-and-log.md")
+    autopilot = _read(_SKILLS / "autopilot" / "SKILL.md")
+    for name, text in (("multi-pr halt", halt), ("cleanup", _read(_CLEANUP)), ("multi-lite", phase4), ("autopilot", autopilot)):
+        flat = " ".join(text.split())
+        assert re.search(r"every entry under `## Spec proof` in the run(?:ning)? notes, with its lines, merged or not", flat), name
+
+
+# requirement: change-chains / A chain warns about a missing spec proof and still merges
+def test_the_spec_proof_section_leaves_the_items_table_readable(tmp_path: Path) -> None:
+    notes = tmp_path / "notes.md"
+    notes.write_text(
+        "## Changes\n\n| change | branch | pr_number | head_sha | status | merge_commit | notes |\n"
+        "|---|---|---|---|---|---|---|\n| a | feature/a | 7 | " + "a1" * 20 + " | enforced | | |\n\n"
+        "## Spec proof\n\n### a\n\nspec proof: not checked: got '| spec | area |'\n", encoding="utf-8")
+    assert chain_check.row_for(notes, "a").pr() == 7
 
 
 # requirement: change-chains / A change chain merges only a prerequisite another change needs, at the head its review and gate covered

@@ -216,6 +216,25 @@ Before `/cla:multi-lite` or `/cla:multi-pr` merges a pull request, it SHALL skip
 - **THEN** the pull request is treated as changing source, so it merges only on a green full gate
 - **AND** it is left open when the repo names no test command
 
+### Requirement: A chain warns about a missing spec proof and still merges
+
+In a repo with an `openspec/` folder, a chain SHALL check before each merge that a test or a manual note proves each changed requirement, and SHALL list a problem, or a check that could not run, in its last report without holding the merge back.
+
+#### Scenario: A requirement has no proof
+
+- **WHEN** the check before a merge finds a changed requirement that nothing proves
+- **THEN** the merge goes on and the final report names the problem
+
+#### Scenario: The check could not run
+
+- **WHEN** the check stops before it reaches a result
+- **THEN** the merge goes on and the final report says the specs were not checked, never that they are clean
+
+#### Scenario: A repo without OpenSpec
+
+- **WHEN** the repo has no `openspec/` folder
+- **THEN** the check is skipped and nothing is reported
+
 ### Requirement: A change chain merges only a prerequisite another change needs, at the head its review and gate covered
 
 `/cla:multi-pr` SHALL merge a pull request only when merges were confirmed at the start and a later change needs it merged, its head is the commit its review and, unless it changes no source, its full test suite covered, or that commit followed only by the change's own closing commits touching only its TODO list and run log, and the host reports it merged, not queued; it SHALL leave every other pull request open and stop the chain when a needed merge cannot happen.

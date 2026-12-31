@@ -169,6 +169,10 @@ small addition to something already built and tested does not need them.
 | Adding a new script, skill, or hook | the five checks above, in full |
 | Before opening a PR | `pytest plugin-tests -q -n 4 --dist loadfile` and `openspec validate --specs --strict`, each once |
 
+Before opening a PR, also run `python3 .claude/plugins/cla/skills/_shared/scripts/check_spec_proof.py`,
+warn only (owner decision 2026-12-31): put any `PROBLEM` line, or `spec proof: not checked: <why>` when
+it exits 2, in the PR body's `Checks:` line and go on.
+
 ## No CI — verification is local
 
 - **This repo runs no CI, by design. Do not add a workflow;** if a change seems to need one, raise
