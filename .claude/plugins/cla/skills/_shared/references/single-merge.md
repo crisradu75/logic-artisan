@@ -62,7 +62,7 @@ Run "Pre-merge checks (every merge)" in its order, with two differences:
   on exactly `head_sha`, with the tree unchanged since, counts instead. No test commands named →
   `full gate unavailable`.
 - **After that gate, in a repo with an `openspec/` folder,** run
-  `python3 "${CLAUDE_PLUGIN_ROOT}/skills/_shared/scripts/check_spec_proof.py" --root <work tree>`.
+  `python3 "${CLAUDE_PLUGIN_ROOT}/skills/_shared/scripts/check_spec_proof.py" --root <work tree> --base origin/<base branch>`.
   Any exit but 0 → `spec proof: <its first PROBLEM line, or the last stderr line>`.
   This replaces that section's "Spec proof, warn only": a chain warns and merges, while a single run
   leaves the pull request open.

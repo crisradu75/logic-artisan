@@ -252,10 +252,9 @@ of section 4.
    `${CLAUDE_PLUGIN_ROOT}/skills/_shared/references/cleanup.md`. Leave those of open PRs, and
    everything the run did not create.
 4. Report: done or not done; each item as merged (with its PR and any note beside its status, such as
-   `gate skipped: no source-affecting paths`) or not merged (with why); each `spec proof:` note,
-   merged or not, with its `PROBLEM` lines; the final
+   `gate skipped: no source-affecting paths`) or not merged (with why); the final
    run's result; every decision taken without asking; deferred findings; left-over branches, on GitHub and local, each with
    the command that removes it ("Merge, then confirm it landed" in `chain-merge.md`); and the
-   open questions, irreversible steps first. No release, no deploy: each one the scope named is
+   open questions, irreversible steps first. List every entry under `## Spec proof` in the run notes, with its lines, merged or not. No release, no deploy: each one the scope named is
    listed as not done, from `## Asked at the end`, and a run whose scope named one never reports
    plain "done" without naming it.

@@ -145,18 +145,23 @@ replaces step 3 with "The test gate before a merge" in its own `SKILL.md`.
 
 **Spec proof, warn only.** Each time step 3, or the gate that replaces it, lets the merge go on, and
 before step 4, in a repo with an `openspec/` folder, run
-`python3 "${CLAUDE_PLUGIN_ROOT}/skills/_shared/scripts/check_spec_proof.py" --root "$(git rev-parse --show-toplevel)"`.
-No `openspec/` folder → skip it and say nothing. It reports requirements no test proves, and it only reads.
-- Exit 0 → say nothing.
-- Exit 1 with a `PROBLEM` line → print those lines, record `spec proof: <n> problems` beside the
-  status, and write the lines in the run notes below the table, because a `|` in one would split a
-  table row.
-- Any other exit, or exit 1 with no `PROBLEM` line (a crash) → print and record
-  `spec proof: not checked: <last stderr line>`. Never call the specs clean, because nothing was read.
+`python3 "${CLAUDE_PLUGIN_ROOT}/skills/_shared/scripts/check_spec_proof.py" --root <the checkout step 1 checked> --base origin/<base-branch>`.
+No `openspec/` folder → skip it and say nothing. It only reads: it reports changed requirements no
+test or manual note proves, and other defects in the specs.
 
-A later run on the same item replaces the earlier note. Whatever the exit, go on to step 4: a missing
-proof is a gap in the record, not a failed test, and step 3 has already tested the code. The final
-report lists each note, with its `PROBLEM` lines, whether or not that item merged.
+Keep the result in the run notes, in a `## Spec proof` section after every other section, under one
+`### <id>` heading per item. **Never put it in the item's table row, because a `|` in it would split
+the row and `chain_check.py` could then not confirm the merge.** Each run replaces what is under that
+item's heading:
+- Exit 0 → remove the item's heading and what is under it, and say nothing.
+- Exit 1 with a `PROBLEM` line → print and write `spec proof: <n> problems` and those lines.
+- Any other exit, or exit 1 with no `PROBLEM` line → print and write
+  `spec proof: not checked: <last non-empty stderr line>`. Never call the specs clean, because
+  nobody knows whether they are.
+
+Whatever the exit, go on to step 4: a missing proof is a gap in the record, not a failed test. The
+run's last report, a halt's included, lists every `## Spec proof` entry with its lines, whether or
+not that item merged.
 
 1. **The PR is this chain's and open on the recorded head, and so is the checkout.** Run
    `python3 "${CLAUDE_PLUGIN_ROOT}/skills/_shared/scripts/chain_check.py" before-merge --notes <run notes> --id <id> --base <base-branch>`. Exit 0 →

@@ -167,13 +167,17 @@ small addition to something already built and tested does not need them.
 | Editing one skill or area | `pytest plugin-tests/tests/<area> -n 4 --dist loadfile`, **once** |
 | Fixing a defect a review found | that area, and break each blocking-finding fix (and each guard-hook rewrite) by hand once; a mutation batch only when the owner asks or a guard hook is rewritten, run once after the last fix |
 | Adding a new script, skill, or hook | the five checks above, in full |
-| Before opening a PR | `pytest plugin-tests -q -n 4 --dist loadfile` and `openspec validate --specs --strict`, each once; then `check_spec_proof.py` (in `.claude/plugins/cla/skills/_shared/scripts/`), warn only: put any `PROBLEM` line in the PR body's `Checks:` line and go on |
+| Before opening a PR | `pytest plugin-tests -q -n 4 --dist loadfile` and `openspec validate --specs --strict`, each once |
+
+Before opening a PR, also run `python3 .claude/plugins/cla/skills/_shared/scripts/check_spec_proof.py`,
+warn only (owner decision 2026-12-31): put any `PROBLEM` line, or `spec proof: not checked: <why>` when
+it exits 2, in the PR body's `Checks:` line and go on.
 
 ## No CI — verification is local
 
 - **This repo runs no CI, by design. Do not add a workflow;** if a change seems to need one, raise
   it. The one exception runs no tests: `.github/workflows/release-tag.yml` publishes a release's tag,
-  because a cloud session cannot push one (owner decision 2026-12-29). Merging is unguarded, so pytest and `openspec validate` in the last table row are the whole shipping gate.
+  because a cloud session cannot push one (owner decision 2026-12-29). Merging is unguarded, so the two commands in the last table row are the whole shipping gate.
 - **A green run is evidence about your machine only.** Several hooks behave differently on Windows
   and on Linux/macOS; do not claim the other platform passed.
 - **After merging a change, run `ls openspec/changes/`.** Archiving is a step of `/cla:spec-to-pr`;

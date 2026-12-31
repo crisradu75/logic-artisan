@@ -61,6 +61,8 @@ For each change in the confirmed order:
    - **Never attempted** — the changes after it, named, and stated as untouched (no branch, no PR, nothing to undo), which is what makes a re-invoke safe.
    - **Outstanding obligations** — every `## Carried obligations` row owed by a never-attempted change, reprinted in full, since no shipped PR carries them.
 
+   Then list every entry under `## Spec proof` in the running notes, with its lines, merged or not.
+
    **Tier B — content findings (fix, don't halt).** Revise applied, deferred or left open blocking findings; Test needed retries; a review round exhausted its cap with residue. This is normal operation: proceed to step 4.
 
    **Under every policy, including spec-to-pr's own triage, do not run step 5's merge for this change while either of these stands, because nobody accepted the risk it carries:**

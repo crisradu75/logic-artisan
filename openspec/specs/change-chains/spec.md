@@ -218,7 +218,7 @@ Before `/cla:multi-lite` or `/cla:multi-pr` merges a pull request, it SHALL skip
 
 ### Requirement: A chain warns about a missing spec proof and still merges
 
-Before each merge, in a repo with an `openspec/` folder, a chain SHALL check that a test or a manual note proves each changed requirement. A problem it finds, or a check that could not run, SHALL be shown, recorded with the item and listed in the final report, and SHALL NOT hold the merge back.
+In a repo with an `openspec/` folder, a chain SHALL check before each merge that a test or a manual note proves each changed requirement, and SHALL list a problem, or a check that could not run, in its last report without holding the merge back.
 
 #### Scenario: A requirement has no proof
 
@@ -227,7 +227,7 @@ Before each merge, in a repo with an `openspec/` folder, a chain SHALL check tha
 
 #### Scenario: The check could not run
 
-- **WHEN** the check fails before it reads the specs
+- **WHEN** the check stops before it reaches a result
 - **THEN** the merge goes on and the final report says the specs were not checked, never that they are clean
 
 #### Scenario: A repo without OpenSpec
